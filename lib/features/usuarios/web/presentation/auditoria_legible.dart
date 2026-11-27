@@ -87,7 +87,43 @@ class AuditoriaLegible {
     // SIN NOMBRE SE DICE «un/una», que es la verdad: el registro no lo trae.
     if (nombre == null) return '$verbo ${objeto.indeterminado}';
 
-    return '$verbo ${objeto.determinado} $nombre';
+    return '${_contraer(verbo, objeto.determinado)} $nombre';
+  }
+
+  /// **«de» + «el …» = «del …», y «a» + «el …» = «al …».**
+  ///
+  /// ⚠️ **ESTE DEFECTO LLEVABA MESES ESCRITO Y NO SE PODÍA VER.** El verbo de
+  /// `status_changed` es «Cambió el estado **de**» y el objeto determinado es «**el**
+  /// portal», así que la frase salía «Cambió el estado **de el** portal aaaaa». No se veía
+  /// porque **ningún** evento de cambio de estado traía nombre: todos caían en el camino del
+  /// indeterminado —«de un portal»—, que sí lee bien. Apareció el 26-nov-2026, cuando el
+  /// servidor empezó a guardar el nombre para que la bitácora dijera **de cuál**.
+  ///
+  /// 🔑 **Y por eso vive aquí y no en el verbo:** quitarle el «de» a «Cambió el estado de»
+  /// rompería el camino del indeterminado, que es el de las filas viejas —append-only— y
+  /// seguirá saliendo siempre. Las dos formas tienen que convivir.
+  ///
+  /// ⚠️ **LAS DOS CONTRACCIONES DEL ESPAÑOL, no sólo la que se vio** —lo pidió el dueño el
+  /// 26-nov-2026—: hoy ningún verbo del catálogo acaba en «a», pero **el catálogo crece**, y
+  /// «Dio acceso a» o «Asignó a» son verbos perfectamente esperables. El día que entre uno,
+  /// lo que tiene que pasar es que se lea bien, no que alguien vea «a el contrato» en
+  /// pantalla y haya que arreglarlo otra vez. `_contraccionesSeEscribenBien` lo vigila.
+  ///
+  /// `de los`, `de las`, `de la` y `a la` **no se contraen**: sólo con `el`.
+  static String _contraer(String verbo, String objeto) {
+    if (!objeto.startsWith('el ')) return '$verbo $objeto';
+
+    final cuerpo = objeto.substring(3);
+
+    if (verbo.endsWith(' de')) {
+      return '${verbo.substring(0, verbo.length - 3)} del $cuerpo';
+    }
+
+    if (verbo.endsWith(' a')) {
+      return '${verbo.substring(0, verbo.length - 2)} al $cuerpo';
+    }
+
+    return '$verbo $objeto';
   }
 
   /// Las frases que no se construyen con «verbo + el objeto».

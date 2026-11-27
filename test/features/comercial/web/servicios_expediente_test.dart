@@ -1776,6 +1776,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(avisosReleidos, 1);
+
+      // 🚫 **Y LA CONFIRMACIÓN NO LLEVA «EN»**, igual que en el cliente: decía «quedó en
+      // suspendido». El estatus es un adjetivo del servicio, no un sitio donde se queda.
+      // Lo corrigió el dueño el 26-nov-2026. Se afirma en las DOS pantallas porque la
+      // frase está escrita dos veces: una sola prueba dejaría la otra suelta.
+      expect(find.text('El servicio quedó suspendido.'), findsOneWidget);
     });
 
     testWidgets('corregir el NOMBRE no avisa: no cambia a quién avisar', (

@@ -36,6 +36,23 @@ releer dentro de un año.
 | Terminado | `terminated` |
 | **Descartado** (rojo) | **no existe** |
 
+### 🔑 De qué color se pinta un estatus — **UN SOLO SITIO, decidido el 26-nov-2026**
+
+El dueño vio en el ensayo que **«Terminado» salía rojo en la Auditoría y gris en la insignia de
+la ficha del cliente**. Al medirlo no eran dos sitios: eran **ocho** `switch` sobre el mismo
+estatus —la Auditoría, las insignias de los dos listados, la de la ficha del cliente, las dos de
+servicio y las franjas de las dos tablas—, y uno pintaba el ícono con un `switch` aparte.
+
+| | |
+|---|---|
+| **Decisión** | **ROJO para «Terminado» en toda la aplicación**, aunque el rojo estaba en **uno** de los ocho sitios y el gris en cinco |
+| **Por qué el rojo** | el **gris ya significa otras dos cosas** —*archivado / retirado*, que es mantenimiento, y **un código que esta versión no conoce**—, así que terminar una relación comercial se veía igual que «no sé qué es esto». Y terminar **tiene consecuencias**: deja servicios cobrando (D-88) |
+| **El único sitio** | `lib/core/estatus/tono_de_estatus.dart` → `tonoDelEstatus(codigo)` y `colorDeLaFranjaDelEstatus(codigo, colors)` |
+| ⚠️ **Recibe el CÓDIGO, no la enumeración** | **la Auditoría no tiene la enumeración**: lee el `status` del JSON de un registro guardado. Unificar sobre `EstatusDeCliente` habría dejado fuera justo la pantalla donde se vio el problema. Las tipadas llaman con `e.codigo` |
+| **Lo que no cambia** | **Archivado sigue gris** y **Suspendido sigue ámbar** —la pausa se deshace, y un suspendido puede volver a cobrar— |
+| **Su candado** | `test/core/estatus/tono_de_estatus_test.dart` barre las fuentes de la web y **falla si una pantalla vuelve a decidir ese tono**. Con prueba de **falsificación**: exige que el detector vea el único sitio, y gracias a ella se encontró que el barrido no reconocía `terminated` —«terminad» no está en «terminated»— |
+| 🚫 **Fuera de alcance, y dicho** | las dos pantallas del **escritorio** (`organizacion/presentation/clientes` y `…/servicios`) lo siguen pintando gris: son de RISEG ONE escritorio, que ya no se usa ni se compila y es la **referencia congelada** |
+
 No es un olvido: la arquitectura congelada separa **`Client` de `Prospect`** —son dos cosas, no dos
 estados de una— y el Prospect llega en **5D.10F** con el CRM. Pero el escritorio hoy **da de alta
 todo cliente como Prospecto**, así que si las pantallas salen con tres estatus, quien use el
@@ -198,6 +215,8 @@ Tres diferencias con el escritorio, todas a favor:
    | | Cómo quedó |
    |---|---|
    | **Qué dice** | «Este cliente tiene **N servicios activos y M suspendidos** por **$X** al mes; terminarlo no los termina ni les quita lo que cobran», más la lista con **folio, nombre, cuál es cuál y su importe** |
+   | **Y SALE CON EL AVISO DE SIEMPRE, no en su lugar** | el de D-88 va **primero** y detrás el de siempre —«mientras el cliente no esté activo no se le pueden crear servicios nuevos»—. Lo escribí como alternativas «porque dicen lo mismo», y **no dicen lo mismo**: uno dice qué le **sigue cobrando** y el otro qué **ya no se podrá** hacer. Corregido por el dueño en pantalla el **26-nov-2026** |
+   | **Concordancia** | la palabra «servicio» va **una vez**, en el primer trozo —«2 servicios activos y 1 suspendido»—, pero cuando los suspendidos van **solos** la palabra es suya: «1 **servicio** suspendido». Y con **un** servicio la consecuencia va en singular: «no **lo** termina ni **le** quita lo que **cobra**». Las dos, corregidas por el dueño el **26-nov-2026** |
    | 🚫 **Ni cascada ni bloqueo** | cerrar las condiciones de un servicio **es renovar**, así que una cascada haría que **un clic de estatus moviera dinero**; un bloqueo atascaría el caso legítimo de limpiar un cliente que ya no se opera |
    | **Los suspendidos cuentan** | un suspendido **puede volver a cobrar**, así que sólo-suspendidos **también** avisa |
    | **Sólo al terminar** | suspender es reversible por diseño —«pausada… vuelve»— y su consecuencia ya está dicha; elegir Suspendido **no pide nada al servidor** |

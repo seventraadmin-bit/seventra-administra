@@ -1263,6 +1263,11 @@ void main() {
       expect(patch.json['status'], 'suspended');
       expect(patch.json['reason'], 'Dejó de pagar');
       expect(patch.json.containsKey('commercialName'), isFalse);
+
+      // 🚫 **Y LA CONFIRMACIÓN NO LLEVA «EN»:** decía «quedó en suspendido», que es la
+      // plantilla asomando —el estatus es un adjetivo del cliente, no un sitio donde se
+      // queda—. Lo corrigió el dueño el 26-nov-2026, leyéndolo en pantalla.
+      expect(find.text('El cliente quedó suspendido.'), findsOneWidget);
     });
 
     // =======================================================================
@@ -1331,12 +1336,63 @@ void main() {
       expect(aviso, contains('SRV-000003'));
       expect(aviso, contains('Vigilancia nocturna'));
 
-      // Y EL AVISO GENÉRICO NO SALE ADEMÁS: dice lo mismo —no hay cascada— sin números,
-      // así que los dos juntos serían decirlo dos veces.
+      // ⚠️ **Y EL AVISO DE SIEMPRE SALE DETRÁS, EN EL MISMO TEXTO.** Lo había escrito al
+      // revés —el de D-88 reemplazaba al genérico «porque dicen lo mismo»— y NO dicen lo
+      // mismo: uno dice qué le **sigue** cobrando y el otro qué **ya no se podrá** hacer.
+      // Taparlo perdía la única consecuencia que el estatus sí tiene. Dueño, 26-nov-2026.
+      expect(aviso, contains('no se le pueden crear servicios nuevos'));
+
+      // Y EN ESE ORDEN: primero el dinero vivo, después la consecuencia.
+      expect(
+        aviso.indexOf('no los termina'),
+        lessThan(aviso.indexOf('no se le pueden crear servicios nuevos')),
+        reason: 'el aviso de D-88 va PRIMERO',
+      );
+    });
+
+    testWidgets('TERMINAR sin servicios deja SÓLO el aviso de siempre', (
+      tester,
+    ) async {
+      // La otra mitad del punto 1: sin nada que cobrar no hay aviso de D-88, y el
+      // genérico **no puede desaparecer con él**. Es el camino que se rompería si el
+      // `switch` volviera a tratar los dos avisos como alternativas.
+      ventanaAlta(tester);
+
+      await montar(
+        tester,
+        conSusServicios: true,
+        servicios: const [],
+        // ⚠️ CERO Y CERO **EN LOS INDICADORES**, que es con lo que se decide el aviso: el
+        // falso de siempre contesta 3 y 1, así que sin esto la lista vacía mediría otra
+        // cosa —y de paso diría que el aviso sale de la lista, que no es verdad—.
+        responder: (p) => p.url.path.endsWith('/indicators')
+            ? http.Response(
+                jsonEncode({
+                  'activeServices': 0,
+                  'suspendedServices': 0,
+                  'monthlyAmount': const [],
+                  'closingAmount': const [],
+                }),
+                200,
+              )
+            : null,
+      );
+
+      await tester.tap(find.text('Cambiar estatus'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Terminado'));
+      await tester.pumpAndSettle();
+
       expect(
         find.textContaining('no se le pueden crear servicios nuevos'),
-        findsNothing,
+        findsOneWidget,
       );
+
+      // Y NO SE INVENTA UN AVISO VACÍO: sin servicios no hay nada que enumerar, y un
+      // fallo tampoco —los indicadores llegaron, y dijeron cero—.
+      expect(find.textContaining('no los termina'), findsNothing);
+      expect(find.textContaining('No se pudo comprobar'), findsNothing);
     });
 
     testWidgets('un servicio TERMINADO no sale en el aviso ni cuenta', (

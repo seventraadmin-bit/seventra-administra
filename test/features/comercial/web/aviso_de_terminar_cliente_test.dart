@@ -62,9 +62,45 @@ void main() {
       expect(aviso, contains('SRV-000003'));
       expect(aviso, contains('Vigilancia nocturna'));
 
-      // Y DICE QUE NO LOS TERMINA, que es la mitad que convierte el dato en una decisión:
+      // Y DICE QUE NO LO TERMINA, que es la mitad que convierte el dato en una decisión:
       // sin esa frase, los números se leen como un impedimento.
-      expect(aviso, contains('no los termina'));
+      //
+      // ⚠️ **EN SINGULAR, PORQUE ES UNO.** «No los termina» con un solo servicio se lee
+      // como descuido, y un aviso que se lee como descuido se cree menos. Lo corrigió el
+      // dueño el 26-nov-2026, leyéndolo en pantalla.
+      expect(aviso, contains('terminarlo no lo termina ni le quita lo que cobra.'));
+      expect(aviso, isNot(contains('no los termina')));
+    });
+
+    test('con DOS o más, la frase va en plural', () {
+      // La otra mitad de la concordancia. Las dos formas viven en la misma función, así
+      // que una sola prueba dejaría pasar la que no se mide.
+      final aviso = avisoDeTerminarCliente(
+        indicadores: indicadores(activos: 2),
+        servicios: [servicio(), servicio(codigo: 'SRV-000004')],
+      );
+
+      expect(aviso, contains('no los termina ni les quita lo que cobran.'));
+      expect(aviso, isNot(contains('no lo termina')));
+    });
+
+    test('un activo y un suspendido son DOS, y van en plural', () {
+      // 🚫 EL SINGULAR NO SE DECIDE CON UNA SOLA DE LAS DOS CUENTAS: con `activos == 1`
+      // bastaría para que un cliente con un activo y un suspendido dijera «no lo termina»
+      // hablando de dos servicios. El singular es del TOTAL.
+      final aviso = avisoDeTerminarCliente(
+        indicadores: indicadores(activos: 1, suspendidos: 1),
+        servicios: [
+          servicio(),
+          servicio(
+            codigo: 'SRV-000004',
+            estatus: EstatusDeServicio.suspendido,
+          ),
+        ],
+      );
+
+      expect(aviso, contains('1 servicio activo y 1 suspendido'));
+      expect(aviso, contains('no los termina ni les quita lo que cobran.'));
     });
 
     test('los SUSPENDIDOS se cuentan y se marcan cuál es cuál', () {
@@ -93,18 +129,42 @@ void main() {
     test('sólo suspendidos TAMBIÉN avisa, porque pueden volver a cobrar', () {
       // ⚠️ Esconder el aviso aquí escondería justo el caso que se pidió incluir. Y el
       // plural se cuida: «1 suspendido», no «1 suspendidos».
+      //
+      // 🔑 **Y LLEVA LA PALABRA «SERVICIO», porque va SOLO:** decía «Este cliente tiene 1
+      // suspendido», que no dice suspendido *qué*. En la frase mezclada —«2 servicios
+      // activos y 1 suspendido»— la palabra ya está dicha y repetirla sobra; aquí falta.
+      // Lo corrigió el dueño el 26-nov-2026.
       final aviso = avisoDeTerminarCliente(
         indicadores: indicadores(suspendidos: 1),
         servicios: [servicio(estatus: EstatusDeServicio.suspendido)],
       );
 
       expect(aviso, isNotNull);
-      expect(aviso, contains('1 suspendido'));
+      expect(aviso, contains('tiene 1 servicio suspendido'));
+      expect(aviso, isNot(contains('tiene 1 suspendido')));
 
       // Y NO ENUMERA EL LADO VACÍO: «0 servicios activos y 1 suspendido» es más largo y
       // dice lo mismo, y de paso pone un cero donde no hace falta ninguno.
       expect(aviso, isNot(contains('servicio activo')));
       expect(aviso, isNot(contains('0 servicios')));
+    });
+
+    test('y VARIOS suspendidos solos llevan la palabra en plural', () {
+      // El otro lado del mismo trozo: cuando los suspendidos van solos, la palabra es
+      // suya, y en plural es «servicios suspendidos».
+      final aviso = avisoDeTerminarCliente(
+        indicadores: indicadores(suspendidos: 2),
+        servicios: [
+          servicio(estatus: EstatusDeServicio.suspendido),
+          servicio(
+            codigo: 'SRV-000004',
+            estatus: EstatusDeServicio.suspendido,
+          ),
+        ],
+      );
+
+      expect(aviso, contains('tiene 2 servicios suspendidos'));
+      expect(aviso, isNot(contains('servicio activo')));
     });
 
     test('el dinero POR CERRAR se menciona con su fecha final', () {
@@ -223,7 +283,7 @@ void main() {
       expect(
         aviso,
         'Este cliente tiene 1 servicio activo, sin condiciones vigentes; '
-            'terminarlo no los termina ni les quita lo que cobran.\n'
+            'terminarlo no lo termina ni le quita lo que cobra.\n'
             '  · SRV-000003 · Vigilancia nocturna — activo — sin condiciones vigentes',
       );
 

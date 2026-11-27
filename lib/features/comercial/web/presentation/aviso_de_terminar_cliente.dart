@@ -116,11 +116,28 @@ String? avisoDeTerminarCliente({
 /// «Este cliente tiene 2 servicios activos y 1 suspendido por $54,000.00 MXN al mes;
 /// terminarlo no los termina.»
 String _laFrase(int activos, int suspendidos, IndicadoresDeCliente indicadores) {
-  final cuenta = <String>[
-    if (activos > 0) '$activos ${_plural(activos, 'servicio activo', 'servicios activos')}',
-    if (suspendidos > 0)
-      '$suspendidos ${_plural(suspendidos, 'suspendido', 'suspendidos')}',
-  ].join(' y ');
+  // ⚠️ LA PALABRA «SERVICIO» VA EN EL PRIMER TROZO Y NO SE REPITE: «2 servicios activos y
+  // 1 suspendido». Pero cuando los suspendidos van SOLOS, ese primer trozo es el suyo y le
+  // toca la palabra: decía «1 suspendido» a secas, y el dueño lo corrigió leyéndolo el
+  // 26-nov-2026. Por eso el trozo de los suspendidos cambia según si lleva algo delante.
+  final partes = <String>[];
+
+  if (activos > 0) {
+    partes.add(
+      '$activos ${_plural(activos, 'servicio activo', 'servicios activos')}',
+    );
+  }
+
+  if (suspendidos > 0) {
+    partes.add(
+      partes.isEmpty
+          ? '$suspendidos '
+                '${_plural(suspendidos, 'servicio suspendido', 'servicios suspendidos')}'
+          : '$suspendidos ${_plural(suspendidos, 'suspendido', 'suspendidos')}',
+    );
+  }
+
+  final cuenta = partes.join(' y ');
 
   // 🚫 VACÍO NO ES $0.00: una lista de importes vacía significa que no hay condiciones
   // vigentes, y decir «$0.00» afirmaría que el servicio no cobra nada, que es otra cosa.
@@ -134,8 +151,14 @@ String _laFrase(int activos, int suspendidos, IndicadoresDeCliente indicadores) 
       ? ' por ${indicadores.importeMensual.map((m) => m.enPantalla).join(' y ')} al mes'
       : ', sin condiciones vigentes';
 
-  return 'Este cliente tiene $cuenta$cola; terminarlo no los termina '
-      'ni les quita lo que cobran.';
+  // CONCORDANCIA: con UN servicio se dice «no lo termina ni le quita lo que cobra».
+  // El plural en un cliente con un solo servicio se lee como descuido, y un aviso que se
+  // lee como descuido es un aviso que se cree menos. Corregido por el dueño el 26-nov-2026.
+  final consecuencia = activos + suspendidos == 1
+      ? 'terminarlo no lo termina ni le quita lo que cobra'
+      : 'terminarlo no los termina ni les quita lo que cobran';
+
+  return 'Este cliente tiene $cuenta$cola; $consecuencia.';
 }
 
 /// `SRV-000003 · Vigilancia nocturna — activo — $54,000.00 MXN`

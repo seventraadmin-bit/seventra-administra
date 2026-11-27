@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/shell/apartados_web.dart' show CapacidadesDeModulo;
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
+import '../../../../core/estatus/tono_de_estatus.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../datos/cache_de_logotipos.dart';
 import '../datos/clientes_repositorio_http.dart';
@@ -569,12 +570,9 @@ class _ServiciosWebScreenState extends State<ServiciosWebScreen> {
       hoverColor: colors.accentSoftBg,
       rowVerticalPadding: AppSpacing.sm + AppSpacing.xxs,
       onRowTap: (s) => widget.alAbrirExpediente(s.id),
-      franjaDeLaFila: (s) => switch (s.estado) {
-        EstatusDeServicio.activo => colors.success,
-        EstatusDeServicio.suspendido => colors.warning,
-        EstatusDeServicio.terminado => colors.borderSubtle,
-        null => colors.borderSubtle,
-      },
+      // LA FRANJA SALE DEL MISMO TONO QUE LA INSIGNIA, igual que en el listado de
+      // clientes: dos `switch` sobre el mismo estatus acaban diciendo colores distintos.
+      franjaDeLaFila: (s) => colorDeLaFranjaDelEstatus(s.estado?.codigo, colors),
       emptyState: _vacio(),
       columns: [
         RisegColumn<ServicioEnLista>(
@@ -1115,26 +1113,17 @@ class _InsigniaDeEstatus extends StatelessWidget {
   final ServicioEnLista servicio;
 
   @override
-  Widget build(BuildContext context) => switch (servicio.estado) {
-    EstatusDeServicio.activo => const RisegStatusBadge(
-      label: 'Activo',
-      tone: RisegStatusTone.success,
-      icon: Icons.check_circle_outline,
-    ),
-    EstatusDeServicio.suspendido => const RisegStatusBadge(
-      label: 'Suspendido',
-      tone: RisegStatusTone.warning,
-      icon: Icons.pause_circle_outline,
-    ),
-    EstatusDeServicio.terminado => const RisegStatusBadge(
-      label: 'Terminado',
-      tone: RisegStatusTone.neutral,
-      icon: Icons.do_not_disturb_on_outlined,
-    ),
-    null => RisegStatusBadge(
-      label: servicio.estatus,
-      tone: RisegStatusTone.neutral,
-      icon: Icons.help_outline,
-    ),
-  };
+  Widget build(BuildContext context) {
+    // EL COLOR SALE DE `tonoDelEstatus`, el único sitio. Ver el comentario del listado de
+    // clientes: eran ocho `switch` y «Terminado» no salía igual en todos.
+    final tono = tonoDelEstatus(servicio.estado?.codigo);
+
+    return RisegStatusBadge(
+      // UN ESTATUS DESCONOCIDO SE ENSEÑA TAL CUAL: un `_ => 'Activo'` pintaría como
+      // activo un servicio que no lo está, que es la clase de error que nadie nota.
+      label: servicio.estado?.nombre ?? servicio.estatus,
+      tone: tono.tono,
+      icon: tono.icono,
+    );
+  }
 }

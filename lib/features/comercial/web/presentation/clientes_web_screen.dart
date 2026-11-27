@@ -12,6 +12,7 @@ import '../../../../core/archivos/elegir_logotipo.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
+import '../../../../core/estatus/tono_de_estatus.dart';
 import '../../../../core/error/rechazo_del_servidor.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
@@ -457,12 +458,10 @@ class _ClientesWebScreenState extends State<ClientesWebScreen> {
       rows: _visibles,
       hoverColor: colors.accentSoftBg,
       rowVerticalPadding: AppSpacing.sm + AppSpacing.xxs,
-      franjaDeLaFila: (c) => switch (c.cliente.estado) {
-        EstatusDeCliente.activo => colors.success,
-        EstatusDeCliente.suspendido => colors.warning,
-        EstatusDeCliente.terminado => colors.borderSubtle,
-        null => colors.borderSubtle,
-      },
+      // LA FRANJA SALE DEL MISMO TONO QUE LA INSIGNIA: eran dos `switch` distintos sobre
+      // el mismo estatus, y el día que uno cambiara la fila diría un color y su chip otro.
+      franjaDeLaFila: (c) =>
+          colorDeLaFranjaDelEstatus(c.cliente.estado?.codigo, colors),
       // CLIC EN LA FILA ABRE EL EXPEDIENTE, igual que en el escritorio. Hasta la entrega
       // anterior iba nulo a propósito —el expediente no existía, y `RisegTableBase`
       // documenta que sin `onRowTap` las filas no fingen ser botón—.
@@ -977,28 +976,20 @@ class _InsigniaDeEstatus extends StatelessWidget {
   final Cliente cliente;
 
   @override
-  Widget build(BuildContext context) => switch (cliente.estado) {
-    EstatusDeCliente.activo => const RisegStatusBadge(
-      label: 'Activo',
-      tone: RisegStatusTone.success,
-      icon: Icons.check_circle_outline,
-    ),
-    EstatusDeCliente.suspendido => const RisegStatusBadge(
-      label: 'Suspendido',
-      tone: RisegStatusTone.warning,
-      icon: Icons.pause_circle_outline,
-    ),
-    EstatusDeCliente.terminado => const RisegStatusBadge(
-      label: 'Terminado',
-      tone: RisegStatusTone.neutral,
-      icon: Icons.do_not_disturb_on_outlined,
-    ),
-    null => RisegStatusBadge(
-      label: cliente.estatus,
-      tone: RisegStatusTone.neutral,
-      icon: Icons.help_outline,
-    ),
-  };
+  Widget build(BuildContext context) {
+    // ⚠️ **EL COLOR SALE DE `tonoDelEstatus`, EL ÚNICO SITIO.** Aquí había un `switch`
+    // propio que pintaba «Terminado» de GRIS, y la Auditoría lo pintaba de ROJO: el dueño
+    // los vio distintos el 26-nov-2026. Eran OCHO sitios decidiendo lo mismo.
+    final tono = tonoDelEstatus(cliente.estado?.codigo);
+
+    return RisegStatusBadge(
+      // UN ESTATUS DESCONOCIDO SE ENSEÑA TAL CUAL, con su interrogación: un
+      // `_ => 'Activo'` pintaría como activo a un cliente que no lo está.
+      label: cliente.estado?.nombre ?? cliente.estatus,
+      tone: tono.tono,
+      icon: tono.icono,
+    );
+  }
 }
 
 // ===========================================================================

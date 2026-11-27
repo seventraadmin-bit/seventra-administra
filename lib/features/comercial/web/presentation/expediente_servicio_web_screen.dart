@@ -13,6 +13,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/error/rechazo_del_servidor.dart';
 import '../../../../core/error/result.dart';
+import '../../../../core/estatus/tono_de_estatus.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
@@ -670,19 +671,14 @@ class _ExpedienteServicioWebScreenState
         null => null,
       },
       insignias: [
+        // EL TONO Y EL ÍCONO SALEN DE `tonoDelEstatus`, el único sitio. Aquí había DOS
+        // `switch` —uno para el color y otro para el ícono— sobre el mismo estatus, que
+        // es la misma decisión escrita dos veces en el mismo widget.
         if (estado != null)
           RisegStatusBadge(
             label: estado.nombre,
-            tone: switch (estado) {
-              EstatusDeServicio.activo => RisegStatusTone.success,
-              EstatusDeServicio.suspendido => RisegStatusTone.warning,
-              EstatusDeServicio.terminado => RisegStatusTone.neutral,
-            },
-            icon: switch (estado) {
-              EstatusDeServicio.activo => Icons.check_circle_outline,
-              EstatusDeServicio.suspendido => Icons.pause_circle_outline,
-              EstatusDeServicio.terminado => Icons.flag_outlined,
-            },
+            tone: tonoDelEstatus(estado.codigo).tono,
+            icon: tonoDelEstatus(estado.codigo).icono,
           ),
         if (temporal != null) temporal.pintar(),
       ],
@@ -1474,7 +1470,9 @@ class _ExpedienteServicioWebScreenState
 
         RisegFeedback.showSuccess(
           context,
-          'El servicio quedó en ${elegido.nombre.toLowerCase()}.',
+          // 🚫 SIN «EN», igual que en el cliente: el estatus es un adjetivo del servicio,
+          // no un sitio donde se queda. Dueño, 26-nov-2026.
+          'El servicio quedó ${elegido.nombre.toLowerCase()}.',
         );
       },
       failure: (f) {

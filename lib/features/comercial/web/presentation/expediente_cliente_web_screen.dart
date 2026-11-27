@@ -14,6 +14,7 @@ import '../../../../core/direcciones/seccion_de_domicilio.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/error/rechazo_del_servidor.dart';
+import '../../../../core/estatus/tono_de_estatus.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
@@ -229,6 +230,14 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
   /// cabe en el diálogo y basta para que la decisión sea informada; lo que no quepa se dice
   /// con **«y N más»**, porque una lista acotada que no lo diga se lee como completa.
   static const _cuantosServiciosEnElAviso = 10;
+
+  /// **La única consecuencia de dejar a un cliente fuera de «Activo».**
+  ///
+  /// Vive aquí y no dentro del `switch` porque **sale por los dos caminos** —con aviso de
+  /// D-88 y sin él—, y dos copias del mismo párrafo acaban diciéndolo distinto.
+  static const _noAdmiteServiciosNuevos =
+      'Mientras el cliente no esté activo no se le pueden crear servicios nuevos. '
+      'Los que ya tiene se siguen pudiendo editar.';
 
   /// Los servicios de este cliente. **Nulo es «todavía no llegaron»** y vacío «no tiene».
   List<ServicioEnLista>? _servicios;
@@ -783,15 +792,14 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
                   spacing: AppSpacing.xs,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    // EL MISMO ÚNICO SITIO que la insignia del cliente. Y **sin ícono a
+                    // propósito**: esta insignia va en una fila estrecha de la tarjeta,
+                    // donde el ícono roba el ancho del nombre del servicio. Lo que se
+                    // unificó es el TONO, que es lo que se veía distinto.
                     if (s.estado case final e?)
                       RisegStatusBadge(
                         label: e.nombre,
-                        tone: switch (e) {
-                          EstatusDeServicio.activo => RisegStatusTone.success,
-                          EstatusDeServicio.suspendido =>
-                            RisegStatusTone.warning,
-                          EstatusDeServicio.terminado => RisegStatusTone.neutral,
-                        },
+                        tone: tonoDelEstatus(e.codigo).tono,
                       ),
                     // LA MISMA INSIGNIA TEMPORAL QUE EL LISTADO Y EL EXPEDIENTE, del
                     // mismo sitio: «Termina el…» a treinta días, y en un terminado
@@ -1268,13 +1276,16 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
       errorMotivoRequerido:
           'Falta el motivo. Queda en la bitácora con el estatus anterior y el nuevo.',
       advertencia: switch ((elegido, aviso)) {
-        // EL AVISO DE D-88 MANDA CUANDO LO HAY: dice lo mismo que el genérico —no hay
-        // cascada— y además CON NÚMEROS, así que poner los dos sería decirlo dos veces.
-        (_, final a?) => a,
         (EstatusDeCliente.activo, _) => null,
-        _ =>
-          'Mientras el cliente no esté activo no se le pueden crear servicios '
-              'nuevos. Los que ya tiene se siguen pudiendo editar.',
+
+        // ⚠️ **SALEN LOS DOS, Y EL DE D-88 PRIMERO.** Lo había escrito como si el aviso
+        // de D-88 reemplazara al de siempre «porque dicen lo mismo», y NO DICEN LO MISMO:
+        // el de D-88 dice qué le **sigue** cobrando y el de siempre dice qué **ya no se
+        // podrá** hacer. Lo que se perdía al taparlo era la única consecuencia que el
+        // estatus sí tiene. Lo encontró el dueño en pantalla el 26-nov-2026.
+        (_, final a?) => '$a\n\n$_noAdmiteServiciosNuevos',
+
+        _ => _noAdmiteServiciosNuevos,
       },
     );
 
@@ -1300,7 +1311,9 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
 
         RisegFeedback.showSuccess(
           context,
-          'El cliente quedó en ${elegido.nombre.toLowerCase()}.',
+          // 🚫 SIN «EN»: el estatus es un adjetivo del cliente, no un sitio donde se
+          // queda. «Quedó en activo» es la plantilla asomando. Dueño, 26-nov-2026.
+          'El cliente quedó ${elegido.nombre.toLowerCase()}.',
         );
       },
       failure: (f) {
@@ -1499,28 +1512,19 @@ class _InsigniaDeEstatusDeLaFicha extends StatelessWidget {
   final Cliente cliente;
 
   @override
-  Widget build(BuildContext context) => switch (cliente.estado) {
-    EstatusDeCliente.activo => const RisegStatusBadge(
-      label: 'Activo',
-      tone: RisegStatusTone.success,
-      icon: Icons.check_circle_outline,
-    ),
-    EstatusDeCliente.suspendido => const RisegStatusBadge(
-      label: 'Suspendido',
-      tone: RisegStatusTone.warning,
-      icon: Icons.pause_circle_outline,
-    ),
-    EstatusDeCliente.terminado => const RisegStatusBadge(
-      label: 'Terminado',
-      tone: RisegStatusTone.neutral,
-      icon: Icons.do_not_disturb_on_outlined,
-    ),
-    null => RisegStatusBadge(
-      label: cliente.estatus,
-      tone: RisegStatusTone.neutral,
-      icon: Icons.help_outline,
-    ),
-  };
+  Widget build(BuildContext context) {
+    // 🔑 **ÉSTA ES LA INSIGNIA QUE EL DUEÑO COMPARÓ CON LA AUDITORÍA** el 26-nov-2026:
+    // aquí «Terminado» salía gris y allá rojo. El color sale de `tonoDelEstatus`, que es
+    // el único sitio desde hoy.
+    final tono = tonoDelEstatus(cliente.estado?.codigo);
+
+    return RisegStatusBadge(
+      // UN ESTATUS DESCONOCIDO SE ENSEÑA TAL CUAL, igual que en el listado.
+      label: cliente.estado?.nombre ?? cliente.estatus,
+      tone: tono.tono,
+      icon: tono.icono,
+    );
+  }
 }
 
 // ===========================================================================

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
+import '../../../../core/estatus/tono_de_estatus.dart';
 import '../datos/usuarios_repositorio_http.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../modelos/evento_de_auditoria.dart';
@@ -464,7 +465,12 @@ class _Valor extends StatelessWidget {
     // UN ESTADO ES UN CHIP CON COLOR E ÍCONO. El ícono no es decoración: quien no
     // distingue verde de gris sigue viendo la diferencia.
     if (valor.forma == FormaDeValor.estado) {
-      final tono = _tonoDe(valor.estadoCrudo);
+      // ⚠️ **EL TONO SALE DE `tonoDelEstatus`, QUE ES EL ÚNICO SITIO.** Aquí vivía un
+      // `switch` propio, y por eso «Terminado» salía ROJO aquí y GRIS en la ficha del
+      // cliente: lo vio el dueño el 26-nov-2026. Esta pantalla es la que obliga a que el
+      // único sitio reciba el **código** y no una enumeración: lo que llega aquí es el
+      // `status` del JSON de un registro guardado.
+      final tono = tonoDelEstatus(valor.estadoCrudo);
 
       return Opacity(
         opacity: tachado ? 0.55 : 1,
@@ -485,48 +491,4 @@ class _Valor extends StatelessWidget {
     );
   }
 
-  /// **Un estado desconocido NO se pinta de verde.** Sale neutro con un ícono de
-  /// interrogación: inventarle un color diría algo que no se sabe.
-  static ({RisegStatusTone tono, IconData icono}) _tonoDe(String? estado) =>
-      switch (estado) {
-        'activa' => (
-          tono: RisegStatusTone.success,
-          icono: Icons.check_circle_outline,
-        ),
-        'inactiva' => (
-          tono: RisegStatusTone.neutral,
-          icono: Icons.remove_circle_outline,
-        ),
-        'revocada' => (tono: RisegStatusTone.error, icono: Icons.block_outlined),
-        'draft' => (tono: RisegStatusTone.warning, icono: Icons.edit_outlined),
-
-        // ⚠️ LOS CÓDIGOS EN INGLÉS DE COMERCIAL FALTABAN, y el respaldo los pintaba grises
-        // con un signo de interrogación: un cliente ACTIVO se veía igual que un estado
-        // desconocido. El chip existe justamente «para que quien no distinga verde de gris
-        // siga viendo la diferencia», y sin estas líneas no distinguía nada.
-        'active' || 'vigente' => (
-          tono: RisegStatusTone.success,
-          icono: Icons.check_circle_outline,
-        ),
-        'suspended' => (
-          tono: RisegStatusTone.warning,
-          icono: Icons.pause_circle_outline,
-        ),
-
-        // TERMINADO ES ROJO Y ARCHIVADO ES GRIS, y no es decoración: terminar una relación
-        // comercial es una decisión con consecuencias, retirar de circulación una razón
-        // social o un portal es mantenimiento.
-        'terminated' => (
-          tono: RisegStatusTone.error,
-          icono: Icons.cancel_outlined,
-        ),
-        'archived' || 'retired' || 'sustituido' || 'desvinculado' => (
-          tono: RisegStatusTone.neutral,
-          icono: Icons.inventory_2_outlined,
-        ),
-
-        // El respaldo SE QUEDA, y aquí sí es correcto: `status` llega del JSON del
-        // registro, así que no es una enumeración cerrada del lado de esta pantalla.
-        _ => (tono: RisegStatusTone.neutral, icono: Icons.help_outline),
-      };
 }

@@ -1063,6 +1063,75 @@ void main() {
       );
     });
 
+    test('🚫 NINGÚN título junta DOS PREPOSICIONES: ni «de el» ni «a el»', () {
+      // ⚠️ **ES UNA PROPIEDAD, NO UN CASO.** El título se compone de **verbo + artículo**, y
+      // los dos catálogos crecen por separado: un verbo nuevo que acabe en «de» o en «a»
+      // —«Dio acceso a», «Asignó a»— se rompe contra CUALQUIERA de los artículos
+      // masculinos, y una prueba por caso no lo vería. Así que se recorren las 35 acciones
+      // contra las 53 entidades.
+      //
+      // 🔑 **Y ESTO APARECIÓ POR UN ARREGLO DEL SERVIDOR.** El defecto llevaba meses
+      // escrito —«Cambió el estado **de el** portal»— y era invisible porque **ningún**
+      // evento de cambio de estado traía nombre: todos caían en «de un portal», que lee
+      // bien. El 26-nov-2026 el servidor empezó a guardar el nombre para decir **de cuál**,
+      // y la frase se destapó. El dueño pidió cubrir «a el» a la vez, aunque hoy ningún
+      // verbo acabe en «a»: el día que entre uno, esto falla antes de llegar a pantalla.
+      final mal = <String>[];
+
+      for (final accion in acciones) {
+        for (final entidad in entidades) {
+          final titulo = pelado.titulo(
+            evento(entidad: entidad, accion: accion, despues: '{"name":"Algo"}'),
+          );
+
+          if (titulo.contains(' de el ') || titulo.contains(' a el ')) {
+            mal.add('$accion · $entidad → «$titulo»');
+          }
+        }
+      }
+
+      expect(
+        mal,
+        isEmpty,
+        reason:
+            'Estos títulos juntan dos preposiciones. Se contraen en '
+            'AuditoriaLegible._contraer: ${mal.join(' | ')}',
+      );
+
+      // ⚠️ **FALSIFICADA el 26-nov-2026**, que es lo que hace que esto valga: al desarmar
+      // `_contraer` esta prueba cayó con **ocho** títulos, y entre ellos salió `role_changed`
+      // —«Cambió el rol de el permiso de organización»—, el **segundo** verbo que acaba en
+      // preposición y que yo no había mirado. Un caso suelto habría arreglado uno y dejado
+      // el otro.
+    });
+
+    test('y la contracción NO se pasa con «la», que no se contrae', () {
+      // La otra mitad: un `replaceAll` descuidado diría «Cambió el estado dela línea» o
+      // «del línea comercial». Se afirma sobre un femenino y sobre un plural.
+      expect(
+        pelado.titulo(
+          evento(
+            entidad: 'service_commercial_line',
+            accion: 'status_changed',
+            despues: '{"name":"Vigilante nocturno"}',
+          ),
+        ),
+        'Cambió el estado de la línea comercial Vigilante nocturno',
+      );
+
+      // Y UN VERBO QUE NO ACABA EN PREPOSICIÓN tampoco se toca.
+      expect(
+        pelado.titulo(
+          evento(
+            entidad: 'client_portal',
+            accion: 'created',
+            despues: '{"name":"SAT"}',
+          ),
+        ),
+        'Creó el portal SAT',
+      );
+    });
+
     test('cada CÓDIGO DE ESTADO se dice en español', () {
       final sinTraducir = estados
           .where((e) => !AuditoriaLegible.tieneEstado(e))
@@ -1169,6 +1238,78 @@ void main() {
         pelado.titulo(evento(entidad: 'client_portal', accion: 'secret_revealed')),
         'Mostró la contraseña de un portal',
       );
+    });
+
+    test('🚫 y CAMBIAR EL ESTADO dice «DEL portal», no «de el portal»', () {
+      // ⚠️ **DEFECTO QUE LLEVABA MESES ESCRITO Y NO SE PODÍA VER.** El verbo es «Cambió el
+      // estado **de**» y el objeto determinado es «**el** portal», así que en cuanto el
+      // evento trajo nombre la frase salió «de el portal». No se veía antes porque
+      // **ningún** evento de cambio de estado llevaba nombre: todos caían en el camino del
+      // indeterminado, que lee bien. Apareció el 26-nov-2026, al arreglar el payload del
+      // servidor para que la bitácora dijera **de cuál** portal.
+      expect(
+        pelado.titulo(
+          evento(
+            entidad: 'client_portal',
+            accion: 'status_changed',
+            antes: '{"status":"active"}',
+            despues: '{"status":"archived","name":"SAT"}',
+          ),
+        ),
+        'Cambió el estado del portal SAT',
+      );
+    });
+
+    test('y SIN nombre sigue diciendo «de un portal» —las filas viejas—', () {
+      // La otra mitad, y no es redundante: la bitácora es append-only, así que las filas
+      // escritas antes de hoy **nunca** van a tener nombre y este camino se va a seguir
+      // leyendo siempre. Un arreglo que lo rompiera dejaría «Cambió el estado de» a secas.
+      expect(
+        pelado.titulo(
+          evento(
+            entidad: 'client_portal',
+            accion: 'status_changed',
+            antes: '{"status":"active"}',
+            despues: '{"status":"archived"}',
+          ),
+        ),
+        'Cambió el estado de un portal',
+      );
+    });
+
+    test('los otros tres eventos que el servidor arregló también se leen', () {
+      // Los cuatro sitios del punto 4 de la segunda ronda, cada uno con su artículo: dos
+      // en masculino —que contraen— y dos que no. Una sola de las cuatro dejaría las otras
+      // tres sin medir, y el femenino es el que prueba que la contracción NO se pasa.
+      const esperado = {
+        'client_contact': (
+          'Cambió el estado del contacto Lorena Ibarra',
+          '{"is_primary":false,"name":"Lorena Ibarra"}',
+        ),
+        'service_commercial_line': (
+          'Cambió el estado de la línea comercial Vigilante nocturno',
+          '{"status":"active","name":"Vigilante nocturno"}',
+        ),
+        'subscription': (
+          // 🔑 ÉSTA NO LLEVA NOMBRE, LLEVA CÓDIGO: una línea de suscripción no tiene
+          // nombre —su identidad es el producto—, y el respaldo del título es `code`.
+          'Cambió el estado de la línea de suscripción administra',
+          '{"status":"restricted","code":"administra"}',
+        ),
+      };
+
+      for (final entrada in esperado.entries) {
+        expect(
+          pelado.titulo(
+            evento(
+              entidad: entrada.key,
+              accion: 'status_changed',
+              despues: entrada.value.$2,
+            ),
+          ),
+          entrada.value.$1,
+        );
+      }
     });
 
     test('🚫 la LLAVE DE CIFRADO no se pinta nunca, ni traducida', () {
