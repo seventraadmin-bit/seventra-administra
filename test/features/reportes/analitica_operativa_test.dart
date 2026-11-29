@@ -218,8 +218,19 @@ void main() {
     // (`ResumenFinancieroController`) arrancan siempre en el mes actual;
     // fijar un mes del pasado haría que la prueba de paridad comparara
     // rangos distintos y pasara por accidente.
+    //
+    // ⚠️ **Y EL FIN DEL RANGO ES EL FINAL REAL DEL DÍA**, como lo arma el
+    // controlador con `finConHora`. Decía `DateTime(y, m + 1, 0)` —el último
+    // día **a las 00:00**—, que es un rango que ese controlador **nunca
+    // construye**: una prueba de paridad que compara contra un rango distinto
+    // del real puede pasar por casualidad. Aquí no rompía nada porque su dato
+    // está en el día 2, pero es la misma forma que falló el 29-nov-2026 en
+    // `dashboard_agenda_documentos_pendientes_test` (D-90).
     final hoy = DateTime.now();
-    final rango = RangoPeriodo(inicio: DateTime(hoy.year, hoy.month, 1), fin: DateTime(hoy.year, hoy.month + 1, 0));
+    final rango = RangoPeriodo(
+      inicio: DateTime(hoy.year, hoy.month, 1),
+      fin: DateTime(hoy.year, hoy.month + 1, 0, 23, 59, 59, 999),
+    );
     final fechaDentro = DateTime(hoy.year, hoy.month, 2, 10);
 
     Future<void> ingreso(int monto, DateTime fecha) async {

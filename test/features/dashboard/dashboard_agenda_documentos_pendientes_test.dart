@@ -144,9 +144,26 @@ void main() {
 
     // La Agenda tiene que estar mirando el mes del documento para verlo: es
     // una vista mensual, y ese es justamente el desfase que NO es un bug.
+    //
+    // ⚠️ **EL RANGO TERMINA AL FINAL REAL DEL DÍA, Y NO A SU MEDIANOCHE.**
+    // `DateTime(y, m + 1, 0)` es el último día del mes **a las 00:00**, así que
+    // un documento fechado ese mismo día a cualquier hora cae FUERA. Esta
+    // prueba pasó durante meses por casualidad del calendario y falló el
+    // **29-nov-2026**, el día en que `hoy − 60` dio **30-sep**, el último día
+    // de septiembre. No era un defecto del producto: la app arma sus rangos
+    // con `finConHora` —`23, 59, 59, 999`— precisamente por esto, y era esta
+    // prueba la que lo armaba a mano y mal.
     await container.read(agendaControllerProvider.notifier).aplicarFiltros(
           rangoInicio: DateTime(fechaVencida.year, fechaVencida.month, 1),
-          rangoFin: DateTime(fechaVencida.year, fechaVencida.month + 1, 0),
+          rangoFin: DateTime(
+            fechaVencida.year,
+            fechaVencida.month + 1,
+            0,
+            23,
+            59,
+            59,
+            999,
+          ),
         );
     await _esperarHasta(() => alertaDashboard() == 1 && notificaciones() == 1);
 
