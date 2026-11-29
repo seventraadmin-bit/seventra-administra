@@ -109,21 +109,40 @@ class AuditoriaLegible {
   /// lo que tiene que pasar es que se lea bien, no que alguien vea «a el contrato» en
   /// pantalla y haya que arreglarlo otra vez. `_contraccionesSeEscribenBien` lo vigila.
   ///
+  /// ⚠️ **Y EL OBJETO PUEDE TRAER SU PROPIA PREPOSICIÓN.** Tres la traen —«al cliente», «al
+  /// empleado», «a la persona»— y **no es un descuido**: existe para los verbos que la piden,
+  /// donde «Dio de baja **al** empleado Juan» se lee bien y «Dio de baja **el** empleado» no.
+  /// Pero con un verbo que ya acaba en preposición salían **dos seguidas**: «Cambió el estado
+  /// **de al** cliente». Así que la preposición se decide una sola vez, y **manda la del
+  /// verbo**: es la que la frase necesita, y la del objeto sólo es el valor por omisión para
+  /// los verbos que no llevan ninguna.
+  ///
   /// `de los`, `de las`, `de la` y `a la` **no se contraen**: sólo con `el`.
   static String _contraer(String verbo, String objeto) {
-    if (!objeto.startsWith('el ')) return '$verbo $objeto';
+    // 1 · Separar la preposición que trae el objeto, si trae alguna.
+    final (String suya, String resto) = switch (objeto) {
+      _ when objeto.startsWith('a la ') => ('a', objeto.substring(2)),
+      _ when objeto.startsWith('al ') => ('a', 'el ${objeto.substring(3)}'),
+      _ => ('', objeto),
+    };
 
-    final cuerpo = objeto.substring(3);
+    // 2 · La del verbo manda; si no tiene, se usa la del objeto.
+    final (String cuerpoDelVerbo, String preposicion) = switch (verbo) {
+      _ when verbo.endsWith(' de') => (verbo.substring(0, verbo.length - 3), 'de'),
+      _ when verbo.endsWith(' a') => (verbo.substring(0, verbo.length - 2), 'a'),
+      _ => (verbo, suya),
+    };
 
-    if (verbo.endsWith(' de')) {
-      return '${verbo.substring(0, verbo.length - 3)} del $cuerpo';
-    }
+    if (preposicion.isEmpty) return '$verbo $resto';
 
-    if (verbo.endsWith(' a')) {
-      return '${verbo.substring(0, verbo.length - 2)} al $cuerpo';
-    }
+    // 3 · Y las dos contracciones del español, que sólo ocurren con «el».
+    final conPreposicion = switch ((preposicion, resto.startsWith('el '))) {
+      ('de', true) => 'del ${resto.substring(3)}',
+      ('a', true) => 'al ${resto.substring(3)}',
+      _ => '$preposicion $resto',
+    };
 
-    return '$verbo $objeto';
+    return '$cuerpoDelVerbo $conPreposicion';
   }
 
   /// Las frases que no se construyen con «verbo + el objeto».
@@ -232,7 +251,21 @@ class AuditoriaLegible {
     //
     // Y ES CONDICIONAL A PROPÓSITO: la empresa tiene nombre y no tiene código, así que
     // un formato fijo dejaría un « · » colgando.
-    final nombre = _texto(despues['name']) ?? _texto(antes['name']);
+    // ⚠️ **`commercial_name` Y `legal_name` TAMBIÉN SON EL NOMBRE**, y faltaban: el dueño vio
+    // el 29-nov-2026 «Cambió el estado de un cliente». El servidor empezó ese día a escribir
+    // el identificador en todo cambio de estado, y el del **cliente** es su **nombre
+    // comercial** —así se llama en ese dominio— mientras el de una **razón social** es su
+    // **razón social**. 🚫 **Y no se arregló al revés —duplicándolo en una clave `name`—**
+    // porque eso dejaría dos claves con el mismo dato dentro del mismo payload, que es un
+    // sitio más donde pueden discrepar. El servidor las declara en `AuditIdentifierKeys`.
+    final nombre =
+        _texto(despues['name']) ??
+        _texto(antes['name']) ??
+        _texto(despues['commercial_name']) ??
+        _texto(antes['commercial_name']) ??
+        _texto(despues['legal_name']) ??
+        _texto(antes['legal_name']);
+
     final codigo = _texto(despues['code']) ?? _texto(antes['code']);
 
     if (codigo != null && nombre != null) return '$codigo · $nombre';

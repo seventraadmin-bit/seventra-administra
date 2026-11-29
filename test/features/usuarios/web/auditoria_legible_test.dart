@@ -1076,6 +1076,16 @@ void main() {
       // bien. El 26-nov-2026 el servidor empezó a guardar el nombre para decir **de cuál**,
       // y la frase se destapó. El dueño pidió cubrir «a el» a la vez, aunque hoy ningún
       // verbo acabe en «a»: el día que entre uno, esto falla antes de llegar a pantalla.
+      // ⚠️ **NO BASTA CON BUSCAR «de el»**, y lo aprendí el 29-nov-2026: tres sustantivos
+      // traen su propia preposición —«al cliente», «al empleado», «a la persona»— porque otros
+      // verbos la piden, así que lo que salía era «Cambió el estado **de al** cliente». Un
+      // candado que buscara sólo «de el» habría dado verde sobre eso. Lo que se niega es la
+      // CLASE: dos preposiciones seguidas, en cualquiera de sus formas.
+      //
+      // 🚫 Y no se puede negar «de la», que es correcto —«el estado de la línea comercial»—:
+      // la lista de la derecha son sólo las que nunca pueden seguir a una preposición.
+      final dosPreposiciones = RegExp(r' (?:de|a) (?:a|al|de|del|el) ');
+
       final mal = <String>[];
 
       for (final accion in acciones) {
@@ -1084,7 +1094,7 @@ void main() {
             evento(entidad: entidad, accion: accion, despues: '{"name":"Algo"}'),
           );
 
-          if (titulo.contains(' de el ') || titulo.contains(' a el ')) {
+          if (dosPreposiciones.hasMatch(titulo)) {
             mal.add('$accion · $entidad → «$titulo»');
           }
         }
@@ -1103,6 +1113,85 @@ void main() {
       // —«Cambió el rol de el permiso de organización»—, el **segundo** verbo que acaba en
       // preposición y que yo no había mirado. Un caso suelto habría arreglado uno y dejado
       // el otro.
+    });
+
+    test('🚫 y el CLIENTE, que trae su propia preposición, dice «del cliente»', () {
+      // El caso exacto que el 26-nov se me escapó **aunque esta misma prueba corría**: el
+      // sustantivo del cliente es «al cliente» —con la `a` dentro, porque «Creó al cliente»
+      // se lee mejor—, así que el título salía «Cambió el estado DE AL cliente». La regla no
+      // es quitarle la preposición al sustantivo: es que **manda la del verbo**.
+      expect(
+        pelado.titulo(
+          evento(
+            entidad: 'client',
+            accion: 'status_changed',
+            antes: '{"status":"active","commercial_name":"Tikal","code":"CLI-000001"}',
+            despues: '{"status":"terminated","commercial_name":"Tikal","code":"CLI-000001"}',
+          ),
+        ),
+        'Cambió el estado del cliente CLI-000001 · Tikal',
+      );
+
+      // Y UN VERBO SIN PREPOSICIÓN SIGUE USANDO LA DEL SUSTANTIVO, que es para lo que está:
+      // «Creó el cliente» sería una regresión de calidad en todos los demás eventos.
+      expect(
+        pelado.titulo(
+          evento(
+            entidad: 'client',
+            accion: 'created',
+            despues: '{"commercial_name":"Tikal","code":"CLI-000001"}',
+          ),
+        ),
+        'Creó al cliente CLI-000001 · Tikal',
+      );
+    });
+
+    test('el SERVICIO dice su folio y su nombre, y la RAZÓN SOCIAL la suya', () {
+      // Los dos títulos que el dueño va a re-confirmar en pantalla, y el tercero que salió
+      // del mismo barrido. 🔑 `commercial_name` y `legal_name` **también son el nombre**: así
+      // se llaman en sus dominios, y el servidor los declara en `AuditIdentifierKeys`.
+      expect(
+        pelado.titulo(
+          evento(
+            entidad: 'service',
+            accion: 'status_changed',
+            antes: '{"status":"active","code":"SRV-000003","name":"Vigilancia nocturna"}',
+            despues:
+                '{"status":"suspended","code":"SRV-000003","name":"Vigilancia nocturna"}',
+          ),
+        ),
+        'Cambió el estado del servicio SRV-000003 · Vigilancia nocturna',
+      );
+
+      expect(
+        pelado.titulo(
+          evento(
+            entidad: 'fiscal_entity',
+            accion: 'status_changed',
+            antes: '{"status":"active","legal_name":"Corporativo Tikal SA de CV"}',
+            despues: '{"status":"archived","legal_name":"Corporativo Tikal SA de CV"}',
+          ),
+        ),
+        'Cambió el estado de la entidad fiscal Corporativo Tikal SA de CV',
+      );
+    });
+
+    test('⚠️ y el identificador NO se pinta en el detalle, porque no cambió', () {
+      // 🔑 **ES LA OTRA MITAD DE LA DECISIÓN, y la razón de que el servidor lo escriba en los
+      // DOS lados.** Si fuera sólo en el `after`, la pantalla lo pintaría como si lo hubieran
+      // cambiado: el detalle muestra «sólo lo que cambió» comparando los dos lados, y un
+      // valor presente en uno y ausente en el otro ES un cambio para esa comparación.
+      final campos = pelado.campos(
+        evento(
+          entidad: 'service',
+          accion: 'status_changed',
+          antes: '{"status":"active","code":"SRV-000003","name":"Vigilancia nocturna"}',
+          despues: '{"status":"suspended","code":"SRV-000003","name":"Vigilancia nocturna"}',
+        ),
+      );
+
+      // SÓLO EL ESTADO, que es lo único que cambió.
+      expect(campos.map((c) => c.etiqueta), ['Estado']);
     });
 
     test('y la contracción NO se pasa con «la», que no se contrae', () {
