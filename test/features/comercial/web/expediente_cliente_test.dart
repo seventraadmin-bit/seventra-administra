@@ -95,6 +95,9 @@ void main() {
     String id = '0193f0a0-0000-7000-8000-0000000000a1',
     String estatus = 'active',
     String? termino,
+    /// C5 · cuánta gente trabaja hoy en él. **Nulo no manda el campo**, igual que el
+    /// indicador del cliente.
+    int? personal,
   }) => {
     'id': id,
     'clientId': clienteId,
@@ -109,6 +112,7 @@ void main() {
     'clientHasLogo': false,
     'clientLogoFileId': null,
     'location': 'Naucalpan, Estado de México',
+    if (personal != null) 'assignedStaff': personal,
   };
 
   /// Un cuerpo de error **con la forma que el servidor manda de verdad**.
@@ -185,13 +189,17 @@ void main() {
   );
 
   /// El cliente HTTP con la bitácora. **Responde por RUTA**, que es lo que hace legible
-  /// una pantalla que pide cinco cosas a la vez.
+  /// una pantalla que pide **seis** cosas a la vez.
   Future<(ApiClientAutenticado, List<_Pedida>)> cliente({
     Map<String, Object?>? datos,
     Map<String, Object?>? domicilio,
     List<Map<String, Object?>> entidades = const [],
     List<Map<String, Object?>> servicios = const [],
+    List<Map<String, Object?>> contactos = const [],
     List<Monto> importes = const [],
+    /// Cuánta gente trabaja hoy en sus servicios. **`null` NO MANDA EL CAMPO**, que es
+    /// cómo llega sin el permiso de Personal — y también de un servidor más viejo.
+    int? personalAsignado,
     /// Lo que va en `closingAmount`. **`null` NO MANDA EL CAMPO**, que es cómo se prueba
     /// un servidor más viejo que esta build de la web.
     List<Map<String, Object?>>? porCerrar = const [],
@@ -234,6 +242,7 @@ void main() {
             jsonEncode({
               'activeServices': 3,
               'suspendedServices': 1,
+              if (personalAsignado != null) 'assignedStaff': personalAsignado,
               'monthlyAmount': [
                 for (final m in importes)
                   {'currency': m.moneda, 'totalMinor': m.menores},
@@ -246,6 +255,13 @@ void main() {
 
         if (ruta.endsWith('/fiscal-entities')) {
           return http.Response(jsonEncode(entidades), 200);
+        }
+
+        // C5 · LOS CONTACTOS, para la lista de correos de cobranza. Vacía por omisión, que
+        // es el caso de las pruebas que miden otra cosa: la tarjeta dice entonces que
+        // ninguno tiene correo, que es verdad y no estorba.
+        if (ruta.endsWith('/contacts')) {
+          return http.Response(jsonEncode(contactos), 200);
         }
 
         // LOS SERVICIOS DE ESTE CLIENTE, para la tarjeta de su expediente.
@@ -328,6 +344,11 @@ void main() {
     /// C4 · si esta persona puede ver los portales. **Por omisión no**, que es la línea
     /// base: los tres códigos son protegidos y el Maestro no los hereda.
     bool puedeVerPortales = false,
+    /// C5 · los contactos, de donde sale la lista de correos de cobranza ([D-91]).
+    List<Map<String, Object?>> contactos = const [],
+    /// C5 · cuánta gente trabaja hoy en sus servicios ([D-92]). **Nulo no manda el
+    /// campo**, que es cómo llega sin el permiso de Personal.
+    int? personalAsignado,
   }) async {
     ventanaAlta(tester);
 
@@ -336,7 +357,9 @@ void main() {
       domicilio: domicilio,
       entidades: entidades,
       servicios: servicios,
+      contactos: contactos,
       importes: importes,
+      personalAsignado: personalAsignado,
       porCerrar: porCerrar,
       responder: responder,
     );
@@ -569,6 +592,66 @@ void main() {
       expect(r.abiertos, ['0193f0a0-0000-7000-8000-0000000000a1']);
     });
 
+    /// **CADA FILA DICE CUÁNTA GENTE TIENE** ([D-92], la segunda mitad de la deuda).
+    ///
+    /// Es el «N personas» de la fila del escritorio, con **la misma redacción** que el
+    /// listado de clientes y el de servicios: sale del modelo, no de cada pantalla.
+    testWidgets('C5 · cada fila de servicio dice cuánta gente tiene', (
+      tester,
+    ) async {
+      await montar(
+        tester,
+        conSusServicios: true,
+        servicios: [
+          unServicio(
+            codigo: 'SRV-000001',
+            nombre: 'Sportium Satélite',
+            personal: 3,
+          ),
+          unServicio(
+            codigo: 'SRV-000002',
+            nombre: 'Sportium Interlomas',
+            id: '0193f0a0-0000-7000-8000-0000000000a2',
+            personal: 1,
+          ),
+          unServicio(
+            codigo: 'SRV-000003',
+            nombre: 'Sportium Coapa',
+            id: '0193f0a0-0000-7000-8000-0000000000a3',
+            personal: 0,
+          ),
+        ],
+      );
+
+      expect(find.text('3 personas'), findsOneWidget);
+
+      // EL SINGULAR, que es el borde que se le nota a cualquiera.
+      expect(find.text('1 persona'), findsOneWidget);
+
+      // Y EL CERO SE DICE CON PALABRAS: «0 personas» se lee como un dato dudoso.
+      expect(find.text('Sin personal asignado'), findsOneWidget);
+    });
+
+    /// 🚫 **EN LA FILA, NULO NO PINTA NADA — y es deliberado.**
+    ///
+    /// Lo explica el indicador de la cabecera, **una vez**. Repetir «no se puede mostrar»
+    /// en cada renglón llenaría la tarjeta de una frase que no es del servicio.
+    testWidgets('C5 · sin poder contarla, la fila no inventa un cero', (
+      tester,
+    ) async {
+      await montar(
+        tester,
+        conSusServicios: true,
+        servicios: [
+          unServicio(codigo: 'SRV-000001', nombre: 'Sportium Satélite'),
+        ],
+      );
+
+      expect(find.text('SRV-000001'), findsOneWidget);
+      expect(find.text('Sin personal asignado'), findsNothing);
+      expect(find.textContaining('personas'), findsNothing);
+    });
+
     testWidgets('sin servicios lo DICE, no deja el hueco', (tester) async {
       final r = await montar(tester, conSusServicios: true);
 
@@ -799,6 +882,184 @@ void main() {
       // Y LA FICHA SIGUE SIENDO ÚTIL: un cliente que no se puede consultar porque un
       // indicador no bajó sería una pantalla inútil por un adorno.
       expect(find.text('Sportium'), findsWidgets);
+    });
+
+    // =======================================================================
+    // C5 · EL TERCER INDICADOR — cuánta gente trabaja hoy ([D-92])
+    // =======================================================================
+    //
+    // El expediente de RISEG tiene **tres** —servicios activos · personal asignado ·
+    // importe mensual— y la nube tenía dos.
+
+    testWidgets('el personal asignado sale con su número', (tester) async {
+      await montar(tester, personalAsignado: 12);
+
+      expect(find.text('PERSONAL ASIGNADO'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(claveDelPersonalDelCliente),
+          matching: find.text('12'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    /// 🚫 **SIN EL PERMISO DE PERSONAL SALE VACÍO, NUNCA EN CERO.**
+    ///
+    /// Decisión del dueño del 29-nov-2026: «no tiene a nadie» y «no te lo puedo decir»
+    /// son **dos afirmaciones distintas**, y un cero ahí sería la falsa.
+    testWidgets('sin poder contarla lo DICE, y no pinta un cero', (
+      tester,
+    ) async {
+      // ⚠️ **EL CAMPO LLEGA AUSENTE, no en cero**: así es como el motor contesta cuando no
+      // se puede contar, porque el conteo vive en una rama que no se evalúa.
+      await montar(tester, personalAsignado: null);
+
+      expect(
+        find.descendant(
+          of: find.byKey(claveDelPersonalDelCliente),
+          matching: find.text('No se puede mostrar'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Hace falta el permiso de Personal para contarla.'),
+        findsOneWidget,
+      );
+
+      // 🚫 Y NINGÚN CERO EN ESA CIFRA, que es la forma exacta de romper esto sin que
+      // nada falle.
+      expect(
+        find.descendant(
+          of: find.byKey(claveDelPersonalDelCliente),
+          matching: find.text('0'),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets('cero personas SÍ se dice: ahí el cero es un dato', (
+      tester,
+    ) async {
+      // LA OTRA MITAD DE LA REGLA, y sin ella «vacío» y «cero» se confundirían en la
+      // dirección contraria: con el permiso puesto, un cliente sin nadie asignado tiene
+      // **cero**, y eso es una afirmación verdadera que hay que poder hacer.
+      await montar(tester, personalAsignado: 0);
+
+      expect(
+        find.descendant(
+          of: find.byKey(claveDelPersonalDelCliente),
+          matching: find.text('0'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('No se puede mostrar'), findsNothing);
+    });
+  });
+
+  // =========================================================================
+  // C5 · LOS CORREOS DE COBRANZA ([D-91])
+  // =========================================================================
+  //
+  // Una lista **de sólo lectura** de los contactos que tienen correo, junto a los
+  // portales: es la misma pregunta —«con qué se le cobra a este cliente»— y es como están
+  // agrupados en RISEG. Se dan de alta y se corrigen en Contactos, para no administrar la
+  // misma lista en dos sitios.
+  group('C5 · los correos de contacto', () {
+    Map<String, Object?> contacto({
+      required String id,
+      required String nombre,
+      String? puesto,
+      String? correo,
+    }) => {
+      'id': id,
+      'name': nombre,
+      'kind': 'cobranza',
+      'role': puesto,
+      'phone': null,
+      'email': correo,
+      'isPrimary': false,
+      'notes': null,
+    };
+
+    testWidgets('se listan con «Nombre (Puesto) — correo»', (tester) async {
+      await montar(
+        tester,
+        contactos: [
+          contacto(
+            id: '0193f0a0-0000-7000-8000-00000000e001',
+            nombre: 'Ana López',
+            puesto: 'Gerente de compras',
+            correo: 'ana@sportium.mx',
+          ),
+        ],
+      );
+
+      expect(find.text('Correos de contacto'), findsOneWidget);
+      expect(
+        find.text('Ana López (Gerente de compras) — ana@sportium.mx'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('sin puesto, SIN paréntesis vacío', (tester) async {
+      // «Ana () — ana@…» se lee como un dato a medio capturar, y es la misma redacción
+      // que RISEG: el paréntesis sólo aparece cuando hay algo dentro.
+      await montar(
+        tester,
+        contactos: [
+          contacto(
+            id: '0193f0a0-0000-7000-8000-00000000e002',
+            nombre: 'Luis Ramos',
+            correo: 'luis@sportium.mx',
+          ),
+        ],
+      );
+
+      expect(find.text('Luis Ramos — luis@sportium.mx'), findsOneWidget);
+      expect(find.textContaining('()'), findsNothing);
+    });
+
+    testWidgets('un contacto SIN correo no entra en la lista', (tester) async {
+      // No es una dirección a la que mandar nada, así que enseñarlo sólo haría dudar de
+      // por qué está ahí.
+      await montar(
+        tester,
+        contactos: [
+          contacto(
+            id: '0193f0a0-0000-7000-8000-00000000e003',
+            nombre: 'Sin correo',
+            puesto: 'Vigilante',
+          ),
+        ],
+      );
+
+      expect(find.textContaining('Sin correo'), findsNothing);
+      expect(
+        find.text('Ningún contacto de este cliente tiene correo'),
+        findsOneWidget,
+      );
+    });
+
+    /// 🚫 **«NO SE PUDIERON LEER» Y «NO TIENE NINGUNO» SIGNIFICAN LO CONTRARIO.**
+    ///
+    /// Con «no tiene ninguno» alguien captura un correo; si en realidad no se pudieron
+    /// leer, puede estar capturando uno repetido. Por eso la lista **no cae a vacía**.
+    testWidgets('si no se pudieron leer, NO dice que no tiene ninguno', (
+      tester,
+    ) async {
+      await montar(
+        tester,
+        responder: (p) => p.url.path.endsWith('/contacts')
+            ? http.Response('{}', 500)
+            : null,
+      );
+
+      expect(find.text('No se pudieron leer'), findsOneWidget);
+      expect(
+        find.text('Ningún contacto de este cliente tiene correo'),
+        findsNothing,
+      );
     });
   });
 

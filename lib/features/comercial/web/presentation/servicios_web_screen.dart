@@ -579,6 +579,21 @@ class _ServiciosWebScreenState extends State<ServiciosWebScreen> {
           label: 'Servicio',
           cellBuilder: _celdaDeServicio,
         ),
+        // EL «N PERSONAS» DE CADA FILA, con la MISMA redacción que el listado de clientes
+        // y que la tarjeta de servicios del expediente: sale del modelo, no de aquí.
+        //
+        // 🚫 **NULO NO ES CERO**, y en esta pantalla hay que decirlo en la celda: aquí no
+        // hay un indicador de cabecera donde explicarlo una sola vez.
+        RisegColumn<ServicioEnLista>(
+          label: 'Personal',
+          width: 150,
+          cellBuilder: (s) => Text(
+            s.personalEnPantalla ?? 'No se puede mostrar',
+            style: s.personalAsignado == null
+                ? AppTypography.body.copyWith(color: colors.textMuted)
+                : null,
+          ),
+        ),
         RisegColumn<ServicioEnLista>(
           label: 'Ubicación',
           cellBuilder: (s) => Text(

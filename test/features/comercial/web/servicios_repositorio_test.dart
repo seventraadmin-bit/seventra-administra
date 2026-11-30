@@ -567,6 +567,10 @@ void main() {
         importeMensual: const [],
         porCerrar: const [],
         antiguedadEnMeses: meses,
+        // Nulos los dos: esta prueba es de la REDACCIÓN de la antigüedad, y un número de
+        // gente aquí sería un dato que no afirma nada.
+        personalAsignado: null,
+        plazasContratadas: null,
       ).antiguedadEnPantalla;
 
       // CADA CASO ES UN BORDE, y los dos de «1» son los que más duelen: «1 meses» y

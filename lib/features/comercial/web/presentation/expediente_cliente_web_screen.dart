@@ -22,6 +22,7 @@ import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../datos/clientes_repositorio_http.dart';
 import '../datos/servicios_repositorio_http.dart';
 import '../modelos/cliente.dart';
+import '../modelos/contacto.dart';
 import '../modelos/entidad_fiscal.dart';
 import '../modelos/servicio.dart';
 import 'aviso_de_terminar_cliente.dart';
@@ -37,6 +38,14 @@ import 'seccion_de_portales.dart';
 /// distinguir «la ficha la muestra» —que es la regla: sólo con una activa— de «la lista la
 /// lista», que es siempre.
 const claveDeLaEntidadDeLaFicha = Key('ficha_entidad_fiscal_unica');
+
+/// Dónde pinta la ficha **cuántas personas trabajan hoy** en los servicios del cliente.
+///
+/// Hace falta por la misma razón que la de arriba: la lista de servicios de esta misma
+/// pantalla dice «N personas» por fila, así que buscar un número a secas no distinguiría el
+/// indicador del cliente de la cifra de uno de sus servicios — y la regla que hay que poder
+/// comprobar es que el del cliente **es la suma** de los de sus servicios.
+const claveDelPersonalDelCliente = Key('ficha_personal_asignado');
 
 /// **Cuanto hay de un cliente, en un solo sitio**: su ficha, sus indicadores, sus datos
 /// generales y su domicilio de referencia.
@@ -242,6 +251,13 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
   /// Los servicios de este cliente. **Nulo es «todavía no llegaron»** y vacío «no tiene».
   List<ServicioEnLista>? _servicios;
 
+  /// Los contactos, **sólo para la lista de correos de cobranza**. Quien los administra es
+  /// la pestaña de Contactos, con su propia carga.
+  ///
+  /// **Nulo es «no se pudieron leer»** y vacío «no tiene ninguno», y la tarjeta los dice
+  /// distinto.
+  List<ContactoDeCliente>? _contactos;
+
   /// La pestaña abierta: **General · Domicilio · Contactos · Razones sociales**.
   ///
   /// Se mueve sola cuando un error cae en otra: ver [_pestanaDeLosErrores].
@@ -321,25 +337,38 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
 
     final id = widget.clienteId;
 
-    final (cliente, indicadores, domicilio, entidades, logotipo) = await (
-      widget.repositorio.ver(empresaId: widget.empresaId, clienteId: id),
-      widget.repositorio.verIndicadores(
-        empresaId: widget.empresaId,
-        clienteId: id,
-      ),
-      widget.repositorio.verDomicilio(
-        empresaId: widget.empresaId,
-        clienteId: id,
-      ),
-      widget.repositorio.listarEntidadesFiscales(
-        empresaId: widget.empresaId,
-        clienteId: id,
-      ),
-      widget.repositorio.leerLogotipo(
-        empresaId: widget.empresaId,
-        clienteId: id,
-      ),
-    ).wait;
+    final (cliente, indicadores, domicilio, entidades, logotipo, contactos) =
+        await (
+          widget.repositorio.ver(empresaId: widget.empresaId, clienteId: id),
+          widget.repositorio.verIndicadores(
+            empresaId: widget.empresaId,
+            clienteId: id,
+          ),
+          widget.repositorio.verDomicilio(
+            empresaId: widget.empresaId,
+            clienteId: id,
+          ),
+          widget.repositorio.listarEntidadesFiscales(
+            empresaId: widget.empresaId,
+            clienteId: id,
+          ),
+          widget.repositorio.leerLogotipo(
+            empresaId: widget.empresaId,
+            clienteId: id,
+          ),
+          // LA SEXTA, Y ES PARA LOS CORREOS DE COBRANZA: la lista de sólo lectura que
+          // dice a qué direcciones se le puede mandar la factura a este cliente.
+          //
+          // ⚠️ **ES EL MISMO DATO QUE LA PESTAÑA DE CONTACTOS, leído dos veces y a
+          // propósito.** Esa pestaña lo administra y lo pide cuando se abre; esta tarjeta
+          // lo resume en la primera. Compartir una copia obligaría a que la pestaña
+          // avisara a la ficha de cada alta y cada baja, y una lista que se queda vieja
+          // en la pantalla de cobranza es peor que una consulta más.
+          widget.repositorio.listarContactos(
+            empresaId: widget.empresaId,
+            clienteId: id,
+          ),
+        ).wait;
 
     // LOS SERVICIOS VAN APARTE porque su repositorio es OPCIONAL: quien monta esta
     // pantalla sin él —una prueba que mide otra cosa— no tiene por qué fabricarlo.
@@ -365,6 +394,11 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
           );
           _entidades = entidades.when(ok: (e) => e, failure: (_) => const []);
           _logotipo = logotipo.when(ok: (b) => b, failure: (_) => null);
+          // ⚠️ **NULO SI NO SE PUDIERON LEER, NUNCA UNA LISTA VACÍA.** Una lista vacía
+          // afirmaría «este cliente no tiene ningún correo registrado», y en la pantalla
+          // de cobranza esa frase hace que alguien capture un correo que ya existe. Las
+          // entidades sí caen a vacío porque su tarjeta lo dice de otra manera.
+          _contactos = contactos.when(ok: (c) => c, failure: (_) => null);
           _cargando = false;
           _volcar();
         });
@@ -674,6 +708,23 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
           const RisegCifra('Indicadores', 'No se pudieron leer')
         else ...[
           RisegCifra('Servicios activos', '${i.serviciosActivos}'),
+          // EL TERCER INDICADOR, Y VA EN MEDIO PORQUE ES DONDE LO TIENE RISEG: servicios
+          // activos · personal asignado · importe mensual. El orden de una fila de cifras
+          // es parte de lo que se reconoce de un vistazo.
+          //
+          // 🚫 **NULO NO SE PINTA COMO CERO, se dice.** Un «0» ahí afirmaría que este
+          // cliente no tiene a nadie trabajando, que es una afirmación falsa sobre su
+          // operación — y la hace creíble el hecho de tener la forma de un dato.
+          RisegCifra(
+            'Personal asignado',
+            i.personalAsignado == null
+                ? 'No se puede mostrar'
+                : '${i.personalAsignado}',
+            nota: i.personalAsignado == null
+                ? 'Hace falta el permiso de Personal para contarla.'
+                : 'Personas con asignación vigente hoy.',
+            clave: claveDelPersonalDelCliente,
+          ),
           RisegCifra(
             'Importe mensual contratado',
             // VACÍO NO ES CERO: sin condiciones vigentes no hay importe, y un `$0.00`
@@ -716,6 +767,8 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
         _serviciosDelCliente(),
         const SizedBox(height: AppSpacing.md),
       ],
+      _correosDeCobranza(),
+      const SizedBox(height: AppSpacing.md),
       // ✅ **AQUÍ DECÍA «PORTALES · PRÓXIMAMENTE», Y YA NO** (C4). La tarjeta de espera
       // existió porque la sección no podía prometer nada más; ahora existe de verdad.
       //
@@ -738,6 +791,70 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
         ),
     ],
   );
+
+  /// **A qué correos se le puede facturar a este cliente**, de sólo lectura.
+  ///
+  /// ## Por qué de sólo lectura, y por qué aquí
+  ///
+  /// Porque **no es un dato nuevo**: son los contactos que tienen correo, y se dan de alta
+  /// y se corrigen en la pestaña de Contactos. Poder editarlos también desde aquí
+  /// duplicaría esa administración en dos sitios, y dos sitios que escriben la misma lista
+  /// acaban discrepando.
+  ///
+  /// Y va **junto a los portales** porque es la misma pregunta —«con qué se le cobra a este
+  /// cliente»—, que es exactamente cómo están agrupados en RISEG.
+  ///
+  /// ⚠️ **TRES ESTADOS Y TRES FRASES DISTINTAS**: no se pudieron leer · no tiene ninguno ·
+  /// aquí están. La primera y la segunda se parecen y significan lo contrario: con «no
+  /// tiene ninguno» alguien captura un correo, y si en realidad no se pudieron leer puede
+  /// estar capturando uno repetido.
+  Widget _correosDeCobranza() {
+    final contactos = _contactos;
+
+    // SÓLO LOS QUE TIENEN CORREO, que es la lista que el escritorio enseña: un contacto
+    // sin correo no es una dirección a la que mandar nada.
+    final conCorreo = contactos
+        ?.where((c) => (c.correo ?? '').isNotEmpty)
+        .toList();
+
+    return RisegTarjeta(
+      titulo: 'Correos de contacto',
+      nota: 'Se dan de alta y se corrigen en Contactos.',
+      hijo: switch (conCorreo) {
+        null => const RisegDatoEnLinea(
+          etiqueta: 'Correos',
+          valor: null,
+          vacioDice: 'No se pudieron leer',
+        ),
+        [] => const RisegDatoEnLinea(
+          etiqueta: 'Correos',
+          valor: null,
+          vacioDice: 'Ningún contacto de este cliente tiene correo',
+        ),
+        _ => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final c in conCorreo)
+              Padding(
+                key: Key('correo_de_contacto_${c.id}'),
+                padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+                child: Text(
+                  // LA MISMA REDACCIÓN QUE RISEG: «Nombre (Puesto) — correo», y sin el
+                  // paréntesis cuando no hay puesto. Un «Ana () — ana@…» se lee como un
+                  // dato a medio capturar.
+                  (c.puesto ?? '').isEmpty
+                      ? '${c.nombre} — ${c.correo}'
+                      : '${c.nombre} (${c.puesto}) — ${c.correo}',
+                  style: AppTypography.body.copyWith(
+                    color: context.colors.textPrimary,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      },
+    );
+  }
 
   /// **Los servicios de este cliente**, con acceso a cada uno.
   ///
@@ -812,6 +929,21 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
                     )
                         case final t?)
                       t.pintar(),
+                    // CUÁNTA GENTE TIENE ESTE SERVICIO HOY, que es lo que la fila del
+                    // escritorio dice. La redacción sale del modelo, **la misma** que usa
+                    // el listado de servicios: dos pantallas que dicen la misma cifra con
+                    // palabras distintas se leen como dos cifras.
+                    //
+                    // 🚫 **NULO NO PINTA NADA AQUÍ, y no es un descuido:** lo explica el
+                    // indicador de la cabecera, una vez. Repetir «no se puede mostrar» en
+                    // cada renglón llenaría la tarjeta de una frase que no es del servicio.
+                    if (s.personalEnPantalla case final personas?)
+                      Text(
+                        personas,
+                        style: AppTypography.caption.copyWith(
+                          color: context.colors.textMuted,
+                        ),
+                      ),
                     if (widget.alAbrirServicio case final abrir?)
                       RisegButton(
                         label: 'Abrir',

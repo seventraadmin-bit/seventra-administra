@@ -739,6 +739,22 @@ class AuditoriaLegible {
     'title': 'Título',
     'linked_services': 'Servicios vinculados',
     'linked_documents': 'Documentos vinculados',
+
+    // --- Cobertura (C5) ---------------------------------------------------
+    //
+    // 🔑 **CUÁNTAS ASIGNACIONES CERRÓ EL TÉRMINO DEL SERVICIO**, no quiénes: «ningún evento
+    // lleva colección» es regla del servidor, así que el evento trae el número y el QUIÉN se
+    // consulta en el personal del servicio, donde cada asignación quedó con su fecha y su
+    // motivo. Sale **sólo cuando terminó**: al suspender vale cero y los dos lados coinciden,
+    // así que el detalle no lo pinta.
+    'assignments_closed': 'Asignaciones cerradas',
+
+    // ⚠️ **Y LAS ANULADAS SON OTRA COSA, no un detalle del mismo número:** una asignación que
+    // EMPEZABA DESPUÉS del término no se puede cerrar en esa fecha —`ended_on >= started_on`
+    // lo prohíbe—, así que se **anula**: la fila se queda con sus fechas tal como se
+    // capturaron, porque eso es lo que la hace traza, y deja de contar. Es el mismo reparto
+    // con el que la BAJA de un empleado reconcilia lo que cierra.
+    'assignments_invalidated': 'Asignaciones anuladas',
   };
 
   /// Los verbos. Vocabulario **cerrado y corto** —los de `AuditAction`—, así que

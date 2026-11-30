@@ -101,6 +101,19 @@ void main() {
       expect(cliente.creadoEn, isA<DateTime>());
       expect(cliente.inicioDeLaRelacion, isNotNull);
       expect(cliente.codigo, isNotEmpty);
+
+      // 🚫 **C5 · EL CONTEO DE PERSONAL TIENE QUE SEGUIR LLEGANDO** (D-92). La captura se
+      // toma **con** el permiso de Personal, así que aquí **nulo significa que el servidor
+      // dejó de mandarlo** — y entonces la columna del listado diría «No se puede
+      // mostrar» a todo el mundo, en silencio y sin que ninguna prueba de pantalla lo
+      // notara: las de pantalla responden un JSON escrito a mano, que sí lo trae.
+      expect(
+        pagina.clientes.first.personalAsignado,
+        isNotNull,
+        reason:
+            'La fila del listado tiene que traer cuánta gente trabaja hoy en '
+            'los servicios del cliente.',
+      );
     });
 
     test('la FICHA de un cliente', () {
@@ -121,6 +134,9 @@ void main() {
       final i = IndicadoresDeCliente.deJson(json as Map<String, dynamic>);
 
       expect(i.serviciosActivos, isNonNegative);
+
+      // C5 · EL TERCER INDICADOR (D-92). El del escritorio tiene tres y la nube tenía dos.
+      expect(i.personalAsignado, isNotNull);
     });
 
     test('el LISTADO de servicios', () {
@@ -140,6 +156,9 @@ void main() {
       // sin que nada fallara — por eso se afirma aquí y no en la pantalla.
       expect(CondicionTemporal.deCodigo(fila.condicionTemporal), isNotNull);
       expect(EstatusDeServicio.deCodigo(fila.estatus), isNotNull);
+
+      // C5 · EL «N PERSONAS» DE LA FILA (D-92).
+      expect(fila.personalAsignado, isNotNull);
     });
 
     test('la FICHA de un servicio', () {
@@ -160,6 +179,24 @@ void main() {
       final i = IndicadoresDeServicio.deJson(json as Map<String, dynamic>);
 
       expect(i.antiguedadEnMeses, isNonNegative);
+
+      // C5 · LAS DOS MITADES DEL PAR «X DE Y» (D-92 y el primer tercio de D-82).
+      //
+      // 🔑 **Y LAS PLAZAS SON EL CASO MÁS ESTRECHO DE LOS DOS**, porque **no dependen de
+      // ningún permiso**: son dato comercial, así que el servidor las manda siempre. Un
+      // nulo aquí sólo puede significar que dejó de mandarlas — y entonces la ficha no
+      // armaría el par **y no diría por qué**.
+      expect(i.personalAsignado, isNotNull);
+      expect(
+        i.plazasContratadas,
+        isNotNull,
+        reason:
+            'Las plazas contratadas no dependen de ningún permiso: si no llegan, '
+            'es que el servidor dejó de mandarlas.',
+      );
+
+      // Y EL PAR SE ARMA, que es lo que la cabecera pinta.
+      expect(i.coberturaEnPantalla, isNotNull);
     });
 
     test('el supervisor de un servicio', () {

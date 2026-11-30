@@ -94,6 +94,9 @@ void main() {
     int activos = 2,
     int suspendidos = 0,
     String? observaciones,
+    /// C5 · cuánta gente trabaja hoy en sus servicios ([D-92]). **Nulo no manda el
+    /// campo**, que es cómo llega sin el permiso de Personal.
+    int? personal,
   }) => {
     'id': id,
     'code': codigo,
@@ -107,6 +110,7 @@ void main() {
     'location': ubicacion,
     'activeServices': activos,
     'suspendedServices': suspendidos,
+    if (personal != null) 'assignedStaff': personal,
   };
 
   /// El SOBRE del listado paginado (D-67): `{ items, nextCursor }`.
@@ -439,6 +443,69 @@ void main() {
 
       // Y el botón sigue, porque el cursor se conservó: se puede reintentar.
       expect(find.text('Cargar más'), findsOneWidget);
+    });
+  });
+
+  // =========================================================================
+  // C5 · LA COLUMNA «PERSONAL» ([D-92])
+  // =========================================================================
+  //
+  // Es la tercera columna de RISEG, y la deuda la pide **en el listado y en la ficha**: el
+  // número del cliente es la suma de los de sus servicios, así que las dos pantallas tienen
+  // que poder decir lo mismo.
+  group('C5 · la columna de personal', () {
+    testWidgets('dice cuánta gente, con su singular y su cero', (tester) async {
+      await montar(
+        tester,
+        cartera: [
+          fila(
+            id: clienteId,
+            codigo: 'CLI-000001',
+            nombre: 'Sportium',
+            personal: 12,
+          ),
+          fila(
+            id: '0193f0a0-0000-7000-8000-0000000000f2',
+            codigo: 'CLI-000002',
+            nombre: 'Una persona',
+            personal: 1,
+          ),
+          fila(
+            id: '0193f0a0-0000-7000-8000-0000000000f3',
+            codigo: 'CLI-000003',
+            nombre: 'Nadie',
+            personal: 0,
+          ),
+        ],
+      );
+
+      // LA ETIQUETA DE UNA COLUMNA VA EN CAPITAL Y UNA: la versalita es de las cifras de
+      // la cabecera de un expediente, no de una tabla.
+      expect(find.text('Personal'), findsOneWidget);
+      expect(find.text('12 personas'), findsOneWidget);
+      expect(find.text('1 persona'), findsOneWidget);
+
+      // EL CERO SE DICE CON PALABRAS, porque «0 personas» se lee como un dato dudoso.
+      expect(find.text('Sin personal asignado'), findsOneWidget);
+    });
+
+    /// 🚫 **NULO NO ES CERO, y en una celda hay que decirlo.**
+    ///
+    /// Aquí no hay un indicador de cabecera donde explicarlo una vez, así que la celda lo
+    /// dice: «Sin personal asignado» y «No se puede mostrar» son dos afirmaciones
+    /// distintas, y un cero las juntaría en la falsa.
+    testWidgets('sin poder contarla la celda lo DICE, y no pinta un cero', (
+      tester,
+    ) async {
+      await montar(
+        tester,
+        // EL CAMPO LLEGA AUSENTE, que es cómo contesta el motor cuando no se puede contar.
+        cartera: [fila(id: clienteId, codigo: 'CLI-000001', nombre: 'Sportium')],
+      );
+
+      expect(find.text('No se puede mostrar'), findsOneWidget);
+      expect(find.text('Sin personal asignado'), findsNothing);
+      expect(find.textContaining('personas'), findsNothing);
     });
   });
 

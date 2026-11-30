@@ -28,9 +28,15 @@ void main() {
     int suspendidos = 0,
     List<Monto> importe = const [Monto(moneda: 'MXN', menores: 5400000)],
     List<MontoPorCerrar> porCerrar = const [],
+    int? personal,
   }) => IndicadoresDeCliente(
     serviciosActivos: activos,
     serviciosSuspendidos: suspendidos,
+    // NULO POR OMISIÓN, Y ES LO CORRECTO PARA ESTAS PRUEBAS: el aviso de terminar un
+    // cliente no habla de personal, así que su escenario no debe afirmar un número de
+    // gente — y nulo es lo que llega sin el permiso de Personal, que es el caso más
+    // estrecho.
+    personalAsignado: personal,
     importeMensual: importe,
     porCerrar: porCerrar,
   );

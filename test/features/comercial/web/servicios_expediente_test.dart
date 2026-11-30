@@ -621,6 +621,174 @@ void main() {
       expect(find.text('POR CERRAR'), findsNothing);
     });
 
+    // =======================================================================
+    // C5 · EL PAR «X DE Y» Y LOS DOS AVISOS DE LA FICHA — el CABLEADO
+    // =======================================================================
+    //
+    // ⚠️ **ESTO ES LO QUE D-88 ENSEÑÓ QUE FALTA.** Las combinaciones de los avisos se
+    // afirman sin montar nada en `avisos_de_la_ficha_del_servicio_test.dart`; aquí se
+    // afirma **que la ficha los enseñe**, porque un aviso impecable al que nadie llama deja
+    // las dos suites en verde y no sale nunca en pantalla.
+
+    /// Los indicadores con la cobertura puesta.
+    String conCobertura({int? personal, int? plazas, bool cobra = true}) =>
+        jsonEncode({
+          'monthlyAmount': cobra
+              ? const [
+                  {'totalMinor': 4500000, 'currency': 'MXN'},
+                ]
+              : const [],
+          'seniorityMonths': 80,
+          if (personal != null) 'assignedStaff': personal,
+          if (plazas != null) 'contractedStaff': plazas,
+        });
+
+    testWidgets('el par dice «3 de 3», con las dos cifras', (tester) async {
+      await montar(
+        tester,
+        responder: (p) => p.url.path.endsWith('/indicators')
+            ? http.Response(conCobertura(personal: 3, plazas: 3), 200)
+            : null,
+      );
+
+      expect(find.text('PERSONAL ASIGNADO'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(claveDeLaCoberturaDelServicio),
+          matching: find.text('3 de 3'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('con más gente que plazas, el par lo DICE', (tester) async {
+      // 🚫 AVISA Y NO BLOQUEA: rebasar es legítimo —una suplencia, un relevo— y nadie sale
+      // de su puesto por un número. Lo que no puede pasar es que no se vea.
+      await montar(
+        tester,
+        responder: (p) => p.url.path.endsWith('/indicators')
+            ? http.Response(conCobertura(personal: 4, plazas: 3), 200)
+            : null,
+      );
+
+      expect(find.text('4 de 3'), findsOneWidget);
+      expect(
+        find.text('Hay más gente asignada que plazas contratadas.'),
+        findsOneWidget,
+      );
+    });
+
+    /// 🚫 **SIN EL PERMISO DE PERSONAL, LAS PLAZAS SÍ SE ENSEÑAN Y EL PAR NO SE ARMA.**
+    ///
+    /// Decisión del dueño del 29-nov-2026, y es la fila 4 de su prueba en pantalla: la **Y**
+    /// es dato **comercial** y la **X** es de Personal. Un «— de 3» se leería como un cero o
+    /// como una pantalla rota, cuando lo que pasa es que quien mira no tiene permiso.
+    testWidgets('sin la X se enseñan las plazas SOLAS, y nunca «— de 3»', (
+      tester,
+    ) async {
+      await montar(
+        tester,
+        // ⚠️ **EL NULO NO SE SIMULA CON UN CERO**: el campo llega **ausente**, que es lo que
+        // el motor manda cuando no se puede contar. Un cero diría «no tiene a nadie».
+        responder: (p) => p.url.path.endsWith('/indicators')
+            ? http.Response(conCobertura(plazas: 3), 200)
+            : null,
+      );
+
+      expect(find.text('PLAZAS CONTRATADAS'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+      expect(
+        find.text('Hace falta el permiso de Personal para ver a la gente.'),
+        findsOneWidget,
+      );
+
+      // LAS TRES FORMAS DE EQUIVOCARSE, negadas una por una.
+      expect(find.textContaining('— de 3'), findsNothing);
+      expect(find.textContaining('0 de 3'), findsNothing);
+      expect(find.text('PERSONAL ASIGNADO'), findsNothing);
+    });
+
+    testWidgets('un servidor sin la cobertura no rompe el encabezado', (
+      tester,
+    ) async {
+      // EL CAMPO ES ADITIVO EN LAS DOS DIRECCIONES, igual que «closingAmount»: sin él el
+      // encabezado sale completo **sin** el par, en vez de no salir.
+      await montar(tester);
+
+      expect(find.textContaining(r'$45,000.00 MXN'), findsOneWidget);
+      expect(find.text('PERSONAL ASIGNADO'), findsNothing);
+      expect(find.text('PLAZAS CONTRATADAS'), findsNothing);
+    });
+
+    testWidgets('un servicio activo que no cobra nada lo DICE en la ficha', (
+      tester,
+    ) async {
+      await montar(
+        tester,
+        responder: (p) => p.url.path.endsWith('/indicators')
+            ? http.Response(conCobertura(cobra: false, personal: 3), 200)
+            : null,
+      );
+
+      expect(
+        find.byKey(const Key('aviso_de_la_ficha_sin_condicion_que_cobre')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('no tiene ninguna condición que cobre'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('un servicio VENCIDO dice cuánta gente le queda asignada', (
+      tester,
+    ) async {
+      await montar(
+        tester,
+        // VENCIDO ES UNA LECTURA DEL CALENDARIO: el servicio sigue **activo** y su
+        // condición temporal es «vencida». Las dos cosas a la vez son el caso de esta deuda.
+        servicioActual: ficha(condicion: 'expired', termino: '2026-10-31'),
+        responder: (p) => p.url.path.endsWith('/indicators')
+            ? http.Response(conCobertura(personal: 3, plazas: 3), 200)
+            : null,
+      );
+
+      expect(
+        find.byKey(const Key('aviso_de_la_ficha_vencido_con_personal')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Servicio vencido con 3 personas asignadas: renuévalo o termínalo.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('un servicio VENCIDO sin nadie asignado NO avisa', (
+      tester,
+    ) async {
+      // La etiqueta «Vencido» ya lo dice, y un aviso que no pide ninguna decisión sólo
+      // enseña a ignorarlos.
+      await montar(
+        tester,
+        servicioActual: ficha(condicion: 'expired', termino: '2026-10-31'),
+        responder: (p) => p.url.path.endsWith('/indicators')
+            ? http.Response(conCobertura(personal: 0, plazas: 0), 200)
+            : null,
+      );
+
+      expect(
+        find.byKey(const Key('aviso_de_la_ficha_vencido_con_personal')),
+        findsNothing,
+      );
+
+      // Y LA INSIGNIA SIGUE AHÍ: lo que no sale es el aviso, no el estado. En un servicio
+      // **activo** y vencido la insignia temporal dice «Vencido»; «Terminó el …» es la de
+      // un servicio terminado, que es otro estado.
+      expect(find.text('Vencido'), findsOneWidget);
+    });
+
     /// 🚫 **EL ENCABEZADO SE REFRESCA AL GUARDAR UNA CONDICIÓN** (0066).
     ///
     /// Es el error 2 de la prueba en pantalla del dueño del 18-nov-2026: guardó una

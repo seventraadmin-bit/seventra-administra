@@ -2,7 +2,10 @@ import '../../../../core/fechas/dia_de_negocio.dart';
 // `MontoPorCerrar` VIVE CON `Monto`, en `cliente.dart`: los dos indicadores —el del
 // servicio y el del cliente— enseñan la misma cifra, así que el tipo no puede vivir
 // dentro del modelo de uno de los dos.
-import 'cliente.dart' show Monto, MontoPorCerrar;
+// Y `personalAsignadoEnPantalla` vive allá por la MISMA razón: la fila de un cliente y la
+// de un servicio dicen la misma cifra, así que su redacción no puede vivir dentro de uno.
+import 'cliente.dart'
+    show Monto, MontoPorCerrar, personalAsignadoEnPantalla;
 
 /// Un servicio, tal como lo devuelve `GET /companies/{id}/services/{sid}`.
 ///
@@ -153,6 +156,7 @@ class ServicioEnLista {
     required this.clienteNombreComercial,
     required this.clienteLogotipoFileId,
     required this.ubicacion,
+    required this.personalAsignado,
   });
 
   factory ServicioEnLista.deJson(Map<String, dynamic> json) => ServicioEnLista(
@@ -171,6 +175,12 @@ class ServicioEnLista {
     // discrepar.
     clienteLogotipoFileId: json['clientLogoFileId'] as String?,
     ubicacion: json['location'] as String?,
+    // ⚠️ NULO Y AUSENTE, LA MISMA AFIRMACIÓN: «esta fila no dice cuánta gente hay». Nulo
+    // llega sin el permiso de Personal; ausente, de una respuesta anterior a la cobertura.
+    //
+    // 🚫 **Nunca `?? 0`**: un cero ahí diría «este servicio no tiene a nadie», y con un
+    // servicio que sí tiene gente eso es mentira. **Ausencia nunca es cero.**
+    personalAsignado: json['assignedStaff'] as int?,
   );
 
   final String id;
@@ -203,7 +213,20 @@ class ServicioEnLista {
   /// no como estado esperado.
   final String? ubicacion;
 
+  /// **Cuántas personas distintas trabajan hoy en este servicio**, o nulo. Es el «**N
+  /// personas**» de cada fila del escritorio ([D-92]).
+  ///
+  /// «Hoy» es **el día del negocio**, así que el número llega hecho: una fila que lo
+  /// derivara del reloj del navegador diría otra cosa a partir de las 18:00.
+  ///
+  /// 🚫 **Nulo no es cero**, y la fila tiene que distinguirlo: sin el permiso de Personal
+  /// no se enseña un número, se enseña que no se puede enseñar.
+  final int? personalAsignado;
+
   bool get clienteTieneLogotipo => clienteLogotipoFileId != null;
+
+  /// «3 personas», o nulo cuando no se puede decir. **La misma redacción que el cliente.**
+  String? get personalEnPantalla => personalAsignadoEnPantalla(personalAsignado);
 
   EstatusDeServicio? get estado => EstatusDeServicio.deCodigo(estatus);
 
@@ -239,14 +262,17 @@ class PaginaDeServicios {
 
 /// Los indicadores de la ficha de un servicio.
 ///
-/// **El personal asignado y la cobertura por turnos NO están**: llegan con C5, y hasta
-/// entonces el indicador **no aparece** en lugar de salir en cero — **ausencia nunca es
-/// cero**, y un cero diría que el servicio no tiene gente.
+/// **El personal asignado y las plazas contratadas YA ESTÁN**, con C5 ([D-92] y el primer
+/// tercio de [D-82]). Sigue valiendo lo que este texto decía cuando no existían:
+/// **ausencia nunca es cero**, así que cuando el conteo no llega el indicador **no dice
+/// cero**.
 class IndicadoresDeServicio {
   const IndicadoresDeServicio({
     required this.importeMensual,
     required this.porCerrar,
     required this.antiguedadEnMeses,
+    required this.personalAsignado,
+    required this.plazasContratadas,
   });
 
   factory IndicadoresDeServicio.deJson(Map<String, dynamic> json) =>
@@ -263,6 +289,15 @@ class IndicadoresDeServicio {
             MontoPorCerrar.deJson(m as Map<String, dynamic>),
         ],
         antiguedadEnMeses: json['seniorityMonths'] as int,
+        // Nulo sin el permiso de Personal, ausente de una respuesta anterior a la
+        // cobertura, y las dos cosas la misma afirmación. 🚫 **Nunca `?? 0`.**
+        personalAsignado: json['assignedStaff'] as int?,
+        // ⚠️ **NULO AQUÍ SÓLO PUEDE SER «ESTA RESPUESTA NO LO TRAE»**, y es la única razón
+        // por la que es anulable: el campo **no depende de ningún permiso** —las plazas son
+        // dato comercial— así que el servidor siempre lo manda, y manda un número, nunca
+        // nulo. Leerlo como `?? 0` haría que una respuesta vieja dijera «cero plazas
+        // contratadas», que es una afirmación falsa sobre un servicio que tiene tres.
+        plazasContratadas: json['contractedStaff'] as int?,
       );
 
   /// El importe mensual contratado, **una línea por moneda**. **Vacía no es cero**:
@@ -295,6 +330,104 @@ class IndicadoresDeServicio {
   ///
   /// El número lo da el servidor, que es el único que sabe qué día es hoy para el negocio.
   final int antiguedadEnMeses;
+
+  /// **La X del par: cuántas personas distintas trabajan hoy en este servicio**, o nulo
+  /// ([D-92]).
+  ///
+  /// Cuenta a quien tiene asignación **efectiva** vigente hoy **al servicio**, con línea
+  /// comercial o sin ella — porque la línea de una asignación es **opcional**, y contar por
+  /// línea esconderría a quien no la tiene.
+  ///
+  /// 🚫 **Nulo no es cero.** Sin el permiso de Personal el indicador sale **vacío con su
+  /// explicación**, nunca en cero.
+  final int? personalAsignado;
+
+  /// **La Y del par: cuántas plazas están contratadas hoy**, o nulo si esta respuesta no lo
+  /// trae ([D-82], primer tercio — los «elementos comerciales vigentes» del escritorio).
+  ///
+  /// Es la suma de las plazas de la condición vigente **hoy** de cada línea de tipo
+  /// **personal**, **activa o retirada** — una línea retirada que todavía cobra sigue
+  /// teniendo plazas contratadas hoy.
+  ///
+  /// ## 🚫 LA PANTALLA NO SUMA SU PROPIA Y — regla del dueño, 29-nov-2026
+  ///
+  /// **Este número se lee y se pinta. No se calcula aquí**, aunque se podría: la pantalla
+  /// recibe el historial completo de condiciones de cada línea y **el escritorio lo suma
+  /// así**. Dos cálculos de lo mismo divergen el día que uno cambie, y **el que diverge en
+  /// el navegador no sale en ninguna prueba del servidor** — que es exactamente el «dos
+  /// sitios sumando lo mismo» contra el que [D-82] avisa en su propio texto.
+  ///
+  /// ⚠️ **Es dato COMERCIAL, no de Personal**, así que **se ve sin el permiso de Personal**.
+  /// Lo que desaparece sin ese permiso es la X, y entonces **el par no se arma**: ver
+  /// [coberturaEnPantalla].
+  final int? plazasContratadas;
+
+  /// **Cómo se enseña el par en la cabecera**, o nulo cuando no hay nada que decir.
+  ///
+  /// ## 🚫 LA ETIQUETA CAMBIA CON LO QUE SE PUEDE DECIR, y es decisión del dueño
+  ///
+  /// | Lo que llega | Qué se lee |
+  /// |---|---|
+  /// | las dos cifras | **«Personal asignado: 3 de 3»** |
+  /// | sólo las plazas —sin el permiso de Personal— | **«Plazas contratadas: 3»** |
+  /// | sólo la gente | **«Personal asignado: 3 personas»** |
+  ///
+  /// 🚫 **NUNCA «— de 3»**: un guion donde va un número se lee como un cero o como una
+  /// pantalla rota, cuando lo que pasa es que **quien mira no tiene permiso para saberlo**.
+  /// Sin la X **el par no se arma**, y la cifra comercial se enseña sola **con su nombre
+  /// completo**, que sí dice qué es — «Plazas contratadas» no se confunde con gente.
+  ///
+  /// ⚠️ **Y la decisión vive AQUÍ y no en la pantalla**, porque los tres casos son una sola
+  /// regla: repartidos en un `if` de la cabecera, el día que entre un cuarto caso habría
+  /// que acordarse de este sitio.
+  ({String etiqueta, String valor, String nota})? get coberturaEnPantalla {
+    final asignadas = personalAsignado;
+    final plazas = plazasContratadas;
+
+    if (plazas == null) {
+      if (personalAsignadoEnPantalla(asignadas) case final gente?) {
+        return (
+          etiqueta: 'Personal asignado',
+          valor: gente,
+          nota: 'Personas con asignación vigente hoy.',
+        );
+      }
+
+      return null;
+    }
+
+    if (asignadas == null) {
+      return (
+        etiqueta: 'Plazas contratadas',
+        valor: '$plazas',
+        nota: 'Hace falta el permiso de Personal para ver a la gente.',
+      );
+    }
+
+    return (
+      etiqueta: 'Personal asignado',
+      valor: '$asignadas de $plazas',
+      nota: cupoRebasado
+          // 🚫 **AVISA Y NO BLOQUEA.** Rebasar el cupo es legítimo —una suplencia, un
+          // relevo— y nadie sale de su puesto por un número; lo que no puede pasar es que
+          // no se vea.
+          ? 'Hay más gente asignada que plazas contratadas.'
+          : 'De las plazas contratadas hoy.',
+    );
+  }
+
+  /// Si hay **más gente trabajando que plazas contratadas**.
+  ///
+  /// ⚠️ **Avisa y no bloquea**, y eso es lo que el escritorio hace: nadie sale de su puesto
+  /// por un número. Imponer el cupo es [D-97], en M1, que es la etapa donde se asigna.
+  ///
+  /// Falso cuando falta cualquiera de los dos: **no se marca lo que no se pudo comparar.**
+  bool get cupoRebasado {
+    final asignadas = personalAsignado;
+    final plazas = plazasContratadas;
+
+    return asignadas != null && plazas != null && asignadas > plazas;
+  }
 
   /// «Menos de 1 mes», «7 meses», «2 años, 3 meses».
   ///

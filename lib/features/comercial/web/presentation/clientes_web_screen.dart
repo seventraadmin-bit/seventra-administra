@@ -481,6 +481,21 @@ class _ClientesWebScreenState extends State<ClientesWebScreen> {
             c.serviciosActivos == 1 ? '1 servicio' : '${c.serviciosActivos} servicios',
           ),
         ),
+        // CUÁNTA GENTE TRABAJA HOY EN SUS SERVICIOS, que es la tercera columna de RISEG.
+        //
+        // 🚫 **NULO NO SE PINTA COMO CERO.** «Sin personal asignado» dice que no hay
+        // nadie; «No se puede mostrar» dice que quien mira no tiene el permiso de
+        // Personal. Un «0» en esa celda las juntaría en la afirmación falsa.
+        RisegColumn<ClienteEnLista>(
+          label: 'Personal',
+          width: 150,
+          cellBuilder: (c) => Text(
+            c.personalEnPantalla ?? 'No se puede mostrar',
+            style: c.personalAsignado == null
+                ? AppTypography.body.copyWith(color: colors.textMuted)
+                : null,
+          ),
+        ),
         RisegColumn<ClienteEnLista>(
           label: 'Ubicación',
           cellBuilder: (c) => Text(

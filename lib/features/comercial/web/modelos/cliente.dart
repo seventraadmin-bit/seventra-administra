@@ -1,6 +1,27 @@
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 
+/// **«3 personas», «1 persona», «Sin personal asignado»**, o nulo cuando no se puede decir.
+///
+/// ## Por qué la redacción vive en UN solo sitio
+///
+/// Porque este texto sale en **cuatro pantallas** —el listado de clientes, la ficha del
+/// cliente, el listado de servicios y la ficha de un servicio— y el número lo calcula el
+/// motor con **una sola definición** justamente para que ninguna pueda decir otra cifra de
+/// la misma gente. Si la redacción se copiara, dos pantallas dirían la misma cifra con
+/// palabras distintas, y «3 personas» frente a «3 asignados» se leen como dos cosas.
+///
+/// 🚫 **CERO SE DICE CON PALABRAS Y NULO NO SE DICE:** «0 personas» es un número que se lee
+/// como un dato dudoso, y **nulo no es cero** —es «no te lo puedo decir»—, así que quien
+/// recibe nulo no pinta nada en una fila estrecha y lo explica **una vez** en el indicador
+/// de la cabecera, no una vez por renglón.
+String? personalAsignadoEnPantalla(int? personas) {
+  if (personas == null) return null;
+  if (personas == 0) return 'Sin personal asignado';
+
+  return '$personas ${personas == 1 ? 'persona' : 'personas'}';
+}
+
 /// Un cliente, tal como lo devuelve `GET /companies/{id}/clients/{cid}`.
 ///
 /// ## El cliente es la MARCA, no la razón social
@@ -92,6 +113,7 @@ class ClienteEnLista {
     required this.ubicacion,
     required this.serviciosActivos,
     required this.serviciosSuspendidos,
+    required this.personalAsignado,
     required this.logotipoFileId,
   });
 
@@ -100,6 +122,13 @@ class ClienteEnLista {
     ubicacion: json['location'] as String?,
     serviciosActivos: json['activeServices'] as int,
     serviciosSuspendidos: json['suspendedServices'] as int,
+    // ⚠️ NULO Y AUSENTE SE LEEN IGUAL, Y LAS DOS COSAS SON LA MISMA AFIRMACIÓN: «esta
+    // respuesta no dice cuánta gente hay». Nulo llega sin el permiso de Personal;
+    // ausente, de una respuesta anterior a la cobertura. Las dos se pintan vacías.
+    //
+    // 🚫 **Lo que NO se hace es `?? 0`**, que diría «este cliente no tiene a nadie» —una
+    // afirmación falsa— en los dos casos. **Ausencia nunca es cero.**
+    personalAsignado: json['assignedStaff'] as int?,
     // SE LEE `logoFileId` Y NO `hasLogo`, aunque el servidor manda los dos: el
     // identificador contesta las dos preguntas —si hay y cuál— y dos fuentes para lo
     // mismo pueden discrepar. `hasLogo` se queda para quien lea el JSON a mano.
@@ -123,6 +152,16 @@ class ClienteEnLista {
   /// tiene— y llega porque el servidor lo manda; la ficha sí lo usa.
   final int serviciosSuspendidos;
 
+  /// **Cuántas personas distintas trabajan hoy en los servicios de este cliente**, o nulo
+  /// ([D-92], fila 3 de la tabla de paridad de C5).
+  ///
+  /// «Hoy» es **el día del negocio**, no el del navegador, y por eso el número llega hecho.
+  ///
+  /// 🚫 **NULO NO ES CERO, y la diferencia se enseña:** «no tiene a nadie» y «no te lo puedo
+  /// decir» son dos afirmaciones distintas, y la segunda es la que corresponde a quien no
+  /// tiene el permiso de Personal. Quien lo pinte **tiene que distinguirlas**.
+  final int? personalAsignado;
+
   /// **Qué logotipo tiene puesto este cliente**, o nulo si no tiene (CP-20).
   ///
   /// No es una URL y no hace falta que lo sea: la ruta se construye del `id` del cliente,
@@ -138,6 +177,9 @@ class ClienteEnLista {
 
   /// Si hay logotipo vigente. **Se deriva**: dos campos para lo mismo pueden discrepar.
   bool get tieneLogotipo => logotipoFileId != null;
+
+  /// «3 personas», o nulo cuando no se puede decir. **La misma redacción que el servicio.**
+  String? get personalEnPantalla => personalAsignadoEnPantalla(personalAsignado);
 }
 
 /// Una página del listado de clientes.
@@ -167,13 +209,15 @@ class PaginaDeClientes {
 
 /// Los indicadores de la ficha de un cliente.
 ///
-/// **Personal asignado NO está**, y es deliberado: llega con la cobertura operativa
-/// (C5). Hasta entonces el indicador **no aparece** en la pantalla en vez de salir en
-/// cero — **ausencia nunca es cero**, y un cero diría que el cliente no tiene gente.
+/// **Personal asignado YA ESTÁ**, con C5 ([D-92]): son los **tres** indicadores del
+/// escritorio —servicios activos · personal asignado · importe mensual—. Sigue valiendo lo
+/// que decía este texto cuando el campo no existía: **ausencia nunca es cero**, así que
+/// cuando el número no llega el indicador **no dice cero**, dice que no lo puede decir.
 class IndicadoresDeCliente {
   const IndicadoresDeCliente({
     required this.serviciosActivos,
     required this.serviciosSuspendidos,
+    required this.personalAsignado,
     required this.importeMensual,
     required this.porCerrar,
   });
@@ -182,6 +226,9 @@ class IndicadoresDeCliente {
       IndicadoresDeCliente(
         serviciosActivos: json['activeServices'] as int,
         serviciosSuspendidos: json['suspendedServices'] as int,
+        // Nulo y ausente, la misma afirmación y el mismo vacío en pantalla. Ver
+        // [ClienteEnLista.personalAsignado].
+        personalAsignado: json['assignedStaff'] as int?,
         importeMensual: [
           for (final m in json['monthlyAmount'] as List)
             Monto.deJson(m as Map<String, dynamic>),
@@ -196,6 +243,15 @@ class IndicadoresDeCliente {
 
   final int serviciosActivos;
   final int serviciosSuspendidos;
+
+  /// **Cuántas personas distintas trabajan hoy en los servicios de este cliente**, o nulo.
+  ///
+  /// Es el **mismo número** que el de la fila del listado y la **suma** de los de sus
+  /// servicios, y no por casualidad: el servidor lo calcula con una sola definición, para
+  /// que dos pantallas no puedan decir dos cifras de la misma gente.
+  ///
+  /// 🚫 **Nulo no es cero.** Ver [ClienteEnLista.personalAsignado].
+  final int? personalAsignado;
 
   /// El importe mensual contratado, **una línea por moneda**.
   ///

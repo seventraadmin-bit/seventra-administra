@@ -32,9 +32,17 @@ import '../modelos/condicion_comercial.dart';
 import '../modelos/contacto.dart';
 import '../modelos/entidad_fiscal.dart';
 import '../modelos/servicio.dart';
+import 'avisos_de_la_ficha_del_servicio.dart';
 import 'dialogo_de_renovacion.dart';
 import 'insignia_temporal.dart';
 import 'seccion_comercial.dart';
+
+/// Dónde pinta la cabecera el par **«3 de 3»** —o las plazas solas—.
+///
+/// Hace falta una llave porque la pestaña Comercial dice **otro par por línea**, así que
+/// buscar «3 de 3» a secas no distinguiría el del servicio del de una de sus líneas, que
+/// es justo la comparación que hay que poder hacer.
+const claveDeLaCoberturaDelServicio = Key('ficha_servicio_cobertura');
 
 /// **Cuanto hay de un servicio, en un solo sitio**: su ficha, sus indicadores, sus datos
 /// generales, su domicilio operativo, su supervisor y sus tres vínculos.
@@ -605,6 +613,10 @@ class _ExpedienteServicioWebScreenState
         _Volver(onVolver: widget.alVolver),
         const SizedBox(height: AppSpacing.sm),
         _cabecera(s),
+        // LOS AVISOS VAN ENTRE LA CABECERA Y LAS PESTAÑAS, y es el único sitio donde
+        // sirven: dentro de una pestaña sólo los vería quien ya la abrió, y lo que dicen
+        // —«no cobra nada», «está vencido y tiene gente»— es de todo el servicio.
+        ..._avisosDeLaFicha(s),
         const SizedBox(height: AppSpacing.md),
         RisegTabs(
           tabs: const [
@@ -635,6 +647,38 @@ class _ExpedienteServicioWebScreenState
         ),
       ],
     );
+  }
+
+  /// **Los avisos de esta ficha**, ya pintados, o nada si no hay ninguno.
+  ///
+  /// Qué se dice lo decide `avisosDeLaFichaDelServicio`, que es una función pura con sus
+  /// propias pruebas. Aquí vive **sólo** el cableado: pasarle lo que la pantalla tiene y
+  /// pintar lo que devuelva.
+  ///
+  /// ⚠️ **ESTE MÉTODO ES LO QUE [D-88] ENSEÑÓ QUE FALTABA.** Un aviso impecable al que
+  /// nadie llama deja las dos suites en verde y **no sale nunca en pantalla**, así que la
+  /// prueba de cableado afirma que la ficha de verdad los enseña — y no sólo que la función
+  /// los devuelve.
+  List<Widget> _avisosDeLaFicha(Servicio s) {
+    final avisos = avisosDeLaFichaDelServicio(
+      estatus: s.estado,
+      // LA CONDICIÓN TEMPORAL LLEGA YA CALCULADA, con el día del negocio. La pantalla no
+      // la deriva: ni aquí ni en la función.
+      condicionTemporal: s.condicion,
+      indicadores: _indicadores,
+    );
+
+    if (avisos.isEmpty) return const [];
+
+    return [
+      const SizedBox(height: AppSpacing.md),
+      for (final a in avisos)
+        Padding(
+          key: Key('aviso_de_la_ficha_${a.clave}'),
+          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+          child: _AvisoDeLaFicha(mensaje: a.mensaje),
+        ),
+    ];
   }
 
   /// La cabecera: quién es, cómo está, qué se puede hacer y cuánto.
@@ -709,6 +753,21 @@ class _ExpedienteServicioWebScreenState
         ],
       ],
       cifras: [
+        // EL PAR «X DE Y», Y LA DECISIÓN DE CÓMO SE LEE NO ESTÁ AQUÍ: está en el modelo,
+        // porque los tres casos —las dos cifras, sólo las plazas, sólo la gente— son una
+        // sola regla.
+        //
+        // 🚫 **EN UN TERMINADO SE ENSEÑA IGUAL**, y es lo correcto aunque suene raro: las
+        // dos cifras salen de FECHAS, así que un servicio terminado ayer dice «0 de 0» y
+        // uno terminado hoy dice «3 de 3» —la gente de hoy trabajó hoy—. Esconder el par
+        // ahí borraría a quien cubrió el último día.
+        if (i?.coberturaEnPantalla case final par?)
+          RisegCifra(
+            par.etiqueta,
+            par.valor,
+            nota: par.nota,
+            clave: claveDeLaCoberturaDelServicio,
+          ),
         if (i != null)
           RisegCifra(
             'Importe mensual',
@@ -2589,6 +2648,43 @@ class _DialogoDeSupervisorState extends State<_DialogoDeSupervisor> {
         subtitulo: 'Empleado ${empleados[i].numero}',
         marcada: empleados[i].id == _marcado?.id,
         alPulsar: () => setState(() => _marcado = empleados[i]),
+      ),
+    );
+  }
+}
+
+/// Un aviso de la ficha, en ámbar.
+///
+/// **Ámbar y no rojo**, y la diferencia importa: lo que dicen estos avisos **no es un
+/// error** —un servicio activo sin precio es un estado que alguien eligió, y uno vencido con
+/// gente es la realidad de la calle—. En rojo pedirían arreglar algo roto; en ámbar piden
+/// una decisión, que es lo que de verdad hace falta.
+///
+/// Es el mismo cuadro que el aviso de RFC repetido, con el mismo tono y el mismo ícono: dos
+/// avisos del mismo peso dibujados distinto se leerían como dos niveles de alarma.
+class _AvisoDeLaFicha extends StatelessWidget {
+  const _AvisoDeLaFicha({required this.mensaje});
+
+  final String mensaje;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: colors.warningBg,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: colors.warning),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.warning_amber_outlined, size: 18, color: colors.warning),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: Text(mensaje, style: AppTypography.caption)),
+        ],
       ),
     );
   }

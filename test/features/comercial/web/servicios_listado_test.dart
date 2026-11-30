@@ -93,6 +93,9 @@ void main() {
     String condicion = 'inforce',
     String? termino,
     String? ubicacion = 'Naucalpan, Estado de México',
+    /// C5 · el «N personas» de la fila ([D-92]). **Nulo no manda el campo**, que es cómo
+    /// llega sin el permiso de Personal.
+    int? personal,
   }) => {
     'id': id,
     'clientId': clienteId,
@@ -107,6 +110,7 @@ void main() {
     'clientHasLogo': logotipo != null,
     'clientLogoFileId': logotipo,
     'location': ubicacion,
+    if (personal != null) 'assignedStaff': personal,
   };
 
   Map<String, Object?> sobre(
@@ -403,6 +407,68 @@ void main() {
       expect(find.text('No registrada'), findsOneWidget);
     });
 
+    /// **C5 · EL «N PERSONAS» DE CADA FILA** ([D-92]).
+    ///
+    /// La misma redacción que el listado de clientes y que la tarjeta de servicios del
+    /// expediente: sale del modelo, así que tres pantallas **no pueden** decir la misma
+    /// cifra con palabras distintas.
+    testWidgets('C5 · la fila dice cuánta gente tiene el servicio', (
+      tester,
+    ) async {
+      await montar(
+        tester,
+        servicios: [
+          fila(
+            id: '0193f0a0-0000-7000-8000-0000000000d1',
+            codigo: 'SRV-000001',
+            nombre: 'Sportium Satélite',
+            personal: 3,
+          ),
+          fila(
+            id: '0193f0a0-0000-7000-8000-0000000000d2',
+            codigo: 'SRV-000002',
+            nombre: 'Una sola',
+            personal: 1,
+          ),
+          fila(
+            id: '0193f0a0-0000-7000-8000-0000000000d3',
+            codigo: 'SRV-000003',
+            nombre: 'Nadie todavía',
+            personal: 0,
+          ),
+        ],
+      );
+
+      // LA ETIQUETA DE UNA COLUMNA DE TABLA VA EN CAPITAL Y UNA, no en versalita: las
+      // versalitas son de las cifras de la cabecera de un expediente.
+      expect(find.text('Personal'), findsOneWidget);
+      expect(find.text('3 personas'), findsOneWidget);
+      expect(find.text('1 persona'), findsOneWidget);
+      expect(find.text('Sin personal asignado'), findsOneWidget);
+    });
+
+    /// 🚫 **NULO NO ES CERO, y aquí la celda tiene que decirlo.**
+    ///
+    /// Este listado no tiene un indicador de cabecera donde explicarlo una vez, a
+    /// diferencia del expediente del cliente.
+    testWidgets('C5 · sin poder contarla la celda lo dice, sin inventar cero', (
+      tester,
+    ) async {
+      await montar(
+        tester,
+        servicios: [
+          fila(
+            id: '0193f0a0-0000-7000-8000-0000000000d1',
+            codigo: 'SRV-000001',
+            nombre: 'Sportium Satélite',
+          ),
+        ],
+      );
+
+      expect(find.text('No se puede mostrar'), findsOneWidget);
+      expect(find.text('Sin personal asignado'), findsNothing);
+    });
+
     testWidgets('el estatus y, debajo, el eje temporal', (tester) async {
       await montar(tester);
 
@@ -464,14 +530,23 @@ void main() {
       expect(find.text('Vigente'), findsNothing);
     });
 
-    testWidgets('las columnas de C5 NO existen, y no salen en cero', (
+    /// ✅ **ESTA PRUEBA DECÍA QUE «PERSONAL» NO EXISTÍA, Y AHORA EXISTE.**
+    ///
+    /// *(El reloj de arena no va aquí: marca un **pendiente**, y esto es lo contrario —algo
+    /// entregado—. Lo caza `pendientes_con_numero_test.dart`, y con razón: un marcador de
+    /// pendiente sin número es un pendiente que nadie va a volver a mirar.)*
+    ///
+    /// La columna llegó con C5 ([D-92]), así que lo que afirmaba de ella se da la vuelta:
+    /// se afirma **en positivo** arriba, con su cero y su nulo. 🚫 **Y no se borra la
+    /// prueba:** lo que queda de ella sigue haciendo falta, porque «Esquema/Turno» del
+    /// escritorio **sigue sin existir** aquí y sin esta línea nadie lo notaría.
+    testWidgets('«Esquema/Turno» del escritorio sigue sin existir', (
       tester,
     ) async {
       await montar(tester);
 
-      // NI LA COLUMNA NI UN CERO: un cero diría que el servicio no tiene gente, que es
-      // una respuesta falsa y plausible. El escritorio las tiene; aquí llegan con C5.
-      expect(find.text('Personal'), findsNothing);
+      // NI LA COLUMNA NI UN CERO: un cero diría que el servicio no tiene turno, que es
+      // una respuesta falsa y plausible.
       expect(find.text('Esquema/Turno'), findsNothing);
       expect(find.text('Turno'), findsNothing);
     });
