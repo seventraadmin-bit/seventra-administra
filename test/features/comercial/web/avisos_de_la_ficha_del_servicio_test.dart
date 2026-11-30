@@ -39,12 +39,20 @@ void main() {
     List<MontoPorCerrar> porCerrar = const [],
     int? personal,
     int? plazas,
+    List<String>? turnos,
+    bool? ivaMixto,
+    int? programadas,
+    DiaDeNegocio? proxima,
   }) => IndicadoresDeServicio(
     importeMensual: mensual,
     porCerrar: porCerrar,
     antiguedadEnMeses: 12,
     personalAsignado: personal,
     plazasContratadas: plazas,
+    turnos: turnos,
+    ivaMixto: ivaMixto,
+    condicionesProgramadas: programadas,
+    proximaProgramada: proxima,
   );
 
   /// Los avisos de un servicio **activo y vigente**, que es el caso de partida.
@@ -220,6 +228,118 @@ void main() {
         ).single.mensaje,
         'Servicio vencido con 2 personas asignadas: renuévalo o termínalo.',
       );
+    });
+  });
+
+  // =========================================================================
+  // LO QUE ESTÁ PROGRAMADO ([D-82], tercer tercio)
+  // =========================================================================
+  //
+  // 🚫 **EL NÚMERO Y LA FECHA LOS MANDA EL SERVIDOR.** Aquí no se cuenta nada ni se compara
+  // ninguna fecha con hoy: eso costaba **una petición por línea** al abrir la ficha, y la
+  // comparación habría salido del reloj del navegador. Decisión del dueño, 30-nov-2026.
+  group('las condiciones programadas', () {
+    test('dos programadas lo dicen con el número y la fecha de la próxima', () {
+      final avisos = deUnServicio(
+        i: indicadores(
+          mensual: const [Monto(moneda: 'MXN', menores: 1770000)],
+          programadas: 2,
+          proxima: const DiaDeNegocio(2027, 1, 5),
+        ),
+      );
+
+      expect(clavesDe(avisos), [claveCondicionesProgramadas]);
+      expect(
+        avisos.single.mensaje,
+        'Hay 2 condiciones programadas en este servicio; la próxima entra el '
+        '5/ene/2027.',
+      );
+    });
+
+    test('una concuerda en singular, en las DOS palabras', () {
+      // EL MISMO BORDE QUE «1 persona asignadas» y que «1 meses»: se le nota a cualquiera
+      // que lea la pantalla, y ya costó una ronda.
+      final avisos = deUnServicio(
+        i: indicadores(
+          mensual: const [Monto(moneda: 'MXN', menores: 1770000)],
+          programadas: 1,
+          proxima: const DiaDeNegocio(2027, 3, 1),
+        ),
+      );
+
+      expect(
+        avisos.single.mensaje,
+        'Hay 1 condición programada en este servicio; la próxima entra el '
+        '1/mar/2027.',
+      );
+    });
+
+    test('cero NO avisa: no hay nada que decir', () {
+      expect(
+        clavesDe(
+          deUnServicio(
+            i: indicadores(
+              mensual: const [Monto(moneda: 'MXN', menores: 1770000)],
+              programadas: 0,
+            ),
+          ),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('sin el dato tampoco avisa, en vez de decir que no hay ninguna', () {
+      // 🚫 **AUSENCIA NUNCA ES CERO.** Un servidor que no mande el conteo no está diciendo
+      // «no hay programadas»: no está diciendo nada, y callar es la única respuesta honesta.
+      expect(
+        clavesDe(
+          deUnServicio(
+            i: indicadores(
+              mensual: const [Monto(moneda: 'MXN', menores: 1770000)],
+            ),
+          ),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('con el conteo y SIN fecha la frase queda a medias y sigue siendo cierta', () {
+      // Son DOS campos y no uno, así que se admite que falte el segundo: «hay dos
+      // programadas» sin la fecha dice menos, pero no dice nada falso.
+      final avisos = deUnServicio(
+        i: indicadores(
+          mensual: const [Monto(moneda: 'MXN', menores: 1770000)],
+          programadas: 2,
+        ),
+      );
+
+      expect(
+        avisos.single.mensaje,
+        'Hay 2 condiciones programadas en este servicio.',
+      );
+    });
+
+    test('un servicio VENCIDO con programadas dice las DOS cosas', () {
+      // 🔑 **Y ES EL CASO QUE MÁS IMPORTA:** antes de decidir si se renueva o se termina,
+      // que haya un cambio de precio ya programado es justo lo que hay que saber. Por eso
+      // este aviso no depende del estado del servicio.
+      final avisos = deUnServicio(
+        temporal: CondicionTemporal.vencida,
+        i: indicadores(
+          personal: 3,
+          programadas: 1,
+          proxima: const DiaDeNegocio(2027, 1, 5),
+        ),
+      );
+
+      expect(clavesDe(avisos), [
+        claveVencidoConPersonal,
+        claveCondicionesProgramadas,
+      ]);
+    });
+
+    test('sin indicadores no avisa de nada', () {
+      expect(clavesDe(deUnServicio()), isEmpty);
     });
   });
 

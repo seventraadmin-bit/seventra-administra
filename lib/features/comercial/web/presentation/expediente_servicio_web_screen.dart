@@ -44,6 +44,13 @@ import 'seccion_comercial.dart';
 /// es justo la comparación que hay que poder hacer.
 const claveDeLaCoberturaDelServicio = Key('ficha_servicio_cobertura');
 
+/// Dónde pinta la cabecera los **turnos** de quien trabaja hoy (C5, fila 2).
+///
+/// Lleva llave por lo mismo que la cobertura: el nombre de una modalidad —«Diurno»— puede
+/// aparecer también en la condición de una línea, en la pestaña Comercial, y lo que hay que
+/// poder afirmar es que **esta cifra** salió o no salió.
+const claveDeLosTurnosDelServicio = Key('ficha_servicio_turnos');
+
 /// **Cuanto hay de un servicio, en un solo sitio**: su ficha, sus indicadores, sus datos
 /// generales, su domicilio operativo, su supervisor y sus tres vínculos.
 ///
@@ -768,6 +775,20 @@ class _ExpedienteServicioWebScreenState
             nota: par.nota,
             clave: claveDeLaCoberturaDelServicio,
           ),
+        // LOS TURNOS DE QUIEN TRABAJA HOY (C5, fila 2: «Cobertura/turnos»). Va junto al par
+        // porque sale de la MISMA gente y del mismo permiso.
+        //
+        // 🚫 **SIN EL PERMISO DE PERSONAL NO SALE, y no dice «Sin turno»**: la redacción
+        // devuelve nulo y aquí no se pinta nada. Vacía sí sale, y dice «Sin turno
+        // registrado» — que es verdad tanto si no hay nadie como si nadie tiene turno
+        // puesto.
+        if (i?.turnosEnPantalla case final turnos?)
+          RisegCifra(
+            'Turnos',
+            turnos,
+            nota: 'Del personal asignado hoy.',
+            clave: claveDeLosTurnosDelServicio,
+          ),
         if (i != null)
           RisegCifra(
             'Importe mensual',
@@ -777,6 +798,12 @@ class _ExpedienteServicioWebScreenState
             i.importeMensual.isEmpty
                 ? 'Sin condiciones vigentes'
                 : i.importeMensual.map((m) => m.enPantalla).join(' · '),
+            // 🚫 **EL AVISO DEL IVA MIXTO VA PEGADO A LA CIFRA, no arriba con los otros**
+            // ([D-82], segundo tercio). El importe se suma **sin impuesto**, así que en un
+            // servicio con tratamientos mezclados ese total **no es lo que se factura** —y
+            // eso es lo que separa una cifra comercial de una financiera—. Un aviso en otra
+            // parte de la pantalla no acompaña al número.
+            nota: i.notaDelImporteMensual,
           ),
         // LA SEGUNDA CIFRA, Y SÓLO CUANDO HAY ALGO QUE DECIR (dueño, 19-nov-2026). Antes
         // «Importe mensual» mezclaba las líneas dadas de baja con las que cobran, así que

@@ -1165,6 +1165,32 @@ class _TarjetaDeLinea extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(linea.nombre, style: AppTypography.bodyStrong),
+                    // LA X DE ESTA LÍNEA, CONTRA LAS PLAZAS DE SU CONDICIÓN VIGENTE (C5,
+                    // fila 4). 🔑 **Es lo que hace visible el número del AVISO DE CUPO**: el
+                    // servidor ya lo contaba, pero sólo **al escribir** una condición, así
+                    // que nadie podía verlo en pantalla.
+                    //
+                    // ⚠️ **«Asignados» y no «Personal asignado», a propósito:** la cabecera
+                    // dice «Personal asignado» y cuenta **por servicio** —con línea o sin
+                    // ella—, y esto cuenta **por línea**. Son dos números que pueden no
+                    // coincidir y los dos tienen razón; la misma palabra en los dos sitios
+                    // invitaría a leerlos como el mismo.
+                    if (coberturaDeLaLinea(
+                      asignadas: linea.personalAsignado,
+                      plazas: vigente?.plazas,
+                      esDePersonal: linea.tipo.esPersonal,
+                    ) case final cobertura?) ...[
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        'Asignados: ${cobertura.texto}',
+                        key: Key('cobertura_de_linea_${linea.id}'),
+                        style: cobertura.cupoRebasado
+                            ? AppTypography.caption.copyWith(
+                                color: context.colors.warning,
+                              )
+                            : AppTypography.caption,
+                      ),
+                    ],
                     if (!linea.estaActiva) ...[
                       const SizedBox(height: AppSpacing.xxs),
                       Text(

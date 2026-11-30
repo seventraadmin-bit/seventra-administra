@@ -567,10 +567,14 @@ void main() {
         importeMensual: const [],
         porCerrar: const [],
         antiguedadEnMeses: meses,
-        // Nulos los dos: esta prueba es de la REDACCIÓN de la antigüedad, y un número de
-        // gente aquí sería un dato que no afirma nada.
+        // Nulos todos: esta prueba es de la REDACCIÓN de la antigüedad, y un número de
+        // gente —o un turno, o un IVA mezclado— sería un dato que no afirma nada aquí.
         personalAsignado: null,
         plazasContratadas: null,
+        turnos: null,
+        ivaMixto: null,
+        condicionesProgramadas: null,
+        proximaProgramada: null,
       ).antiguedadEnPantalla;
 
       // CADA CASO ES UN BORDE, y los dos de «1» son los que más duelen: «1 meses» y
@@ -594,6 +598,79 @@ void main() {
       // VACÍA Y NO UN CERO: un `$0.00` diría que se cobra nada, cuando lo que pasa es
       // que no hay nada contratado. La pantalla lo dice con palabras.
       expect(sinCondiciones.importeMensual, isEmpty);
+    });
+
+    // =======================================================================
+    // C5 · los cuatro campos del 30-nov-2026
+    // =======================================================================
+
+    test('los turnos: NULO y VACÍO son dos respuestas distintas', () {
+      // 🚫 **LA DECISIÓN DEL DUEÑO, en sus palabras:** «sin personal.read, vacío y no "Sin
+      // turno"; sin asignaciones, "Sin turno registrado"». Si el nulo se leyera como lista
+      // vacía, quien no tiene el permiso leería que **nadie tiene turno**, que es falso.
+      IndicadoresDeServicio con(Object? turnos) => IndicadoresDeServicio.deJson({
+        'monthlyAmount': <Object?>[],
+        'seniorityMonths': 7,
+        if (turnos != null) 'shiftModalities': turnos,
+      });
+
+      expect(con(null).turnos, isNull);
+      expect(con(null).turnosEnPantalla, isNull);
+
+      expect(con(<Object?>[]).turnos, isEmpty);
+      expect(con(<Object?>[]).turnosEnPantalla, 'Sin turno registrado');
+
+      expect(con(['Diurno', 'Nocturno']).turnosEnPantalla, 'Diurno · Nocturno');
+      expect(con(['Diurno']).turnosEnPantalla, 'Diurno');
+    });
+
+    test('el IVA mixto se dice JUNTO al importe, y sólo cuando lo mezcla', () {
+      // ⚠️ **VA PEGADO A LA CIFRA Y NO EN LA LISTA DE AVISOS**, y eso es el punto: el
+      // importe se suma **sin impuesto**, así que con tratamientos mezclados ese total no
+      // es lo que se factura — y un aviso en otra parte de la pantalla no acompaña al
+      // número.
+      IndicadoresDeServicio con(Object? mixto) => IndicadoresDeServicio.deJson({
+        'monthlyAmount': <Object?>[],
+        'seniorityMonths': 7,
+        if (mixto != null) 'mixedTaxTreatment': mixto,
+      });
+
+      expect(
+        con(true).notaDelImporteMensual,
+        'El IVA se calcula por línea: este importe no es un subtotal.',
+      );
+
+      expect(con(false).notaDelImporteMensual, isNull);
+
+      // 🚫 **Y AUSENTE NO ES «NO MEZCLA»:** es «esta respuesta no lo dice». No se afirma
+      // nada, así que no se avisa — pero el campo queda nulo y no en `false`, para que
+      // nadie lea un `false` como una afirmación del servidor.
+      expect(con(null).ivaMixto, isNull);
+      expect(con(null).notaDelImporteMensual, isNull);
+    });
+
+    test('lo programado llega como número y DÍA DE NEGOCIO, no como instante', () {
+      final i = IndicadoresDeServicio.deJson({
+        'monthlyAmount': <Object?>[],
+        'seniorityMonths': 7,
+        'scheduledTerms': 2,
+        'nextScheduledOn': '2027-01-05',
+      });
+
+      expect(i.condicionesProgramadas, 2);
+
+      // ⚠️ **UN DÍA Y NO UN `DateTime`**, igual que el inicio y el término de una
+      // condición: convertirlo le pondría una medianoche local que después alguien podría
+      // llevar a otro reloj, y la fecha de un cambio de precio cambiaría de día.
+      expect(i.proximaProgramada?.enTexto, '2027-01-05');
+
+      final sinNada = IndicadoresDeServicio.deJson({
+        'monthlyAmount': <Object?>[],
+        'seniorityMonths': 7,
+      });
+
+      expect(sinNada.condicionesProgramadas, isNull);
+      expect(sinNada.proximaProgramada, isNull);
     });
 
     test('la ficha distingue la fecha de captura del inicio', () {

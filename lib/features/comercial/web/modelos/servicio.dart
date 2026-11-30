@@ -273,6 +273,10 @@ class IndicadoresDeServicio {
     required this.antiguedadEnMeses,
     required this.personalAsignado,
     required this.plazasContratadas,
+    required this.turnos,
+    required this.ivaMixto,
+    required this.condicionesProgramadas,
+    required this.proximaProgramada,
   });
 
   factory IndicadoresDeServicio.deJson(Map<String, dynamic> json) =>
@@ -298,6 +302,24 @@ class IndicadoresDeServicio {
         // nulo. Leerlo como `?? 0` haría que una respuesta vieja dijera «cero plazas
         // contratadas», que es una afirmación falsa sobre un servicio que tiene tres.
         plazasContratadas: json['contractedStaff'] as int?,
+        // 🚫 **NULO Y VACÍA NO SON LO MISMO, y es la decisión del dueño del 30-nov-2026:**
+        // nulo es «no te lo puedo decir» —sin el permiso de Personal— y `[]` es «nadie tiene
+        // turno registrado». Leer una ausencia como `[]` haría que quien no tiene el permiso
+        // leyera que NADIE tiene turno, que es falso.
+        turnos: (json['shiftModalities'] as List?)
+            ?.map((t) => t as String)
+            .toList(growable: false),
+        // ⚠️ **ANULABLES Y NO `?? false` / `?? 0`**, por lo mismo que las plazas: los tres
+        // campos **no dependen de ningún permiso** —son dato comercial—, así que el servidor
+        // siempre los manda. Un nulo sólo puede ser «esta respuesta no los trae», y
+        // convertirlo en «no mezcla IVA» o «no hay nada programado» sería afirmar algo que
+        // nadie dijo. Que lleguen lo vigila `contrato_con_el_servidor_test.dart`.
+        ivaMixto: json['mixedTaxTreatment'] as bool?,
+        condicionesProgramadas: json['scheduledTerms'] as int?,
+        // ⚠️ **UN DÍA DE NEGOCIO Y NO UN `DateTime`**, igual que el inicio y el término de
+        // una condición: lo que llega es un día —año, mes y día—, y convertirlo a `DateTime`
+        // le pondría una medianoche local que después alguien podría llevar a otro reloj.
+        proximaProgramada: DiaDeNegocio.deTexto(json['nextScheduledOn'] as String?),
       );
 
   /// El importe mensual contratado, **una línea por moneda**. **Vacía no es cero**:
@@ -415,6 +437,65 @@ class IndicadoresDeServicio {
           : 'De las plazas contratadas hoy.',
     );
   }
+
+  /// **Los turnos distintos de quien trabaja hoy**, o nulo cuando no se puede decir (C5,
+  /// fila 2 de la tabla de paridad: «Cobertura/turnos»).
+  ///
+  /// Salen del **mismo predicado** que [personalAsignado] —asignación efectiva vigente hoy en
+  /// este servicio—, así que lo que se cuenta y lo que se nombra son la misma gente.
+  ///
+  /// ## 🚫 NULO Y VACÍA SON DOS RESPUESTAS, y la pantalla las dice distinto
+  ///
+  /// | Lo que llega | Qué se lee |
+  /// |---|---|
+  /// | **nulo** —sin el permiso de Personal— | **nada**: la cifra no sale |
+  /// | **vacía** | «**Sin turno registrado**» |
+  /// | con nombres | los nombres, sin repetir |
+  ///
+  /// ⚠️ **Y «Sin turno registrado» es verdad en los DOS casos que la dejan vacía:** que no
+  /// haya nadie, y que nadie tenga turno puesto —el turno de una asignación es **opcional**—.
+  /// Por eso la frase no dice «Sin personal», que sólo sería verdad en uno.
+  final List<String>? turnos;
+
+  /// Lo que la cifra de turnos enseña, o nulo cuando no hay nada que decir.
+  String? get turnosEnPantalla {
+    final lista = turnos;
+
+    if (lista == null) return null;
+    if (lista.isEmpty) return 'Sin turno registrado';
+
+    return lista.join(' · ');
+  }
+
+  /// Si el **importe mensual mezcla tratamientos de IVA**, o nulo si esta respuesta no lo
+  /// trae ([D-82], segundo tercio).
+  ///
+  /// 🚫 **Lo decide el SERVIDOR y la pantalla no lo deriva**, aunque recibe las condiciones:
+  /// derivarlo aquí costaba **una petición por línea** al abrir cada ficha —las condiciones
+  /// se leen por una ruta por línea— y obligaba a comparar fechas **contra el reloj del
+  /// navegador**, que de las 18:00 a las 23:59 de la Ciudad de México ya está en el día
+  /// siguiente. Decisión del dueño, 30-nov-2026.
+  final bool? ivaMixto;
+
+  /// Lo que se dice **junto al importe** cuando mezcla IVA, o nulo.
+  ///
+  /// ⚠️ **Va pegado a la cifra y no en la lista de avisos de arriba, y eso es el punto:** es
+  /// lo que separa una cifra **comercial** de una **financiera**. El importe se suma **sin
+  /// impuesto**, así que en un servicio con tratamientos mezclados ese total **no es lo que
+  /// se factura** — y un aviso en otra parte de la pantalla no acompaña al número.
+  String? get notaDelImporteMensual => ivaMixto == true
+      ? 'El IVA se calcula por línea: este importe no es un subtotal.'
+      : null;
+
+  /// **Cuántas condiciones empiezan después de hoy**, en cualquier línea, o nulo si esta
+  /// respuesta no lo trae ([D-82], tercer tercio).
+  final int? condicionesProgramadas;
+
+  /// **Cuándo empieza la próxima**, o nulo si no hay ninguna.
+  ///
+  /// 🚫 **La comparación con «hoy» la hizo el servidor**, con el día del negocio. Aquí sólo
+  /// se escribe la fecha.
+  final DiaDeNegocio? proximaProgramada;
 
   /// Si hay **más gente trabajando que plazas contratadas**.
   ///

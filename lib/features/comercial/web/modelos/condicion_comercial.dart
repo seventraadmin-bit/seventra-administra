@@ -31,6 +31,7 @@
 library;
 
 import '../../../../core/fechas/dia_de_negocio.dart';
+import 'cliente.dart' show personalAsignadoEnPantalla;
 
 /// Una modalidad de turno del catálogo de la empresa.
 ///
@@ -375,6 +376,7 @@ class LineaComercial {
     required this.tipo,
     required this.estatus,
     required this.actualizadoEn,
+    this.personalAsignado,
   });
 
   factory LineaComercial.deJson(Map<String, dynamic> json) => LineaComercial(
@@ -384,6 +386,12 @@ class LineaComercial {
     tipo: TipoDeLinea.deCodigo(json['kind'] as String?),
     estatus: json['status'] as String,
     actualizadoEn: DateTime.parse(json['updatedAt'] as String),
+    // 🚫 **NULO ES «ESTA RESPUESTA NO LO DICE», NUNCA CERO.** Llega nulo en dos sitios y
+    // los dos significan lo mismo para la pantalla: **el listado sin el permiso de
+    // Personal**, y **las once respuestas de escritura**, que devuelven la línea que
+    // acaban de tocar sin contar a nadie. Un cero **sí** afirma algo: que hoy no trabaja
+    // nadie en esa línea.
+    personalAsignado: json['assignedStaff'] as int?,
   );
 
   final String id;
@@ -397,9 +405,89 @@ class LineaComercial {
   final String estatus;
   final DateTime actualizadoEn;
 
+  /// **Cuánta gente trabaja hoy EN ESTA LÍNEA**, o nulo cuando esta respuesta no lo dice
+  /// (C5, fila 4 de la tabla de paridad: «Asignados: X de Y» por línea).
+  ///
+  /// ## 🔑 ES OTRO ÁMBITO QUE EL DE LA CABECERA, y a propósito
+  ///
+  /// La cifra de la cabecera cuenta **por servicio** —con línea o sin ella—, y ésta cuenta
+  /// **por línea**, que es el ámbito del **aviso de cupo**: el cupo es una pregunta de la
+  /// línea, «cuántas plazas se contrataron aquí». Las dos pueden decir números distintos y
+  /// las dos tienen razón: quien está asignado al servicio **sin línea** cuenta arriba y en
+  /// ninguna línea.
+  ///
+  /// 🚫 **Nulo no es cero.** Sin el permiso de Personal la tarjeta no dice el número; un
+  /// cero diría «aquí no trabaja nadie».
+  final int? personalAsignado;
+
+  /// Lo que la tarjeta dice de su gente, o nulo cuando no se puede decir.
+  ///
+  /// Sale de la **misma redacción** que las otras cuatro pantallas
+  /// ([personalAsignadoEnPantalla]): cinco sitios enseñan el mismo número y no pueden
+  /// decirlo con palabras distintas.
+  String? get personalEnPantalla => personalAsignadoEnPantalla(personalAsignado);
+
   EstatusDeLinea? get estado => EstatusDeLinea.deCodigo(estatus);
 
   bool get estaActiva => estatus == EstatusDeLinea.activa.codigo;
+}
+
+/// **Lo que la tarjeta de una línea dice de su gente**, o nulo cuando no hay nada que decir
+/// (C5, fila 4 de la tabla de paridad: «Asignados: X de Y» por línea).
+///
+/// | Lo que llega | Qué se lee |
+/// |---|---|
+/// | **sin la X** —sin el permiso de Personal— | **nada** |
+/// | la X y las plazas de su condición vigente | «**3 de 2**», y si se pasa, se marca |
+/// | sólo la X —una línea sin condición vigente— | «**3 personas**» |
+/// | una línea de **concepto** con gente | «**3 personas**», **sin emparejar** |
+/// | una línea de **concepto** sin gente | **nada** |
+///
+/// ## 🚫 POR QUÉ SIN EL PERMISO NO SALE NADA, y no «— de 2»
+///
+/// Es la misma regla que la cabecera: **un guion donde va un número se lee como un cero o
+/// como una pantalla rota**. Y aquí, además, **las plazas ya están en la tarjeta** —la
+/// condición vigente las dice—, así que repetirlas solas no añadiría nada.
+///
+/// ## 🚫 Y UNA LÍNEA DE CONCEPTO NO EMPAREJA: su cantidad es MATERIAL
+///
+/// En una línea de concepto, `plazas` son **diez radios**, no diez puestos — es la misma
+/// razón por la que la «Y» del servidor filtra `kind = 'personal'`: sin ese filtro mezclaría
+/// personas con equipo. Así que aquí **no se arma el par**, y la gente sale sola **sólo si
+/// hay alguna**: en una línea de concepto no debería haber nadie, y cuando hay, eso es
+/// exactamente lo que hay que poder ver —es [D-102]—. Con cero, la tarjeta calla: decir «Sin
+/// personal asignado» en cada línea de material sería ruido en todas.
+///
+/// ⚠️ **Y la decisión vive en una función y no en el widget**, por lo mismo que la de la
+/// cabecera: los casos son **una sola regla**, y repartidos en un `if` de la tarjeta el día
+/// que entre uno nuevo habría que acordarse de este sitio.
+({String texto, bool cupoRebasado})? coberturaDeLaLinea({
+  required int? asignadas,
+  required int? plazas,
+  required bool esDePersonal,
+}) {
+  if (asignadas == null) return null;
+
+  if (!esDePersonal) {
+    if (asignadas == 0) return null;
+
+    final gente = personalAsignadoEnPantalla(asignadas);
+
+    return gente == null ? null : (texto: gente, cupoRebasado: false);
+  }
+
+  if (plazas == null) {
+    // LA MISMA REDACCIÓN QUE LAS OTRAS CUATRO PANTALLAS. Nunca es nula aquí —`asignadas`
+    // ya se comprobó— pero se escribe sin `!` para no dejar un bang que alguien tenga que
+    // volver a verificar.
+    final gente = personalAsignadoEnPantalla(asignadas);
+
+    return gente == null ? null : (texto: gente, cupoRebasado: false);
+  }
+
+  // 🚫 **AVISA Y NO BLOQUEA**, igual que el aviso de cupo del servidor: rebasar las plazas
+  // es legítimo —una suplencia, un relevo— y nadie sale de su puesto por un número.
+  return (texto: '$asignadas de $plazas', cupoRebasado: asignadas > plazas);
 }
 
 /// Lo que devuelve el alta: **la línea y su primera condición**, creadas juntas.

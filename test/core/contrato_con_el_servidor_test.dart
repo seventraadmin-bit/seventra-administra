@@ -38,6 +38,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riseg_one/features/comercial/web/modelos/cliente.dart';
+import 'package:riseg_one/features/comercial/web/modelos/condicion_comercial.dart';
 import 'package:riseg_one/features/comercial/web/modelos/servicio.dart';
 import 'package:riseg_one/features/personal/web/modelos/empleado_elegible.dart';
 
@@ -197,6 +198,70 @@ void main() {
 
       // Y EL PAR SE ARMA, que es lo que la cabecera pinta.
       expect(i.coberturaEnPantalla, isNotNull);
+
+      // 🚫 **C5 · LOS TRES CAMPOS DEL 30-NOV-2026 TIENEN QUE SEGUIR LLEGANDO.** Los tres
+      // son **dato comercial** y **no dependen de ningún permiso**, así que un nulo aquí
+      // sólo puede significar que el servidor dejó de mandarlos — y entonces el encabezado
+      // callaría: ni la nota del IVA junto al importe, ni el aviso de lo programado.
+      // Ninguna prueba de pantalla lo vería: responden un JSON escrito a mano.
+      expect(
+        i.ivaMixto,
+        isNotNull,
+        reason:
+            'El aviso de IVA mixto va PEGADO al importe, y sin este campo la cifra '
+            'comercial se leería como si fuera financiera.',
+      );
+
+      expect(
+        i.condicionesProgramadas,
+        isNotNull,
+        reason:
+            'Sin este conteo, la ficha no dice que el importe va a cambiar — y '
+            'derivarlo en la web costaba una petición por línea.',
+      );
+
+      // ⚠️ **LOS TURNOS, CON SU LISTA POBLADA.** La captura se toma **con** el permiso de
+      // Personal y con una persona asignada **con turno**, así que aquí la lista tiene que
+      // traer algo: una lista vacía parsearía igual y **no vigilaría que lo que lleva
+      // dentro son CADENAS**, que es la regresión que de verdad rompería la cifra.
+      expect(i.turnos, isNotNull);
+      expect(
+        i.turnos,
+        isNotEmpty,
+        reason:
+            'El escenario del contrato asigna a una persona con su turno: si la '
+            'lista llega vacía, la instantánea dejó de capturar la forma.',
+      );
+      expect(i.turnosEnPantalla, isNotNull);
+    });
+
+    test('el LISTADO de líneas comerciales de un servicio', () {
+      // C5 · LA X DE CADA LÍNEA (fila 4 de la tabla de paridad). 🔑 Es la ruta que hace
+      // VISIBLE el número que el aviso de cupo ya contaba: hasta ahora el conteo por línea
+      // sólo se ejecutaba **al escribir** una condición.
+      final json = instantanea('servicios-lineas.json');
+      if (json == null) return;
+
+      final lineas = [
+        for (final l in json as List)
+          LineaComercial.deJson(l as Map<String, dynamic>),
+      ];
+
+      // UNA FILA AL MENOS: con la lista vacía esto parsearía sin leer un solo campo.
+      expect(lineas, isNotEmpty);
+
+      final linea = lineas.first;
+
+      expect(linea.nombre, isNotEmpty);
+      expect(linea.estatus, isNotEmpty);
+
+      expect(
+        linea.personalAsignado,
+        isNotNull,
+        reason:
+            'La fila de la línea tiene que traer cuánta gente trabaja hoy en ella: '
+            'es el mismo número que el aviso de cupo, y sin él la tarjeta no lo dice.',
+      );
     });
 
     test('el supervisor de un servicio', () {

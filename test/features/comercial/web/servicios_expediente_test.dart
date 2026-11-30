@@ -631,17 +631,31 @@ void main() {
     // las dos suites en verde y no sale nunca en pantalla.
 
     /// Los indicadores con la cobertura puesta.
-    String conCobertura({int? personal, int? plazas, bool cobra = true}) =>
-        jsonEncode({
-          'monthlyAmount': cobra
-              ? const [
-                  {'totalMinor': 4500000, 'currency': 'MXN'},
-                ]
-              : const [],
-          'seniorityMonths': 80,
-          if (personal != null) 'assignedStaff': personal,
-          if (plazas != null) 'contractedStaff': plazas,
-        });
+    String conCobertura({
+      int? personal,
+      int? plazas,
+      bool cobra = true,
+      List<String>? turnos,
+      bool? ivaMixto,
+      int? programadas,
+      String? proxima,
+    }) => jsonEncode({
+      'monthlyAmount': cobra
+          ? const [
+              {'totalMinor': 4500000, 'currency': 'MXN'},
+            ]
+          : const [],
+      'seniorityMonths': 80,
+      if (personal != null) 'assignedStaff': personal,
+      if (plazas != null) 'contractedStaff': plazas,
+      // ⚠️ **LOS CUATRO VAN CON `if`, Y NO ES PEREZA:** ausente es exactamente lo que
+      // llega sin el permiso de Personal —los turnos— y de un servidor anterior a C5 —los
+      // otros tres—, así que el caso por omisión de este ayudante **es** el caso estrecho.
+      if (turnos != null) 'shiftModalities': turnos,
+      if (ivaMixto != null) 'mixedTaxTreatment': ivaMixto,
+      if (programadas != null) 'scheduledTerms': programadas,
+      if (proxima != null) 'nextScheduledOn': proxima,
+    });
 
     testWidgets('el par dice «3 de 3», con las dos cifras', (tester) async {
       await montar(
@@ -787,6 +801,156 @@ void main() {
       // **activo** y vencido la insignia temporal dice «Vencido»; «Terminó el …» es la de
       // un servicio terminado, que es otro estado.
       expect(find.text('Vencido'), findsOneWidget);
+    });
+
+    // =======================================================================
+    // C5 · los tres campos del 30-nov-2026, cableados
+    // =======================================================================
+    //
+    // ⚠️ **PRUEBAS DE CABLEADO, no de la redacción:** qué frase sale con cada combinación
+    // lo fijan las pruebas del modelo y las de la función de avisos. Lo que aquí se mide es
+    // que **la ficha las llame** — es la lección de [D-88].
+
+    testWidgets('los TURNOS de quien trabaja hoy salen en el encabezado', (
+      tester,
+    ) async {
+      await montar(
+        tester,
+        responder: (p) => p.url.path.endsWith('/indicators')
+            ? http.Response(
+                conCobertura(
+                  personal: 3,
+                  plazas: 3,
+                  turnos: const ['Diurno', 'Nocturno'],
+                ),
+                200,
+              )
+            : null,
+      );
+
+      expect(find.text('TURNOS'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(claveDeLosTurnosDelServicio),
+          matching: find.text('Diurno · Nocturno'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('con el permiso y sin nadie, dice «Sin turno registrado»', (
+      tester,
+    ) async {
+      // 🔑 **Y ES VERDAD EN LOS DOS CASOS QUE DEJAN LA LISTA VACÍA:** que no haya nadie, y
+      // que nadie tenga turno puesto —el turno de una asignación es opcional—. Por eso la
+      // frase no dice «Sin personal», que sólo sería verdad en uno.
+      await montar(
+        tester,
+        responder: (p) => p.url.path.endsWith('/indicators')
+            ? http.Response(
+                conCobertura(personal: 0, plazas: 3, turnos: const []),
+                200,
+              )
+            : null,
+      );
+
+      expect(find.text('Sin turno registrado'), findsOneWidget);
+    });
+
+    testWidgets('sin el permiso de Personal, los turnos NO salen ni dicen nada', (
+      tester,
+    ) async {
+      // 🚫 **LA DECISIÓN DEL DUEÑO, en sus palabras: «vacío y no "Sin turno"».** Nulo es
+      // «no te lo puedo decir», y decir «Sin turno registrado» sería afirmar que nadie
+      // tiene turno — que es otra cosa, y es falsa.
+      await montar(
+        tester,
+        responder: (p) => p.url.path.endsWith('/indicators')
+            ? http.Response(conCobertura(plazas: 3), 200)
+            : null,
+      );
+
+      expect(find.text('TURNOS'), findsNothing);
+      expect(find.text('Sin turno registrado'), findsNothing);
+      expect(find.byKey(claveDeLosTurnosDelServicio), findsNothing);
+    });
+
+    testWidgets('el IVA mixto se dice JUNTO al importe, no en otra parte', (
+      tester,
+    ) async {
+      // ⚠️ **ESO ES EL PUNTO DE [D-82]:** el importe se suma **sin impuesto**, así que con
+      // tratamientos mezclados ese total **no es lo que se factura** — y eso es la
+      // diferencia entre una cifra comercial y una financiera. Un aviso en la lista de
+      // arriba no acompañaría al número.
+      await montar(
+        tester,
+        responder: (p) => p.url.path.endsWith('/indicators')
+            ? http.Response(conCobertura(ivaMixto: true), 200)
+            : null,
+      );
+
+      expect(
+        find.text('El IVA se calcula por línea: este importe no es un subtotal.'),
+        findsOneWidget,
+      );
+
+      // 🚫 **Y NO ES UN AVISO DE LOS DE ARRIBA**: si alguien lo moviera a la lista de
+      // avisos, se separaría de la cifra que califica y esta línea lo diría.
+      expect(
+        find.byKey(const Key('aviso_de_la_ficha_iva_mixto')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('sin mezcla de IVA, el importe no lleva nota', (tester) async {
+      await montar(
+        tester,
+        responder: (p) => p.url.path.endsWith('/indicators')
+            ? http.Response(conCobertura(ivaMixto: false), 200)
+            : null,
+      );
+
+      expect(find.textContaining('El IVA se calcula por línea'), findsNothing);
+    });
+
+    testWidgets('las condiciones PROGRAMADAS se avisan con su fecha', (
+      tester,
+    ) async {
+      await montar(
+        tester,
+        responder: (p) => p.url.path.endsWith('/indicators')
+            ? http.Response(
+                conCobertura(programadas: 2, proxima: '2027-01-05'),
+                200,
+              )
+            : null,
+      );
+
+      expect(
+        find.byKey(const Key('aviso_de_la_ficha_condiciones_programadas')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Hay 2 condiciones programadas en este servicio; la próxima entra '
+          'el 5/ene/2027.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('sin programadas no hay aviso', (tester) async {
+      await montar(
+        tester,
+        responder: (p) => p.url.path.endsWith('/indicators')
+            ? http.Response(conCobertura(programadas: 0), 200)
+            : null,
+      );
+
+      expect(
+        find.byKey(const Key('aviso_de_la_ficha_condiciones_programadas')),
+        findsNothing,
+      );
     });
 
     /// 🚫 **EL ENCABEZADO SE REFRESCA AL GUARDAR UNA CONDICIÓN** (0066).

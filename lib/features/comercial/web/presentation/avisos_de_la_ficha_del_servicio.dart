@@ -1,7 +1,7 @@
 /// **LOS AVISOS DE LA FICHA DE UN SERVICIO**: lo que la pantalla tiene que decir y que
 /// hasta ahora no decía.
 ///
-/// Dos avisos, cada uno con su deuda detrás, y los dos nacen de lo mismo: **un estado
+/// Tres avisos, cada uno con su deuda detrás, y los tres nacen de lo mismo: **un estado
 /// legítimo que no se distingue en la pantalla de otro completamente distinto.**
 ///
 ///  · **Un servicio activo que no cobra nada.** Es legítimo —dar de baja todas sus líneas al
@@ -11,6 +11,9 @@
 ///    calendario**, no un acto: no cierra ninguna asignación y no esconde a nadie del
 ///    conteo. Esas personas **siguen yendo a trabajar**, y lo que el sistema no sabe es cuál
 ///    de las dos cosas quiere quien manda: renovarlo o terminarlo.
+///  · **Un servicio con condiciones PROGRAMADAS** ([D-82], tercer tercio). Hasta ahora eso
+///    sólo se veía **línea por línea**, abriendo cada tarjeta: el encabezado decía un
+///    importe sin decir que en once días va a ser otro.
 ///
 /// ## Por qué una función pura y no un trozo de pantalla
 ///
@@ -24,6 +27,7 @@
 /// de verdad las enseñe.
 library;
 
+import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../modelos/servicio.dart';
 
 /// Un aviso de la ficha: **qué se dice, y con qué llave se encuentra**.
@@ -34,7 +38,7 @@ import '../modelos/servicio.dart';
 class AvisoDeLaFicha {
   const AvisoDeLaFicha({required this.clave, required this.mensaje});
 
-  /// `sin_condicion_que_cobre` o `vencido_con_personal`.
+  /// `sin_condicion_que_cobre`, `vencido_con_personal` o `condiciones_programadas`.
   final String clave;
 
   final String mensaje;
@@ -45,6 +49,9 @@ const claveSinCondicionQueCobre = 'sin_condicion_que_cobre';
 
 /// La llave del aviso de un servicio **vencido**.
 const claveVencidoConPersonal = 'vencido_con_personal';
+
+/// La llave del aviso de las **condiciones programadas** ([D-82], tercer tercio).
+const claveCondicionesProgramadas = 'condiciones_programadas';
 
 /// **Los avisos de esta ficha, en el orden en que se leen.** Vacía si no hay nada que decir.
 ///
@@ -140,6 +147,45 @@ List<AvisoDeLaFicha> avisosDeLaFichaDelServicio({
         ),
       );
     }
+  }
+
+  // ===================================================================
+  // LO QUE ESTÁ PROGRAMADO ([D-82], tercer tercio)
+  // ===================================================================
+  //
+  // 🚫 **EL NÚMERO Y LA FECHA LOS MANDA EL SERVIDOR, Y AQUÍ NO SE DERIVA NADA.** Las
+  // condiciones de una línea se leen por **una ruta por línea**, así que contarlas aquí
+  // costaba una petición por línea al abrir la ficha — y la frontera «empieza después de
+  // hoy» habría que compararla contra el reloj del navegador, que de las 18:00 a las 23:59
+  // de la Ciudad de México ya está en el día siguiente. Decisión del dueño, 30-nov-2026.
+  //
+  // ⚠️ **Y SALE EN CUALQUIER ESTADO DEL SERVICIO, a propósito:** que haya un cambio de
+  // precio programado es un hecho del calendario, y en un servicio **vencido** es
+  // justamente lo que hay que saber antes de decidir si se renueva.
+  final programadas = indicadores?.condicionesProgramadas;
+
+  if (programadas != null && programadas > 0) {
+    // EL SINGULAR CONCUERDA EN LAS DOS PALABRAS, igual que en el aviso del vencido.
+    final cuantas = programadas == 1
+        ? 'Hay 1 condición programada'
+        : 'Hay $programadas condiciones programadas';
+
+    // LA FECHA ES PARTE DEL AVISO CUANDO LA HAY: «hay dos programadas» sin decir cuándo
+    // entra la primera no deja hacer nada con el dato.
+    //
+    // ⚠️ Y se admite que falte, porque son dos campos y no uno: un servidor que mandara el
+    // conteo sin la fecha dejaría esta frase a medias, y a medias sigue siendo cierta.
+    final cuando = indicadores?.proximaProgramada;
+
+    avisos.add(
+      AvisoDeLaFicha(
+        clave: claveCondicionesProgramadas,
+        mensaje: cuando == null
+            ? '$cuantas en este servicio.'
+            : '$cuantas en este servicio; la próxima entra el '
+                  '${fechaDeNegocioCorta(cuando)}.',
+      ),
+    );
   }
 
   return avisos;

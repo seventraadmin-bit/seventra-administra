@@ -285,7 +285,25 @@ void main() {
   ];
 
   /// La respuesta por omisión de cada ruta.
-  http.Response porOmision(_Pedida p, List<Object?> condiciones) {
+  /// Las filas del listado de líneas, **con la X de C5 si la prueba la pide**.
+  ///
+  /// 🚫 **`assignedStaff` AUSENTE ES «ESTA RESPUESTA NO LO DICE»**, que es lo que llega sin
+  /// el permiso de Personal — y es el caso por omisión, para que ninguna prueba que no vaya
+  /// de cobertura dependa de un número.
+  List<Object?> filasDeLineas({int? personal, String tipo = 'personal'}) => [
+    for (final l in lineas)
+      {
+        ...l,
+        'kind': tipo,
+        if (personal != null) 'assignedStaff': personal,
+      },
+  ];
+
+  http.Response porOmision(
+    _Pedida p,
+    List<Object?> condiciones,
+    List<Object?> filas,
+  ) {
     final ruta = p.url.path;
 
     if (ruta.endsWith('/salary-references')) {
@@ -305,7 +323,7 @@ void main() {
     }
 
     if (ruta.endsWith('/commercial-lines')) {
-      return http.Response(jsonEncode(lineas), 200);
+      return http.Response(jsonEncode(filas), 200);
     }
 
     return http.Response(jsonEncode(const {}), 200);
@@ -314,7 +332,14 @@ void main() {
   Future<(ApiClientAutenticado, List<_Pedida>)> cliente({
     List<Object?> condiciones = const [],
     http.Response? Function(_Pedida pedida)? responder,
+    int? personalDeLaLinea,
+    String tipoDeLinea = 'personal',
   }) async {
+    final filas = filasDeLineas(
+      personal: personalDeLaLinea,
+      tipo: tipoDeLinea,
+    );
+
     final pedidas = <_Pedida>[];
 
     final desnudo = ApiClient(
@@ -343,7 +368,8 @@ void main() {
         final pedida = _Pedida(p.method, p.url, p.body);
         pedidas.add(pedida);
 
-        return responder?.call(pedida) ?? porOmision(pedida, condiciones);
+        return responder?.call(pedida) ??
+            porOmision(pedida, condiciones, filas);
       }),
       logger: AppLogger.console(),
     );
@@ -492,6 +518,178 @@ void main() {
       // 🚫 AUSENCIA NUNCA ES CERO. Un `$0.00` se leería como «se cobra nada», que es una
       // afirmación distinta de «no está puesto el precio».
       expect(find.textContaining(r'$0.00'), findsNothing);
+    });
+  });
+
+  group('C5 · la redacción de la cobertura de una línea, en un solo sitio', () {
+    test('la fila del listado lee el conteo, y ausente NO es cero', () {
+      final conNumero = LineaComercial.deJson({
+        ...lineas.first,
+        'assignedStaff': 2,
+      });
+
+      expect(conNumero.personalAsignado, 2);
+      expect(conNumero.personalEnPantalla, '2 personas');
+
+      // 🚫 **AUSENTE ES «ESTA RESPUESTA NO LO DICE»**, que es lo que llega sin el permiso
+      // de Personal y en las once respuestas de escritura. Un `?? 0` diría «aquí no
+      // trabaja nadie», que es una afirmación falsa.
+      final sinNumero = LineaComercial.deJson(lineas.first);
+
+      expect(sinNumero.personalAsignado, isNull);
+      expect(sinNumero.personalEnPantalla, isNull);
+    });
+
+    test('los casos de la redacción, uno por uno', () {
+      ({String texto, bool cupoRebasado})? r({
+        int? asignadas,
+        int? plazas,
+        bool personal = true,
+      }) => coberturaDeLaLinea(
+        asignadas: asignadas,
+        plazas: plazas,
+        esDePersonal: personal,
+      );
+
+      // SIN LA X NO SE DICE NADA: ni cero, ni «— de 3».
+      expect(r(plazas: 3), isNull);
+
+      // EL PAR, Y EL CUPO REBASADO MARCADO.
+      expect(r(asignadas: 3, plazas: 3), (texto: '3 de 3', cupoRebasado: false));
+      expect(r(asignadas: 0, plazas: 3), (texto: '0 de 3', cupoRebasado: false));
+      expect(r(asignadas: 5, plazas: 3), (texto: '5 de 3', cupoRebasado: true));
+
+      // SIN PLAZAS, LA GENTE SOLA, con la redacción compartida y su singular.
+      expect(r(asignadas: 2), (texto: '2 personas', cupoRebasado: false));
+      expect(r(asignadas: 1), (texto: '1 persona', cupoRebasado: false));
+      expect(r(asignadas: 0), (texto: 'Sin personal asignado', cupoRebasado: false));
+
+      // UNA LÍNEA DE CONCEPTO NO EMPAREJA: su cantidad es material.
+      expect(r(asignadas: 1, plazas: 3, personal: false), (
+        texto: '1 persona',
+        cupoRebasado: false,
+      ));
+
+      // Y CON CERO CALLA: «Sin personal asignado» en cada línea de material sería ruido.
+      expect(r(asignadas: 0, plazas: 3, personal: false), isNull);
+    });
+  });
+
+  // =========================================================================
+  // C5 · LA X DE CADA LÍNEA (fila 4 de la tabla de paridad)
+  // =========================================================================
+  //
+  // 🔑 **ES LO QUE HACE VISIBLE EL NÚMERO DEL AVISO DE CUPO.** El servidor ya contaba la
+  // gente de una línea, pero **sólo al escribir** una condición —dentro del aviso—, así que
+  // en pantalla no aparecía en ninguna parte. Aprobado por el dueño el 30-nov-2026.
+  //
+  // ⚠️ **Y SON PRUEBAS DE CABLEADO, no de la redacción:** qué frase sale con cada
+  // combinación lo fija `coberturaDeLaLinea` con sus propias pruebas. Lo que aquí se mide es
+  // que **la tarjeta la llame** — un aviso perfecto que nadie llama pasa las dos suites en
+  // verde y no sale nunca ([D-88]).
+  group('C5 · la tarjeta de una línea dice cuánta gente trabaja en ella', () {
+    testWidgets('con tres personas y tres plazas dice «3 de 3»', (tester) async {
+      final (api, _) = await cliente(
+        condiciones: [vigente],
+        personalDeLaLinea: 3,
+      );
+      await montar(tester, api: api);
+
+      expect(find.text('Asignados: 3 de 3'), findsOneWidget);
+    });
+
+    testWidgets('con más gente que plazas lo dice, y NO lo esconde', (
+      tester,
+    ) async {
+      // 🚫 **AVISA Y NO BLOQUEA**, igual que el aviso de cupo del servidor: rebasar es
+      // legítimo —una suplencia, un relevo— y nadie sale de su puesto por un número. Lo
+      // que no puede pasar es que no se vea.
+      final (api, _) = await cliente(
+        condiciones: [vigente],
+        personalDeLaLinea: 5,
+      );
+      await montar(tester, api: api);
+
+      expect(find.text('Asignados: 5 de 3'), findsOneWidget);
+    });
+
+    testWidgets('con cero dice «0 de 3»: una línea sin cubrir se ve', (
+      tester,
+    ) async {
+      // 🔑 **Y AQUÍ EL CERO SÍ ES UNA AFIRMACIÓN**, al contrario que el nulo: dice que hay
+      // tres plazas contratadas y nadie trabajando en ellas, que es justo lo que alguien
+      // tiene que ver.
+      final (api, _) = await cliente(
+        condiciones: [vigente],
+        personalDeLaLinea: 0,
+      );
+      await montar(tester, api: api);
+
+      expect(find.text('Asignados: 0 de 3'), findsOneWidget);
+    });
+
+    testWidgets('sin el permiso de Personal la tarjeta NO dice nada de gente', (
+      tester,
+    ) async {
+      // 🚫 **NI UN CERO NI UN «— de 3».** Un guion donde va un número se lee como una
+      // pantalla rota, y las plazas ya están en la tarjeta: repetirlas solas no añadiría
+      // nada. Por omisión `cliente()` no manda el conteo, que es exactamente lo que llega
+      // sin el permiso.
+      final (api, _) = await cliente(condiciones: [vigente]);
+      await montar(tester, api: api);
+
+      expect(find.textContaining('Asignados:'), findsNothing);
+      expect(find.text('Asignados: — de 3'), findsNothing);
+      expect(find.text('Asignados: 0 de 3'), findsNothing);
+    });
+
+    testWidgets('sin condición vigente dice las personas, sin emparejar', (
+      tester,
+    ) async {
+      // No hay Y con la que comparar, así que se dice lo que sí se sabe. Y con la misma
+      // redacción que las otras cuatro pantallas: cinco sitios enseñan este número.
+      final (api, _) = await cliente(personalDeLaLinea: 2);
+      await montar(tester, api: api);
+
+      expect(find.text('Asignados: 2 personas'), findsOneWidget);
+    });
+
+    testWidgets('una persona concuerda en singular', (tester) async {
+      final (api, _) = await cliente(personalDeLaLinea: 1);
+      await montar(tester, api: api);
+
+      expect(find.text('Asignados: 1 persona'), findsOneWidget);
+    });
+
+    testWidgets('una línea de CONCEPTO con gente la dice SIN emparejar', (
+      tester,
+    ) async {
+      // 🚫 **SU CANTIDAD ES MATERIAL, NO PUESTOS:** emparejar diría «1 de 3 radios». Es la
+      // misma razón por la que la «Y» del servidor filtra `kind = 'personal'`.
+      //
+      // 🔑 Y que haya alguien en una línea de concepto es [D-102] —no debería poder
+      // asignarse—, así que **se enseña**: es lo que permite verlo.
+      final (api, _) = await cliente(
+        condiciones: [vigente],
+        personalDeLaLinea: 1,
+        tipoDeLinea: 'concepto',
+      );
+      await montar(tester, api: api);
+
+      expect(find.text('Asignados: 1 persona'), findsOneWidget);
+      expect(find.textContaining('de 3'), findsNothing);
+    });
+
+    testWidgets('una línea de CONCEPTO sin gente no dice nada', (tester) async {
+      // Decir «Sin personal asignado» en cada línea de material sería ruido en todas.
+      final (api, _) = await cliente(
+        condiciones: [vigente],
+        personalDeLaLinea: 0,
+        tipoDeLinea: 'concepto',
+      );
+      await montar(tester, api: api);
+
+      expect(find.textContaining('Asignados:'), findsNothing);
     });
   });
 
