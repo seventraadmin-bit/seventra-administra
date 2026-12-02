@@ -254,9 +254,22 @@ void main() {
     setUp(() async {
       // Un empleado CON asignación (Servicio/Turno reales) y uno SIN
       // asignación ("Sin asignar") — ejercita badges de Puesto/Turno,
-      // el badge ámbar y la columna "Días activo".
+      // el badge ámbar y la columna "Antigüedad".
+      //
+      // 🚫 **LA FECHA DE INGRESO ES RELATIVA, Y NO ES UN DETALLE** ([D-106]). Estaba fija
+      // en `DateTime(2026, 1, 1)` y la afirmación de abajo busca la palabra «días», que
+      // el formateador **sólo escribe por debajo del mes** —`antiguedadTexto` pasa a
+      // «N meses» y luego a «N años» a propósito, porque «204 días» es ilegible—. Con una
+      // fecha fija eso falla **el día 1 de cada mes**, cuando el residuo de días es cero:
+      // el 1-dic-2026 eran once meses EXACTOS y la columna decía «11 meses», sin «días».
+      //
+      // ⚠️ **Y a partir del 1-ene-2027 habría fallado TODOS LOS DÍAS**, al cruzar el año:
+      // el texto pasa a «1 años …» y ya no contiene «días» ningún día. Sólo pasaba por
+      // estar todavía por debajo del año.
       await semillas.crearServicioActivoDePrueba('Morgan Atlacomulco');
-      await semillas.crearEmpleadoDePrueba();
+      await semillas.crearEmpleadoDePrueba(
+        fechaIngreso: DateTime.now().subtract(const Duration(days: 5)),
+      );
     });
 
     for (final tamano in _anchos) {
@@ -264,7 +277,10 @@ void main() {
         await _pumpScreen(tester, db, child: const PersonalActivoListScreen(), tamano: tamano);
 
         expect(tester.takeException(), isNull, reason: 'nunca debe aparecer RenderFlex overflow en Plantilla activa');
-        expect(find.textContaining('días'), findsWidgets, reason: 'columna "Días activo" en días reales');
+        // LA COLUMNA SE LLAMA «Antigüedad» —no «Días activo»—, y con cinco días de
+        // ingreso dice «5 días»: la palabra sale porque la antigüedad es de días, no
+        // porque la columna prometa días.
+        expect(find.textContaining('días'), findsWidgets, reason: 'columna "Antigüedad", con una antigüedad de días');
         expect(find.byIcon(Icons.chevron_right), findsWidgets, reason: 'acción discreta de fila navegable');
       });
     }

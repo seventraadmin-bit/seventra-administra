@@ -47,34 +47,47 @@ Future<AppDatabase> _sembrarActividadDePrueba() async {
   // Etapa 3B: autorizar revalida contra la base, así que el
   // escenario de la sesión tiene que estar persistido.
   await sembrarSesionEnBase(db, const SesionUsuario( usuarioId: 'usuario-maestro', nombre: 'Maestro de prueba', nombreUsuario: 'maestro', esMaestro: true, permisos: {}, ));
-  final hoy = DateTime.now();
+  // 🚫 **LAS TRES FECHAS VAN DENTRO DE HOY, Y NO EN DÍAS DISTINTOS** ([D-105]).
+  //
+  // El Dashboard arranca en `PeriodoDashboard.mes(DateTime.now())`, que es **del día 1 a
+  // hoy**, y la actividad reciente hereda ese rango. Sembrar «hace 2 días» funcionaba
+  // todos los días del mes **menos los dos primeros**: el 1-dic-2026 esta prueba se puso
+  // roja porque la compra caía en noviembre y el panel no la traía. No era un defecto del
+  // producto: era una prueba que suponía que ayer es del mismo mes.
+  //
+  // ⚠️ **Y por eso son HORAS y no días:** el día 1 la ventana es **un solo día**, así que
+  // tres fechas distintas **dentro de ese día** es lo único que cabe siempre. El rango
+  // llega hasta `finConHora` —23:59:59 de hoy—, así que las tres entran corra a la hora
+  // que corra. Lo que esta prueba mide es **el ORDEN**, y el orden se conserva igual.
+  final ahora = DateTime.now();
+  final hoyCero = DateTime(ahora.year, ahora.month, ahora.day);
 
   final cliente = await db.into(db.cliente).insertReturning(
         ClienteCompanion.insert(codigo: 'CLI-000001', nombreComercial: 'MIRABILIA'),
       );
 
-  // Compra — la más antigua de las tres (hace 2 días).
+  // Compra — la más antigua de las tres (hoy, a las 01:00).
   await db.into(db.compra).insert(
         CompraCompanion.insert(
           folioCompra: 'COM-000001',
-          fecha: hoy.subtract(const Duration(days: 2)),
+          fecha: hoyCero.add(const Duration(hours: 1)),
           proveedor: const Value('Ferretería ML'),
           formaPago: 'transferencia',
         ),
       );
 
-  // Pago — la más reciente (hoy).
+  // Pago — la más reciente (hoy, a las 03:00).
   await db.into(db.pago).insert(
         PagoCompanion.insert(
           folioPago: 'PAG-000001',
           clienteId: Value(cliente.id),
           montoTotal: 1750000,
-          fechaPago: hoy,
+          fechaPago: hoyCero.add(const Duration(hours: 3)),
           formaPago: 'transferencia',
         ),
       );
 
-  // Movimiento de inventario — hace 1 día (queda en medio).
+  // Movimiento de inventario — hoy a las 02:00 (queda en medio).
   final categoria = await db.into(db.categoriaArticulo).insertReturning(
         CategoriaArticuloCompanion.insert(nombre: 'Uniformes'),
       );
@@ -86,7 +99,7 @@ Future<AppDatabase> _sembrarActividadDePrueba() async {
           articuloId: articulo.id,
           tipoMovimiento: 'entrada',
           cantidad: 5,
-          fecha: hoy.subtract(const Duration(days: 1)),
+          fecha: hoyCero.add(const Duration(hours: 2)),
         ),
       );
 
@@ -118,7 +131,7 @@ Future<void> _pumpApp(WidgetTester tester, AppDatabase db, {Size tamano = const 
 }
 
 void main() {
-  testWidgets('Actividad reciente unificada ordena Pago (hoy) → Movimiento (ayer) → Compra (hace 2 días)', (tester) async {
+  testWidgets('Actividad reciente unificada ordena Pago (03:00) → Movimiento (02:00) → Compra (01:00), las tres de HOY', (tester) async {
     final db = await _sembrarActividadDePrueba();
     addTearDown(db.close);
     await _pumpApp(tester, db);
