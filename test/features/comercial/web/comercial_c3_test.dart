@@ -618,8 +618,15 @@ void main() {
       expect(find.text('Asignados: 5 de 3'), findsOneWidget);
 
       expect(
-        find.text('Hay 5 personas asignadas y 3 plazas contratadas. No se movió a nadie.'),
+        find.text('Hay 5 personas asignadas y 3 plazas contratadas.'),
         findsOneWidget,
+      );
+
+      // 🚫 **NI AQUÍ**: la caja de la línea dice lo mismo que la de la ficha, y «No se
+      // movió a nadie» es del guardado (decisión del dueño del 2-dic-2026).
+      expect(
+        find.textContaining('No se movió a nadie'),
+        findsNothing,
       );
 
       expect(find.byType(CajaDeAviso), findsWidgets);
@@ -1845,6 +1852,16 @@ void main() {
         ),
         findsOneWidget,
       );
+
+      // 🔑 **Y AQUÍ SÍ VA «No se movió a nadie»: ESTA ES LA OTRA MITAD.** El 2-dic-2026
+      // el dueño quitó esa frase de **la caja de la ficha y de la línea**, porque ahí es
+      // una lectura del estado y nadie acababa de mover nada. Aquí es **la respuesta a un
+      // acto**: acaba de escribir una condición con menos plazas que gente, y lo primero
+      // que necesita saber es si el sistema le sacó a alguien del puesto.
+      //
+      // ⚠️ Sin esta línea, quitarla de los tres sitios habría pasado la suite en verde, y
+      // el único lugar donde la frase hace falta se habría quedado callado.
+      expect(find.textContaining('No se movió a nadie'), findsOneWidget);
 
       // Y dice quién mueve a la gente: una persona, no el sistema.
       expect(

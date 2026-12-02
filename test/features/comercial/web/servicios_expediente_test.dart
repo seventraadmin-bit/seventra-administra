@@ -752,9 +752,13 @@ void main() {
       );
 
       expect(
-        find.text('Hay 4 personas asignadas y 3 plazas contratadas. No se movió a nadie.'),
+        find.text('Hay 4 personas asignadas y 3 plazas contratadas.'),
         findsOneWidget,
       );
+
+      // 🚫 **LA FRASE DEL GUARDADO NO ESTÁ EN LA FICHA** (2-dic-2026): esto es una
+      // lectura del estado de hoy, no la respuesta a haber escrito una condición.
+      expect(find.textContaining('No se movió a nadie'), findsNothing);
 
       // 🚫 Y LA NOTA GRIS YA NO LO DICE: si volviera, volvería a no verse.
       expect(

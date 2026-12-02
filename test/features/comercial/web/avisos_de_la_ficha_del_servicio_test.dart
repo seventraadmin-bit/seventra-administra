@@ -94,10 +94,18 @@ void main() {
       );
 
       expect(clavesDe(avisos), [claveMasGenteQuePlazas]);
-      expect(
-        avisos.single.mensaje,
-        'Hay 4 personas asignadas y 3 plazas contratadas. No se movió a nadie.',
-      );
+      expect(avisos.single.mensaje, 'Hay 4 personas asignadas y 3 plazas contratadas.');
+
+      // 🚫 **LA FRASE DEL GUARDADO NO SE CUELA AQUÍ** (decisión del dueño del
+      // 2-dic-2026). «No se movió a nadie» contesta «¿qué le acaba de pasar a mi gente?»,
+      // que es la pregunta de quien **acaba de escribir** una condición —y por eso sigue
+      // viva en `AvisoDeCupo.enPantalla`, con su propia prueba—. Esta caja es una lectura
+      // del estado de hoy, donde nadie preguntó nada.
+      //
+      // ⚠️ Se afirma **aparte** de la igualdad de arriba a propósito: la igualdad ya
+      // bastaría para atraparlo, pero el día que el texto se afine, quien lo cambie verá
+      // en esta línea **por qué** esa frase no puede volver.
+      expect(avisos.single.mensaje, isNot(contains('No se movió a nadie')));
     });
 
     test('el singular concuerda en las dos palabras', () {
@@ -109,10 +117,7 @@ void main() {
         ),
       );
 
-      expect(
-        avisos.single.mensaje,
-        'Hay 2 personas asignadas y 1 plaza contratada. No se movió a nadie.',
-      );
+      expect(avisos.single.mensaje, 'Hay 2 personas asignadas y 1 plaza contratada.');
     });
 
     // 🚫 **EL CASO EXACTO DE LA CAPTURA DEL DUEÑO**: vencido, 2 personas, 0 plazas.

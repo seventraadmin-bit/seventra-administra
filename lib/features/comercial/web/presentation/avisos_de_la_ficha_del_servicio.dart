@@ -225,12 +225,19 @@ List<AvisoDeLaFicha> avisosDeLaFichaDelServicio({
       avisos.add(
         AvisoDeLaFicha(
           clave: claveMasGenteQuePlazas,
-          // LA MISMA REDACCIÓN QUE EL AVISO DE LA LÍNEA (`AvisoDeCupo.enPantalla`), y el
-          // singular concuerda en las dos palabras, igual que en el aviso del vencido.
+          // LA MISMA REDACCIÓN QUE LA CAJA DE LA TARJETA DE LA LÍNEA, y el singular
+          // concuerda en las dos palabras, igual que en el aviso del vencido.
+          //
+          // 🚫 **AQUÍ NO VA «No se movió a nadie», decisión del dueño del 2-dic-2026.**
+          // Esa frase es la del **guardado** —`AvisoDeCupo.enPantalla`, la respuesta a
+          // escribir una condición— y ahí sí dice algo: contesta la pregunta «¿qué le
+          // acaba de pasar a mi gente?». Esta caja no es la respuesta a un acto: es **una
+          // lectura del estado de hoy**, y en una lectura nadie acaba de mover nada, así
+          // que la frase niega algo que nadie estaba suponiendo. Un aviso que contesta una
+          // pregunta que no se hizo gasta la atención que el aviso necesita.
           mensaje:
               'Hay $gente ${gente == 1 ? 'persona asignada' : 'personas asignadas'} y '
-              '$plazas ${plazas == 1 ? 'plaza contratada' : 'plazas contratadas'}. '
-              'No se movió a nadie.',
+              '$plazas ${plazas == 1 ? 'plaza contratada' : 'plazas contratadas'}.',
         ),
       );
     }

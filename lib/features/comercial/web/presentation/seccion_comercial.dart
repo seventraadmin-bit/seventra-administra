@@ -1201,6 +1201,14 @@ class _TarjetaDeLinea extends StatelessWidget {
                         style: AppTypography.caption,
                       ),
                       // Y LO QUE SIGNIFICA ALGO VA EN LA CAJA, la misma de la ficha.
+                      //
+                      // 🚫 **Y CON EL MISMO TEXTO QUE LA FICHA, sin «No se movió a
+                      // nadie»** (decisión del dueño del 2-dic-2026). Esa frase es la del
+                      // **guardado**: esta caja es una lectura del estado de hoy, no la
+                      // respuesta a un acto. El motivo está escrito en
+                      // `avisos_de_la_ficha_del_servicio.dart`, y las dos frases se
+                      // mantienen iguales a propósito: dos maneras de decir lo mismo se
+                      // leen como dos cosas distintas.
                       if (cobertura.cupoRebasado) ...[
                         const SizedBox(height: AppSpacing.xs),
                         CajaDeAviso(
@@ -1209,8 +1217,7 @@ class _TarjetaDeLinea extends StatelessWidget {
                               'Hay ${linea.personalAsignado} '
                               '${linea.personalAsignado == 1 ? 'persona asignada' : 'personas asignadas'} y '
                               '${vigente!.plazas} '
-                              '${vigente.plazas == 1 ? 'plaza contratada' : 'plazas contratadas'}. '
-                              'No se movió a nadie.',
+                              '${vigente.plazas == 1 ? 'plaza contratada' : 'plazas contratadas'}.',
                         ),
                       ],
                     ],
