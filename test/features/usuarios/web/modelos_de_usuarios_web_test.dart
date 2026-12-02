@@ -232,6 +232,143 @@ void main() {
     });
   });
 
+  // =========================================================================
+  // LA BARRA DEL PLAN · los umbrales van por los que QUEDAN
+  // =========================================================================
+  //
+  // 🚫 **DECISIÓN DEL DUEÑO DEL 30-NOV-2026, sobre su propio ejemplo.** Pidió que el
+  // color cambiara «al llegar a 4 de 5 y a 5 de 5», y eso NO es un porcentaje: escrito
+  // como 80 % y 100 %, un plan de **50** pondría el ámbar con **diez libres** —ninguna
+  // urgencia— y uno de **5** no lo pondría hasta el cuarto. Lo que decide es a cuánta
+  // gente más se le puede dar acceso.
+  //
+  // ⚠️ **Y la decisión se prueba AQUÍ y no en el widget**: son cuatro salidas de una
+  // regla, y una prueba de pantalla por salida no diría cuál de las cuatro se rompió.
+  group('CapacidadDeAccesos · la barra del plan', () {
+    CapacidadDeAccesos de({required int total, required int usados}) =>
+        CapacidadDeAccesos(
+          delPlan: total,
+          adicionales: 0,
+          total: total,
+          usados: usados,
+          libres: total - usados,
+        );
+
+    test('vacía: 0 de 5 pinta barra en cero, azul', () {
+      // 🔑 **UN 0 % SÍ PINTA**, y es distinto de no tener dato: «no usas ninguno de tus
+      // cinco» es una afirmación verdadera y útil.
+      final c = de(total: 5, usados: 0);
+
+      expect(c.porcentajeUsado, 0);
+      expect(c.casiLleno, isFalse);
+      expect(c.lleno, isFalse);
+      expect(c.enPantalla, '0 de 5 accesos de tu plan, en todas tus empresas');
+    });
+
+    test('a la mitad: 2 de 5 sigue azul y sin cola', () {
+      final c = de(total: 5, usados: 2);
+
+      expect(c.porcentajeUsado, 40);
+      expect(c.casiLleno, isFalse);
+      expect(c.lleno, isFalse);
+
+      // La cola sólo sale cuando hay algo que decir: «quedan 3» no añade nada a «2 de 5».
+      expect(c.enPantalla, '2 de 5 accesos de tu plan, en todas tus empresas');
+    });
+
+    test('casi llena: 4 de 5 es ÁMBAR, y lo dice', () {
+      final c = de(total: 5, usados: 4);
+
+      expect(c.porcentajeUsado, 80);
+      expect(c.casiLleno, isTrue);
+      expect(c.lleno, isFalse);
+      expect(
+        c.enPantalla,
+        '4 de 5 accesos de tu plan, en todas tus empresas · queda 1',
+      );
+    });
+
+    test('llena: 5 de 5 es ROJO, y lo dice', () {
+      final c = de(total: 5, usados: 5);
+
+      expect(c.porcentajeUsado, 100);
+      expect(c.casiLleno, isFalse);
+      expect(c.lleno, isTrue);
+      expect(
+        c.enPantalla,
+        '5 de 5 accesos de tu plan, en todas tus empresas · no queda ninguno',
+      );
+    });
+
+    test('🚫 EL UMBRAL ES POR LOS QUE QUEDAN, no por el 80 %: un plan de 50', () {
+      // ESTA ES LA FALSIFICACIÓN QUE PIDIÓ EL DUEÑO. Con la regla escrita como un
+      // porcentaje, 40 de 50 es el 80 % y saldría ÁMBAR — con DIEZ libres. Con la regla
+      // por los que quedan, sigue azul; el ámbar llega en 49.
+      final cuarenta = de(total: 50, usados: 40);
+
+      expect(cuarenta.porcentajeUsado, 80);
+      expect(
+        cuarenta.casiLleno,
+        isFalse,
+        reason:
+            'Con diez accesos libres no hay nada que avisar. Si esto sale cierto, '
+            'el umbral volvió a ser un porcentaje.',
+      );
+      expect(cuarenta.lleno, isFalse);
+
+      // Y donde SÍ llega, en el mismo plan.
+      expect(de(total: 50, usados: 49).casiLleno, isTrue);
+      expect(de(total: 50, usados: 50).lleno, isTrue);
+    });
+
+    test('con el total en CERO no hay barra, y el texto sí sale', () {
+      // 🚫 **NULO Y NO UN CERO.** `usados / 0` es `NaN`, y una barra con `NaN` no se
+      // queda vacía: se pinta ROTA. Y una barra vacía diría «no usas ninguno de tus
+      // cero», que no significa nada.
+      final c = de(total: 0, usados: 0);
+
+      expect(c.porcentajeUsado, isNull);
+
+      // ⚠️ **Y SÍ LLEVA LA COLA, que es lo correcto y lo que mi primera versión de esta
+      // prueba negaba:** con el total en cero `lleno` es CIERTO —no cabe nadie más— así
+      // que «no queda ninguno» es exactamente la verdad. Sin barra y en rojo.
+      expect(
+        c.enPantalla,
+        '0 de 0 accesos de tu plan, en todas tus empresas · no queda ninguno',
+      );
+
+      expect(c.lleno, isTrue);
+    });
+
+    test('un libre NEGATIVO se lee como lleno, no como «queda -1»', () {
+      // Puede pasar si una empresa baja de plan con más accesos de los que el plan
+      // nuevo trae —`ReplaceAsync` no comprueba capacidad al bajar, que es parte de
+      // CP-10—. La pantalla tiene que decir «no queda ninguno», no un número negativo.
+      final c = de(total: 5, usados: 7);
+
+      expect(c.libres, -2);
+      expect(c.lleno, isTrue);
+      expect(c.casiLleno, isFalse);
+      expect(c.enPantalla, contains('no queda ninguno'));
+    });
+
+    test('el origen del total viaja también en la línea de la barra', () {
+      const c = CapacidadDeAccesos(
+        delPlan: 15,
+        adicionales: 2,
+        total: 17,
+        usados: 16,
+        libres: 1,
+      );
+
+      expect(
+        c.enPantalla,
+        '16 de 17 accesos de tu plan, en todas tus empresas '
+        '(15 del plan + 2 adicionales) · queda 1',
+      );
+    });
+  });
+
   group('MiembroDeEmpresa.alcanceVisible', () {
     MiembroDeEmpresa miembro({
       required bool esMaestro,

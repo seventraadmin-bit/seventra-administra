@@ -321,6 +321,13 @@ class _Encabezado extends StatelessWidget {
   }
 }
 
+/// Dónde pinta la línea del plan **su barra**.
+///
+/// Lleva llave porque lo que hay que poder afirmar es **que la barra no está**: sin dato
+/// y con el total en cero **no se pinta ninguna**, y buscar un `RisegProgressBar` a secas
+/// encontraría cualquier otra barra que la pantalla llegue a tener.
+const claveDeLaBarraDelPlan = Key('linea_del_plan_barra');
+
 class _LineaDelPlan extends StatelessWidget {
   const _LineaDelPlan({
     required this.capacidad,
@@ -368,24 +375,55 @@ class _LineaDelPlan extends StatelessWidget {
     }
 
     final c = capacidad!;
-    final origen = c.origenDelTotal;
+
+    // EL TONO SALE DE LAS DOS BANDERAS DEL MODELO, y esta línea es toda la traducción:
+    // la pantalla no decide en qué número cambia el color.
+    final tono = c.lleno
+        ? RisegStatusTone.error
+        : c.casiLleno
+        ? RisegStatusTone.warning
+        : RisegStatusTone.info;
+
+    final deTono = switch (tono) {
+      RisegStatusTone.error => colors.error,
+      RisegStatusTone.warning => colors.warning,
+      _ => colors.textMuted,
+    };
+
+    // 🚫 **LA BARRA SE PONÍA DE PASO, Y ESO ERA EL PROBLEMA** (dueño, 30-nov-2026):
+    // «1 de 5 accesos de tu plan» era una línea de texto apagado entre otras, así que
+    // llegar al límite no se veía venir. La barra lo hace medible de un vistazo, y el
+    // color cambia **por los que quedan** —no por un porcentaje—: con un plan de 50, el
+    // 80 % son diez libres y no hay ninguna urgencia.
+    //
+    // ⚠️ **Y SI NO HAY BARRA, NO SE PINTA UNA EN CERO.** Con `total == 0` no hay nada
+    // que llenar; una barra vacía ahí diría «no usas ninguno de tus cero», que no
+    // significa nada. El texto sí sale.
+    final porcentaje = c.porcentajeUsado;
 
     return Row(
       children: [
-        // SIN CUPO SE AVISA, pero no se bloquea nada: quien decide es el servidor.
         Icon(
-          c.libres == 0 ? Icons.warning_amber_outlined : Icons.workspace_premium_outlined,
+          c.lleno ? Icons.warning_amber_outlined : Icons.workspace_premium_outlined,
           size: 14,
-          color: c.libres == 0 ? colors.warning : colors.textMuted,
+          color: deTono,
         ),
         const SizedBox(width: AppSpacing.xxs),
+        if (porcentaje != null) ...[
+          SizedBox(
+            width: 120,
+            child: RisegProgressBar(
+              key: claveDeLaBarraDelPlan,
+              porcentaje: porcentaje,
+              tone: tono,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+        ],
         Flexible(
           child: Text(
-            '${c.usados} de ${c.total} accesos de tu plan, en todas tus empresas'
-            '${origen == null ? '' : ' ($origen)'}',
-            style: AppTypography.caption.copyWith(
-              color: c.libres == 0 ? colors.warning : colors.textMuted,
-            ),
+            c.enPantalla,
+            style: AppTypography.caption.copyWith(color: deTono),
           ),
         ),
       ],
