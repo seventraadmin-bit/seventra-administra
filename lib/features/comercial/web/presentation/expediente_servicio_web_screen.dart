@@ -10,6 +10,7 @@ import '../../../../core/direcciones/campos_de_domicilio.dart';
 import '../../../../core/direcciones/direccion.dart';
 import '../../../../core/direcciones/seccion_de_domicilio.dart';
 import '../../../../core/error/failure.dart';
+import '../../../../core/error/leido.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/error/rechazo_del_servidor.dart';
 import '../../../../core/error/result.dart';
@@ -33,6 +34,7 @@ import '../modelos/contacto.dart';
 import '../modelos/entidad_fiscal.dart';
 import '../modelos/servicio.dart';
 import 'avisos_de_la_ficha_del_servicio.dart';
+import 'caja_de_aviso.dart';
 import 'dialogo_de_renovacion.dart';
 import 'insignia_temporal.dart';
 import 'seccion_comercial.dart';
@@ -259,9 +261,27 @@ class _ExpedienteServicioWebScreenState
   Uint8List? _logotipoDelCliente;
 
   List<TipoDeServicio> _tipos = const [];
-  List<ContactoDeCliente> _contactos = const [];
-  List<EntidadFiscal> _entidades = const [];
-  List<Sucursal> _sucursales = const [];
+  // LOS TRES LLEVAN SU MOTIVO ([D-103]): «no se pudo leer» y «no hay ninguno» son dos
+  // respuestas, y los Vínculos las dicen distinto.
+  Leido<ContactoDeCliente> _contactos = const Leido.datos([]);
+  Leido<EntidadFiscal> _entidades = const Leido.datos([]);
+  Leido<Sucursal> _sucursales = const Leido.datos([]);
+
+  /// El nombre de lo vinculado: **nulo** si no hay nada asignado, el nombre si se pudo
+  /// leer, «Asignada» si el id está pero no aparece en la lista, y
+  /// [noSePuedeMostrar] cuando la lista **no se pudo leer** — que antes se confundía con
+  /// las otras dos.
+  static String? _nombreVinculado<T>(
+    Leido<T> leido,
+    String? id,
+    String Function(T) idDe,
+    String Function(T) nombre,
+  ) {
+    if (id == null) return null;
+    if (!leido.sePudo) return noSePuedeMostrar;
+
+    return leido.filas.where((x) => idDe(x) == id).map(nombre).firstOrNull ?? 'Asignada';
+  }
 
   Failure? _fallo;
   bool _cargando = true;
@@ -450,21 +470,21 @@ class _ExpedienteServicioWebScreenState
         ok: (v) => v as Direccion?,
         failure: (_) => null,
       );
+      // 🚫 **UN FALLO NO ES «NO HAY NINGUNO»** ([D-103]). Los cuatro caían a `const []`, y
+      // entonces la pestaña **afirmaba una ausencia que nadie había medido**: «este
+      // cliente todavía no tiene razones sociales», «…no tiene contactos», «la empresa
+      // todavía no tiene sucursales». La de sucursales la leyó el dueño en la ronda, con
+      // un usuario sin `organizacion.ver`; las otras tres sólo se ven si la lectura cae,
+      // y son **la misma frase falsa esperando su turno**.
       _tipos = resto[2].when<List<TipoDeServicio>>(
         ok: (v) => v as List<TipoDeServicio>,
         failure: (_) => const [],
       );
-      _contactos = resto[3].when<List<ContactoDeCliente>>(
-        ok: (v) => v as List<ContactoDeCliente>,
-        failure: (_) => const [],
-      );
-      _entidades = resto[4].when<List<EntidadFiscal>>(
-        ok: (v) => v as List<EntidadFiscal>,
-        failure: (_) => const [],
-      );
-      _sucursales = resto[5].when<List<Sucursal>>(
-        ok: (v) => v as List<Sucursal>,
-        failure: (_) => const [],
+      _contactos = leido(resto[3] as Result<List<ContactoDeCliente>>);
+      _entidades = leido(resto[4] as Result<List<EntidadFiscal>>);
+      _sucursales = leido(
+        resto[5] as Result<List<Sucursal>>,
+        permiso: 'Organización',
       );
       // UN FALLO DEJA LA CABECERA SIN AVATAR, no con uno inventado: el nombre del que
       // salen las iniciales es el del cliente, y no hay de dónde adivinarlo.
@@ -683,7 +703,7 @@ class _ExpedienteServicioWebScreenState
         Padding(
           key: Key('aviso_de_la_ficha_${a.clave}'),
           padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-          child: _AvisoDeLaFicha(mensaje: a.mensaje),
+          child: CajaDeAviso(mensaje: a.mensaje),
         ),
     ];
   }
@@ -1193,35 +1213,30 @@ class _ExpedienteServicioWebScreenState
       children: [
         _Vinculo(
           etiqueta: 'Razón social',
-          valor: switch (s.entidadFiscalId) {
-            final id? =>
-              _entidades
-                  .where((e) => e.id == id)
-                  .map((e) => e.razonSocial)
-                  .firstOrNull ??
-                  'Asignada',
-            null => null,
-          },
+          valor: _nombreVinculado(
+            _entidades,
+            s.entidadFiscalId,
+            (e) => e.id,
+            (e) => e.razonSocial,
+          ),
           puedeCambiar: widget.capacidades.puedeModificar && !_guardando,
-          hayDeDonde: _entidades.isNotEmpty,
-          vacioDice: 'Este cliente todavía no tiene razones sociales.',
+          hayDeDonde: _entidades.hayDeDonde,
+          vacioDice:
+              _entidades.noSePudo ?? 'Este cliente todavía no tiene razones sociales.',
           onCambiar: _cambiarEntidadFiscal,
           onQuitar: s.entidadFiscalId == null ? null : _quitarEntidadFiscal,
         ),
         _Vinculo(
           etiqueta: 'Contacto responsable',
-          valor: switch (s.contactoResponsableId) {
-            final id? =>
-              _contactos
-                  .where((c) => c.id == id)
-                  .map((c) => c.nombre)
-                  .firstOrNull ??
-                  'Asignado',
-            null => null,
-          },
+          valor: _nombreVinculado(
+            _contactos,
+            s.contactoResponsableId,
+            (c) => c.id,
+            (c) => c.nombre,
+          ),
           puedeCambiar: widget.capacidades.puedeModificar && !_guardando,
-          hayDeDonde: _contactos.isNotEmpty,
-          vacioDice: 'Este cliente todavía no tiene contactos.',
+          hayDeDonde: _contactos.hayDeDonde,
+          vacioDice: _contactos.noSePudo ?? 'Este cliente todavía no tiene contactos.',
           onCambiar: _cambiarContacto,
           onQuitar: s.contactoResponsableId == null ? null : _quitarContacto,
         ),
@@ -1232,18 +1247,20 @@ class _ExpedienteServicioWebScreenState
           // partía en dos renglones la columna de etiquetas— y la frontera se dice en la
           // nota de la tarjeta, que se lee una vez.
           etiqueta: 'Sucursal propia',
-          valor: switch (s.sucursalAdministrativaId) {
-            final id? =>
-              _sucursales
-                  .where((b) => b.id == id)
-                  .map((b) => b.nombre)
-                  .firstOrNull ??
-                  'Asignada',
-            null => null,
-          },
+          valor: _nombreVinculado(
+            _sucursales,
+            s.sucursalAdministrativaId,
+            (b) => b.id,
+            (b) => b.nombre,
+          ),
           puedeCambiar: widget.capacidades.puedeModificar && !_guardando,
-          hayDeDonde: _sucursales.isNotEmpty,
-          vacioDice: 'La empresa todavía no tiene sucursales.',
+          hayDeDonde: _sucursales.hayDeDonde,
+          // 🚫 **ÉSTA ERA LA SEGUNDA FRASE FALSA DE LA RONDA** ([D-103]): con un usuario
+          // sin `organizacion.ver`, `/branches` contesta **403**, la lista caía a vacía y
+          // la pantalla afirmaba «La empresa todavía no tiene sucursales». ⚠️ Y la leía
+          // **aunque no pudiera modificar nada**, porque `_Vinculo` pinta `vacioDice`
+          // dentro de `if (!hayDeDonde)`, sin mirar `puedeCambiar`.
+          vacioDice: _sucursales.noSePudo ?? 'La empresa todavía no tiene sucursales.',
           onCambiar: _cambiarSucursal,
           onQuitar: s.sucursalAdministrativaId == null ? null : _quitarSucursal,
         ),
@@ -2009,7 +2026,7 @@ class _ExpedienteServicioWebScreenState
     final elegida = await _elegirDeUnaLista(
       titulo: 'Razón social',
       opciones: [
-        for (final e in _entidades)
+        for (final e in _entidades.filas)
           (valor: e.id, etiqueta: '${e.razonSocial} · ${e.rfc ?? 'sin RFC'}'),
       ],
       actual: s.entidadFiscalId,
@@ -2080,7 +2097,7 @@ class _ExpedienteServicioWebScreenState
     final elegido = await _elegirDeUnaLista(
       titulo: 'Contacto responsable',
       opciones: [
-        for (final c in _contactos) (valor: c.id, etiqueta: c.nombre),
+        for (final c in _contactos.filas) (valor: c.id, etiqueta: c.nombre),
       ],
       actual: s.contactoResponsableId,
     );
@@ -2119,7 +2136,7 @@ class _ExpedienteServicioWebScreenState
       opciones: [
         // SÓLO LAS ACTIVAS SE OFRECEN, y la que ya está se conserva aunque no lo esté:
         // la misma regla que el tipo de servicio retirado.
-        for (final b in _sucursales)
+        for (final b in _sucursales.filas)
           if (b.activa || b.id == s.sucursalAdministrativaId)
             (
               valor: b.id,
@@ -2680,39 +2697,5 @@ class _DialogoDeSupervisorState extends State<_DialogoDeSupervisor> {
   }
 }
 
-/// Un aviso de la ficha, en ámbar.
-///
-/// **Ámbar y no rojo**, y la diferencia importa: lo que dicen estos avisos **no es un
-/// error** —un servicio activo sin precio es un estado que alguien eligió, y uno vencido con
-/// gente es la realidad de la calle—. En rojo pedirían arreglar algo roto; en ámbar piden
-/// una decisión, que es lo que de verdad hace falta.
-///
-/// Es el mismo cuadro que el aviso de RFC repetido, con el mismo tono y el mismo ícono: dos
-/// avisos del mismo peso dibujados distinto se leerían como dos niveles de alarma.
-class _AvisoDeLaFicha extends StatelessWidget {
-  const _AvisoDeLaFicha({required this.mensaje});
-
-  final String mensaje;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      decoration: BoxDecoration(
-        color: colors.warningBg,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: colors.warning),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.warning_amber_outlined, size: 18, color: colors.warning),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(child: Text(mensaje, style: AppTypography.caption)),
-        ],
-      ),
-    );
-  }
-}
+// LA CAJA ÁMBAR SE MUDÓ a `caja_de_aviso.dart` ([D-104]): la usan esta ficha y la
+// tarjeta de la línea, y dos copias se habrían separado el día que una cambiara.

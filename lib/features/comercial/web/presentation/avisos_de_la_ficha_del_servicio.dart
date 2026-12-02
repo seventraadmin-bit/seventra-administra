@@ -53,6 +53,15 @@ const claveVencidoConPersonal = 'vencido_con_personal';
 /// La llave del aviso de las **condiciones programadas** ([D-82], tercer tercio).
 const claveCondicionesProgramadas = 'condiciones_programadas';
 
+/// La llave del aviso de **más gente que plazas** ([D-104]).
+const claveMasGenteQuePlazas = 'mas_gente_que_plazas';
+
+/// La llave del aviso de **plazas sin cubrir** ([D-104]).
+const claveFaltanPlazas = 'faltan_plazas';
+
+/// La llave del aviso de **gente trabajando sin turno registrado** ([D-104]).
+const claveSinTurnoConGente = 'sin_turno_con_gente';
+
 /// **Los avisos de esta ficha, en el orden en que se leen.** Vacía si no hay nada que decir.
 ///
 /// ## 🚫 NINGUNA DE LAS DOS DECISIONES MIRA EL RELOJ DEL NAVEGADOR
@@ -186,6 +195,78 @@ List<AvisoDeLaFicha> avisosDeLaFichaDelServicio({
                   '${fechaDeNegocioCorta(cuando)}.',
       ),
     );
+  }
+
+  // ===================================================================
+  // LO QUE SIGNIFICA DINERO O RIESGO VA EN LA CAJA, NO EN LETRA GRIS ([D-104])
+  // ===================================================================
+  //
+  // 🚫 **DECISIÓN DEL DUEÑO DEL 1-dic-2026, y la midió él en pantalla:** «4 de 3 · Hay
+  // más gente asignada que plazas contratadas» **pasaba desapercibido**. La misma ficha
+  // ya tenía los dos canales —la caja ámbar con borde e ícono, y la nota gris bajo la
+  // cifra— y el mensaje que significa dinero estaba en el callado.
+  //
+  // 🔑 **LOS TRES COMPARTEN UNA SOLA PUERTA: activo, vigente y las dos cifras conocidas.**
+  //
+  //  · **activo y vigente**, o sea **mientras cobra**. En un servicio vencido el problema
+  //    es que venció —lo dice su aviso—, y añadir que sobra o falta gente pondría **dos
+  //    cajas ámbar, una de ellas falsa**;
+  //  · **las dos cifras**, porque sin el permiso de Personal la X llega **nula** y nulo no
+  //    es cero: no se marca lo que no se pudo comparar;
+  //  · **y plazas > 0**, que es la misma regla del par «X de Y» del encabezado. Sin plazas
+  //    contratadas no hay nada que sobre ni que falte.
+  final mientrasCobra = estatus == EstatusDeServicio.activo && vigente;
+
+  if (mientrasCobra && indicadores != null) {
+    if (indicadores.cupoRebasado) {
+      final gente = indicadores.personalAsignado!;
+      final plazas = indicadores.plazasContratadas!;
+
+      avisos.add(
+        AvisoDeLaFicha(
+          clave: claveMasGenteQuePlazas,
+          // LA MISMA REDACCIÓN QUE EL AVISO DE LA LÍNEA (`AvisoDeCupo.enPantalla`), y el
+          // singular concuerda en las dos palabras, igual que en el aviso del vencido.
+          mensaje:
+              'Hay $gente ${gente == 1 ? 'persona asignada' : 'personas asignadas'} y '
+              '$plazas ${plazas == 1 ? 'plaza contratada' : 'plazas contratadas'}. '
+              'No se movió a nadie.',
+        ),
+      );
+    }
+
+    if (indicadores.faltanPlazas) {
+      final gente = indicadores.personalAsignado!;
+      final plazas = indicadores.plazasContratadas!;
+      final faltan = plazas - gente;
+
+      avisos.add(
+        AvisoDeLaFicha(
+          clave: claveFaltanPlazas,
+          mensaje:
+              'Hay $plazas ${plazas == 1 ? 'plaza contratada' : 'plazas contratadas'} y '
+              '$gente ${gente == 1 ? 'persona asignada' : 'personas asignadas'}: '
+              'falta${faltan == 1 ? '' : 'n'} $faltan por cubrir.',
+        ),
+      );
+    }
+
+    // ⚠️ **GENTE TRABAJANDO SIN TURNO REGISTRADO.** La lista de turnos **vacía** con
+    // gente asignada significa que nadie tiene turno puesto —el turno de una asignación
+    // es opcional—, y eso es riesgo operativo: no se sabe quién cubre qué.
+    //
+    // 🚫 **Y SIN EL PERMISO DE PERSONAL CALLA**, como todo lo demás de esta puerta: la
+    // lista llega **nula** y nulo no es vacía.
+    if ((indicadores.personalAsignado ?? 0) > 0 && indicadores.turnos?.isEmpty == true) {
+      avisos.add(
+        const AvisoDeLaFicha(
+          clave: claveSinTurnoConGente,
+          mensaje:
+              'Hay gente asignada y ninguna tiene turno registrado: no se sabe quién '
+              'cubre cada horario.',
+        ),
+      );
+    }
   }
 
   return avisos;

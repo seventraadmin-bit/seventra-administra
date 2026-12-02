@@ -675,9 +675,67 @@ void main() {
       );
     });
 
-    testWidgets('con más gente que plazas, el par lo DICE', (tester) async {
+    // =====================================================================
+    // [D-103] · LO QUE SE OCULTA POR PERMISO NO SE PRESENTA COMO INEXISTENTE
+    // =====================================================================
+    //
+    // 🚫 **Lo encontró el dueño en la RONDA B del 1-dic-2026**, con un usuario que sólo
+    // tiene `clients_services.read`: los Vínculos decían «**La empresa todavía no tiene
+    // sucursales.**» — y sí tiene. `/branches` exige `organizacion.ver` y contesta
+    // **403**, la lista caía a vacía y la pantalla **afirmaba una ausencia que nadie
+    // había medido**.
+    //
+    // ⚠️ **Y la leía aunque no pudiera modificar nada**, porque la frase se pinta dentro
+    // de `if (!hayDeDonde)`, sin mirar si hay botón.
+    testWidgets('[D-103] sin «organizacion.ver», las sucursales dicen POR QUÉ', (tester) async {
+      await montar(
+        tester,
+        // SÓLO LECTURA, que es la usuaria de la ronda B.
+        capacidades: soloLeer,
+        responder: (p) => p.url.path.endsWith('/branches')
+            ? http.Response(
+                jsonEncode(const {
+                  'code': 'permission_missing',
+                  'message': 'Falta el permiso organizacion.ver.',
+                }),
+                403,
+              )
+            : null,
+      );
+
+      // LOS VÍNCULOS VIVEN EN SU PESTAÑA: sin abrirla no hay nada montado que mirar.
+      await tester.tap(find.text('Vínculos'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('No se puede mostrar: hace falta permiso de lectura en Organización.'),
+        findsOneWidget,
+      );
+
+      // 🚫 LA FRASE FALSA YA NO SALE.
+      expect(find.text('La empresa todavía no tiene sucursales.'), findsNothing);
+    });
+
+    testWidgets('[D-103] y cuando de verdad no hay, lo sigue diciendo', (tester) async {
+      // ⚠️ **LA OTRA MITAD, y sin ella la prueba de arriba se cumpliría borrando la
+      // frase**: con el 200 y la lista vacía, «no tiene sucursales» **es cierto** y tiene
+      // que seguir saliendo.
+      await montar(tester, capacidades: soloLeer);
+
+      await tester.tap(find.text('Vínculos'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('La empresa todavía no tiene sucursales.'), findsOneWidget);
+      expect(find.textContaining('No se puede mostrar'), findsNothing);
+    });
+
+    testWidgets('con más gente que plazas, el par lo dice y el AVISO lo explica', (tester) async {
       // 🚫 AVISA Y NO BLOQUEA: rebasar es legítimo —una suplencia, un relevo— y nadie sale
       // de su puesto por un número. Lo que no puede pasar es que no se vea.
+      //
+      // ⚠️ **Y «que no se vea» era literal** ([D-104], 1-dic-2026): el mensaje vivía en la
+      // **nota gris** bajo la cifra y el dueño lo midió en pantalla — pasaba desapercibido.
+      // Ahora la cifra se queda con el dato y **el significado va en la caja ámbar**.
       await montar(
         tester,
         responder: (p) => p.url.path.endsWith('/indicators')
@@ -686,9 +744,22 @@ void main() {
       );
 
       expect(find.text('4 de 3'), findsOneWidget);
+
+      // LA CAJA, por su llave: así la prueba no depende de la redacción y sí de QUE ESTÉ.
+      expect(
+        find.byKey(const Key('aviso_de_la_ficha_mas_gente_que_plazas')),
+        findsOneWidget,
+      );
+
+      expect(
+        find.text('Hay 4 personas asignadas y 3 plazas contratadas. No se movió a nadie.'),
+        findsOneWidget,
+      );
+
+      // 🚫 Y LA NOTA GRIS YA NO LO DICE: si volviera, volvería a no verse.
       expect(
         find.text('Hay más gente asignada que plazas contratadas.'),
-        findsOneWidget,
+        findsNothing,
       );
     });
 

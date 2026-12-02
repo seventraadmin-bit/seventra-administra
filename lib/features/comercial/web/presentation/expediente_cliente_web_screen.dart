@@ -12,6 +12,7 @@ import '../../../../core/direcciones/campos_de_domicilio.dart';
 import '../../../../core/direcciones/direccion.dart';
 import '../../../../core/direcciones/seccion_de_domicilio.dart';
 import '../../../../core/error/failure.dart';
+import '../../../../core/error/leido.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/error/rechazo_del_servidor.dart';
 import '../../../../core/estatus/tono_de_estatus.dart';
@@ -249,7 +250,11 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
       'Los que ya tiene se siguen pudiendo editar.';
 
   /// Los servicios de este cliente. **Nulo es «todavía no llegaron»** y vacío «no tiene».
-  List<ServicioEnLista>? _servicios;
+  /// **TRES ESTADOS Y UN NULO MÁS** ([D-103]): el nulo de fuera es «todavía no llegaron»
+  /// —la tarjeta gira—, y dentro, `Leido` distingue «no se pudieron leer» de «no tiene
+  /// ninguno». Antes un fallo caía a `const []` y la tarjeta afirmaba «**este cliente
+  /// todavía no tiene servicios**», que es la misma frase falsa de los Vínculos.
+  Leido<ServicioEnLista>? _servicios;
 
   /// Los contactos, **sólo para la lista de correos de cobranza**. Quien los administra es
   /// la pestaña de Contactos, con su propia carga.
@@ -893,7 +898,14 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
           padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
           child: Center(child: CircularProgressIndicator()),
         ),
-        [] => const RisegDatoEnLinea(
+        // 🚫 Y «NO SE PUDIERON LEER» ES UNA TERCERA ([D-103]): antes caía a vacío y la
+        // tarjeta afirmaba que el cliente no tiene servicios.
+        final l when !l.sePudo => RisegDatoEnLinea(
+          etiqueta: 'Servicios',
+          valor: noSePuedeMostrar,
+          vacioDice: l.noSePudo!,
+        ),
+        final l when l.filas.isEmpty => const RisegDatoEnLinea(
           etiqueta: 'Servicios',
           valor: null,
           vacioDice: 'Este cliente todavía no tiene servicios',
@@ -901,7 +913,7 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
         _ => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final s in servicios.take(_cuantosServiciosSeEnsenan))
+            for (final s in servicios.filas.take(_cuantosServiciosSeEnsenan))
               RisegDatoEnLinea(
                 etiqueta: s.codigo,
                 valor: s.nombre,
@@ -954,7 +966,7 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
                   ],
                 ),
               ),
-            if (servicios.length > _cuantosServiciosSeEnsenan) ...[
+            if (servicios.filas.length > _cuantosServiciosSeEnsenan) ...[
               const SizedBox(height: AppSpacing.xs),
               Text(
                 'Y más. Ábrelos en Servicios.',
@@ -1026,8 +1038,8 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
 
     setState(() {
       _servicios = resultado.when(
-        ok: (p) => p.servicios,
-        failure: (_) => const [],
+        ok: (p) => Leido.datos(p.servicios),
+        failure: (f) => Leido<ServicioEnLista>.noSePudo(porQueNoSePudo(f)),
       );
     });
   }

@@ -49,6 +49,7 @@ import 'package:riseg_one/features/comercial/web/presentation/dialogo_de_condici
         clavesDeCierre,
         clavesDeCondicion,
         clavesDeRetiro;
+import 'package:riseg_one/features/comercial/web/presentation/caja_de_aviso.dart';
 import 'package:riseg_one/features/comercial/web/presentation/dialogo_de_renovacion.dart';
 import 'package:riseg_one/features/comercial/web/presentation/seccion_comercial.dart';
 import 'package:riseg_one/features/organizacion/web/datos/areas_repositorio_http.dart';
@@ -604,6 +605,10 @@ void main() {
       // 🚫 **AVISA Y NO BLOQUEA**, igual que el aviso de cupo del servidor: rebasar es
       // legítimo —una suplencia, un relevo— y nadie sale de su puesto por un número. Lo
       // que no puede pasar es que no se vea.
+      //
+      // ⚠️ **Y «que no se vea» era literal** ([D-104], 1-dic-2026): la cifra se teñía de
+      // ámbar en `caption` —texto chico de color— y nada más. Ahora la cifra se queda
+      // **neutra** y el significado va en **la misma caja ámbar que la ficha**.
       final (api, _) = await cliente(
         condiciones: [vigente],
         personalDeLaLinea: 5,
@@ -611,6 +616,72 @@ void main() {
       await montar(tester, api: api);
 
       expect(find.text('Asignados: 5 de 3'), findsOneWidget);
+
+      expect(
+        find.text('Hay 5 personas asignadas y 3 plazas contratadas. No se movió a nadie.'),
+        findsOneWidget,
+      );
+
+      expect(find.byType(CajaDeAviso), findsWidgets);
+    });
+
+    // =====================================================================
+    // [D-103] · «PUESTO NO ENCONTRADO» ERA FALSO
+    // =====================================================================
+    //
+    // 🚫 **El hallazgo de la RONDA B del dueño, 1-dic-2026.** Con un usuario que sólo
+    // tiene `clients_services.read`, esta tarjeta decía «**Puesto no encontrado · 24 ×
+    // 24**». El puesto **existe**: lo que falta es `organizacion.ver`, y `/positions`
+    // contesta **403**.
+    //
+    // 🔑 **La asimetría de esa línea es lo que lo delató:** la modalidad salía bien
+    // porque `/shift-modalities` exige `clients_services.read`, que ella sí tiene.
+    testWidgets('[D-103] sin «organizacion.ver» el puesto dice POR QUÉ, no «no encontrado»', (
+      tester,
+    ) async {
+      final (api, _) = await cliente(
+        condiciones: [vigente],
+        responder: (p) => p.url.path.endsWith('/positions')
+            ? http.Response(
+                jsonEncode(const {
+                  'code': 'permission_missing',
+                  'message': 'Falta el permiso organizacion.ver.',
+                }),
+                403,
+              )
+            : null,
+      );
+      await montar(tester, api: api);
+
+      expect(
+        find.textContaining(
+          'No se puede mostrar: hace falta permiso de lectura en Organización.',
+        ),
+        findsOneWidget,
+      );
+
+      expect(find.textContaining('Puesto no encontrado'), findsNothing);
+
+      // ⚠️ **Y LA MODALIDAD SIGUE SALIENDO**, que es la mitad que prueba que no se apagó
+      // la tarjeta entera: su catálogo sí es de Comercial.
+      expect(find.textContaining('24 × 24'), findsOneWidget);
+    });
+
+    testWidgets('[D-103] y un puesto que de verdad no está sigue diciendo «no encontrado»', (
+      tester,
+    ) async {
+      // ⚠️ **LA OTRA MITAD.** Sin ella, la prueba de arriba se cumpliría borrando la
+      // frase: «no encontrado» tiene que seguir existiendo **para cuando es verdad**.
+      final (api, _) = await cliente(
+        condiciones: [vigente],
+        responder: (p) => p.url.path.endsWith('/positions')
+            ? http.Response(jsonEncode(const []), 200)
+            : null,
+      );
+      await montar(tester, api: api);
+
+      expect(find.textContaining('Puesto no encontrado'), findsOneWidget);
+      expect(find.textContaining('No se puede mostrar'), findsNothing);
     });
 
     testWidgets('con cero dice «0 de 3»: una línea sin cubrir se ve', (

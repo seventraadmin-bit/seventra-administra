@@ -476,7 +476,11 @@ class LineaComercial {
     return gente == null ? null : (texto: gente, cupoRebasado: false);
   }
 
-  if (plazas == null) {
+  // 🚫 **EL PAR SÓLO SE ARMA CON PLAZAS CONTRATADAS**, igual que el encabezado de la
+  // ficha ([D-104]): «2 de 0» no compara nada, y con cero plazas no hay cupo que rebasar.
+  // La regla se escribe en los dos sitios con la misma forma a propósito — son dos
+  // cuentas distintas, la del servicio y la de la línea, y la frontera es la misma.
+  if (plazas == null || plazas == 0) {
     // LA MISMA REDACCIÓN QUE LAS OTRAS CUATRO PANTALLAS. Nunca es nula aquí —`asignadas`
     // ya se comprobó— pero se escribe sin `!` para no dejar un bang que alguien tenga que
     // volver a verificar.

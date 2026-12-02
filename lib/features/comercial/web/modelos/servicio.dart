@@ -406,19 +406,12 @@ class IndicadoresDeServicio {
     final asignadas = personalAsignado;
     final plazas = plazasContratadas;
 
-    if (plazas == null) {
-      if (personalAsignadoEnPantalla(asignadas) case final gente?) {
-        return (
-          etiqueta: 'Personal asignado',
-          valor: gente,
-          nota: 'Personas con asignación vigente hoy.',
-        );
-      }
-
-      return null;
-    }
-
+    // SIN LA X NO HAY NADA QUE COMPARAR: la cifra comercial se enseña sola y con su
+    // nombre completo. Va primero porque es una falta de PERMISO, no un estado del
+    // servicio, y decide por encima de todo lo demás.
     if (asignadas == null) {
+      if (plazas == null) return null;
+
       return (
         etiqueta: 'Plazas contratadas',
         valor: '$plazas',
@@ -426,15 +419,39 @@ class IndicadoresDeServicio {
       );
     }
 
+    // 🚫 **EL PAR SÓLO SE ARMA CON PLAZAS CONTRATADAS** —decisión del dueño del
+    // 2-dic-2026, sobre su propia captura de la ronda ([D-104])—.
+    //
+    // La ficha de «Vencido con gente» decía «**2 de 0 · Hay más gente asignada que plazas
+    // contratadas**», y las dos mitades estaban mal: «2 de 0» **no compara nada** —no hay
+    // de qué sobrar— y la nota señalaba como problema que sobrara gente cuando **el
+    // problema es que el servicio venció**. Con Y en cero lo único cierto es **cuánta
+    // gente hay**.
+    //
+    // ⚠️ **Y la regla es «Y > 0», no «está vencido»**, a propósito: el servicio **«No
+    // cobra»** —activo, vigente y sin ninguna condición que cobre— tiene también cero
+    // plazas, y habría dicho «2 de 0» igual de mal. Una regla por el dato cubre los dos
+    // estados; una por cada estado se olvida del tercero.
+    //
+    // 🔑 **El recuadro NO desaparece**, ni siquiera con cero y cero: el encabezado es
+    // **igual en todos los servicios**, y un mosaico que a veces está y a veces no obliga
+    // a leer la cabecera entera para saber qué falta. Con nadie asignado dice **«Sin
+    // personal asignado»**, que es lo mismo que dice la lista de servicios.
+    if (plazas == null || plazas == 0) {
+      return (
+        etiqueta: 'Personal asignado',
+        valor: personalAsignadoEnPantalla(asignadas)!,
+        nota: 'Personas con asignación vigente hoy.',
+      );
+    }
+
     return (
       etiqueta: 'Personal asignado',
       valor: '$asignadas de $plazas',
-      nota: cupoRebasado
-          // 🚫 **AVISA Y NO BLOQUEA.** Rebasar el cupo es legítimo —una suplencia, un
-          // relevo— y nadie sale de su puesto por un número; lo que no puede pasar es que
-          // no se vea.
-          ? 'Hay más gente asignada que plazas contratadas.'
-          : 'De las plazas contratadas hoy.',
+      // LA NOTA ES NEUTRA SIEMPRE. El aviso de cupo rebasado se mudó a la caja ámbar
+      // ([D-104]): un mensaje que significa dinero o riesgo operativo no puede vivir en
+      // una línea de texto apagado bajo una cifra.
+      nota: 'De las plazas contratadas hoy.',
     );
   }
 
@@ -503,11 +520,28 @@ class IndicadoresDeServicio {
   /// por un número. Imponer el cupo es [D-97], en M1, que es la etapa donde se asigna.
   ///
   /// Falso cuando falta cualquiera de los dos: **no se marca lo que no se pudo comparar.**
+  ///
+  /// 🚫 **Y falso también con CERO plazas** ([D-104], 2-dic-2026): sin plazas contratadas
+  /// no hay cupo que rebasar. Un servicio **vencido** y uno que **no cobra nada** tienen
+  /// los dos cero, y de los dos ya habla su propio aviso; decir además «sobra gente»
+  /// pondría **dos cajas ámbar, una de ellas falsa** — que es exactamente lo que el dueño
+  /// vio en la ronda.
   bool get cupoRebasado {
     final asignadas = personalAsignado;
     final plazas = plazasContratadas;
 
-    return asignadas != null && plazas != null && asignadas > plazas;
+    return asignadas != null && plazas != null && plazas > 0 && asignadas > plazas;
+  }
+
+  /// Si **faltan plazas por cubrir**: hay menos gente trabajando que plazas contratadas.
+  ///
+  /// La misma regla que [cupoRebasado], en la otra dirección — **y la misma cautela**:
+  /// nulo en cualquiera de los dos no se marca, y con cero plazas no hay nada que cubrir.
+  bool get faltanPlazas {
+    final asignadas = personalAsignado;
+    final plazas = plazasContratadas;
+
+    return asignadas != null && plazas != null && plazas > 0 && asignadas < plazas;
   }
 
   /// «Menos de 1 mes», «7 meses», «2 años, 3 meses».

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
+import '../../../../core/error/leido.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
@@ -13,6 +14,7 @@ import '../../../organizacion/web/modelos/puesto.dart';
 import '../../../organizacion/web/presentation/dialogo_de_puesto_rapido.dart';
 import '../datos/condiciones_repositorio_http.dart';
 import '../modelos/condicion_comercial.dart';
+import 'caja_de_aviso.dart';
 import 'dialogo_de_condicion.dart';
 import 'seccion_de_sueldo_de_referencia.dart';
 
@@ -129,8 +131,10 @@ class SeccionComercial extends StatefulWidget {
 
 class _SeccionComercialState extends State<SeccionComercial> {
   List<LineaComercial>? _lineas;
-  List<ModalidadDeTurno> _modalidades = const [];
-  List<Puesto> _puestos = const [];
+  // LOS DOS CATÁLOGOS SON DE LA EMPRESA Y NO DE ESTE SERVICIO, así que un fallo suyo no
+  // tumba la pestaña — pero **sí se recuerda** ([D-103]): ver `Leido`.
+  Leido<ModalidadDeTurno> _modalidades = const Leido.datos([]);
+  Leido<Puesto> _puestos = const Leido.datos([]);
 
   /// El historial por línea, **cargado sólo cuando se abre**: un servicio con ocho líneas
   /// pediría ocho historiales al abrir la pestaña para enseñar dos filas de cada uno.
@@ -192,10 +196,15 @@ class _SeccionComercialState extends State<SeccionComercial> {
     // NO tumba la pestaña: las tarjetas siguen siendo útiles y el formulario lo dirá cuando
     // se abra. Lo que sí tumbaría la pestaña es que fallen las líneas, que es lo de arriba.
 
+    // 🚫 **UN FALLO NO SE CONVIERTE EN «NO HAY NINGUNO»** ([D-103]). Aquí decía
+    // `failure: (_) => const []`, y con un usuario sin `organizacion.ver` —que recibe
+    // **403** en `/positions`— la tarjeta acababa diciendo «**Puesto no encontrado**»: una
+    // frase falsa sobre un puesto que existe. Lo que se pierde al colapsar no es el dato,
+    // es **cuál de las dos cosas pasó**.
     setState(() {
       _lineas = porAhora;
-      _modalidades = modalidades.when(ok: (m) => m, failure: (_) => const []);
-      _puestos = puestos.when(ok: (p) => p, failure: (_) => const []);
+      _modalidades = leido(modalidades);
+      _puestos = leido(puestos, permiso: 'Organización');
       _cargando = false;
     });
 
@@ -375,8 +384,10 @@ class _SeccionComercialState extends State<SeccionComercial> {
     final plan = await mostrarDialogoDeCondicion(
       context,
       titulo: 'Nueva línea comercial',
-      modalidades: _modalidades,
-      puestos: _puestos,
+      // EL FORMULARIO RECIBE LAS FILAS: ya dice lo suyo cuando el catálogo llega vacío, y
+      // quien no puede leer la estructura tampoco puede abrir este formulario.
+      modalidades: _modalidades.filas,
+      puestos: _puestos.filas,
       hoy: widget.hoy(),
       guardia: widget.guardia,
       pideSueldoDeReferencia: true,
@@ -439,7 +450,7 @@ class _SeccionComercialState extends State<SeccionComercial> {
 
     // La lista de la pestaña también se queda al día: el siguiente formulario que se abra
     // ya lo tiene sin pedirlo otra vez.
-    setState(() => _puestos = [..._puestos, puesto]);
+    setState(() => _puestos = Leido.datos([..._puestos.filas, puesto]));
 
     return puesto;
   }
@@ -451,7 +462,7 @@ class _SeccionComercialState extends State<SeccionComercial> {
 
     return r.when(
       ok: (catalogo) {
-        setState(() => _modalidades = catalogo);
+        setState(() => _modalidades = Leido.datos(catalogo));
 
         return catalogo;
       },
@@ -600,8 +611,8 @@ class _SeccionComercialState extends State<SeccionComercial> {
               ? 'Corregir la condición vigente'
               : 'Corregir la condición programada',
       },
-      modalidades: _modalidades,
-      puestos: _puestos,
+      modalidades: _modalidades.filas,
+      puestos: _puestos.filas,
       hoy: widget.hoy(),
       guardia: widget.guardia,
       existente: existente,
@@ -1102,8 +1113,8 @@ class _TarjetaDeLinea extends StatelessWidget {
   /// **Son dos cosas distintas** y la tarjeta las dice distinto.
   final List<CondicionComercial>? condiciones;
 
-  final List<ModalidadDeTurno> modalidades;
-  final List<Puesto> puestos;
+  final Leido<ModalidadDeTurno> modalidades;
+  final Leido<Puesto> puestos;
   final DiaDeNegocio Function() hoy;
   final bool abierta;
   final bool puedeAdministrar;
@@ -1181,15 +1192,27 @@ class _TarjetaDeLinea extends StatelessWidget {
                       esDePersonal: linea.tipo.esPersonal,
                     ) case final cobertura?) ...[
                       const SizedBox(height: AppSpacing.xxs),
+                      // LA CIFRA SE QUEDA NEUTRA, SIEMPRE. Antes se teñía de ámbar cuando
+                      // el cupo estaba rebasado: `caption` coloreado, o sea **texto chico
+                      // de color**, que es otra manera de no verse ([D-104]).
                       Text(
                         'Asignados: ${cobertura.texto}',
                         key: Key('cobertura_de_linea_${linea.id}'),
-                        style: cobertura.cupoRebasado
-                            ? AppTypography.caption.copyWith(
-                                color: context.colors.warning,
-                              )
-                            : AppTypography.caption,
+                        style: AppTypography.caption,
                       ),
+                      // Y LO QUE SIGNIFICA ALGO VA EN LA CAJA, la misma de la ficha.
+                      if (cobertura.cupoRebasado) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        CajaDeAviso(
+                          key: Key('cupo_rebasado_de_linea_${linea.id}'),
+                          mensaje:
+                              'Hay ${linea.personalAsignado} '
+                              '${linea.personalAsignado == 1 ? 'persona asignada' : 'personas asignadas'} y '
+                              '${vigente!.plazas} '
+                              '${vigente.plazas == 1 ? 'plaza contratada' : 'plazas contratadas'}. '
+                              'No se movió a nadie.',
+                        ),
+                      ],
                     ],
                     if (!linea.estaActiva) ...[
                       const SizedBox(height: AppSpacing.xxs),
@@ -1346,13 +1369,27 @@ class _ResumenDeCondicion extends StatelessWidget {
   });
 
   final CondicionComercial condicion;
-  final List<ModalidadDeTurno> modalidades;
-  final List<Puesto> puestos;
+  final Leido<ModalidadDeTurno> modalidades;
+  final Leido<Puesto> puestos;
   final String etiqueta;
   final RisegStatusTone tono;
 
+  /// 🚫 **«NO ENCONTRADO» SE RESERVA PARA CUANDO DE VERDAD NO EXISTE** ([D-103]).
+  ///
+  /// Lo encontró el dueño en la ronda del 1-dic-2026: con un usuario que sólo tiene
+  /// `clients_services.read`, esta tarjeta decía «**Puesto no encontrado · 24 × 24**». El
+  /// puesto **existe**; lo que falta es `organizacion.ver`, y `/positions` contesta
+  /// **403**. La modalidad salía bien porque **su catálogo sí es de Comercial**, y esa
+  /// asimetría es lo que delataba el defecto.
+  ///
+  /// ⚠️ **Y el idioma es el de la lista de clientes —«No se puede mostrar»—**, para que la
+  /// misma causa se lea igual en toda la aplicación.
   String get _turno {
-    final modalidad = modalidades.where((m) => m.id == condicion.modalidadId).firstOrNull;
+    if (!modalidades.sePudo) return modalidades.noSePudo!;
+
+    final modalidad = modalidades.filas
+        .where((m) => m.id == condicion.modalidadId)
+        .firstOrNull;
     final periodo = condicion.periodoDelTurno;
 
     if (modalidad == null) return 'Sin modalidad de turno';
@@ -1361,9 +1398,15 @@ class _ResumenDeCondicion extends StatelessWidget {
     return '${modalidad.nombre} · ${periodo.nombre}';
   }
 
-  String get _puesto =>
-      puestos.where((p) => p.id == condicion.puestoId).firstOrNull?.nombre ??
-      'Puesto no encontrado';
+  String get _puesto {
+    if (!puestos.sePudo) return puestos.noSePudo!;
+
+    return puestos.filas
+            .where((p) => p.id == condicion.puestoId)
+            .firstOrNull
+            ?.nombre ??
+        'Puesto no encontrado';
+  }
 
   /// El horario DERIVADO de una modalidad que se captura por hora de cambio, o nulo.
   ///
@@ -1376,7 +1419,9 @@ class _ResumenDeCondicion extends StatelessWidget {
   /// acaba la diurna, y la misma hora de cambio describe las dos — eso ya lo deriva
   /// `ModalidadDeTurno.horarioDerivado`, en un solo sitio.
   String? get _horarioDerivado {
-    final modalidad = modalidades
+    // SIN CATÁLOGO NO SE DERIVA NADA: `filas` va vacía cuando no se pudo leer, así que
+    // aquí no hay horario — y la línea de arriba ya dijo por qué.
+    final modalidad = modalidades.filas
         .where((m) => m.id == condicion.modalidadId)
         .firstOrNull;
 

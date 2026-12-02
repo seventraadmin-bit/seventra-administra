@@ -70,6 +70,217 @@ void main() {
     for (final a in avisos) a.clave,
   ];
 
+  // =========================================================================
+  // [D-104] · LO QUE SIGNIFICA DINERO O RIESGO VA EN LA CAJA, NO EN LETRA GRIS
+  // =========================================================================
+  //
+  // 🚫 **Decisión del dueño del 1 y el 2-dic-2026, medida por él en la ronda.** La ficha
+  // de «Vencido con gente» decía «**2 de 0 · Hay más gente asignada que plazas
+  // contratadas**»: en un servicio vencido **el problema es que venció**, no que sobre
+  // gente, y con los avisos nuevos habrían salido **dos cajas ámbar, una de ellas falsa**.
+  //
+  // 🔑 **La puerta de los tres es una sola: activo, vigente y las dos cifras conocidas**
+  // —más plazas > 0, que es la misma regla del par «X de Y»—. Estas pruebas la ejercen por
+  // sus dos lados: los casos que SÍ avisan y, sobre todo, **los que tienen que callar**.
+
+  group('[D-104] más gente que plazas', () {
+    test('mientras cobra, avisa con las dos cifras y sin acusar a nadie', () {
+      final avisos = deUnServicio(
+        i: indicadores(
+          mensual: const [Monto(moneda: 'MXN', menores: 4500000)],
+          personal: 4,
+          plazas: 3,
+        ),
+      );
+
+      expect(clavesDe(avisos), [claveMasGenteQuePlazas]);
+      expect(
+        avisos.single.mensaje,
+        'Hay 4 personas asignadas y 3 plazas contratadas. No se movió a nadie.',
+      );
+    });
+
+    test('el singular concuerda en las dos palabras', () {
+      final avisos = deUnServicio(
+        i: indicadores(
+          mensual: const [Monto(moneda: 'MXN', menores: 4500000)],
+          personal: 2,
+          plazas: 1,
+        ),
+      );
+
+      expect(
+        avisos.single.mensaje,
+        'Hay 2 personas asignadas y 1 plaza contratada. No se movió a nadie.',
+      );
+    });
+
+    // 🚫 **EL CASO EXACTO DE LA CAPTURA DEL DUEÑO**: vencido, 2 personas, 0 plazas.
+    test('VENCIDO con 2 personas y 0 plazas: sólo el aviso del vencido', () {
+      final avisos = deUnServicio(
+        temporal: CondicionTemporal.vencida,
+        i: indicadores(personal: 2, plazas: 0),
+      );
+
+      expect(clavesDe(avisos), [claveVencidoConPersonal]);
+      expect(
+        avisos.single.mensaje,
+        'Servicio vencido con 2 personas asignadas: renuévalo o termínalo.',
+      );
+    });
+
+    // ⚠️ **Y CON CIFRAS QUE NO CUADRAN, para que la prueba mida la PUERTA y no el empate.**
+    // Con «2 y 2» pasaría por casualidad, y seguiría verde el día que alguien quitara la
+    // condición de «vigente».
+    test('VENCIDO con 4 y 3 tampoco avisa del cupo: lo calla el estado', () {
+      final avisos = deUnServicio(
+        temporal: CondicionTemporal.vencida,
+        i: indicadores(personal: 4, plazas: 3),
+      );
+
+      expect(clavesDe(avisos), [claveVencidoConPersonal]);
+      expect(clavesDe(avisos), isNot(contains(claveMasGenteQuePlazas)));
+    });
+
+    test('«No cobra» CON gente: el aviso de que no cobra, y ninguno de cupo', () {
+      final avisos = deUnServicio(i: indicadores(personal: 2, plazas: 0));
+
+      expect(clavesDe(avisos), [claveSinCondicionQueCobre]);
+      expect(clavesDe(avisos), isNot(contains(claveMasGenteQuePlazas)));
+      expect(clavesDe(avisos), isNot(contains(claveFaltanPlazas)));
+    });
+
+    test('«No cobra» SIN gente: igual, y sin inventar un cupo de cero', () {
+      final avisos = deUnServicio(i: indicadores(personal: 0, plazas: 0));
+
+      expect(clavesDe(avisos), [claveSinCondicionQueCobre]);
+    });
+
+    test('sin el permiso de Personal CALLA: nulo no es un número que comparar', () {
+      final avisos = deUnServicio(
+        i: indicadores(
+          mensual: const [Monto(moneda: 'MXN', menores: 4500000)],
+          plazas: 3,
+        ),
+      );
+
+      expect(avisos, isEmpty);
+    });
+  });
+
+  group('[D-104] faltan plazas por cubrir', () {
+    test('mientras cobra, dice cuántas faltan', () {
+      final avisos = deUnServicio(
+        i: indicadores(
+          mensual: const [Monto(moneda: 'MXN', menores: 4500000)],
+          personal: 0,
+          plazas: 3,
+        ),
+      );
+
+      expect(clavesDe(avisos), [claveFaltanPlazas]);
+      expect(
+        avisos.single.mensaje,
+        'Hay 3 plazas contratadas y 0 personas asignadas: faltan 3 por cubrir.',
+      );
+    });
+
+    test('con una sola, el verbo y el número concuerdan', () {
+      final avisos = deUnServicio(
+        i: indicadores(
+          mensual: const [Monto(moneda: 'MXN', menores: 4500000)],
+          personal: 2,
+          plazas: 3,
+        ),
+      );
+
+      expect(
+        avisos.single.mensaje,
+        'Hay 3 plazas contratadas y 2 personas asignadas: falta 1 por cubrir.',
+      );
+    });
+
+    test('cubierto exacto no dice nada: 3 de 3 es el caso normal', () {
+      final avisos = deUnServicio(
+        i: indicadores(
+          mensual: const [Monto(moneda: 'MXN', menores: 4500000)],
+          personal: 3,
+          plazas: 3,
+        ),
+      );
+
+      expect(avisos, isEmpty);
+    });
+
+    test('VENCIDO con plazas sin cubrir tampoco avisa', () {
+      final avisos = deUnServicio(
+        temporal: CondicionTemporal.vencida,
+        i: indicadores(personal: 1, plazas: 3),
+      );
+
+      expect(clavesDe(avisos), [claveVencidoConPersonal]);
+    });
+  });
+
+  group('[D-104] gente sin turno registrado', () {
+    test('con gente asignada y la lista VACÍA, avisa', () {
+      final avisos = deUnServicio(
+        i: indicadores(
+          mensual: const [Monto(moneda: 'MXN', menores: 4500000)],
+          personal: 3,
+          plazas: 3,
+          turnos: const [],
+        ),
+      );
+
+      expect(clavesDe(avisos), [claveSinTurnoConGente]);
+      expect(
+        avisos.single.mensaje,
+        'Hay gente asignada y ninguna tiene turno registrado: no se sabe quién '
+        'cubre cada horario.',
+      );
+    });
+
+    test('con turnos puestos no dice nada', () {
+      final avisos = deUnServicio(
+        i: indicadores(
+          mensual: const [Monto(moneda: 'MXN', menores: 4500000)],
+          personal: 3,
+          plazas: 3,
+          turnos: const ['24 × 24'],
+        ),
+      );
+
+      expect(avisos, isEmpty);
+    });
+
+    // 🚫 **SIN NADIE ASIGNADO NO HAY RIESGO QUE CONTAR**: «nadie tiene turno» con cero
+    // personas es cierto y no pide ninguna decisión.
+    test('sin gente, la lista vacía no avisa', () {
+      final avisos = deUnServicio(
+        i: indicadores(
+          mensual: const [Monto(moneda: 'MXN', menores: 4500000)],
+          personal: 0,
+          plazas: 0,
+          turnos: const [],
+        ),
+      );
+
+      expect(avisos, isEmpty);
+    });
+
+    test('sin el permiso de Personal —turnos nulos— calla', () {
+      final avisos = deUnServicio(
+        i: indicadores(
+          mensual: const [Monto(moneda: 'MXN', menores: 4500000)],
+          plazas: 3,
+        ),
+      );
+
+      expect(avisos, isEmpty);
+    });
+  });
+
   group('un servicio activo que no cobra nada', () {
     test('se señala, y la frase dice qué hacer', () {
       final avisos = deUnServicio(i: indicadores());
