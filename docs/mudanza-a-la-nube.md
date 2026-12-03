@@ -129,9 +129,27 @@ Era verdad entonces. **Hoy Servicios existe** (5D.10D cerrada). Y la regla que n
 reinterpreta es justamente ésta: **Sucursal es el destino administrativo, Servicio el
 operativo, y Personal no usa una como sustituto de la otra.**
 
-## Las cinco etapas
+## ~~Las cinco etapas~~ — 🚫 TABLA HISTÓRICA, NO ES EL ORDEN
 
-Las dos primeras son backend; las tres siguientes, pantalla.
+> 🚫 **ESTA TABLA NUMERA M4 Y M5 DE OTRA MANERA, y se conserva sólo como registro.**
+> Marcada histórica el **2-dic-2026**, por decisión del dueño, porque **el mismo documento
+> numeraba M4 y M5 dos veces**:
+>
+> | | Aquí | En «El orden de mudanza» (el bueno) |
+> |---|---|---|
+> | **M4** | Personal: lista y expediente | **Clientes y servicios** |
+> | **M5** | Personal: escrituras y archivos | **Personal: leer** |
+>
+> ⚠️ **El orden vigente, el único, es [«El orden de mudanza, hasta Administra al 100 %»](#el-orden-de-mudanza-hasta-administra-al-100-)**, más abajo. Dos numeraciones de la
+> misma letra no son un detalle editorial: aprobar «M5» sin más aprueba **dos etapas
+> distintas**.
+>
+> 🔑 **Y lo que de aquí SÍ sigue vigente son M1, M2 y M3**, que son **motor y API, ya
+> construidos y desplegados en el ensayo** —M1 con la 0046 el 16-oct-2026, M2 con la 0047
+> el 17-oct, M3 cerrada—. **Sus pantallas no son etapas propias: caen en M5 y M6**, y lo
+> dice el diseño de M1: *«M1 es motor y API. La pantalla llega en M4 y M5.»* De M1 sólo
+> queda vivo **[D-26]**, que es **una migración** —validar
+> `employee_assignment_un_solo_destino`— y cuelga de **M6**.
 
 | | Etapa | Qué incluye |
 |---|---|---|
@@ -385,6 +403,32 @@ se mueven sin cambios.
 El criterio no es el tamaño: es **qué desbloquea a qué**, y dejar para el final lo que
 necesita que todo lo demás exista.
 
+### ✅ EL ORDEN APROBADO — 2 de diciembre de 2026
+
+🔑 **Éste es el único sitio donde vive el orden.** Aprobado por el dueño el **2-dic-2026**,
+al cerrar **C5**, y sacado de este documento y de `inventario-organizacion.md` — no de
+memoria. La lista también está en **[CP-31]**, que es la condición de arranque del piloto.
+
+| # | Etapa | Por qué ahí |
+|---|---|---|
+| **1** | **C6 · Contratos** | cierra **M4**. Lleva **[CP-17]**, **[CP-23]** y la mitad contractual de **[D-83]** |
+| **2** | **M4-B** · el grupo de contratos de la campana | **necesita C6**; es **[CP-18]** — 60, 30 y 15 días y el día que vence |
+| **3** | **5D.10F · Prospectos y cotizaciones** | **termina Comercial antes de salir de Comercial.** Lleva **[CP-15]** y **[D-108]**. 🔑 **No depende de nada posterior:** le basta C1, C2 y C3 —una cotización **no se cobra** y un prospecto **no es un cliente**—, y tiene **plazo propio más temprano que el piloto**: CP-15 dice «antes de producción de Administra» |
+| **4** | **E5 · Usuarios y accesos** | **[CP-26]** y **[CP-30]**. 🔑 **Es lo que se paga solo:** las rondas de C4 y C5 necesitaron un segundo usuario con permisos distintos y **hubo que crearlo por HTTP**. Toda ronda futura lo necesita |
+| **5** | **F1 → F7 · Cobranza** (5D.11) | la propuesta aprobada el 25-nov dice «después de C4, C5 y C6». ⚠️ **Y no necesita nada de M5 a M9**: trae sus propias piezas financieras —el **catálogo de cuentas bancarias** en F1 y el **Ingreso automático** en F5— |
+| **6** | **M5 · Personal: leer** | |
+| **7** | **M6 · Personal: escribir** | la **pantalla de asignar personal**, los **tiempos extra**, y **[D-26]**, la migración que quedaba de M1 |
+| **8** | **M7 · Nómina y descuentos** | lleva **[D-51]**, que es una decisión del dueño, no código |
+| **9** | **M8 · Activos** | vehículos y telefonía, juntos |
+| **10** | **M9 · Compras e inventario** | los dos, juntos |
+| **11** | **M10 · Finanzas: egresos y cuentas** | 🚫 **lo que Cobranza NO cubre, y se nombra así para que no desaparezca:** las siete etapas F cubren agenda, CxC, pagos, complementos e ingresos, **y no los egresos** —medido: `egreso`, `salida de caja` y `CashOutflow` no aparecen en la propuesta— |
+| **12** | **M11 · Eventuales** (5D.10G) | **después de Finanzas**, decisión 10B.1: **ningún id financiero vive dentro de Comercial** |
+| **13** | **M12 · Transversales** | dashboard —**[D-107]**—, búsqueda, **reportes y PDF**, y **E4 · la tarjeta fiscal en PDF**: es **la misma maquinaria**, el servidor compone documentos |
+| **14** | **E2 · Administración de empresas** | al final **porque no bloquea nada**: ninguna ronda la necesita. Arrastra **[D-06]** y **[D-34]** |
+
+⚠️ **Y cada una cierra con su ronda en pantalla en el ensayo**, registrada con su renglón de
+forma fija — `seventra-backend/docs/plantilla-de-etapa.md` §4, con candado.
+
 | # | Etapa | Módulos | ¿Backend nuevo? |
 |---|---|---|---|
 | **M3** | Estructura *(cerrado)* | áreas, puestos, sucursales, tipos | no |
@@ -429,6 +473,27 @@ preparar no es emitir.
 en Comercial**: va en **Finanzas**, donde vivirá. Comercial enseña **Clientes**,
 **Servicios** y **Eventuales**. El detalle de las tres pestañas está más abajo, en los
 ajustes del 27 de octubre.
+
+#### ✅ Y DOS PESTAÑAS MÁS, con 5D.10F — decisión del dueño del 2-dic-2026
+
+**Comercial pasa de tres pestañas a cinco:** **Clientes** · **Servicios** ·
+**Prospectos** · **Cotizaciones** · **Eventuales**.
+
+🔑 **Y la regla que las une, que es la decisión:** una cotización puede ser **para un
+prospecto o para un cliente existente**. No son dos flujos: **el destinatario es el que
+cambia**, y por eso Cotizaciones es su propia pestaña y no una sección dentro de
+Prospectos.
+
+⚠️ **Esto llena un hueco que apareció midiendo D-83 el 2-dic-2026:** la decisión del 27-oct
+fijaba **tres** pestañas, y la serie M no tenía número para la Quote —M4 es «clientes,
+servicios, líneas y contratos»—, así que **5D.10F era motor sin pantalla asignada**, igual
+que M1 y M2 lo fueron. Un motor sin sitio en la pantalla **se construye y no se ve**.
+
+🚫 **El diseño detallado va EN SU ETAPA**, con su tabla de paridad y las decisiones del
+dueño: aquí sólo queda **dónde se ve** y **a quién se le cotiza**. ⚠️ Y la tabla de paridad
+de 5D.10F tiene la misma peculiaridad que la de C6: **el escritorio no tiene cotizaciones
+ni CRM** —«cotización» aparece una vez en todo el inventario de Comercial, como ejemplo de
+un texto libre, y «Prospecto» es **un estatus del Cliente**, no una entidad—.
 
 ### M4-B · La campana, y por qué va ahí y no en M12
 
