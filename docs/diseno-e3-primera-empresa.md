@@ -123,7 +123,7 @@ añada en una.
 
 **Lo que esta pantalla NO dice: cuánto incluye el plan.** Nada de «tu plan incluye 1
 empresa». Esa cifra necesita el lector de capacidad que Administra **no tiene** —es la
-deuda del contador «2 de 5 del plan», anotada antes del piloto— y escribirla a mano sería
+deuda del contador «2 de 5 del plan», anotada en **E2** (D-06 y D-34)— y escribirla a mano sería
 inventarla. Si el servidor niega por capacidad, se muestra **su** mensaje, que trae las
 dos cifras de verdad.
 

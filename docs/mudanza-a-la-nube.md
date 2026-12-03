@@ -293,9 +293,9 @@ Dos cosas, y ninguna es código del cliente:
 
 | Pendiente | Límite | Por qué ése |
 |---|---|---|
-| **Identidad unificada** (misma tipografía, paleta y logo en correos, Console, Administra y luego Opera) | **antes del piloto y antes de vender** | hoy el verde `#1E7F45` es lo único común; la tipografía ya difiere —los correos usan `Archivo`, el Design System `Segoe UI`—. Un cliente que ve tres estéticas no ve una plataforma |
+| **Identidad unificada** (misma tipografía, paleta y logo en correos, Console, Administra y luego Opera) | **antes de vender** —el portón del piloto es ahora [CP-31], 2-dic-2026— | hoy el verde `#1E7F45` es lo único común; la tipografía ya difiere —los correos usan `Archivo`, el Design System `Segoe UI`—. Un cliente que ve tres estéticas no ve una plataforma |
 | **Registro y «olvidé mi contraseña» en la web** | sin fecha, decisión comercial | el backend ya tiene las dos, con correo real y token de un solo uso; `AuthApi.solicitarRestablecimiento` existe. Lo que no está decidido es **quién puede crear cuentas** en algo que se vende por suscripción |
-| **Cookie `HttpOnly` para el token de refresco** | **antes del piloto, no antes de producción** | el piloto ya trae datos reales de RISEG: nombres, sueldos e INE. Un token robado del almacenamiento del navegador abre una sesión con todo eso detrás, y los permisos protegidos no defienden de una sesión legítima robada. Está escrito en `almacen_sesion_remota_web.dart` |
+| **Cookie `HttpOnly` para el token de refresco** | **el portón de producción de [CP-31]**, no antes | 🚫 **la razón de aquí estaba caduca, corregida el 2-dic-2026:** decía «el piloto ya trae datos reales de RISEG», y **el piloto arranca VACÍO** desde [CP-29]. El motivo correcto es **antes de que haya usuarios reales**, con lo que ellos capturen: nombres, sueldos e INE. Un token robado del almacenamiento del navegador abre una sesión con todo eso detrás, y los permisos protegidos no defienden de una sesión legítima robada. Está escrito en `almacen_sesion_remota_web.dart` |
 
 **Lo que la pestaña del navegador trae hoy**, y entra en el pendiente de identidad:
 `web/index.html` y `web/manifest.json` ya dicen **SEVENTRA** —antes decían `riseg_one` y
@@ -874,7 +874,7 @@ dirección es la que va a quedar escrita en todos los correos.
 leyendo «Ya puedes iniciar sesión con tu correo y tu contraseña» y **sin ningún enlace
 que seguir** — es correcto y es incómodo, y conviene que conste.
 
-### ⏳(D-29) «¿Olvidaste tu contraseña?» en la web — REQUISITO antes del piloto
+### ⏳(D-29) «¿Olvidaste tu contraseña?» en la web — REQUISITO de **E5 · Usuarios y accesos**
 
 Junto con **2B**, y por la misma razón: sin esto, una persona que olvide su contraseña
 **no tiene ninguna salida** salvo pedírselo a quien administra, que tampoco puede
