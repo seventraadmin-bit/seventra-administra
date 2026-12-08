@@ -75,6 +75,11 @@ class InsigniaTemporal {
 /// ⚠️ **NO ES EL AVISO DE CONTRATO POR VENCER.** Ése son 60, 30 y 15 días, vive en la
 /// campana y en el expediente del contrato, y está en `CP-17` y `CP-18`. Esto es la
 /// insignia de un **servicio** en su listado.
+///
+/// Los tres escalones tienen su único sitio en `core/avisos/escalones_de_aviso.dart`, y la
+/// regla del contrato en `insignia_de_contrato.dart`, aquí al lado: **son dos reglas, no
+/// dos ramas de ésta** — la de un servicio mira su término contra este umbral, y la de un
+/// contrato mira su fin **efectivo**, tres escalones y **con qué contrato sigue**.
 const int diasParaEstarPorTerminar = 30;
 
 /// Qué insignia temporal le toca a un servicio.
