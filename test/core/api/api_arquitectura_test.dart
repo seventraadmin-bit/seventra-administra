@@ -162,6 +162,11 @@ void main() {
       // condición.
       'lib/features/comercial/web/datos/condiciones_repositorio_http.dart',
 
+      // W1 — LOS CONTRATOS: la ficha, su cobertura de servicios, sus convenios y
+      // **renovar**, que activa la renovación y renueva los precios de todos los servicios
+      // que cubre en una sola petición.
+      'lib/features/comercial/web/datos/contratos_repositorio_http.dart',
+
       // C2 — LOS EMPLEADOS, **y es el más pequeño de la lista a propósito**: tiene UNA
       // lectura. Personal no está mudado a la web; lo único que C2 necesita de Personal
       // es nombrar a un empleado activo para el supervisor de un servicio.

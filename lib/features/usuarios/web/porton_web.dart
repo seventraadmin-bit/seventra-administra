@@ -28,6 +28,7 @@ import '../../../core/fechas/fecha_en_pantalla.dart';
 import '../../avisos/web/presentation/campana_de_avisos.dart';
 import '../../comercial/web/datos/clientes_repositorio_http.dart';
 import '../../comercial/web/datos/condiciones_repositorio_http.dart';
+import '../../comercial/web/datos/contratos_repositorio_http.dart';
 import '../../comercial/web/presentation/insignia_temporal.dart';
 import '../../comercial/web/datos/servicios_repositorio_http.dart';
 import '../../comercial/web/presentation/alta_servicio_web_screen.dart';
@@ -112,6 +113,7 @@ class PortonWeb extends StatefulWidget {
     required this.guardia,
     required this.repositorioDeAreas,
     required this.repositorioDeClientes,
+    required this.repositorioDeContratos,
     required this.repositorioDeCondiciones,
     required this.repositorioDeEmpresas,
     required this.repositorioDeExpedientes,
@@ -150,6 +152,11 @@ class PortonWeb extends StatefulWidget {
   /// `clients_services` habilitado. No hace falta comprobarlo aquí: los permisos
   /// efectivos ya excluyen los de un módulo apagado, así que la pestaña no se ofrece.
   final ClientesRepositorioHttp repositorioDeClientes;
+
+  /// W1 — los **contratos** del cliente: el papel, su cobertura y sus renovaciones. Mismo
+  /// módulo que [repositorioDeClientes]; va aparte porque **renovar** pide además el
+  /// permiso de precios.
+  final ContratosRepositorioHttp repositorioDeContratos;
 
   /// C3 — las **líneas comerciales** de un servicio, sus condiciones y el sueldo de
   /// referencia. Es del mismo módulo que [repositorioDeClientes] y va aparte porque sus
@@ -1225,6 +1232,7 @@ class _PortonWebState extends State<PortonWeb> {
             )
           : ExpedienteClienteWebScreen(
               repositorio: widget.repositorioDeClientes,
+              contratos: widget.repositorioDeContratos,
               empresaId: contexto.companyId,
               clienteId: idDeDentro,
               guardia: widget.guardia,

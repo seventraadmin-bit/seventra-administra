@@ -181,6 +181,10 @@ void main() {
         // recordada, no pide `GET /companies` y no publica ningún contexto.
         'lib/features/comercial/web/datos/condiciones_repositorio_http.dart',
 
+        // W1 — los contratos. Igual que los de arriba: **recibe** el `empresaId` en cada
+        // método y lo compone con `CompanyRuta`. No resuelve ninguna empresa.
+        'lib/features/comercial/web/datos/contratos_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. Igual que los dos de
         // arriba: **recibe** el `empresaId` y lo compone con `CompanyRuta`. No resuelve
         // ninguna empresa, no lee la preferencia recordada, no pide `GET /companies` y

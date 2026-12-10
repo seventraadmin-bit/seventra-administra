@@ -39,6 +39,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riseg_one/features/comercial/web/modelos/cliente.dart';
 import 'package:riseg_one/features/comercial/web/modelos/condicion_comercial.dart';
+import 'package:riseg_one/features/comercial/web/modelos/contrato.dart';
 import 'package:riseg_one/features/comercial/web/modelos/servicio.dart';
 import 'package:riseg_one/features/personal/web/modelos/empleado_elegible.dart';
 
@@ -301,6 +302,155 @@ void main() {
       expect(empleados, isNotEmpty);
       expect(empleados.first.nombreCompleto, isNotEmpty);
       expect(empleados.first.enPantalla, contains('·'));
+    });
+
+    // =======================================================================
+    // W1 · CONTRATOS
+    // =======================================================================
+    //
+    // 🔑 EL MODELO DE CONTRATOS NACIÓ LEYENDO ESTO, no al revés: la condición temporal de
+    // un SERVICIO viaja como `inforce` y la de un CONTRATO como `in_force`, y las dos
+    // parecen la misma hasta que una pantalla se queda sin insignia.
+
+    test('el LISTADO de contratos, con sus derivaciones', () {
+      final json = instantanea('contratos-listado.json');
+      if (json == null) return;
+
+      final contratos = [
+        for (final c in json as List) Contrato.deJson(c as Map<String, dynamic>),
+      ];
+
+      // DOS AL MENOS: la instantánea lleva un contrato y su renovación, y con una sola
+      // fila los campos del sucesor nunca se leerían.
+      expect(contratos.length, greaterThanOrEqualTo(2));
+
+      // 🚫 LOS CÓDIGOS SE TRADUCEN, no se guardan y se olvidan: un `null` aquí significa
+      // que el servidor manda un código que esta build no conoce, y entonces la insignia
+      // y el estatus se quedarían en blanco sin decir por qué.
+      for (final c in contratos) {
+        expect(
+          c.estatus,
+          isNotNull,
+          reason: 'Estatus de contrato desconocido: «${c.estatusCrudo}».',
+        );
+        expect(
+          c.condicionTemporal,
+          isNotNull,
+          reason:
+              'Condición temporal desconocida: «${c.condicionTemporalCruda}». '
+              'La de un servicio es «inforce» y la de un contrato «in_force».',
+        );
+        expect(c.codigo, isNotEmpty);
+      }
+    });
+
+    test('la FICHA de un contrato, con el folio de su sucesor', () {
+      final json = instantanea('contratos-ficha.json');
+      if (json == null) return;
+
+      final contrato = Contrato.deJson(json as Map<String, dynamic>);
+
+      expect(contrato.estatus, isNotNull);
+      expect(contrato.condicionTemporal, isNotNull);
+
+      // EL FIN EFECTIVO Y LA FECHA DE AVISO SON DERIVADAS, y la pantalla no las recalcula:
+      // si dejaran de llegar, la insignia y la campana se quedarían mudas.
+      expect(contrato.finEfectivo, isNotNull);
+      expect(contrato.fechaDeAviso, isNotNull);
+
+      // 🔑 CP-17 · EL SUCESOR, que es lo que permite decir «Renovado por CTR-…» en vez de
+      // «Vencido» a secas. La captura se toma con la renovación YA ACTIVA, así que un nulo
+      // aquí significa que el servidor dejó de mandarlo.
+      expect(contrato.sucesorId, isNotNull);
+      expect(
+        contrato.folioDelSucesor,
+        isNotNull,
+        reason: 'La ficha tiene que traer el FOLIO del sucesor, que es lo que se lee.',
+      );
+    });
+
+    test('los servicios que cubre un contrato', () {
+      final json = instantanea('contratos-servicios.json');
+      if (json == null) return;
+
+      final vinculos = [
+        for (final v in json as List)
+          VinculoDeServicio.deJson(v as Map<String, dynamic>),
+      ];
+
+      expect(vinculos, isNotEmpty);
+      expect(vinculos.first.estatus, isNotNull);
+      expect(vinculos.first.vigente, isTrue);
+    });
+
+    test('los convenios, con el que escribe una renovación', () {
+      final json = instantanea('contratos-convenios.json');
+      if (json == null) return;
+
+      final convenios = [
+        for (final c in json as List)
+          ConvenioModificatorio.deJson(c as Map<String, dynamic>),
+      ];
+
+      expect(convenios, isNotEmpty);
+
+      // EL DE RENOVACIÓN LO ESCRIBE EL SERVIDOR AL RENOVAR, y es el que mueve el fin del
+      // contrato anterior: sin `newEndsOn` la ficha no podría decir hasta cuándo quedó.
+      final renovacion = convenios.firstWhere((c) => c.esDeRenovacion);
+
+      expect(renovacion.secuencia, isPositive);
+      expect(renovacion.nuevoFin, isNotNull);
+      expect(renovacion.resumen, isNotNull);
+    });
+
+    test('las renovaciones de un contrato', () {
+      final json = instantanea('contratos-renovaciones.json');
+      if (json == null) return;
+
+      final renovaciones = [
+        for (final c in json as List) Contrato.deJson(c as Map<String, dynamic>),
+      ];
+
+      expect(renovaciones, isNotEmpty);
+
+      // LA QUE RENUEVA CITA A SU PREDECESOR, y es la condición que habilita «Renovar».
+      expect(renovaciones.first.renuevaAlContratoId, isNotNull);
+      expect(renovaciones.first.esRenovacion, isTrue);
+    });
+
+    test('la RENOVACIÓN de un contrato: el sobre entero', () {
+      final json = instantanea('contratos-renovacion.json');
+      if (json == null) return;
+
+      final r = RenovacionDeContrato.deJson(json as Map<String, dynamic>);
+
+      // EL CONTRATO VUELVE YA ACTIVO: es lo que la ficha necesita para refrescarse sin
+      // volver a pedirlo.
+      expect(r.contrato.estatus, EstatusDeContrato.activo);
+
+      // CADA SERVICIO VIENE CON LA MISMA FORMA que renovar uno por su cuenta.
+      expect(r.servicios, isNotEmpty);
+
+      final servicio = r.servicios.first;
+
+      expect(servicio.servicio.codigo, isNotEmpty);
+      expect(servicio.condiciones, isNotEmpty);
+      expect(servicio.condiciones.first.precioUnitarioMenores, isPositive);
+
+      // 🚫 LOS AVISOS SON UNA AUSENCIA NOMBRADA, y por eso se exigen traducidos: un código
+      // que esta build no conozca dejaría al usuario sin saber por qué un servicio de su
+      // contrato no se renovó.
+      expect(r.avisos, isNotEmpty);
+
+      for (final aviso in r.avisos) {
+        expect(
+          aviso.motivo,
+          isNotNull,
+          reason: 'Motivo de aviso desconocido: «${aviso.motivoCrudo}».',
+        );
+        expect(aviso.nombreDelServicio, isNotEmpty);
+        expect(aviso.motivo!.enPantalla, isNotEmpty);
+      }
     });
   });
 }

@@ -40,6 +40,7 @@ import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/features/comercial/web/datos/clientes_repositorio_http.dart';
+import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/modelos/cliente.dart';
 import 'package:riseg_one/features/comercial/web/presentation/expediente_cliente_web_screen.dart';
@@ -288,6 +289,14 @@ void main() {
           return http.Response(elError('logo_missing', 'Sin logotipo.'), 404);
         }
 
+        // W1 · LOS CONTRATOS DEL CLIENTE, vacíos por omisión. Hace falta la rama aunque
+        // ninguna de estas pruebas abra esa pestaña: sin ella, la petición caería en el
+        // `return` de abajo y la sección recibiría **un cliente** donde espera una lista,
+        // lo que se leería como un contrato roto en vez de como una preparación que falta.
+        if (ruta.endsWith('/contracts')) {
+          return http.Response(jsonEncode(const []), 200);
+        }
+
         return http.Response(jsonEncode(datos ?? elCliente()), 200);
       }),
       logger: AppLogger.console(),
@@ -392,6 +401,7 @@ void main() {
           // forma exacta que usa el portón, y montar sólo una mediría la mitad.
           builder: (contexto, estado) => ExpedienteClienteWebScreen(
             repositorio: ClientesRepositorioHttp(api),
+            contratos: ContratosRepositorioHttp(api),
             empresaId: empresa,
             clienteId: estado.pathParameters['id']!,
             capacidades: capacidades,
@@ -429,6 +439,7 @@ void main() {
               onExit: (contexto, _) => seguroDeSalir(contexto, elGuardia),
               builder: (contexto, estado) => ExpedienteClienteWebScreen(
                 repositorio: ClientesRepositorioHttp(api),
+                contratos: ContratosRepositorioHttp(api),
                 empresaId: empresa,
                 clienteId: estado.pathParameters['id']!,
                 capacidades: capacidades,

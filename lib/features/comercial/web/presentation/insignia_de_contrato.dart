@@ -50,20 +50,13 @@ import '../../../../core/avisos/escalones_de_aviso.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
+import '../modelos/contrato.dart' show CondicionTemporalDeContrato;
 import 'insignia_temporal.dart';
 
-/// La condición temporal de un contrato, **tal como la deriva el servidor**.
-///
-/// ⚠️ **SIN `deCodigo` TODAVÍA, A PROPÓSITO.** La traducción desde la respuesta entra con
-/// el modelo de contratos, que nace leyendo **respuestas reales** —la instantánea entre
-/// repositorios—. Escribir aquí las cadenas de memoria es exactamente el defecto que esa
-/// instantánea existe para cazar: la condición de un **servicio** viaja como `inforce` y
-/// la de un **contrato** como `in_force`, y las dos parecen la misma hasta que una pantalla
-/// se queda sin insignia y nadie sabe por qué.
-///
-/// Son cinco y la lista está cerrada: el `switch` de abajo **no lleva comodín**, así que
-/// un miembro nuevo rompe la compilación en vez de caer en una rama genérica.
-enum CondicionTemporalDeContrato { borrador, proxima, vigente, vencida, terminada }
+// EL `enum` VIVE EN EL MODELO Y SE IMPORTA: su código viaja en la respuesta, así que su
+// único sitio es donde se lee esa respuesta. Una pantalla no define el vocabulario del
+// servidor.
+export '../modelos/contrato.dart' show CondicionTemporalDeContrato;
 
 /// Qué insignia temporal le toca a un contrato, o **nulo si no hay nada que decir**.
 ///

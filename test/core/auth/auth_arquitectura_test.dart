@@ -658,6 +658,10 @@ void main() {
         // desde el shell.
         'lib/features/comercial/web/datos/condiciones_repositorio_http.dart',
 
+        // W1 — los contratos. Lo mismo: **recibe** el cliente autenticado por constructor
+        // y no resuelve ninguna identidad, aunque renovar exija dos permisos.
+        'lib/features/comercial/web/datos/contratos_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. **Recibe** el cliente
         // autenticado por constructor y no resuelve ninguna identidad. Una sola lectura,
         // con los verbos de siempre.

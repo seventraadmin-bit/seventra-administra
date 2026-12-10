@@ -21,6 +21,7 @@ import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../datos/clientes_repositorio_http.dart';
+import '../datos/contratos_repositorio_http.dart';
 import '../datos/servicios_repositorio_http.dart';
 import '../modelos/cliente.dart';
 import '../modelos/contacto.dart';
@@ -29,6 +30,7 @@ import '../modelos/servicio.dart';
 import 'aviso_de_terminar_cliente.dart';
 import 'insignia_temporal.dart';
 import 'seccion_de_contactos.dart';
+import 'seccion_de_contratos.dart';
 import 'seccion_de_entidades_fiscales.dart';
 import 'seccion_de_portales.dart';
 
@@ -85,6 +87,7 @@ const claveDelPersonalDelCliente = Key('ficha_personal_asignado');
 class ExpedienteClienteWebScreen extends StatefulWidget {
   const ExpedienteClienteWebScreen({
     required this.repositorio,
+    required this.contratos,
     required this.empresaId,
     required this.clienteId,
     required this.capacidades,
@@ -123,6 +126,15 @@ class ExpedienteClienteWebScreen extends StatefulWidget {
   final DiaDeNegocio Function() hoy;
 
   final ClientesRepositorioHttp repositorio;
+
+  /// Para la pestaña **Contratos**.
+  ///
+  /// ⚠️ **Es REQUERIDO y no nulable, al contrario que [repositorioDeServicios]**, y la
+  /// diferencia es a propósito: una pestaña que existe siempre no puede depender de que
+  /// quien monta la pantalla se acuerde de cablearla. Nulable, un olvido en el portón se
+  /// vería como una pestaña en blanco y no como un error; requerido, **no compila**.
+  final ContratosRepositorioHttp contratos;
+
   final String empresaId;
 
   /// **El id de la URL**, y de la URL sale sólo esto: dónde estás. Lo que se puede hacer
@@ -588,6 +600,10 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
               RisegTabItem(label: 'Domicilio'),
               RisegTabItem(label: 'Contactos'),
               RisegTabItem(label: 'Razones sociales'),
+              // W1 · EL CONTRATO SE CREA DESDE EL CLIENTE (dueño, 2-dic-2026), así que su
+              // sitio es una pestaña del expediente y no de Comercial: un contrato siempre
+              // es de alguien.
+              RisegTabItem(label: 'Contratos'),
             ],
             selectedIndex: _pestana,
             onChanged: (i) => setState(() => _pestana = i),
@@ -623,7 +639,7 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
                   puedeAdministrar: widget.capacidades.puedeModificar,
                   guardia: widget.guardia,
                 ),
-                _ => SeccionDeEntidadesFiscales(
+                3 => SeccionDeEntidadesFiscales(
                   repositorio: widget.repositorio,
                   empresaId: widget.empresaId,
                   clienteId: widget.clienteId,
@@ -634,6 +650,20 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
                   // archivar o reactivar una puede hacerlos aparecer o desaparecer.
                   alCambiar: _recargarLasEntidades,
                 ),
+
+                4 => SeccionDeContratos(
+                  repositorio: widget.contratos,
+                  empresaId: widget.empresaId,
+                  clienteId: widget.clienteId,
+                  hoy: widget.hoy(),
+                ),
+
+                // 🚫 EL COMODÍN SE FUE, Y ESO ES EL ARREGLO. Hasta W1 la última pestaña
+                // era `_ =>`, así que añadir «Contratos» habría enseñado «Razones
+                // sociales» dentro de ella **en silencio**: el índice nuevo caía en la
+                // rama genérica y nada fallaba. Ahora cada pestaña dice su número y un
+                // índice que no existe revienta donde se puede arreglar.
+                _ => throw StateError('Pestaña desconocida del expediente: $_pestana.'),
               },
             ),
           ),
