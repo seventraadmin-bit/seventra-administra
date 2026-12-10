@@ -1,0 +1,517 @@
+import 'package:flutter/material.dart';
+
+import '../../../../app/shell/se_cierra_al_cambiar_la_direccion.dart';
+import '../../../../core/design_system/design_system_web.dart';
+import '../../../../core/fechas/dia_de_negocio.dart';
+import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
+import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
+import '../datos/contratos_repositorio_http.dart';
+import '../modelos/contrato.dart';
+
+/// Abre el panel del contrato y devuelve lo que se guardó, o nulo si se canceló.
+///
+/// 🔑 **LA HOJA LA EMPUJA ESTE ARCHIVO, no la sección, y no es un detalle de orden:** una
+/// hoja modal no vive en el historial del router —la empuja el `Navigator`—, así que
+/// quien la abre tiene que declarar [SeCierraAlCambiarLaDireccion] o se quedaría encima de
+/// la pantalla nueva con los campos puestos. Con la apertura aquí, el mixin y el
+/// `showModalBottomSheet` están en el mismo sitio y no pueden separarse por descuido.
+Future<ContratoGuardado?> abrirPanelDeContrato(
+  BuildContext context, {
+  required ContratosRepositorioHttp repositorio,
+  required String empresaId,
+  required String clienteId,
+  required GuardiaDeSalida guardia,
+  required DiaDeNegocio hoy,
+  Contrato? contrato,
+  List<ServicioParaCubrir>? serviciosDelCliente,
+}) => showModalBottomSheet<ContratoGuardado>(
+  context: context,
+  isScrollControlled: true,
+  backgroundColor: Colors.transparent,
+  builder: (_) => PanelDeContrato(
+    repositorio: repositorio,
+    empresaId: empresaId,
+    clienteId: clienteId,
+    guardia: guardia,
+    hoy: hoy,
+    contrato: contrato,
+    serviciosDelCliente: serviciosDelCliente,
+  ),
+);
+
+/// Un servicio que se puede cubrir con el contrato: **lo mínimo para elegirlo**.
+///
+/// 🔑 **Un registro y no el modelo entero**, y es a propósito: la lista viene del listado
+/// paginado de Servicios, así que pedir aquí un `Servicio` completo obligaría a la sección a
+/// convertir filas en fichas —o a pedir cada servicio por su cuenta— para enseñar tres
+/// casillas.
+typedef ServicioParaCubrir = ({String id, String codigo, String nombre});
+
+/// Lo que el panel devuelve al cerrarse guardando.
+///
+/// ⚠️ **Lleva los servicios que NO se pudieron cubrir, y no es un adorno.** Crear el
+/// contrato y cubrir sus servicios son **peticiones distintas** —el servidor no tiene una
+/// ruta que haga las dos—, así que el contrato puede quedar creado y un vínculo rechazado:
+/// lo más común es que ese servicio ya esté en otro contrato cuyas fechas se encimen. Callar
+/// eso dejaría un contrato que **no cubre lo que se pidió** y nadie se enteraría.
+@immutable
+class ContratoGuardado {
+  const ContratoGuardado({required this.contrato, required this.sinCubrir});
+
+  final Contrato contrato;
+
+  /// Nombre del servicio y por qué no se pudo, en el orden en que se intentaron.
+  final List<({String servicio, String porque})> sinCubrir;
+}
+
+/// **El alta y la corrección de un contrato**, en un panel lateral.
+///
+/// ## 🔑 EL CONTRATO SE CREA DESDE EL CLIENTE, y aquí se ofrecen SUS servicios
+///
+/// Decisión del dueño del 2-dic-2026. Un contrato siempre es de alguien, y lo que cubre son
+/// servicios **de ese cliente**: ofrecer un selector global permitiría firmar un papel sobre
+/// el servicio de otro.
+///
+/// Se ofrecen **los activos**: cubrir con un papel nuevo un servicio terminado no es un caso
+/// del negocio, y para capturar historia se vincula después desde el contrato.
+///
+/// ## Nace en BORRADOR, y por eso las fechas no son obligatorias
+///
+/// Un borrador **puede estar incompleto**: se captura lo que se sabe y se completa al tener
+/// el papel. **Activarlo** sí exige firma e inicio, y eso lo pide la otra acción.
+///
+/// ## La matriz de editabilidad es del servidor
+///
+/// Estando **activo**, la firma y el inicio ya no se tocan, y **la fecha de término sólo
+/// cambia por convenio**. El panel apaga esos campos en vez de ofrecerlos para que el
+/// servidor conteste 409: un campo que se puede escribir y no se puede guardar es peor que
+/// uno apagado con su porqué.
+///
+/// <b>Importa `design_system_web.dart`, NUNCA el barrel completo</b>, que exporta un
+/// componente con `dart:io` y rompería la build web.
+class PanelDeContrato extends StatefulWidget {
+  const PanelDeContrato({
+    required this.repositorio,
+    required this.empresaId,
+    required this.clienteId,
+    required this.guardia,
+    required this.hoy,
+    this.contrato,
+    this.serviciosDelCliente,
+    super.key,
+  });
+
+  final ContratosRepositorioHttp repositorio;
+  final String empresaId;
+  final String clienteId;
+  final GuardiaDeSalida guardia;
+  final DiaDeNegocio hoy;
+
+  /// Nulo para dar de alta; con valor, se corrige ése.
+  final Contrato? contrato;
+
+  /// Los servicios **activos** del cliente, para elegir qué cubre.
+  ///
+  /// Sólo se ofrecen al **dar de alta**: en una corrección, la cobertura se cambia
+  /// vinculando y desvinculando, que son actos con su propia huella en la bitácora.
+  ///
+  /// ⚠️ **Nulo y vacío NO significan lo mismo, y de ahí el nulable:** vacío es «este
+  /// cliente no tiene servicios activos» y **nulo** es «no hay de dónde listarlos», que es
+  /// lo que pasa en una corrección y en las pruebas que no miden la cobertura. Con nulo el
+  /// bloque **no se ofrece**; con vacío se ofrece y dice que no hay ninguno.
+  final List<ServicioParaCubrir>? serviciosDelCliente;
+
+  @override
+  State<PanelDeContrato> createState() => _PanelDeContratoState();
+}
+
+class _PanelDeContratoState extends State<PanelDeContrato>
+    with
+        DeclaraSuTrabajoSinGuardar<PanelDeContrato>,
+        // LA HOJA SE CIERRA SOLA SI CAMBIA LA DIRECCIÓN: sin esto se quedaría encima de
+        // la pantalla nueva, con los datos del cliente anterior dentro.
+        SeCierraAlCambiarLaDireccion<PanelDeContrato> {
+  final _titulo = TextEditingController();
+  final _observaciones = TextEditingController();
+  final _diasDeAviso = TextEditingController();
+
+  DateTime? _firma;
+  DateTime? _inicio;
+  DateTime? _fin;
+  bool _renovacionAutomatica = false;
+  final _cubre = <String>{};
+
+  bool _guardando = false;
+  String? _errorDeTitulo;
+  String? _errorDeFechas;
+  String? _rechazo;
+
+  bool get _esNuevo => widget.contrato == null;
+
+  /// Estando activo o terminado, la firma y el inicio son historia: no se corrigen.
+  bool get _fechasEditables => _esNuevo || (widget.contrato?.esBorrador ?? false);
+
+  @override
+  GuardiaDeSalida get guardia => widget.guardia;
+
+  @override
+  String get queSePierde => _esNuevo
+      ? 'el contrato nuevo'
+      : 'el contrato ${widget.contrato!.codigo}';
+
+  /// ⚠️ **Se compara contra LO CARGADO y no contra «se tocó algo»**: escribir una letra y
+  /// borrarla no es un cambio, y una pregunta que sale por eso enseña a cerrar el diálogo
+  /// sin leerlo.
+  @override
+  bool get hayCambiosSinGuardar {
+    final c = widget.contrato;
+
+    if (c == null) {
+      return _titulo.text.trim().isNotEmpty ||
+          _observaciones.text.trim().isNotEmpty ||
+          _diasDeAviso.text.trim().isNotEmpty ||
+          _firma != null ||
+          _inicio != null ||
+          _fin != null ||
+          _renovacionAutomatica ||
+          _cubre.isNotEmpty;
+    }
+
+    return _titulo.text.trim() != c.titulo ||
+        _observaciones.text.trim() != (c.observaciones ?? '') ||
+        _diasDeAviso.text.trim() != (c.diasDeAviso?.toString() ?? '') ||
+        _comoDia(_firma) != c.firma ||
+        _comoDia(_inicio) != c.inicio ||
+        _comoDia(_fin) != c.finPactado ||
+        _renovacionAutomatica != c.renovacionAutomatica;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+
+    final c = widget.contrato;
+
+    _titulo.text = c?.titulo ?? '';
+    _observaciones.text = c?.observaciones ?? '';
+    _diasDeAviso.text = c?.diasDeAviso?.toString() ?? '';
+    _firma = c?.firma?.comoFechaLocal;
+    _inicio = c?.inicio?.comoFechaLocal;
+
+    // LA PACTADA Y NO LA EFECTIVA: lo que se corrige es lo que dice el papel. La efectiva
+    // la mueven los convenios, y escribirla aquí borraría esa distinción.
+    _fin = c?.finPactado?.comoFechaLocal;
+    _renovacionAutomatica = c?.renovacionAutomatica ?? false;
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_titulo, _observaciones, _diasDeAviso]) {
+      c.dispose();
+    }
+
+    super.dispose();
+  }
+
+  static DiaDeNegocio? _comoDia(DateTime? fecha) =>
+      fecha == null ? null : DiaDeNegocio.deFechaLocal(fecha);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Material(
+        color: colors.surfaceSunken,
+        child: SizedBox(
+          width: 460,
+          height: double.infinity,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _esNuevo
+                      ? 'Nuevo contrato'
+                      : 'Corregir ${widget.contrato!.codigo}',
+                  style: AppTypography.heading2,
+                ),
+                const SizedBox(height: AppSpacing.lg),
+
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        RisegTextField(
+                          label: 'Título',
+                          controller: _titulo,
+                          enabled: !_guardando,
+                          errorText: _errorDeTitulo,
+                          autofocus: true,
+                          helperText:
+                              'Cómo se reconoce este papel: «Vigilancia intramuros 2027».',
+                          onChanged: (_) => setState(() {}),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+
+                        RisegDateField(
+                          label: 'Fecha de firma',
+                          value: _firma,
+                          enabled: !_guardando && _fechasEditables,
+                          helperText: _fechasEditables
+                              ? 'Hace falta para activarlo.'
+                              : 'Ya se activó: la firma es historia.',
+                          onChanged: (v) => setState(() => _firma = v),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+
+                        RisegDateField(
+                          label: 'Primer día de vigencia',
+                          value: _inicio,
+                          enabled: !_guardando && _fechasEditables,
+                          errorText: _errorDeFechas,
+                          helperText: _fechasEditables
+                              ? 'Hace falta para activarlo.'
+                              : 'Ya se activó: el inicio es historia.',
+                          onChanged: (v) => setState(() => _inicio = v),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+
+                        RisegDateField(
+                          label: 'Último día de vigencia',
+                          value: _fin,
+                          enabled: !_guardando && _fechasEditables,
+                          helperText: _fechasEditables
+                              ? 'Déjalo vacío si el contrato no tiene término.'
+                              : 'Ya se activó: el término se mueve con un convenio.',
+                          onChanged: (v) => setState(() => _fin = v),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+
+                        RisegTextField(
+                          label: 'Plazo de aviso pactado, en días',
+                          controller: _diasDeAviso,
+                          enabled: !_guardando,
+                          keyboardType: TextInputType.number,
+                          // LA CLÁUSULA DEL PAPEL, no una preferencia nuestra: con ella el
+                          // sistema dice desde cuándo hay que avisar, y sin ella no dice
+                          // nada. Por eso es opcional.
+                          helperText:
+                              'Opcional. Con cuántos días de antelación hay que avisar '
+                              'si no se renueva.',
+                          onChanged: (_) => setState(() {}),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+
+                        RisegCheckbox(
+                          label: 'Se renueva automáticamente',
+                          value: _renovacionAutomatica,
+                          enabled: !_guardando,
+                          onChanged: (v) =>
+                              setState(() => _renovacionAutomatica = v),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+
+                        RisegTextField(
+                          label: 'Observaciones',
+                          controller: _observaciones,
+                          enabled: !_guardando,
+                          maxLines: 3,
+                          onChanged: (_) => setState(() {}),
+                        ),
+
+                        if (widget.serviciosDelCliente case final servicios?) ...[
+                          const SizedBox(height: AppSpacing.lg),
+                          _Cobertura(
+                            servicios: servicios,
+                            elegidos: _cubre,
+                            habilitado: !_guardando,
+                            alCambiar: (id, puesto) => setState(() {
+                              puesto ? _cubre.add(id) : _cubre.remove(id);
+                            }),
+                          ),
+                        ],
+
+                        if (_rechazo case final r?) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          Text(
+                            r,
+                            style: AppTypography.caption.copyWith(
+                              color: colors.error,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    RisegButton(
+                      label: 'Cancelar',
+                      variant: RisegButtonVariant.secondary,
+                      onPressed: _guardando
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    RisegButton(
+                      label: 'Guardar',
+                      loading: _guardando,
+                      onPressed: _guardando ? null : _guardar,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _guardar() async {
+    final titulo = _titulo.text.trim();
+
+    setState(() {
+      _errorDeTitulo = titulo.isEmpty ? 'Falta el título.' : null;
+
+      // LAS DOS FECHAS JUNTAS NO PUEDEN CONTRADECIRSE, y se dice aquí para señalar el
+      // campo: el servidor también lo rechaza, pero su respuesta no sabe dónde poner el
+      // cursor.
+      _errorDeFechas = _inicio != null && _fin != null && _fin!.isBefore(_inicio!)
+          ? 'El último día es anterior al primero.'
+          : null;
+      _rechazo = null;
+    });
+
+    if (_errorDeTitulo != null || _errorDeFechas != null) return;
+
+    setState(() => _guardando = true);
+
+    final dias = int.tryParse(_diasDeAviso.text.trim());
+
+    final resultado = _esNuevo
+        ? await widget.repositorio.crear(
+            empresaId: widget.empresaId,
+            clienteId: widget.clienteId,
+            titulo: titulo,
+            firma: _comoDia(_firma),
+            inicio: _comoDia(_inicio),
+            fin: _comoDia(_fin),
+            diasDeAviso: dias,
+            renovacionAutomatica: _renovacionAutomatica,
+            observaciones: _observaciones.text.trim(),
+          )
+        : await widget.repositorio.modificar(
+            empresaId: widget.empresaId,
+            contratoId: widget.contrato!.id,
+            titulo: titulo,
+            firma: _fechasEditables ? _comoDia(_firma) : null,
+            inicio: _fechasEditables ? _comoDia(_inicio) : null,
+            fin: _fechasEditables ? _comoDia(_fin) : null,
+            diasDeAviso: dias,
+            renovacionAutomatica: _renovacionAutomatica,
+            observaciones: _observaciones.text.trim(),
+          );
+
+    if (!mounted) return;
+
+    final contrato = resultado.when(ok: (c) => c, failure: (_) => null);
+
+    if (contrato == null) {
+      setState(() {
+        _guardando = false;
+        // EL MENSAJE DEL SERVIDOR, TAL CUAL Y DENTRO DEL PANEL: estos rechazos nombran el
+        // otro contrato o la fecha que estorba, y en un aviso flotante se iría antes de
+        // poder arreglarlo. Lo que la persona escribió **no se tira**.
+        _rechazo = resultado.when(ok: (_) => null, failure: (f) => f.message);
+      });
+
+      return;
+    }
+
+    // LOS VÍNCULOS, UNO POR UNO Y DESPUÉS: el servidor no tiene una ruta que cree el
+    // contrato y lo cubra a la vez, así que esto no es atómico y **se dice** en vez de
+    // fingir que lo es. El contrato ya existe; lo que puede faltar es cobertura.
+    final sinCubrir = <({String servicio, String porque})>[];
+
+    for (final servicio in widget.serviciosDelCliente ?? const []) {
+      if (!_cubre.contains(servicio.id)) continue;
+
+      final vinculo = await widget.repositorio.vincularServicio(
+        empresaId: widget.empresaId,
+        contratoId: contrato.id,
+        servicioId: servicio.id,
+      );
+
+      final fallo = vinculo.when(ok: (_) => null, failure: (f) => f.message);
+
+      if (fallo != null) {
+        sinCubrir.add((servicio: servicio.nombre, porque: fallo));
+      }
+    }
+
+    if (!mounted) return;
+
+    Navigator.of(context).pop(
+      ContratoGuardado(contrato: contrato, sinCubrir: sinCubrir),
+    );
+  }
+}
+
+/// Qué servicios del cliente cubre el contrato que se está creando.
+class _Cobertura extends StatelessWidget {
+  const _Cobertura({
+    required this.servicios,
+    required this.elegidos,
+    required this.habilitado,
+    required this.alCambiar,
+  });
+
+  final List<ServicioParaCubrir> servicios;
+  final Set<String> elegidos;
+  final bool habilitado;
+  final void Function(String id, bool puesto) alCambiar;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Qué servicios cubre', style: AppTypography.bodyStrong),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          // 🚫 NO ES OBLIGATORIO, y se dice: un contrato puede estar firmado antes de que
+          // su cobertura se capture, y exigir un servicio obligaría a inventar uno.
+          'Opcional. Se puede capturar después, y un servicio puede estar cubierto por '
+          'varios contratos consecutivos.',
+          style: AppTypography.caption.copyWith(color: colors.textMuted),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+
+        if (servicios.isEmpty)
+          Text(
+            'Este cliente no tiene servicios activos.',
+            style: AppTypography.caption.copyWith(color: colors.textMuted),
+          )
+        else
+          for (final s in servicios)
+            RisegCheckbox(
+              label: '${s.codigo} · ${s.nombre}',
+              value: elegidos.contains(s.id),
+              enabled: habilitado,
+              onChanged: (v) => alCambiar(s.id, v),
+            ),
+      ],
+    );
+  }
+}

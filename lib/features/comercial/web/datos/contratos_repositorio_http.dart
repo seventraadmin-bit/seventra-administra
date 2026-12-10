@@ -9,6 +9,7 @@ import '../../../../core/api/lectura_del_contrato.dart';
 import '../../../../core/company/company_ruta.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
+import '../../../../core/fechas/dia_de_negocio.dart';
 import '../modelos/contrato.dart';
 import 'servicios_repositorio_http.dart' show PrecioRenovado;
 
@@ -149,6 +150,196 @@ class ContratosRepositorioHttp {
   );
 
   // =========================================================================
+  // Alta y correcciones
+  // =========================================================================
+
+  /// Da de alta un contrato. **Nace SIEMPRE en borrador**, así que no hay campo de estado.
+  ///
+  /// 🔑 **[renuevaAlContratoId] va aquí y no en una ruta aparte:** la renovación **es** una
+  /// creación enlazada. Lo que hay que poder exhibir son **los dos papeles**, no uno
+  /// transformado.
+  ///
+  /// El folio `CTR` **no se manda**: lo asigna el contador de la empresa.
+  Future<Result<Contrato>> crear({
+    required String empresaId,
+    required String clienteId,
+    required String titulo,
+    DiaDeNegocio? firma,
+    DiaDeNegocio? inicio,
+    DiaDeNegocio? fin,
+    int? diasDeAviso,
+    bool? renovacionAutomatica,
+    String? renuevaAlContratoId,
+    String? observaciones,
+  }) async => _uno(
+    await _api.post(
+      CompanyRuta.de(empresaId, '/clients/$clienteId/contracts'),
+      json: {
+        'title': titulo,
+        'signedOn': firma?.enTexto,
+        'startsOn': inicio?.enTexto,
+        'endsOn': fin?.enTexto,
+        'noticeDays': diasDeAviso,
+        'autoRenew': renovacionAutomatica,
+        'renewsContractId': renuevaAlContratoId,
+        'notes': observaciones,
+      },
+    ),
+    'el contrato',
+    Contrato.deJson,
+  );
+
+  /// Corrige los metadatos que el estado permite.
+  ///
+  /// ⚠️ **La matriz de editabilidad es del servidor**, y la pantalla la respeta en vez de
+  /// repetirla: el título y las observaciones en los tres estados, las fechas de firma e
+  /// inicio **sólo en borrador**, y estando activo **la fecha de término sólo cambia por
+  /// convenio**. Mandar algo que el estado no admite responde 409.
+  ///
+  /// 🚫 **Lo que no se manda no se toca**, así que para vaciar un texto va la cadena vacía
+  /// y no un nulo.
+  Future<Result<Contrato>> modificar({
+    required String empresaId,
+    required String contratoId,
+    String? titulo,
+    DiaDeNegocio? firma,
+    DiaDeNegocio? inicio,
+    DiaDeNegocio? fin,
+    int? diasDeAviso,
+    bool? renovacionAutomatica,
+    String? observaciones,
+  }) async => _uno(
+    await _api.patch(
+      CompanyRuta.de(empresaId, '/contracts/$contratoId'),
+      json: {
+        if (titulo != null) 'title': titulo,
+        if (firma != null) 'signedOn': firma.enTexto,
+        if (inicio != null) 'startsOn': inicio.enTexto,
+        if (fin != null) 'endsOn': fin.enTexto,
+        if (diasDeAviso != null) 'noticeDays': diasDeAviso,
+        if (renovacionAutomatica != null) 'autoRenew': renovacionAutomatica,
+        if (observaciones != null) 'notes': observaciones,
+      },
+    ),
+    'el contrato',
+    Contrato.deJson,
+  );
+
+  /// Activa el borrador. **Exige fecha de firma y de inicio.**
+  ///
+  /// ⚠️ **No exige ningún servicio vinculado**: un contrato puede estar firmado y vigente
+  /// antes de que su cobertura se capture.
+  ///
+  /// 🚫 **Si el contrato RENUEVA a otro, activarlo ACORTA el anterior** por convenio —no lo
+  /// termina—. Para renovar los precios en el mismo acto está [renovar].
+  Future<Result<Contrato>> activar({
+    required String empresaId,
+    required String contratoId,
+  }) async => _uno(
+    await _api.post(CompanyRuta.de(empresaId, '/contracts/$contratoId/activate')),
+    'el contrato',
+    Contrato.deJson,
+  );
+
+  /// Termina el contrato activo. **Estado final e irreversible.**
+  ///
+  /// 🚫 **Terminar NO es renovar.** Terminar es cancelación y es definitiva; para dar paso a
+  /// otro contrato se crea la renovación y se activa, que **acorta** éste.
+  ///
+  /// Sin [fecha] el servidor usa la de hoy. El motivo es texto libre.
+  Future<Result<Contrato>> terminar({
+    required String empresaId,
+    required String contratoId,
+    DiaDeNegocio? fecha,
+    String? motivo,
+  }) async => _uno(
+    await _api.post(
+      CompanyRuta.de(empresaId, '/contracts/$contratoId/terminate'),
+      json: {'terminatedOn': fecha?.enTexto, 'reason': motivo},
+    ),
+    'el contrato',
+    Contrato.deJson,
+  );
+
+  /// Elimina un contrato **EN BORRADOR**.
+  ///
+  /// Es el único borrado físico del dominio, y sólo alcanza a algo que **nunca estuvo
+  /// vigente**: de activo no se vuelve a borrador. Responde 409 si está activo o terminado,
+  /// si otro lo renueva, o si tiene convenios.
+  Future<Result<void>> eliminarBorrador({
+    required String empresaId,
+    required String contratoId,
+  }) async => _nada(
+    await _api.delete(CompanyRuta.de(empresaId, '/contracts/$contratoId')),
+  );
+
+  // =========================================================================
+  // Cobertura y convenios
+  // =========================================================================
+
+  /// Vincula un servicio **del mismo cliente** al contrato.
+  ///
+  /// ⚠️ **Un servicio puede estar cubierto por varios contratos** —consecutivos—, así que
+  /// lo que se rechaza no es «ya tiene contrato» sino **el mismo vínculo vivo dos veces**, y
+  /// que dos contratos cuyas vigencias **se encimen** cubran el mismo servicio: eso responde
+  /// 409 `servicio_solapa_con_otro_contrato` **nombrando el otro contrato**.
+  Future<Result<VinculoDeServicio>> vincularServicio({
+    required String empresaId,
+    required String contratoId,
+    required String servicioId,
+  }) async => _uno(
+    await _api.post(
+      CompanyRuta.de(empresaId, '/contracts/$contratoId/services'),
+      json: {'serviceId': servicioId},
+    ),
+    'el vínculo con el servicio',
+    VinculoDeServicio.deJson,
+  );
+
+  /// Desvincula un servicio. **La fila se cierra, no se borra.**
+  Future<Result<void>> desvincularServicio({
+    required String empresaId,
+    required String contratoId,
+    required String servicioId,
+  }) async => _nada(
+    await _api.delete(
+      CompanyRuta.de(empresaId, '/contracts/$contratoId/services/$servicioId'),
+    ),
+  );
+
+  /// Registra un convenio sobre un contrato **activo**. La secuencia la asigna el servidor.
+  ///
+  /// 🔑 **Con [nuevoFin] cambia la fecha de término EFECTIVA sin sobrescribir la pactada**:
+  /// quedan los dos hechos legibles por separado.
+  ///
+  /// 🚫 **Un convenio no se modifica ni se borra:** se corrige registrando **otro
+  /// posterior** cuya fecha efectiva lo desplace.
+  Future<Result<ConvenioModificatorio>> crearConvenio({
+    required String empresaId,
+    required String contratoId,
+    required String tipo,
+    required String titulo,
+    required DiaDeNegocio firma,
+    required DiaDeNegocio efectoDesde,
+    String? resumen,
+    DiaDeNegocio? nuevoFin,
+  }) async => _uno(
+    await _api.post(
+      CompanyRuta.de(empresaId, '/contracts/$contratoId/amendments'),
+      json: {
+        'kind': tipo,
+        'title': titulo,
+        'signedOn': firma.enTexto,
+        'effectiveOn': efectoDesde.enTexto,
+        'summary': resumen,
+        'newEndsOn': nuevoFin?.enTexto,
+      },
+    ),
+    'el convenio',
+    ConvenioModificatorio.deJson,
+  );
+
+  // =========================================================================
   // Renovar
   // =========================================================================
 
@@ -228,6 +419,14 @@ class ContratosRepositorioHttp {
         },
       );
     },
+  );
+
+  /// Una respuesta **sin cuerpo que leer**: lo que importa es que el servidor la aceptara.
+  Result<void> _nada(Result<ApiRespuesta> respuesta) => respuesta.when(
+    failure: Result.failure,
+    ok: (r) => r.esExitosa
+        ? const Result.ok(null)
+        : Result.failure(ApiErrorParser.interpretar(r)),
   );
 
   Result<T> _uno<T>(

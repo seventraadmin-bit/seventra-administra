@@ -4,10 +4,15 @@ import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/estatus/tono_de_estatus.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
+import '../../../../core/error/rechazo_del_servidor.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
+import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../datos/contratos_repositorio_http.dart';
+import '../datos/servicios_repositorio_http.dart';
 import '../modelos/contrato.dart';
+import '../modelos/servicio.dart';
 import 'insignia_de_contrato.dart';
+import 'panel_de_contrato.dart';
 
 /// **Los contratos del cliente**: el papel que respalda lo que se le opera y se le cobra.
 ///
@@ -36,12 +41,35 @@ class SeccionDeContratos extends StatefulWidget {
     required this.empresaId,
     required this.clienteId,
     required this.hoy,
+    required this.guardia,
+    this.servicios,
+    this.puedeAdministrar = false,
     super.key,
   });
 
   final ContratosRepositorioHttp repositorio;
+
+  /// Para ofrecer **los servicios activos del cliente** al dar de alta un contrato.
+  ///
+  /// ⚠️ **Es el repositorio de Servicios y no el de Contratos**: la ruta es
+  /// `GET /services?clientId=…`, de otro módulo, y mezclarlas escondería eso.
+  ///
+  /// **Nulo en las pruebas que no miden la cobertura**, igual que en el expediente que la
+  /// monta. Entonces el alta **no ofrece** elegir servicios —que es la verdad: no hay de
+  /// dónde listarlos— en lugar de ofrecer una lista vacía, que se leería como «este cliente
+  /// no tiene ninguno».
+  final ServiciosRepositorioHttp? servicios;
+
   final String empresaId;
   final String clienteId;
+
+  /// Alta, corrección, activar, terminar y eliminar un borrador. **Por omisión `false`**,
+  /// que es la línea base: una prueba que no lo pasa mide a quien sólo consulta.
+  final bool puedeAdministrar;
+
+  /// D-56 · dónde se registra que hay trabajo sin guardar. El panel del contrato es un
+  /// formulario con «Guardar».
+  final GuardiaDeSalida guardia;
 
   /// El día de negocio. **Se recibe y no se lee del reloj aquí**, por lo mismo que en
   /// `insigniaDeContrato`: una prueba de pantalla diría cosas distintas según el día en que
@@ -133,17 +161,162 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
               'contrato: mientras no haya ninguno, no se avisa de vencimientos.',
         )
       else
-        for (final c in _contratos!) _Fila(contrato: c, hoy: widget.hoy),
+        for (final c in _contratos!)
+          _Fila(
+            contrato: c,
+            hoy: widget.hoy,
+            puedeAdministrar: widget.puedeAdministrar,
+            onCorregir: () => _abrirPanel(c),
+            onActivar: () => _activar(c),
+            onTerminar: () => _terminar(c),
+          ),
+
+      if (widget.puedeAdministrar) ...[
+        const SizedBox(height: AppSpacing.xs),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: RisegButton(
+            label: 'Añadir contrato',
+            icon: Icons.add,
+            variant: RisegButtonVariant.secondary,
+            size: RisegButtonSize.compact,
+            onPressed: _cargando ? null : () => _abrirPanel(null),
+          ),
+        ),
+      ],
     ],
   );
+
+  /// Abre el panel del contrato. Con [contrato] nulo, da de alta.
+  Future<void> _abrirPanel(Contrato? contrato) async {
+    // LOS SERVICIOS ACTIVOS DEL CLIENTE, pedidos AL ABRIR y no al cargar la sección: la
+    // lista sólo hace falta para el alta, y pedirla siempre sería una petición de más en
+    // cada visita a la pestaña.
+    final servicios = contrato == null ? await _serviciosActivos() : null;
+
+    if (!mounted) return;
+
+    final guardado = await abrirPanelDeContrato(
+      context,
+      repositorio: widget.repositorio,
+      empresaId: widget.empresaId,
+      clienteId: widget.clienteId,
+      guardia: widget.guardia,
+      hoy: widget.hoy,
+      contrato: contrato,
+      serviciosDelCliente: servicios,
+    );
+
+    if (guardado == null || !mounted) return;
+
+    await _cargar();
+    if (!mounted) return;
+
+    // 🚫 LO QUE NO SE PUDO CUBRIR SE DICE, NOMBRADO. El contrato ya existe y el vínculo
+    // falló —casi siempre porque ese servicio está en otro contrato cuyas fechas se
+    // enciman—, así que callarlo dejaría un papel que no cubre lo que se pidió.
+    for (final falta in guardado.sinCubrir) {
+      if (!mounted) return;
+
+      RisegFeedback.showError(
+        context,
+        'El contrato ${guardado.contrato.codigo} se guardó, pero '
+        '«${falta.servicio}» no quedó cubierto: ${falta.porque}',
+      );
+    }
+  }
+
+  /// Los servicios activos del cliente, o **nulo si no hay de dónde listarlos**.
+  Future<List<ServicioParaCubrir>?> _serviciosActivos() async {
+    final repositorio = widget.servicios;
+
+    if (repositorio == null) return null;
+
+    final pagina = await repositorio.listar(
+      widget.empresaId,
+      clienteId: widget.clienteId,
+      estatus: EstatusDeServicio.activo,
+    );
+
+    return pagina.when(
+      ok: (p) => [
+        for (final s in p.servicios)
+          (id: s.id, codigo: s.codigo, nombre: s.nombre),
+      ],
+      // SIN SERVICIOS ANTES QUE SIN PANEL: el alta del contrato no depende de ellos —la
+      // cobertura se puede capturar después—, así que un fallo al leerlos no puede
+      // impedir capturar el papel.
+      failure: (_) => const [],
+    );
+  }
+
+  Future<void> _activar(Contrato contrato) async {
+    final resultado = await widget.repositorio.activar(
+      empresaId: widget.empresaId,
+      contratoId: contrato.id,
+    );
+
+    if (!mounted) return;
+
+    await resultado.when(
+      ok: (_) async => _cargar(),
+      // EL MENSAJE DEL SERVIDOR, que aquí es lo único accionable: nombra el servicio y el
+      // otro contrato cuando la activación choca, o dice qué fecha falta.
+      failure: (f) async => mostrarRechazoDelServidor(context, f),
+    );
+  }
+
+  Future<void> _terminar(Contrato contrato) async {
+    // TERMINAR ES DEFINITIVO, así que se pregunta y se pide el motivo. 🚫 Y el texto dice
+    // que NO es la forma de renovar: para eso se crea la renovación, que ACORTA éste.
+    final motivo = await mostrarDialogoMotivo(
+      context,
+      titulo: 'Terminar ${contrato.codigo}',
+      etiquetaMotivo: 'Por qué se termina',
+      confirmarLabel: 'Terminar',
+      cancelarLabel: 'Cancelar',
+      errorMotivoRequerido: 'Di por qué se termina.',
+      advertencia:
+          'Terminar es definitivo y no se puede deshacer. Si lo que sigue es otro '
+          'contrato, no lo termines: captura la renovación y actívala, que acorta éste.',
+      destructivo: true,
+    );
+
+    if (motivo == null || !mounted) return;
+
+    final resultado = await widget.repositorio.terminar(
+      empresaId: widget.empresaId,
+      contratoId: contrato.id,
+      motivo: motivo.isEmpty ? null : motivo,
+    );
+
+    if (!mounted) return;
+
+    await resultado.when(
+      ok: (_) async => _cargar(),
+      failure: (f) async => mostrarRechazoDelServidor(context, f),
+    );
+  }
+
 }
 
 /// Una fila de contrato: quién es, hasta cuándo, y qué hay que hacer.
 class _Fila extends StatelessWidget {
-  const _Fila({required this.contrato, required this.hoy});
+  const _Fila({
+    required this.contrato,
+    required this.hoy,
+    required this.puedeAdministrar,
+    required this.onCorregir,
+    required this.onActivar,
+    required this.onTerminar,
+  });
 
   final Contrato contrato;
   final DiaDeNegocio hoy;
+  final bool puedeAdministrar;
+  final VoidCallback onCorregir;
+  final VoidCallback onActivar;
+  final VoidCallback onTerminar;
 
   @override
   Widget build(BuildContext context) {
@@ -182,6 +355,12 @@ class _Fila extends StatelessWidget {
                   icon: tonoDelEstatus(contrato.estatusCrudo).icono,
                 ),
               if (temporal != null) temporal.pintar(),
+
+              // LAS ACCIONES SALEN DEL ESTADO, no de una lista fija: activar sólo existe
+              // en un borrador y terminar sólo en uno activo. Un menú que las ofreciera
+              // siempre mandaría a la persona a recibir un 409.
+              if (puedeAdministrar && _acciones().isNotEmpty)
+                RisegActionsMenu(actions: _acciones()),
             ],
           ),
           const SizedBox(height: AppSpacing.xxs),
@@ -200,6 +379,33 @@ class _Fila extends StatelessWidget {
       ),
     );
   }
+
+  /// Lo que se puede hacer con **este** contrato, según su estado.
+  ///
+  /// 🚫 **Terminar NO está en un borrador y activar NO está en un activo**, y no es
+  /// cosmética: ofrecer una acción que el servidor rechaza con 409 enseña a probar botones.
+  List<RisegMenuAction> _acciones() => [
+    if (contrato.esBorrador)
+      RisegMenuAction(
+        label: 'Activar',
+        icon: Icons.play_circle_outline,
+        onTap: onActivar,
+      ),
+
+    RisegMenuAction(
+      label: 'Corregir',
+      icon: Icons.edit_outlined,
+      onTap: onCorregir,
+    ),
+
+    if (contrato.estatus == EstatusDeContrato.activo)
+      RisegMenuAction(
+        label: 'Terminar',
+        icon: Icons.cancel_outlined,
+        destructive: true,
+        onTap: onTerminar,
+      ),
+  ];
 
   /// La vigencia **efectiva**: la que ya lleva dentro los convenios y la terminación.
   ///

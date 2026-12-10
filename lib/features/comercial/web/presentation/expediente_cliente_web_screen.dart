@@ -653,9 +653,12 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
 
                 4 => SeccionDeContratos(
                   repositorio: widget.contratos,
+                  servicios: widget.repositorioDeServicios,
                   empresaId: widget.empresaId,
                   clienteId: widget.clienteId,
                   hoy: widget.hoy(),
+                  guardia: widget.guardia,
+                  puedeAdministrar: widget.capacidades.puedeModificar,
                 ),
 
                 // 🚫 EL COMODÍN SE FUE, Y ESO ES EL ARREGLO. Hasta W1 la última pestaña

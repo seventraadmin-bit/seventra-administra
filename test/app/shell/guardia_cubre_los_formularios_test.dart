@@ -187,9 +187,14 @@ void main() {
       // 🚫 **Y NO van en archivos separados para que el tope no suba**: están juntos porque
       // son la misma sección, y partirlos para engañar a este número sería exactamente lo
       // contrario de para qué existe.
+      // ## 21 → 22, el 9 de diciembre de 2026 (W1 · contratos)
+      //
+      // **Uno: el panel del contrato** —título, firma, inicio, término, plazo de aviso,
+      // renovación automática, observaciones y qué servicios cubre—. Lo que se pierde al
+      // salir sin guardar es la captura de un papel que se tiene delante.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(21),
+        lessThanOrEqualTo(22),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

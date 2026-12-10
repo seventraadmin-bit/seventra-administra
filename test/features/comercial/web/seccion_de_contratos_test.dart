@@ -24,8 +24,10 @@ import 'package:riseg_one/core/auth/auth_api.dart';
 import 'package:riseg_one/core/auth/gestor_de_sesion.dart';
 import 'package:riseg_one/core/auth/sesion_remota.dart';
 import 'package:riseg_one/core/config/api_config.dart';
+import 'package:riseg_one/core/design_system/design_system_web.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/core/logging/app_logger.dart';
+import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/presentation/seccion_de_contratos.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
@@ -139,7 +141,11 @@ void main() {
     return ApiClientAutenticado(cliente: desnudo, gestor: gestor);
   }
 
-  Future<void> montar(WidgetTester tester, ApiClientAutenticado api) async {
+  Future<void> montar(
+    WidgetTester tester,
+    ApiClientAutenticado api, {
+    bool puedeAdministrar = false,
+  }) async {
     tester.view.physicalSize = const Size(1400, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -157,6 +163,8 @@ void main() {
               empresaId: empresa,
               clienteId: cliente,
               hoy: hoy,
+              guardia: GuardiaDeSalida(),
+              puedeAdministrar: puedeAdministrar,
             ),
           ),
         ),
@@ -282,6 +290,88 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('puede operar sin contrato'), findsOneWidget);
+    });
+
+    testWidgets('sin permiso de administrar no se ofrece ninguna acción', (
+      tester,
+    ) async {
+      // 🚫 LO QUE EL SERVIDOR VA A RECHAZAR NO SE OFRECE: un botón que contesta 403
+      // enseña a probar botones. La línea base es alguien que sólo consulta.
+      final api = await apiQueResponde(
+        (p) => http.Response(
+          jsonEncode([unContrato(id: 'c1', folio: 'CTR-000001')]),
+          200,
+        ),
+      );
+
+      await montar(tester, api);
+
+      expect(find.text('Añadir contrato'), findsNothing);
+      expect(find.byType(RisegActionsMenu), findsNothing);
+    });
+
+    testWidgets('las acciones salen del ESTADO: activar sólo en un borrador', (
+      tester,
+    ) async {
+      final api = await apiQueResponde(
+        (p) => http.Response(
+          jsonEncode([
+            unContrato(
+              id: 'c1',
+              folio: 'CTR-000003',
+              estatus: 'draft',
+              condicion: 'draft',
+            ),
+            unContrato(id: 'c2', folio: 'CTR-000001'),
+          ]),
+          200,
+        ),
+      );
+
+      await montar(tester, api, puedeAdministrar: true);
+
+      expect(find.text('Añadir contrato'), findsOneWidget);
+
+      // EL BORRADOR: Activar y Corregir, y NADA de terminar —no está vigente—.
+      await tester.tap(find.byType(RisegActionsMenu).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Activar'), findsOneWidget);
+      expect(find.text('Corregir'), findsOneWidget);
+      expect(find.text('Terminar'), findsNothing);
+
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // EL ACTIVO: Terminar y Corregir, y NADA de activar —ya lo está—.
+      await tester.tap(find.byType(RisegActionsMenu).last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Terminar'), findsOneWidget);
+      expect(find.text('Activar'), findsNothing);
+    });
+
+    testWidgets('terminar pide el motivo y avisa de que no es la forma de renovar', (
+      tester,
+    ) async {
+      // 🔑 ES LA CONFUSIÓN QUE HAY QUE EVITAR: terminar es definitivo, y quien quiere
+      // seguir con otro contrato tiene que capturar la renovación, que ACORTA éste.
+      final api = await apiQueResponde(
+        (p) => http.Response(
+          jsonEncode([unContrato(id: 'c1', folio: 'CTR-000001')]),
+          200,
+        ),
+      );
+
+      await montar(tester, api, puedeAdministrar: true);
+
+      await tester.tap(find.byType(RisegActionsMenu).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Terminar'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('no se puede deshacer'), findsOneWidget);
+      expect(find.textContaining('captura la renovación'), findsOneWidget);
     });
 
     testWidgets('un fallo acaba en el estado de error, no en carga infinita', (
