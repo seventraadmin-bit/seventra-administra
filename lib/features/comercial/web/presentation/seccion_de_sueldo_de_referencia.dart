@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/design_system/design_system_web.dart';
+import '../../../../core/dinero/dinero_en_pantalla.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
@@ -279,7 +280,7 @@ class _Historial extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _dinero(s.sueldoMenores, s.moneda),
+                        dineroEnPantalla(s.sueldoMenores, s.moneda),
                         style: AppTypography.bodyStrong,
                       ),
                       Text(
@@ -287,7 +288,7 @@ class _Historial extends StatelessWidget {
                             // Sin bono NO es bono de cero: son dos respuestas distintas y
                             // se dicen distinto.
                             ? 'Sin bono capturado'
-                            : 'Bono ${_dinero(s.bonoMenores!, s.moneda)}',
+                            : 'Bono ${dineroEnPantalla(s.bonoMenores!, s.moneda)}',
                         style: AppTypography.caption,
                       ),
                     ],
@@ -478,9 +479,9 @@ class _FormularioState extends State<_Formulario>
 
   Future<void> _guardar() async {
     final desde = _desde;
-    final sueldo = _menores(_sueldo.text);
+    final sueldo = menoresDeTexto(_sueldo.text);
     final textoDelBono = _bono.text.trim();
-    final bono = textoDelBono.isEmpty ? null : _menores(textoDelBono);
+    final bono = textoDelBono.isEmpty ? null : menoresDeTexto(textoDelBono);
     final motivo = _motivo.text.trim();
 
     setState(() {
@@ -520,47 +521,8 @@ class _FormularioState extends State<_Formulario>
     _motivo.clear();
   }
 
-  /// `9500.50` → `950050`. Nulo si el texto no es una cantidad. Misma regla que en el
-  /// formulario de condición, y por la misma razón: tres decimales no son una cantidad en
-  /// pesos, y redondearlos en silencio guardaría una cifra que nadie escribió.
-  static int? _menores(String texto) {
-    final limpio = texto.trim();
-    if (limpio.isEmpty) return null;
-
-    final partes = limpio.split('.');
-    if (partes.length > 2) return null;
-
-    final enteros = int.tryParse(partes[0].isEmpty ? '0' : partes[0]);
-    if (enteros == null || enteros < 0) return null;
-
-    if (partes.length == 1) return enteros * 100;
-
-    final decimales = partes[1];
-    if (decimales.length > 2) return null;
-
-    final centavos = int.tryParse(decimales.padRight(2, '0'));
-    if (centavos == null) return null;
-
-    return enteros * 100 + centavos;
-  }
 }
 
 /// Un día del negocio para la pantalla, o `sin fecha`.
 String _dia(DiaDeNegocio? dia) =>
     dia == null ? 'sin fecha' : fechaDeNegocioCorta(dia);
-
-/// `$9,500.00 MXN`. ⚠️ Divide entre 100, que es una suposición sobre la moneda dicha en voz
-/// alta: hoy el catálogo del servidor sólo admite monedas de dos decimales.
-String _dinero(int menores, String moneda) {
-  final pesos = (menores ~/ 100).toString();
-  final centavos = (menores % 100).toString().padLeft(2, '0');
-
-  final conSeparadores = StringBuffer();
-
-  for (var i = 0; i < pesos.length; i++) {
-    if (i > 0 && (pesos.length - i) % 3 == 0) conSeparadores.write(',');
-    conSeparadores.write(pesos[i]);
-  }
-
-  return '\$$conSeparadores.$centavos $moneda';
-}

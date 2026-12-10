@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/shell/se_cierra_al_cambiar_la_direccion.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
+import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../datos/contratos_repositorio_http.dart';
@@ -23,6 +24,8 @@ Future<ContratoGuardado?> abrirPanelDeContrato(
   required GuardiaDeSalida guardia,
   required DiaDeNegocio hoy,
   Contrato? contrato,
+  Contrato? renuevaA,
+  Set<String> cubreDesdeElPrincipio = const {},
   List<ServicioParaCubrir>? serviciosDelCliente,
 }) => showModalBottomSheet<ContratoGuardado>(
   context: context,
@@ -35,6 +38,8 @@ Future<ContratoGuardado?> abrirPanelDeContrato(
     guardia: guardia,
     hoy: hoy,
     contrato: contrato,
+    renuevaA: renuevaA,
+    cubreDesdeElPrincipio: cubreDesdeElPrincipio,
     serviciosDelCliente: serviciosDelCliente,
   ),
 );
@@ -97,6 +102,8 @@ class PanelDeContrato extends StatefulWidget {
     required this.guardia,
     required this.hoy,
     this.contrato,
+    this.renuevaA,
+    this.cubreDesdeElPrincipio = const {},
     this.serviciosDelCliente,
     super.key,
   });
@@ -109,6 +116,21 @@ class PanelDeContrato extends StatefulWidget {
 
   /// Nulo para dar de alta; con valor, se corrige ése.
   final Contrato? contrato;
+
+  /// **El contrato al que el nuevo renueva.** Sólo al dar de alta.
+  ///
+  /// 🔑 **La renovación ES una creación enlazada**, no un contrato transformado: lo que hay
+  /// que poder exhibir son **los dos papeles**. Por eso el enlace se fija aquí, al crear, y
+  /// es inmutable después.
+  ///
+  /// ⚠️ **No propone ninguna fecha**, y es deliberado: las fechas son del papel, y un campo
+  /// prellenado con «el día siguiente» se guardaría sin leerlo. Lo que sí hace es **decir**
+  /// cuándo acaba el anterior, que es el dato que hace falta para teclear la fecha buena.
+  final Contrato? renuevaA;
+
+  /// Los servicios que **nacen marcados** en la cobertura: los que cubre el contrato al que
+  /// éste renueva. Se pueden desmarcar — una renovación puede cubrir menos.
+  final Set<String> cubreDesdeElPrincipio;
 
   /// Los servicios **activos** del cliente, para elegir qué cubre.
   ///
@@ -148,6 +170,14 @@ class _PanelDeContratoState extends State<PanelDeContrato>
 
   bool get _esNuevo => widget.contrato == null;
 
+  /// Se está capturando **el papel que renueva a otro**.
+  bool get _esRenovacion => _esNuevo && widget.renuevaA != null;
+
+  /// ¿La cobertura sigue siendo la que traía al abrirse?
+  bool get _mismaCobertura =>
+      _cubre.length == widget.cubreDesdeElPrincipio.length &&
+      _cubre.every(widget.cubreDesdeElPrincipio.contains);
+
   /// Estando activo o terminado, la firma y el inicio son historia: no se corrigen.
   bool get _fechasEditables => _esNuevo || (widget.contrato?.esBorrador ?? false);
 
@@ -174,7 +204,11 @@ class _PanelDeContratoState extends State<PanelDeContrato>
           _inicio != null ||
           _fin != null ||
           _renovacionAutomatica ||
-          _cubre.isNotEmpty;
+          // ⚠️ **CONTRA LA COBERTURA CON LA QUE NACIÓ, no contra vacío:** en una renovación
+          // las casillas del contrato anterior vienen marcadas, y compararlas con el
+          // conjunto vacío haría preguntar «¿salir sin guardar?» al abrir y cerrar sin
+          // tocar nada.
+          !_mismaCobertura;
     }
 
     return _titulo.text.trim() != c.titulo ||
@@ -202,6 +236,10 @@ class _PanelDeContratoState extends State<PanelDeContrato>
     // la mueven los convenios, y escribirla aquí borraría esa distinción.
     _fin = c?.finPactado?.comoFechaLocal;
     _renovacionAutomatica = c?.renovacionAutomatica ?? false;
+
+    // LA COBERTURA DEL ANTERIOR, YA MARCADA: una renovación cubre lo mismo salvo que alguien
+    // diga otra cosa, y hacer marcar de nuevo doce servicios invita a que se olvide uno.
+    _cubre.addAll(widget.cubreDesdeElPrincipio);
   }
 
   @override
@@ -233,11 +271,25 @@ class _PanelDeContratoState extends State<PanelDeContrato>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _esNuevo
-                      ? 'Nuevo contrato'
-                      : 'Corregir ${widget.contrato!.codigo}',
+                  switch ((_esRenovacion, _esNuevo)) {
+                    (true, _) => 'Renovación de ${widget.renuevaA!.codigo}',
+                    (false, true) => 'Nuevo contrato',
+                    (false, false) => 'Corregir ${widget.contrato!.codigo}',
+                  },
                   style: AppTypography.heading2,
                 ),
+                if (_esRenovacion) ...[
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    // 🚫 SE DICE QUE SON DOS PAPELES Y QUE ESTO NO ACTIVA NADA: activar es
+                    // el siguiente acto, y es el que acorta al anterior.
+                    'Es un contrato nuevo que cita a ${widget.renuevaA!.codigo}. Nace en '
+                    'borrador: al renovarlo entra en vigor y acorta al anterior.',
+                    style: AppTypography.caption.copyWith(
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.lg),
 
                 Expanded(
@@ -273,9 +325,20 @@ class _PanelDeContratoState extends State<PanelDeContrato>
                           value: _inicio,
                           enabled: !_guardando && _fechasEditables,
                           errorText: _errorDeFechas,
-                          helperText: _fechasEditables
-                              ? 'Hace falta para activarlo.'
-                              : 'Ya se activó: el inicio es historia.',
+                          helperText: switch ((
+                            _fechasEditables,
+                            widget.renuevaA?.finEfectivo,
+                          )) {
+                            // ⚠️ SE DICE LA FECHA Y NO SE RELLENA: lo normal es que el
+                            // papel nuevo empiece el día siguiente al anterior, y si queda
+                            // un hueco los precios del hueco no se cobran. Prellenarlo lo
+                            // haría pasar sin leerse.
+                            (true, final fin?) =>
+                              '${widget.renuevaA!.codigo} acaba el '
+                                  '${fechaDeNegocioCorta(fin)}. Hace falta para activarlo.',
+                            (true, _) => 'Hace falta para activarlo.',
+                            (false, _) => 'Ya se activó: el inicio es historia.',
+                          },
                           onChanged: (v) => setState(() => _inicio = v),
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -407,6 +470,8 @@ class _PanelDeContratoState extends State<PanelDeContrato>
             fin: _comoDia(_fin),
             diasDeAviso: dias,
             renovacionAutomatica: _renovacionAutomatica,
+            // EL ENLACE VA EN EL ALTA, que es donde se fija y donde es inmutable.
+            renuevaAlContratoId: widget.renuevaA?.id,
             observaciones: _observaciones.text.trim(),
           )
         : await widget.repositorio.modificar(

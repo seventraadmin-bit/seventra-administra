@@ -29,7 +29,6 @@ import '../datos/clientes_repositorio_http.dart';
 import '../datos/condiciones_repositorio_http.dart';
 import '../datos/servicios_repositorio_http.dart';
 import '../modelos/cliente.dart';
-import '../modelos/condicion_comercial.dart';
 import '../modelos/contacto.dart';
 import '../modelos/entidad_fiscal.dart';
 import '../modelos/servicio.dart';
@@ -37,6 +36,7 @@ import 'avisos_de_la_ficha_del_servicio.dart';
 import 'caja_de_aviso.dart';
 import 'dialogo_de_renovacion.dart';
 import 'insignia_temporal.dart';
+import 'renglones_de_renovacion.dart';
 import 'seccion_comercial.dart';
 
 /// Dónde pinta la cabecera el par **«3 de 3»** —o las plazas solas—.
@@ -1609,85 +1609,33 @@ class _ExpedienteServicioWebScreenState
     Servicio s, {
     required bool ultimaComoReferencia,
   }) async {
-    // LAS LÍNEAS Y SUS CONDICIONES SE LEEN AL ABRIR EL DIÁLOGO, no al abrir el expediente:
-    // renovar es una acción puntual y la mayoría de las visitas no la hacen.
-    final lineas = await widget.condiciones.lineas(
+    // 🔑 LA REGLA VIVE EN UN SOLO SITIO desde W1-C: la renovación de un contrato parte de
+    // los mismos renglones, y una segunda copia se habría separado de ésta.
+    final leidos = await renglonesDeRenovacion(
+      condiciones: widget.condiciones,
       empresaId: widget.empresaId,
       servicioId: s.id,
+      ultimaComoReferencia: ultimaComoReferencia,
     );
 
     if (!mounted) return null;
 
-    final renglones = <RenglonDeRenovacion>[];
-    var seLeyeronLasLineas = true;
+    return leidos.when(
+      ok: (renglones) => renglones,
+      failure: (f) {
+        mostrarRechazoDelServidor(context, f);
 
-    await lineas.when(
-      ok: (todas) async {
-        for (final linea in todas) {
-          if (!linea.estaActiva) continue;
+        // 🚫 NO SE DEVUELVE UNA LISTA A MEDIAS: una línea que se cayera en silencio entraría
+        // como «sin cambio» y quien renueve creería que no tenía precio.
+        RisegFeedback.showError(
+          context,
+          'No se pudieron leer los precios de este servicio, así que no se puede '
+          'renovar sin saber qué se está renovando. Inténtalo otra vez.',
+        );
 
-          final historial = await widget.condiciones.historial(
-            empresaId: widget.empresaId,
-            servicioId: s.id,
-            lineaId: linea.id,
-          );
-
-          historial.when(
-            ok: (condiciones) {
-              CondicionComercial? referencia;
-              var programada = false;
-
-              for (final c in condiciones) {
-                if (c.estado == TemporalidadDeCondicion.vigente) referencia = c;
-                if (c.estado == TemporalidadDeCondicion.futura) programada = true;
-              }
-
-              if (ultimaComoReferencia) {
-                // LA MÁS RECIENTE POR FECHA, y no «la primera de la lista»: el orden lo
-                // promete la ruta, pero depender de él haría que un cambio de orden en el
-                // servidor eligiera la condición equivocada sin que nada fallara.
-                for (final c in condiciones) {
-                  if (c.inicio == null) continue;
-
-                  if (referencia?.inicio == null ||
-                      c.inicio!.enTexto.compareTo(referencia!.inicio!.enTexto) > 0) {
-                    referencia = c;
-                  }
-                }
-              }
-
-              renglones.add(
-                RenglonDeRenovacion(
-                  linea: linea,
-                  vigente: referencia,
-                  tieneProgramada: programada,
-                ),
-              );
-            },
-            failure: (_) => seLeyeronLasLineas = false,
-          );
-        }
-      },
-      failure: (f) async {
-        seLeyeronLasLineas = false;
-
-        if (mounted) mostrarRechazoDelServidor(context, f);
+        return null;
       },
     );
-
-    if (!mounted) return null;
-
-    if (!seLeyeronLasLineas) {
-      RisegFeedback.showError(
-        context,
-        'No se pudieron leer los precios de este servicio, así que no se puede '
-        'renovar sin saber qué se está renovando. Inténtalo otra vez.',
-      );
-
-      return null;
-    }
-
-    return renglones;
   }
 
   Future<void> _renovarOExtender() async {

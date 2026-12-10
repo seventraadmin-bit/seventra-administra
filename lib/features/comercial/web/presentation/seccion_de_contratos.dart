@@ -7,12 +7,16 @@ import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/error/rechazo_del_servidor.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
+import '../datos/condiciones_repositorio_http.dart';
 import '../datos/contratos_repositorio_http.dart';
 import '../datos/servicios_repositorio_http.dart';
 import '../modelos/contrato.dart';
 import '../modelos/servicio.dart';
+import 'detalle_de_contrato.dart';
+import 'dialogo_de_renovacion_de_contrato.dart';
 import 'insignia_de_contrato.dart';
 import 'panel_de_contrato.dart';
+import 'renglones_de_renovacion.dart';
 
 /// **Los contratos del cliente**: el papel que respalda lo que se le opera y se le cobra.
 ///
@@ -43,7 +47,9 @@ class SeccionDeContratos extends StatefulWidget {
     required this.hoy,
     required this.guardia,
     this.servicios,
+    this.condiciones,
     this.puedeAdministrar = false,
+    this.puedeTocarPrecios = false,
     super.key,
   });
 
@@ -60,12 +66,30 @@ class SeccionDeContratos extends StatefulWidget {
   /// no tiene ninguno».
   final ServiciosRepositorioHttp? servicios;
 
+  /// Para leer **los precios de cada línea** al renovar el contrato.
+  ///
+  /// ⚠️ **Nulo es «no hay de dónde leerlos»**, y entonces **«Renovar» no se ofrece**: una
+  /// renovación de contrato vuelve a poner el precio de todas las líneas que cobran, así que
+  /// sin poder leerlas no hay renovación que capturar. Ofrecer el botón y fallar al abrirlo
+  /// sería peor que no ofrecerlo.
+  final CondicionesRepositorioHttp? condiciones;
+
   final String empresaId;
   final String clienteId;
 
   /// Alta, corrección, activar, terminar y eliminar un borrador. **Por omisión `false`**,
   /// que es la línea base: una prueba que no lo pasa mide a quien sólo consulta.
   final bool puedeAdministrar;
+
+  /// **`clients_services.pricing.manage`**, que es otro permiso y no una gradación de
+  /// [puedeAdministrar].
+  ///
+  /// 🚫 **Renovar el contrato ESCRIBE PRECIOS y exige los dos** (decisión (a), corregida por
+  /// el dueño el 8-dic-2026): «no hubo ajuste» **también** escribe una condición nueva, con
+  /// el mismo importe, así que no hay renovación posible sin este permiso. **Lo que queda sin
+  /// él es ACTIVAR**, que pone el contrato en vigor y no toca lo que se cobra — y la pantalla
+  /// lo dice en vez de ofrecer una opción que acabaría rechazada.
+  final bool puedeTocarPrecios;
 
   /// D-56 · dónde se registra que hay trabajo sin guardar. El panel del contrato es un
   /// formulario con «Guardar».
@@ -166,9 +190,15 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
             contrato: c,
             hoy: widget.hoy,
             puedeAdministrar: widget.puedeAdministrar,
+            // 🚫 SIN EL PERMISO DE PRECIOS NO HAY «RENOVAR», HAY «ACTIVAR»: renovar escribe
+            // una condición nueva en cada línea, también cuando el importe no cambia.
+            puedeRenovar: widget.puedeTocarPrecios && widget.condiciones != null,
+            onVer: () => _abrirDetalle(c),
             onCorregir: () => _abrirPanel(c),
             onActivar: () => _activar(c),
             onTerminar: () => _terminar(c),
+            onCapturarRenovacion: () => _capturarRenovacion(c),
+            onRenovar: () => _renovar(c),
           ),
 
       if (widget.puedeAdministrar) ...[
@@ -188,11 +218,18 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
   );
 
   /// Abre el panel del contrato. Con [contrato] nulo, da de alta.
-  Future<void> _abrirPanel(Contrato? contrato) async {
+  ///
+  /// Con [renuevaA] se captura **la renovación de ése**: el papel nuevo nace citándolo y con
+  /// su misma cobertura marcada.
+  Future<void> _abrirPanel(
+    Contrato? contrato, {
+    Contrato? renuevaA,
+    Set<String> cubre = const {},
+  }) async {
     // LOS SERVICIOS ACTIVOS DEL CLIENTE, pedidos AL ABRIR y no al cargar la sección: la
     // lista sólo hace falta para el alta, y pedirla siempre sería una petición de más en
     // cada visita a la pestaña.
-    final servicios = contrato == null ? await _serviciosActivos() : null;
+    final delCliente = contrato == null ? await _serviciosDelCliente() : null;
 
     if (!mounted) return;
 
@@ -204,7 +241,16 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
       guardia: widget.guardia,
       hoy: widget.hoy,
       contrato: contrato,
-      serviciosDelCliente: servicios,
+      renuevaA: renuevaA,
+      cubreDesdeElPrincipio: cubre,
+      // SÓLO LOS ACTIVOS SE OFRECEN PARA CUBRIR: cubrir con un papel nuevo un servicio
+      // terminado no es un caso del negocio.
+      serviciosDelCliente: delCliente == null
+          ? null
+          : [
+              for (final s in delCliente)
+                if (s.activo) (id: s.id, codigo: s.codigo, nombre: s.nombre),
+            ],
     );
 
     if (guardado == null || !mounted) return;
@@ -226,28 +272,253 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
     }
   }
 
-  /// Los servicios activos del cliente, o **nulo si no hay de dónde listarlos**.
-  Future<List<ServicioParaCubrir>?> _serviciosActivos() async {
+  /// **Todos** los servicios del cliente, o **nulo si no hay de dónde listarlos**.
+  ///
+  /// ⚠️ **Sin filtrar por estatus, y las páginas se siguen hasta el final.** Son dos
+  /// preguntas con una sola lista: para **nombrar** lo que cubre un contrato hacen falta
+  /// todos —cubrió un servicio que hoy está terminado— y para **ofrecer qué cubrir**, sólo
+  /// los activos. Y con una sola página, un cliente con muchos servicios tendría vínculos
+  /// sin nombre **sin que nada lo dijera**.
+  Future<List<ServicioDelCliente>?> _serviciosDelCliente() async {
     final repositorio = widget.servicios;
 
     if (repositorio == null) return null;
 
-    final pagina = await repositorio.listar(
-      widget.empresaId,
-      clienteId: widget.clienteId,
-      estatus: EstatusDeServicio.activo,
+    final todos = <ServicioDelCliente>[];
+    String? cursor;
+
+    do {
+      final pagina = await repositorio.listar(
+        widget.empresaId,
+        clienteId: widget.clienteId,
+        cursor: cursor,
+      );
+
+      final leida = pagina.when(ok: (p) => p, failure: (_) => null);
+
+      // SIN SERVICIOS ANTES QUE SIN PANEL: el alta del contrato no depende de ellos —la
+      // cobertura se puede capturar después—, así que un fallo al leerlos no puede impedir
+      // capturar el papel. Lo leído hasta ahí se conserva.
+      if (leida == null) return todos;
+
+      todos.addAll([
+        for (final s in leida.servicios)
+          (
+            id: s.id,
+            codigo: s.codigo,
+            nombre: s.nombre,
+            activo: s.estatus == EstatusDeServicio.activo.codigo,
+            termino: s.termino,
+          ),
+      ]);
+
+      cursor = leida.cursorSiguiente;
+    } while (cursor != null);
+
+    return todos;
+  }
+
+  /// Abre el expediente del contrato, y recarga si algo cambió dentro.
+  Future<void> _abrirDetalle(Contrato contrato) async {
+    final servicios = await _serviciosDelCliente();
+
+    if (!mounted) return;
+
+    final cambio = await abrirDetalleDeContrato(
+      context,
+      repositorio: widget.repositorio,
+      empresaId: widget.empresaId,
+      contrato: contrato,
+      hoy: widget.hoy,
+      guardia: widget.guardia,
+      puedeAdministrar: widget.puedeAdministrar,
+      serviciosDelCliente: servicios,
     );
 
-    return pagina.when(
-      ok: (p) => [
-        for (final s in p.servicios)
-          (id: s.id, codigo: s.codigo, nombre: s.nombre),
-      ],
-      // SIN SERVICIOS ANTES QUE SIN PANEL: el alta del contrato no depende de ellos —la
-      // cobertura se puede capturar después—, así que un fallo al leerlos no puede
-      // impedir capturar el papel.
-      failure: (_) => const [],
+    if (!cambio || !mounted) return;
+
+    await _cargar();
+  }
+
+  /// **Capturar la renovación de [contrato]:** el papel sucesor, con su misma cobertura.
+  ///
+  /// 🚫 **Esto NO activa nada y NO toca precios.** Deja un borrador enlazado; renovar de
+  /// verdad es el acto siguiente, desde la fila de ese borrador.
+  Future<void> _capturarRenovacion(Contrato contrato) async {
+    final cubiertos = await widget.repositorio.servicios(
+      empresaId: widget.empresaId,
+      contratoId: contrato.id,
     );
+
+    if (!mounted) return;
+
+    final vinculos = cubiertos.when(ok: (v) => v, failure: (_) => null);
+
+    if (vinculos == null) {
+      // 🚫 NO SE ABRE CON LA COBERTURA A MEDIAS: nacería un papel que cubre menos de lo que
+      // cubría el anterior, y eso no se nota hasta que algo deja de cobrarse.
+      await cubiertos.when(
+        ok: (_) async {},
+        failure: (f) async => mostrarRechazoDelServidor(context, f),
+      );
+
+      return;
+    }
+
+    await _abrirPanel(
+      null,
+      renuevaA: contrato,
+      cubre: {
+        for (final v in vinculos)
+          if (v.vigente) v.servicioId,
+      },
+    );
+  }
+
+  /// **Renovar el contrato:** activarlo y renovar los precios de todo lo que cubre, en una
+  /// sola petición.
+  ///
+  /// Lee primero **todo lo que hace falta decidir** —los servicios cubiertos y las líneas de
+  /// cada uno—, porque el diálogo tiene que abrirse con la lista completa: una renovación a la
+  /// que le falte un servicio que sigue cobrando **se rechaza entera**, así que abrirla a
+  /// medias sólo serviría para perder la captura al final.
+  Future<void> _renovar(Contrato contrato) async {
+    final condiciones = widget.condiciones;
+    if (condiciones == null) return;
+
+    final cubiertos = await widget.repositorio.servicios(
+      empresaId: widget.empresaId,
+      contratoId: contrato.id,
+    );
+
+    if (!mounted) return;
+
+    final vinculos = cubiertos.when(ok: (v) => v, failure: (_) => null);
+
+    if (vinculos == null) {
+      await cubiertos.when(
+        ok: (_) async {},
+        failure: (f) async => mostrarRechazoDelServidor(context, f),
+      );
+
+      return;
+    }
+
+    final delCliente = await _serviciosDelCliente();
+
+    if (!mounted) return;
+
+    final paraRenovar = <ServicioParaRenovar>[];
+
+    for (final v in vinculos) {
+      if (!v.vigente) continue;
+
+      final servicio = _buscar(delCliente, v.servicioId);
+
+      final renglones = await renglonesDeRenovacion(
+        condiciones: condiciones,
+        empresaId: widget.empresaId,
+        servicioId: v.servicioId,
+        // LA MISMA PREGUNTA QUE EL MOTOR: con el término pasado se parte de la última
+        // condición que cobró, y si no, de la vigente.
+        ultimaComoReferencia: elTerminoYaPaso(servicio?.termino, widget.hoy),
+      );
+
+      if (!mounted) return;
+
+      final leidos = renglones.when(ok: (r) => r, failure: (_) => null);
+
+      if (leidos == null) {
+        // 🚫 NI UN SERVICIO A MEDIAS: sin sus precios no se sabe qué se está renovando, y
+        // una línea que se cayera en silencio entraría como «sin cambio».
+        await renglones.when(
+          ok: (_) async {},
+          failure: (f) async => mostrarRechazoDelServidor(context, f),
+        );
+
+        return;
+      }
+
+      paraRenovar.add((
+        id: v.servicioId,
+        codigo: servicio?.codigo ?? '',
+        nombre: servicio?.nombre ?? 'Un servicio de este cliente',
+        termino: servicio?.termino,
+        renglones: leidos,
+      ));
+    }
+
+    if (!mounted) return;
+
+    if (paraRenovar.isEmpty) {
+      RisegFeedback.showError(
+        context,
+        '${contrato.codigo} no cubre ningún servicio, así que no hay precios que renovar. '
+        'Cubre sus servicios, o actívalo desde «Activar».',
+      );
+
+      return;
+    }
+
+    final renovado = await mostrarRenovacionDeContrato(
+      context,
+      repositorio: widget.repositorio,
+      empresaId: widget.empresaId,
+      contrato: contrato,
+      servicios: paraRenovar,
+      guardia: widget.guardia,
+      hoy: widget.hoy,
+      // EL FOLIO DEL ANTERIOR SALE DE LA LISTA QUE YA ESTÁ CARGADA: son los contratos de
+      // este cliente, y el predecesor es uno de ellos.
+      folioDelPredecesor: _folioDe(contrato.renuevaAlContratoId),
+    );
+
+    if (renovado == null || !mounted) return;
+
+    await _cargar();
+
+    if (!mounted) return;
+
+    RisegFeedback.showSuccess(
+      context,
+      '${renovado.contrato.codigo} quedó vigente y se renovaron los precios de '
+      '${renovado.servicios.length} '
+      '${renovado.servicios.length == 1 ? 'servicio' : 'servicios'}.',
+    );
+
+    // 🚫 LOS QUE NO SE RENOVARON SE DICEN, UNO POR UNO Y CON SU MOTIVO: una ausencia que no
+    // se explica es la que acaba en una llamada preguntando por qué no se cobró.
+    for (final aviso in renovado.avisos) {
+      if (!mounted) return;
+
+      RisegFeedback.showError(
+        context,
+        '${aviso.nombreDelServicio}: '
+        '${aviso.motivo?.enPantalla ?? 'no se renovó.'}',
+      );
+    }
+  }
+
+  static ServicioDelCliente? _buscar(
+    List<ServicioDelCliente>? servicios,
+    String id,
+  ) {
+    for (final s in servicios ?? const <ServicioDelCliente>[]) {
+      if (s.id == id) return s;
+    }
+
+    return null;
+  }
+
+  /// El folio de un contrato de este cliente, de la lista ya cargada.
+  String? _folioDe(String? contratoId) {
+    if (contratoId == null) return null;
+
+    for (final c in _contratos ?? const <Contrato>[]) {
+      if (c.id == contratoId) return c.codigo;
+    }
+
+    return null;
   }
 
   Future<void> _activar(Contrato contrato) async {
@@ -306,17 +577,28 @@ class _Fila extends StatelessWidget {
     required this.contrato,
     required this.hoy,
     required this.puedeAdministrar,
+    required this.puedeRenovar,
+    required this.onVer,
     required this.onCorregir,
     required this.onActivar,
     required this.onTerminar,
+    required this.onCapturarRenovacion,
+    required this.onRenovar,
   });
 
   final Contrato contrato;
   final DiaDeNegocio hoy;
   final bool puedeAdministrar;
+
+  /// **`pricing.manage`**, y además que haya de dónde leer los precios.
+  final bool puedeRenovar;
+
+  final VoidCallback onVer;
   final VoidCallback onCorregir;
   final VoidCallback onActivar;
   final VoidCallback onTerminar;
+  final VoidCallback onCapturarRenovacion;
+  final VoidCallback onRenovar;
 
   @override
   Widget build(BuildContext context) {
@@ -356,6 +638,16 @@ class _Fila extends StatelessWidget {
                 ),
               if (temporal != null) temporal.pintar(),
 
+              // VER NO PIDE PERMISO DE ESCRITURA, y por eso está fuera del menú: quien sólo
+              // consulta tiene que poder abrir el papel, su cobertura y sus convenios.
+              RisegButton(
+                key: Key('contrato-ver-${contrato.id}'),
+                label: 'Ver',
+                variant: RisegButtonVariant.ghost,
+                size: RisegButtonSize.compact,
+                onPressed: onVer,
+              ),
+
               // LAS ACCIONES SALEN DEL ESTADO, no de una lista fija: activar sólo existe
               // en un borrador y terminar sólo en uno activo. Un menú que las ofreciera
               // siempre mandaría a la persona a recibir un 409.
@@ -384,10 +676,26 @@ class _Fila extends StatelessWidget {
   ///
   /// 🚫 **Terminar NO está en un borrador y activar NO está en un activo**, y no es
   /// cosmética: ofrecer una acción que el servidor rechaza con 409 enseña a probar botones.
+  ///
+  /// 🔑 **Y «Renovar» sólo existe en un borrador QUE CITA A OTRO.** Un borrador cualquiera no
+  /// renueva a nadie: no habría a quién acortar ni de qué periodo partir los precios.
   List<RisegMenuAction> _acciones() => [
+    // RENOVAR ANTES QUE ACTIVAR EN UNA RENOVACIÓN, porque es lo que de verdad hay que hacer:
+    // activar sin renovar deja los precios del periodo anterior.
+    if (contrato.esBorrador && contrato.esRenovacion && puedeRenovar)
+      RisegMenuAction(
+        label: 'Renovar',
+        icon: Icons.autorenew,
+        onTap: onRenovar,
+      ),
+
     if (contrato.esBorrador)
       RisegMenuAction(
-        label: 'Activar',
+        // ⚠️ SIN EL PERMISO DE PRECIOS LA ETIQUETA LO DICE: activar pone el contrato en
+        // vigor y **no** renueva lo que se cobra.
+        label: contrato.esRenovacion && !puedeRenovar
+            ? 'Activar sin renovar precios'
+            : 'Activar',
         icon: Icons.play_circle_outline,
         onTap: onActivar,
       ),
@@ -397,6 +705,17 @@ class _Fila extends StatelessWidget {
       icon: Icons.edit_outlined,
       onTap: onCorregir,
     ),
+
+    // CAPTURAR LA RENOVACIÓN EN LO QUE YA RIGE O YA VENCIÓ, y no en un borrador: renovar un
+    // papel que todavía no está firmado es corregirlo.
+    if (!contrato.esBorrador &&
+        contrato.estatus != EstatusDeContrato.terminado &&
+        contrato.sucesorId == null)
+      RisegMenuAction(
+        label: 'Capturar renovación',
+        icon: Icons.note_add_outlined,
+        onTap: onCapturarRenovacion,
+      ),
 
     if (contrato.estatus == EstatusDeContrato.activo)
       RisegMenuAction(

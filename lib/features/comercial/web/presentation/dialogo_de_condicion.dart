@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/design_system/design_system_web.dart';
+import '../../../../core/dinero/dinero_en_pantalla.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
@@ -259,8 +260,8 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
     null => '',
     final c when c.modo.esPorPersona => c.precioUnitarioMenores == null
         ? ''
-        : _comoTexto(c.precioUnitarioMenores!),
-    final c => c.totalMensualMenores == null ? '' : _comoTexto(c.totalMensualMenores!),
+        : textoDeMenores(c.precioUnitarioMenores!),
+    final c => c.totalMensualMenores == null ? '' : textoDeMenores(c.totalMensualMenores!),
   };
 
   late final String _monedaInicial = widget.existente?.moneda ?? 'MXN';
@@ -406,7 +407,7 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
   /// todavía no hay con qué calcularla, y entonces no se enseña un cero: «no hay dato» y
   /// «cobra cero» son cosas distintas.
   int? get _totalEnPantalla {
-    final precio = _comoMenores(_precio.text);
+    final precio = menoresDeTexto(_precio.text);
     if (precio == null) return null;
 
     if (!_modo.esPorPersona) return precio;
@@ -426,7 +427,7 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
     if (!_modo.esPorPersona) return 'Total pactado · $iva';
 
     final cantidad = int.tryParse(_plazas.text.trim());
-    final precio = _comoMenores(_precio.text);
+    final precio = menoresDeTexto(_precio.text);
 
     if (cantidad == null || precio == null) return 'Falta la cantidad o el precio · $iva';
 
@@ -1144,7 +1145,7 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
       errores['plazas'] = 'Son demasiados para una sola línea: repártelos en varias.';
     }
 
-    final precio = _comoMenores(_precio.text);
+    final precio = menoresDeTexto(_precio.text);
 
     if (precio == null) {
       errores['precio'] = 'Escribe el precio, por ejemplo 15000 o 15000.50.';
@@ -1167,7 +1168,7 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
       final textoDelBono = _bono.text.trim();
 
       if (textoDelSueldo.isNotEmpty) {
-        sueldo = _comoMenores(textoDelSueldo);
+        sueldo = menoresDeTexto(textoDelSueldo);
 
         if (sueldo == null || sueldo <= 0) {
           errores['sueldo'] = 'Tiene que ser mayor que cero. Si no hay cifra, déjalo vacío.';
@@ -1175,7 +1176,7 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
       }
 
       if (textoDelBono.isNotEmpty) {
-        bono = _comoMenores(textoDelBono);
+        bono = menoresDeTexto(textoDelBono);
 
         if (bono == null) errores['bono'] = 'Escribe una cantidad, por ejemplo 1000.';
 
@@ -1301,39 +1302,6 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
     return TimeOfDay(hour: normalizado ~/ 60, minute: normalizado % 60);
   }
 
-  /// `15000.50` → `1500050`. Nulo si el texto no es una cantidad.
-  ///
-  /// Acepta hasta dos decimales y **rechaza tres**: `15000.555` no es una cantidad en pesos,
-  /// y redondearla en silencio guardaría un precio que nadie escribió.
-  static int? _comoMenores(String texto) {
-    final limpio = texto.trim();
-    if (limpio.isEmpty) return null;
-
-    final partes = limpio.split('.');
-    if (partes.length > 2) return null;
-
-    final enteros = int.tryParse(partes[0].isEmpty ? '0' : partes[0]);
-    if (enteros == null || enteros < 0) return null;
-
-    if (partes.length == 1) return enteros * 100;
-
-    final decimales = partes[1];
-    if (decimales.length > 2) return null;
-
-    final centavos = int.tryParse(decimales.padRight(2, '0'));
-    if (centavos == null) return null;
-
-    return enteros * 100 + centavos;
-  }
-
-  /// `1500050` → `15000.50`, para rellenar el campo al corregir.
-  static String _comoTexto(int menores) {
-    final centavos = menores % 100;
-
-    return centavos == 0
-        ? (menores ~/ 100).toString()
-        : '${menores ~/ 100}.${centavos.toString().padLeft(2, '0')}';
-  }
 }
 
 /// El **total mensual**, grande y claro, con la cuenta debajo.

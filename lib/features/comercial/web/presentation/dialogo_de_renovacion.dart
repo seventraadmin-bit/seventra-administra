@@ -2,11 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/design_system/design_system_web.dart';
+import '../../../../core/dinero/dinero_en_pantalla.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
-import '../modelos/condicion_comercial.dart';
+import 'renglones_de_renovacion.dart';
+
+// 🔑 **EL RENGLÓN Y LAS TRES SALIDAS SE REEXPORTAN, no se redeclaran.** Viven en
+// `renglones_de_renovacion.dart` desde W1-C, porque la renovación de un contrato decide lo
+// mismo por línea; quien ya importaba este archivo los sigue viendo sin tocar una línea.
+export 'renglones_de_renovacion.dart'
+    show DecisionDeRenovacion, PrecioDeRenovacion, RenglonDeRenovacion;
 
 /// **Renovar / extender un servicio, en tres pasos** — y desde C3, **con precios**.
 ///
@@ -75,32 +82,6 @@ Future<PlanDeRenovacion?> mostrarRenovacion(
   ),
 );
 
-/// Una línea del servicio con la condición de la que se parte, tal como entra al diálogo.
-class RenglonDeRenovacion {
-  const RenglonDeRenovacion({
-    required this.linea,
-    required this.vigente,
-    required this.tieneProgramada,
-  });
-
-  final LineaComercial linea;
-
-  /// La condición de la que se parte: **la que cobra hoy** y, cuando el servicio está
-  /// terminado y se está reactivando, **la última que cobró**.
-  ///
-  /// ⚠️ **Nula** cuando la línea no tiene ninguna: entonces no hay precio que renovar y el
-  /// renglón sólo se informa. Y por eso la pantalla dice «Cobraba» en lugar de «Hoy» al
-  /// reactivar: en un servicio que paró, «hoy» no cobra nada.
-  final CondicionComercial? vigente;
-
-  /// ⚠️ Con una condición **ya programada**, esta línea **no se puede renovar aquí**: el
-  /// servidor admite una sola futura pendiente por línea y responderia 409. Se dice en el
-  /// resumen en lugar de dejar que falle al guardar.
-  final bool tieneProgramada;
-
-  bool get sePuedeRenovar => vigente != null && !tieneProgramada;
-}
-
 /// Lo que el diálogo entrega: la fecha nueva y **el precio de cada línea que cobra hoy**.
 class PlanDeRenovacion {
   const PlanDeRenovacion({
@@ -138,52 +119,6 @@ class PlanDeRenovacion {
     for (final p in precios)
       if (p.seDaDeBaja) p,
   ];
-}
-
-/// Lo que se decide para una línea al renovar. **Tres salidas y ninguna más**, decisión del
-/// dueño del 14 de noviembre de 2026.
-enum DecisionDeRenovacion {
-  /// Estrena condición con **el importe que ya tenía**. 🚫 No es «no la toques».
-  mismoPrecio('Mismo precio'),
-
-  /// Estrena condición con **otro importe**.
-  precioNuevo('Precio nuevo'),
-
-  /// **Deja de cobrar al término** del periodo que se cierra, y la línea queda retirada.
-  darDeBaja('Dar de baja al término');
-
-  const DecisionDeRenovacion(this.enPantalla);
-
-  final String enPantalla;
-}
-
-/// El precio de una línea en el periodo nuevo, o su baja.
-class PrecioDeRenovacion {
-  const PrecioDeRenovacion({
-    required this.linea,
-    required this.vigente,
-    required this.precioNuevoMenores,
-    required this.decision,
-  });
-
-  final LineaComercial linea;
-
-  /// La condición que se va a cerrar al programar la siguiente. De ella sale **todo lo
-  /// demás** —puesto, turno, plazas, IVA y horario—: renovar cambia el precio, no la plaza.
-  final CondicionComercial vigente;
-
-  /// El importe del periodo nuevo. **Nulo cuando la línea se da de baja**: no hay condición
-  /// nueva, así que no hay precio — y un cero se leería como «gratis».
-  final int? precioNuevoMenores;
-
-  final DecisionDeRenovacion decision;
-
-  bool get seDaDeBaja => decision == DecisionDeRenovacion.darDeBaja;
-
-  /// ⚠️ **SE COMPARA CONTRA EL PRECIO EN SU PROPIA FORMA** (0066): una línea cotizada con un
-  /// total mensual se renueva con un total, y compararlo contra el unitario —que ahí es
-  /// nulo— marcaría como «cambio» cada línea que no cambió.
-  bool get cambia => !seDaDeBaja && precioNuevoMenores != vigente.precioQueSeEdita;
 }
 
 class _DialogoDeRenovacion extends StatefulWidget {
@@ -234,7 +169,7 @@ class _DialogoDeRenovacionState extends State<_DialogoDeRenovacion>
 
   late final Map<String, String> _iniciales = {
     for (final r in widget.renglones)
-      if (r.vigente case final v?) r.linea.id: _comoTexto(v.precioQueSeEdita),
+      if (r.vigente case final v?) r.linea.id: textoDeMenores(v.precioQueSeEdita),
   };
 
   final Map<String, TextEditingController> _precios = {};
@@ -263,7 +198,7 @@ class _DialogoDeRenovacionState extends State<_DialogoDeRenovacion>
     for (final r in widget.renglones) {
       if (r.vigente case final v?) {
         _precios[r.linea.id] = TextEditingController(
-          text: _comoTexto(v.precioQueSeEdita),
+          text: textoDeMenores(v.precioQueSeEdita),
         );
       }
     }
@@ -357,7 +292,7 @@ class _DialogoDeRenovacionState extends State<_DialogoDeRenovacion>
               DecisionDeRenovacion.darDeBaja => null,
               DecisionDeRenovacion.mismoPrecio => r.vigente!.precioQueSeEdita,
               DecisionDeRenovacion.precioNuevo =>
-                _menores(_precios[r.linea.id]!.text) ?? r.vigente!.precioQueSeEdita,
+                menoresDeTexto(_precios[r.linea.id]!.text) ?? r.vigente!.precioQueSeEdita,
             },
           ),
   ];
@@ -515,11 +450,11 @@ class _DialogoDeRenovacionState extends State<_DialogoDeRenovacion>
             // pactado, «× 3 personas» sería multiplicar algo que no se multiplica.
             helperText: r.vigente!.modo.esPorPersona
                 ? '${widget.reactivando ? 'Cobraba' : 'Hoy'} '
-                      '${_dinero(r.vigente!.precioQueSeEdita, r.vigente!.moneda)} '
+                      '${dineroEnPantalla(r.vigente!.precioQueSeEdita, r.vigente!.moneda)} '
                       '× ${r.vigente!.plazas} '
                       '${r.vigente!.plazas == 1 ? 'persona' : 'personas'}.'
                 : '${widget.reactivando ? 'Cobraba' : 'Hoy'} '
-                      '${_dinero(r.vigente!.precioQueSeEdita, r.vigente!.moneda)} '
+                      '${dineroEnPantalla(r.vigente!.precioQueSeEdita, r.vigente!.moneda)} '
                       'al mes, en total.',
             helperMaxLines: 2,
             items: [
@@ -632,8 +567,8 @@ class _DialogoDeRenovacionState extends State<_DialogoDeRenovacion>
               padding: const EdgeInsets.only(bottom: AppSpacing.xs),
               child: Text(
                 '${c.linea.nombre}: '
-                '${_dinero(c.vigente.precioQueSeEdita, c.vigente.moneda)} → '
-                '${_dinero(c.precioNuevoMenores!, c.vigente.moneda)}',
+                '${dineroEnPantalla(c.vigente.precioQueSeEdita, c.vigente.moneda)} → '
+                '${dineroEnPantalla(c.precioNuevoMenores!, c.vigente.moneda)}',
                 style: AppTypography.body,
               ),
             ),
@@ -711,49 +646,4 @@ class _DialogoDeRenovacionState extends State<_DialogoDeRenovacion>
     ),
   );
 
-  /// `15000.50` → `1500050`. Nulo si el texto no es una cantidad. Misma regla que en el
-  /// formulario de condición: tres decimales no son una cantidad en pesos.
-  static int? _menores(String texto) {
-    final limpio = texto.trim();
-    if (limpio.isEmpty) return null;
-
-    final partes = limpio.split('.');
-    if (partes.length > 2) return null;
-
-    final enteros = int.tryParse(partes[0].isEmpty ? '0' : partes[0]);
-    if (enteros == null || enteros < 0) return null;
-
-    if (partes.length == 1) return enteros * 100;
-
-    final decimales = partes[1];
-    if (decimales.length > 2) return null;
-
-    final centavos = int.tryParse(decimales.padRight(2, '0'));
-    if (centavos == null) return null;
-
-    return enteros * 100 + centavos;
-  }
-
-  static String _comoTexto(int menores) {
-    final centavos = menores % 100;
-
-    return centavos == 0
-        ? (menores ~/ 100).toString()
-        : '${menores ~/ 100}.${centavos.toString().padLeft(2, '0')}';
-  }
-}
-
-/// `$15,000.00 MXN`. ⚠️ Divide entre 100, suposición sobre la moneda dicha en voz alta.
-String _dinero(int menores, String moneda) {
-  final pesos = (menores ~/ 100).toString();
-  final centavos = (menores % 100).toString().padLeft(2, '0');
-
-  final conSeparadores = StringBuffer();
-
-  for (var i = 0; i < pesos.length; i++) {
-    if (i > 0 && (pesos.length - i) % 3 == 0) conSeparadores.write(',');
-    conSeparadores.write(pesos[i]);
-  }
-
-  return '\$$conSeparadores.$centavos $moneda';
 }

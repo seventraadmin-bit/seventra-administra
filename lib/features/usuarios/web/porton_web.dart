@@ -1263,6 +1263,13 @@ class _PortonWebState extends State<PortonWeb> {
               alConocerElNombre: _conocerElNombre,
               // C2 — LOS SERVICIOS DE ESTE CLIENTE, dentro de su expediente.
               repositorioDeServicios: widget.repositorioDeServicios,
+              // W1-C — PARA RENOVAR EL CONTRATO hay que leer el precio de cada línea de
+              // cada servicio que cubre, y el permiso de precios es OTRO: renovar escribe
+              // una condición nueva en cada línea, también cuando el importe no cambia.
+              repositorioDeCondiciones: widget.repositorioDeCondiciones,
+              puedeTocarPrecios: apartados.puedeTocarPrecios(
+                contexto.effectivePermissions,
+              ),
               alAbrirServicio: (servicioId) => context.go(
                 '${rutas.direccionDe(apartado.ruta, 'servicios')}/$servicioId',
               ),

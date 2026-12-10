@@ -21,6 +21,7 @@ import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../datos/clientes_repositorio_http.dart';
+import '../datos/condiciones_repositorio_http.dart';
 import '../datos/contratos_repositorio_http.dart';
 import '../datos/servicios_repositorio_http.dart';
 import '../modelos/cliente.dart';
@@ -104,6 +105,8 @@ class ExpedienteClienteWebScreen extends StatefulWidget {
     this.alVerSusServicios,
     this.hoy = DiaDeNegocio.hoy,
     this.repositorioDeServicios,
+    this.repositorioDeCondiciones,
+    this.puedeTocarPrecios = false,
     super.key,
   });
 
@@ -113,6 +116,16 @@ class ExpedienteClienteWebScreen extends StatefulWidget {
   /// un cliente: la ruta es `GET /services?clientId=…`, del módulo de Servicios, y
   /// meterla en el repositorio de Clientes mezclaría dos contratos en una clase.
   final ServiciosRepositorioHttp? repositorioDeServicios;
+
+  /// Para **renovar el contrato** desde la pestaña Contratos: hay que leer el precio de cada
+  /// línea de cada servicio que cubre. **Nulo en las pruebas que no lo miden**, y entonces
+  /// «Renovar» no se ofrece.
+  final CondicionesRepositorioHttp? repositorioDeCondiciones;
+
+  /// **`clients_services.pricing.manage`**, su propia bandera por lo mismo que los tres de
+  /// portales: es un permiso distinto de `manage` desde la migración 0062, y plegarlo dentro
+  /// de [capacidades] ofrecería «Renovar» a quien no puede tocar precios.
+  final bool puedeTocarPrecios;
 
   /// Abrir uno de sus servicios. Nulo cuando quien monta no sabe navegar ahí.
   final void Function(String servicioId)? alAbrirServicio;
@@ -654,11 +667,13 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
                 4 => SeccionDeContratos(
                   repositorio: widget.contratos,
                   servicios: widget.repositorioDeServicios,
+                  condiciones: widget.repositorioDeCondiciones,
                   empresaId: widget.empresaId,
                   clienteId: widget.clienteId,
                   hoy: widget.hoy(),
                   guardia: widget.guardia,
                   puedeAdministrar: widget.capacidades.puedeModificar,
+                  puedeTocarPrecios: widget.puedeTocarPrecios,
                 ),
 
                 // 🚫 EL COMODÍN SE FUE, Y ESO ES EL ARREGLO. Hasta W1 la última pestaña

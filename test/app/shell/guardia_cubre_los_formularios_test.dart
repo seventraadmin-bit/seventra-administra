@@ -192,9 +192,20 @@ void main() {
       // **Uno: el panel del contrato** —título, firma, inicio, término, plazo de aviso,
       // renovación automática, observaciones y qué servicios cubre—. Lo que se pierde al
       // salir sin guardar es la captura de un papel que se tiene delante.
+      // ## 22 → 23, el 9 de diciembre de 2026 (W1-C · convenios)
+      //
+      // **Uno: el diálogo del convenio modificatorio** —tipo, título, firma, desde cuándo
+      // surte efecto, nuevo último día y resumen—. Lo que se pierde al salir sin guardar es
+      // la captura de un papel firmado que se tiene delante, y 🚫 **un convenio no se
+      // modifica ni se borra**: si se guarda mal, la corrección es registrar **otro**.
+      //
+      // ⚠️ **Y el diálogo de renovar el contrato NO cuenta, aunque sí participa del
+      // guardia:** su botón dice «Renovar» y no «Guardar», así que la detección no lo ve.
+      // Se registró igual —son N servicios con sus líneas decididas—, que es la prueba de
+      // que el candado es una cota y no un censo.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(22),
+        lessThanOrEqualTo(23),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

@@ -28,6 +28,7 @@ import 'package:riseg_one/core/design_system/design_system_web.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
+import 'package:riseg_one/features/comercial/web/datos/condiciones_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/presentation/seccion_de_contratos.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
@@ -73,6 +74,7 @@ void main() {
     String? finEfectivo = '2026-12-29',
     String? folioDelSucesor,
     String? idDelSucesor,
+    String? renuevaA,
     String? fechaDeAviso = '2026-11-29',
   }) => {
     'id': id,
@@ -90,7 +92,7 @@ void main() {
     'autoRenew': false,
     'terminatedOn': null,
     'terminationReason': null,
-    'renewsContractId': null,
+    'renewsContractId': renuevaA,
     'renewedByContractId': idDelSucesor,
     'renewedByContractCode': folioDelSucesor,
     'notes': null,
@@ -145,6 +147,8 @@ void main() {
     WidgetTester tester,
     ApiClientAutenticado api, {
     bool puedeAdministrar = false,
+    bool puedeTocarPrecios = false,
+    bool conCondiciones = false,
   }) async {
     tester.view.physicalSize = const Size(1400, 1800);
     tester.view.devicePixelRatio = 1;
@@ -165,6 +169,12 @@ void main() {
               hoy: hoy,
               guardia: GuardiaDeSalida(),
               puedeAdministrar: puedeAdministrar,
+              puedeTocarPrecios: puedeTocarPrecios,
+              // ⚠️ **NULO ES «NO HAY DE DÓNDE LEER LOS PRECIOS»**, y entonces «Renovar» no
+              // se ofrece: la línea base de estas pruebas no mide la renovación.
+              condiciones: conCondiciones
+                  ? CondicionesRepositorioHttp(api)
+                  : null,
             ),
           ),
         ),
@@ -372,6 +382,156 @@ void main() {
 
       expect(find.textContaining('no se puede deshacer'), findsOneWidget);
       expect(find.textContaining('captura la renovación'), findsOneWidget);
+    });
+
+    testWidgets('«Ver» no pide permiso de escribir, y abre el papel entero', (
+      tester,
+    ) async {
+      // 🔑 QUIEN SÓLO CONSULTA TIENE QUE PODER ABRIR EL CONTRATO: su cobertura y sus
+      // convenios son lo que contesta «¿qué respalda este servicio?», y eso es lectura.
+      final api = await apiQueResponde((p) {
+        if (p.url.path.endsWith('/contracts')) {
+          return http.Response(
+            jsonEncode([unContrato(id: 'c1', folio: 'CTR-000001')]),
+            200,
+          );
+        }
+
+        // Las tres listas del detalle: cobertura, convenios y renovaciones.
+        return http.Response(jsonEncode(const []), 200);
+      });
+
+      await montar(tester, api);
+
+      await tester.tap(find.byKey(const Key('contrato-ver-c1')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('El papel'), findsOneWidget);
+      expect(find.text('Qué servicios cubre'), findsOneWidget);
+      expect(find.text('Convenios modificatorios'), findsOneWidget);
+
+      // 🚫 Y NINGUNA ACCIÓN DE ESCRITURA: sin permiso no hay vincular, ni convenio, ni
+      // eliminar.
+      expect(find.text('Cubrir otro servicio'), findsNothing);
+      expect(find.text('Registrar convenio'), findsNothing);
+      expect(find.text('Eliminar borrador'), findsNothing);
+    });
+
+    testWidgets('🚫 SIN EL PERMISO DE PRECIOS no hay «Renovar»: hay «Activar»', (
+      tester,
+    ) async {
+      // 🔑 CORRECCIÓN DEL DUEÑO DEL 8-dic-2026: «no hubo ajuste» también escribe una
+      // condición nueva, así que no hay renovación sin el permiso de precios. Lo que queda
+      // es activar, y la etiqueta dice que eso NO renueva lo que se cobra.
+      final api = await apiQueResponde(
+        (p) => http.Response(
+          jsonEncode([
+            unContrato(
+              id: 'c2',
+              folio: 'CTR-000002',
+              estatus: 'draft',
+              condicion: 'draft',
+              renuevaA: 'c1',
+            ),
+          ]),
+          200,
+        ),
+      );
+
+      await montar(tester, api, puedeAdministrar: true, conCondiciones: true);
+
+      await tester.tap(find.byType(RisegActionsMenu).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Renovar'), findsNothing);
+      expect(find.text('Activar sin renovar precios'), findsOneWidget);
+    });
+
+    testWidgets('con los dos permisos, un borrador que renueva ofrece «Renovar»', (
+      tester,
+    ) async {
+      final api = await apiQueResponde(
+        (p) => http.Response(
+          jsonEncode([
+            unContrato(
+              id: 'c2',
+              folio: 'CTR-000002',
+              estatus: 'draft',
+              condicion: 'draft',
+              renuevaA: 'c1',
+            ),
+            // Y UN BORRADOR QUE NO RENUEVA A NADIE: ése no se renueva, se activa.
+            unContrato(
+              id: 'c3',
+              folio: 'CTR-000003',
+              estatus: 'draft',
+              condicion: 'draft',
+            ),
+          ]),
+          200,
+        ),
+      );
+
+      await montar(
+        tester,
+        api,
+        puedeAdministrar: true,
+        puedeTocarPrecios: true,
+        conCondiciones: true,
+      );
+
+      await tester.tap(find.byType(RisegActionsMenu).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Renovar'), findsOneWidget);
+      expect(find.text('Activar'), findsOneWidget);
+
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // 🚫 EL QUE NO CITA A NINGUNO NO OFRECE RENOVAR: no habría a quién acortar ni de qué
+      // periodo partir los precios.
+      await tester.tap(find.byType(RisegActionsMenu).last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Renovar'), findsNothing);
+      expect(find.text('Activar'), findsOneWidget);
+    });
+
+    testWidgets('capturar la renovación sólo si no hay sucesor ya capturado', (
+      tester,
+    ) async {
+      final api = await apiQueResponde(
+        (p) => http.Response(
+          jsonEncode([
+            unContrato(id: 'c1', folio: 'CTR-000001'),
+            unContrato(
+              id: 'c9',
+              folio: 'CTR-000009',
+              idDelSucesor: 'c10',
+              folioDelSucesor: 'CTR-000010',
+            ),
+          ]),
+          200,
+        ),
+      );
+
+      await montar(tester, api, puedeAdministrar: true);
+
+      await tester.tap(find.byType(RisegActionsMenu).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Capturar renovación'), findsOneWidget);
+
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // 🚫 EL QUE YA TIENE SUCESOR NO LO OFRECE: capturar una segunda renovación del mismo
+      // papel haría dos cadenas donde hay una.
+      await tester.tap(find.byType(RisegActionsMenu).last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Capturar renovación'), findsNothing);
     });
 
     testWidgets('un fallo acaba en el estado de error, no en carga infinita', (
