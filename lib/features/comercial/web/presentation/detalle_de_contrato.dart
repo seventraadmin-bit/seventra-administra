@@ -10,6 +10,7 @@ import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../datos/contratos_repositorio_http.dart';
 import '../modelos/contrato.dart';
+import 'aviso_de_la_fecha_limite.dart';
 import 'dialogo_de_convenio.dart';
 import 'insignia_de_contrato.dart';
 
@@ -330,6 +331,19 @@ class _DetalleDeContratoState extends State<DetalleDeContrato>
             if (temporal != null) temporal.pintar(),
           ],
         ),
+
+        // LA FECHA LÍMITE PARA AVISAR, CON SU URGENCIA (decisión (d)). Va en la cabecera y
+        // no sólo como un dato de «El papel»: ahí abajo es un campo que se consulta, y aquí
+        // es parte de en qué estado está este contrato hoy.
+        if (avisoDeLaFechaLimite(
+          fechaDeAviso: _contrato.fechaDeAviso,
+          condicion: _contrato.condicionTemporal,
+          folioDelSucesor: _contrato.folioDelSucesor,
+          hoy: widget.hoy,
+        ) case final aviso?) ...[
+          const SizedBox(height: AppSpacing.xs),
+          aviso.enPantalla(context),
+        ],
       ],
     );
   }

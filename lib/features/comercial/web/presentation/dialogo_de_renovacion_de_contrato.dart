@@ -131,11 +131,17 @@ class _DialogoDeRenovacionDeContratoState
   @override
   String get queSePierde => 'la renovación del contrato ${widget.contrato.codigo}';
 
-  /// Contra **lo cargado**: los precios que ya hay y ninguna decisión tomada. Contestar
-  /// «no hubo ajuste» y salirse no pierde nada que no se pueda volver a contestar en un
-  /// toque; cambiar precios o dar de baja una línea, sí.
+  /// Contra **lo cargado**: los precios que ya hay, ninguna decisión tomada y **ninguna
+  /// casilla marcada**. Contestar «no hubo ajuste» y salirse no pierde nada que no se pueda
+  /// volver a contestar en un toque; cambiar precios, dar de baja una línea o **meter en la
+  /// renovación una que no seguía**, sí.
+  ///
+  /// 🚫 **Y por eso se compara contra las RESPUESTAS y NO contra la decisión efectiva de cada
+  /// línea:** una línea que no sigue nace **sin contestar**, así que mirar la decisión
+  /// efectiva haría saltar al guardia **al abrir el diálogo**, sin que nadie haya tocado nada.
   @override
   bool get hayCambiosSinGuardar =>
+      _respuestas.isNotEmpty ||
       _precios.entries.any((e) => e.value.text.trim() != _iniciales[e.key]) ||
       _decisiones.values.any((d) => d != DecisionDeRenovacion.mismoPrecio);
 
@@ -150,6 +156,16 @@ class _DialogoDeRenovacionDeContratoState
   /// Qué se decidió para cada línea. **Ausente es «mismo precio»**, que es la salida que
   /// conserva lo pactado: una renovación que por omisión diera de baja algo sería una trampa.
   final Map<String, DecisionDeRenovacion> _decisiones = {};
+
+  /// **Qué se contestó de cada línea que NO sigue cobrando** ([D-109]): `true` entra en la
+  /// renovación, `false` se da de baja al término.
+  ///
+  /// 🚫 **AUSENTE ES «SIN CONTESTAR», Y NO HAY RESPUESTA POR OMISIÓN** —decisión del dueño del
+  /// 10-dic-2026—: cada una **obliga a elegir**, y mientras falte alguna el botón «Renovar»
+  /// está deshabilitado y dice cuáles faltan. Una casilla que naciera desmarcada habría dado
+  /// la baja por contestada, y eso es otra vez una decisión convertida en omisión — que es
+  /// justo el defecto de [D-109].
+  final Map<String, bool> _respuestas = {};
 
   /// El porcentaje que prellena los precios. **Sólo una calculadora**: lo que se manda es
   /// lo que quede en cada campo.
@@ -224,6 +240,89 @@ class _DialogoDeRenovacionDeContratoState
       if (!s.renglones.any((r) => r.sePuedeRenovar)) s,
   ];
 
+  /// **¿Esta línea sigue cobrando en el periodo nuevo?** Una sola llamada a la regla pura,
+  /// con el día en que arranca el contrato que se activa.
+  bool _sigue(RenglonDeRenovacion r) =>
+      sigueCobrandoEnElPeriodoNuevo(r.vigente!, widget.contrato.inicio);
+
+  /// **Las líneas que NO siguen cobrando**, con su servicio ([D-109]).
+  ///
+  /// Son las que el dueño pidió **abajo, y cada una OBLIGA A ELEGIR**: su condición termina
+  /// antes de que el contrato nuevo empiece, así que no entran en «¿hubo ajuste?» — y antes
+  /// de esto tampoco se enseñaban en ninguna parte.
+  List<({ServicioParaRenovar servicio, RenglonDeRenovacion renglon})>
+  get _noSiguen => [
+    for (final s in widget.servicios)
+      for (final r in s.renglones)
+        if (r.sePuedeRenovar && !_sigue(r)) (servicio: s, renglon: r),
+  ];
+
+  /// **Las que no siguen y TODAVÍA NO SE HAN CONTESTADO.** Mientras haya una, no se renueva.
+  List<({ServicioParaRenovar servicio, RenglonDeRenovacion renglon})>
+  get _sinContestar => [
+    for (final n in _noSiguen)
+      if (!_respuestas.containsKey(n.renglon.linea.id)) n,
+  ];
+
+  /// 🔑 **LA DECISIÓN EFECTIVA DE UNA LÍNEA, EN UN SOLO SITIO.** La leen el envío, el
+  /// resumen, el porcentaje y la visibilidad del campo del precio: con dos copias, una
+  /// acabaría mandando un precio que la otra no enseñó.
+  ///
+  /// 🚫 **NULA SIGNIFICA «SIN CONTESTAR», y es un tipo y no una convención:** una línea que no
+  /// sigue y a la que nadie ha dicho si entra **no tiene decisión**, así que no puede viajar
+  /// en la petición ni aparecer en el resumen. Devolver «baja al término» mientras falta la
+  /// respuesta sería inventar la respuesta por omisión que el dueño quitó el 10-dic-2026.
+  DecisionDeRenovacion? _decisionDe(RenglonDeRenovacion r) {
+    if (r.sePuedeRenovar && !_sigue(r)) {
+      return switch (_respuestas[r.linea.id]) {
+        null => null,
+        true => _decisiones[r.linea.id] ?? DecisionDeRenovacion.mismoPrecio,
+        false => DecisionDeRenovacion.darDeBaja,
+      };
+    }
+
+    return _decisiones[r.linea.id] ?? DecisionDeRenovacion.mismoPrecio;
+  }
+
+  /// Las líneas que **van a llevar un precio**: las que siguen, más las que entraron por su
+  /// respuesta, menos las que se dan de baja — y **menos las que faltan por contestar**.
+  bool _llevaPrecio(RenglonDeRenovacion r) =>
+      r.sePuedeRenovar &&
+      switch (_decisionDe(r)) {
+        null => false,
+        DecisionDeRenovacion.darDeBaja => false,
+        // 🚫 SIN COMODÍN: una salida nueva tiene que romper aquí, no caer en «sí lleva
+        // precio» y mandar un importe que nadie decidió.
+        DecisionDeRenovacion.mismoPrecio => true,
+        DecisionDeRenovacion.precioNuevo => true,
+      };
+
+  /// ⚠️ **NINGUNA LÍNEA LLEVA PRECIO, y eso se dice en vez de dejarlo pasar.** Es el caso que
+  /// el dueño nombró al decidir [D-109]: si todas las condiciones terminan el 31-dic y a todas
+  /// se les contesta «no entra», la renovación **no crea un solo precio** — funciona y no hace
+  /// nada. 🚫 **No bloquea:** retirar todas las líneas y acortar el anterior con su convenio
+  /// es una renovación legítima; lo que no puede es ser invisible.
+  ///
+  /// 🔑 **Y sólo se dice cuando ya no falta ninguna respuesta:** con respuestas a medias, lo
+  /// que falta no es un precio, es la respuesta — y eso lo dice el otro aviso.
+  bool get _nadieLlevaPrecio =>
+      _queCobran.isNotEmpty && _sinContestar.isEmpty && _cuantasLlevanPrecio == 0;
+
+  /// **¿Esta línea se captura en el paso de los precios?** Las que siguen cobrando y las que
+  /// entraron por su respuesta.
+  ///
+  /// 🚫 **No es [_llevaPrecio], y confundirlos esconde una decisión:** una línea que sigue y
+  /// a la que se le eligió «dar de baja» **no lleva precio** pero **tiene que seguir
+  /// viéndose**, o el renglón desaparecería en cuanto alguien la diera de baja y no habría
+  /// forma de deshacerlo.
+  bool _seCaptura(RenglonDeRenovacion r) =>
+      r.sePuedeRenovar && (_sigue(r) || _respuestas[r.linea.id] == true);
+
+  int get _cuantasLlevanPrecio => widget.servicios.fold(
+    0,
+    (n, s) => n + s.renglones.where(_llevaPrecio).length,
+  );
+
   /// **Por qué no se puede guardar, o nulo si se puede.** Un solo sitio para los dos sitios
   /// que lo enseñan: con dos textos, uno de los dos acabaría diciendo otra cosa.
   String? get _porQueNoSePuedeGuardar {
@@ -233,6 +332,15 @@ class _DialogoDeRenovacionDeContratoState
           'línea no puede tener dos precios futuros a la vez.\n\n'
           'Cancela la programada y vuelve aquí: '
           '${_estorban.map((e) => '${e.servicio.nombre} · ${e.renglon.linea.nombre}').join(' · ')}.';
+    }
+
+    // 🚫 **FALTA CONTESTAR, Y SE NOMBRA CADA UNA** —decisión del dueño del 10-dic-2026—: una
+    // línea que dejó de cobrar antes del periodo nuevo no tiene respuesta por omisión, así
+    // que hasta que alguien diga si entra, no se renueva.
+    if (_sinContestar.isNotEmpty) {
+      return 'Falta decir si estas líneas entran en la renovación, y no hay respuesta por '
+          'omisión: cada una tiene que elegir «Sí entra» o «No entra».\n\n'
+          '${_sinContestar.map((n) => '${n.servicio.nombre} · ${n.renglon.linea.nombre}').join(' · ')}.';
     }
 
     if (_queCobran.isEmpty) {
@@ -258,8 +366,14 @@ class _DialogoDeRenovacionDeContratoState
         precios: [
           for (final r in s.renglones)
             if (r.sePuedeRenovar)
-              if (_decisiones[r.linea.id] ?? DecisionDeRenovacion.mismoPrecio
-                  case final decision)
+              // ⚠️ **TODAS LAS QUE COBRAN HOY VIAJAN, también las que no siguen**: el motor
+              // exige decidir cada una, y «no entra» ES una decisión —baja al término—. Lo
+              // que no admite es que falte.
+              //
+              // 🚫 **Y UNA SIN CONTESTAR NO VIAJA, porque no hay nada que mandar:** el botón
+              // «Renovar» está deshabilitado mientras falte alguna, así que esta lista nunca
+              // sale incompleta hacia el servidor — y el resumen tampoco la enseña decidida.
+              if (_decisionDe(r) case final decision?)
                 PrecioDeRenovacion(
                   linea: r.linea,
                   vigente: r.vigente!,
@@ -360,9 +474,13 @@ class _DialogoDeRenovacionDeContratoState
         Text(
           // LA CONCORDANCIA VA CON EL SERVICIO, no con las líneas: «1 servicio cobra y
           // tienen 2 líneas» es lo que sale de hacer que cada mitad mire su propio número.
+          // ⚠️ **SE CUENTAN LAS QUE VAN A LLEVAR PRECIO, no todas las que cobran hoy:** con
+          // [D-109] hay líneas que viajan para darse de baja, y llamarlas «con precio»
+          // prometería un importe que nadie va a escribir.
           '${_queCobran.length} '
           '${_queCobran.length == 1 ? 'servicio cubierto cobra, con' : 'servicios cubiertos cobran, con'} '
-          '${_todos.length} ${_todos.length == 1 ? 'línea' : 'líneas'} con precio.',
+          '$_cuantasLlevanPrecio '
+          '${_cuantasLlevanPrecio == 1 ? 'línea' : 'líneas'} con precio nuevo.',
           style: AppTypography.caption.copyWith(color: colors.textMuted),
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -386,6 +504,85 @@ class _DialogoDeRenovacionDeContratoState
           alPulsar: () => setState(() => _huboAjuste = true),
         ),
 
+        // =================================================================
+        // LAS QUE NO SIGUEN COBRANDO: ABAJO, Y CADA UNA OBLIGA A ELEGIR ([D-109])
+        // =================================================================
+        //
+        // 🔑 **VAN AQUÍ Y NO EN EL PASO DE LOS PRECIOS, y ésa es la mitad que importa:** con
+        // «no hubo ajuste» ese paso **se salta**, así que puestas allí no se verían nunca y
+        // el defecto seguiría igual con otra forma. Abajo de la pregunta se deciden
+        // **siempre**, se haya ajustado o no.
+        //
+        // 🚫 **Y NACEN SIN CONTESTAR —decisión del dueño del 10-dic-2026—:** eran una casilla
+        // que nacía desmarcada, o sea que la baja venía contestada de fábrica. Eso volvía a
+        // convertir una decisión en una omisión, que es el defecto que [D-109] existe para
+        // cerrar. Ahora **falta una respuesta hasta que alguien la da**, y el botón lo dice.
+        if (_noSiguen.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            _noSiguen.length == 1
+                ? 'Una línea deja de cobrar antes de que empiece el periodo nuevo:'
+                : '${_noSiguen.length} líneas dejan de cobrar antes de que empiece el '
+                      'periodo nuevo:',
+            style: AppTypography.bodyStrong,
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            // QUÉ SIGNIFICA CADA SALIDA, DICHO ANTES DE PEDIRLA.
+            'Hay que decidir cada una: «Sí entra» le pone precio en el periodo nuevo, y «No '
+            'entra» la da de baja al término y la deja retirada, con su historia completa.',
+            style: AppTypography.caption.copyWith(color: colors.textMuted),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          for (final n in _noSiguen) ...[
+            RisegSelect<bool>(
+              key: Key('renovacion-contrato-entra-${n.renglon.linea.id}'),
+              label: '${n.servicio.nombre} · ${n.renglon.linea.nombre}',
+              // 🚫 **NULO Y CON UN AVISO EN EL HUECO, no una opción preseleccionada:** el
+              // hueco vacío es lo que hace que falte una respuesta, y el botón «Renovar»
+              // nombra las que faltan.
+              value: _respuestas[n.renglon.linea.id],
+              hint: 'Falta contestar',
+              helperText:
+                  'Cobra hasta el '
+                  '${fechaDeNegocioCorta(n.renglon.vigente!.termino!)}'
+                  ' · '
+                  '${dineroEnPantalla(n.renglon.vigente!.precioQueSeEdita, n.renglon.vigente!.moneda)}',
+              items: const [
+                RisegSelectItem(value: true, label: 'Sí entra en la renovación'),
+                RisegSelectItem(value: false, label: 'No entra: baja al término'),
+              ],
+              onChanged: (respuesta) => setState(() {
+                if (respuesta == null) return;
+
+                _respuestas[n.renglon.linea.id] = respuesta;
+
+                if (!respuesta) {
+                  // 🚫 **AL CONTESTAR «NO ENTRA» SE OLVIDA LO QUE SE HABÍA DECIDIDO DE ESA
+                  // LÍNEA:** dejar su precio escrito lo reviviría si alguien volviera a
+                  // decir «sí» sin mirar, y la decisión que vale es la última que se tomó
+                  // viéndola.
+                  _decisiones.remove(n.renglon.linea.id);
+                  _precios[n.renglon.linea.id]?.text =
+                      _iniciales[n.renglon.linea.id] ?? '';
+                }
+              }),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+        ],
+
+        if (_nadieLlevaPrecio) ...[
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            // ⚠️ ÁMBAR Y NO ROJO: es legítimo, no un error. Lo que no puede es no decirse.
+            'Así, esta renovación no pone ningún precio nuevo: todas las líneas quedan '
+            'retiradas al término. Marca las que sí entran, o usa «Activar» si lo que '
+            'quieres es sólo poner el contrato en vigor.',
+            style: AppTypography.body.copyWith(color: colors.warning),
+          ),
+        ],
+
         if (_porQueNoSePuedeGuardar case final razon?) ...[
           const SizedBox(height: AppSpacing.lg),
           Text(
@@ -403,6 +600,8 @@ class _DialogoDeRenovacionDeContratoState
     if (_porQueNoSePuedeGuardar case final razon?) {
       return Text(razon, style: AppTypography.body);
     }
+
+    final colors = context.colors;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -448,85 +647,115 @@ class _DialogoDeRenovacionDeContratoState
         ),
         const SizedBox(height: AppSpacing.lg),
 
-        for (final s in _queCobran) ...[
-          Text('${s.codigo} · ${s.nombre}', style: AppTypography.bodyStrong),
-          if (s.termino case final fin?)
-            Text(
-              elTerminoYaPaso(fin, widget.hoy)
-                  ? 'Su término pasó el ${fechaDeNegocioCorta(fin)}, así que se parte de lo '
-                        'que cobraba entonces.'
-                  : 'Termina el ${fechaDeNegocioCorta(fin)}.',
-              style: AppTypography.caption,
-            ),
-          const SizedBox(height: AppSpacing.sm),
+        // UN SERVICIO SIN NADA QUE DECIR AQUÍ NO SE ENCABEZA: si todas sus líneas quedaron
+        // fuera por la casilla, ya están nombradas arriba con su servicio, y un título solo
+        // haría buscar los renglones que no existen.
+        for (final s in _queCobran)
+          if (_hayAlgoQueDecirDe(s)) ...[
+            Text('${s.codigo} · ${s.nombre}', style: AppTypography.bodyStrong),
+            if (s.termino case final fin?)
+              Text(
+                elTerminoYaPaso(fin, widget.hoy)
+                    ? 'Su término pasó el ${fechaDeNegocioCorta(fin)}, así que se parte de '
+                          'lo que cobraba entonces.'
+                    : 'Termina el ${fechaDeNegocioCorta(fin)}.',
+                style: AppTypography.caption,
+              ),
+            const SizedBox(height: AppSpacing.sm),
 
-          for (final r in s.renglones)
-            if (r.sePuedeRenovar) ...[
-              RisegSelect<DecisionDeRenovacion>(
-                key: Key('renovacion-contrato-decision-${r.linea.id}'),
-                label: r.linea.nombre,
-                value: _decisiones[r.linea.id] ?? DecisionDeRenovacion.mismoPrecio,
-                // LA CUENTA SE LEE SEGÚN LA FORMA EN QUE ESA LÍNEA SE COTIZÓ: con un total
-                // pactado, «× 3 personas» sería multiplicar algo que no se multiplica.
-                helperText: r.vigente!.modo.esPorPersona
-                    ? 'Hoy ${dineroEnPantalla(r.vigente!.precioQueSeEdita, r.vigente!.moneda)}'
-                          ' × ${r.vigente!.plazas} '
-                          '${r.vigente!.plazas == 1 ? 'persona' : 'personas'}.'
-                    : 'Hoy ${dineroEnPantalla(r.vigente!.precioQueSeEdita, r.vigente!.moneda)}'
-                          ' al mes, en total.',
-                helperMaxLines: 2,
-                items: [
-                  for (final d in DecisionDeRenovacion.values)
-                    RisegSelectItem(value: d, label: d.enPantalla),
+            for (final r in s.renglones)
+              if (_seCaptura(r)) ...[
+                // LO QUE ENTRÓ POR SU CASILLA SE DICE AQUÍ TAMBIÉN: quien llegó al paso de
+                // los precios tiene que poder ver por qué esta línea está en la lista si su
+                // condición ya había terminado.
+                if (!_sigue(r)) ...[
+                  Text(
+                    'Entra en la renovación: cobraba hasta el '
+                    '${fechaDeNegocioCorta(r.vigente!.termino!)}.',
+                    style: AppTypography.caption.copyWith(color: colors.textMuted),
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
                 ],
-                onChanged: (v) => setState(() {
-                  _decisiones[r.linea.id] = v ?? DecisionDeRenovacion.mismoPrecio;
-                }),
-              ),
-              // EL CAMPO SÓLO EXISTE CUANDO HAY PRECIO QUE PONER. Enseñarlo apagado en las
-              // otras dos salidas invitaría a teclear en un número que no se va a mandar.
-              if (_decisiones[r.linea.id] == DecisionDeRenovacion.precioNuevo) ...[
-                const SizedBox(height: AppSpacing.sm),
-                RisegTextField(
-                  key: Key('renovacion-contrato-precio-${r.linea.id}'),
-                  label: r.vigente!.modo.esPorPersona
-                      ? 'Precio nuevo por persona'
-                      : 'Total mensual nuevo',
-                  controller: _precios[r.linea.id],
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                RisegSelect<DecisionDeRenovacion>(
+                  key: Key('renovacion-contrato-decision-${r.linea.id}'),
+                  label: r.linea.nombre,
+                  value: _decisionDe(r),
+                  // LA CUENTA SE LEE SEGÚN LA FORMA EN QUE ESA LÍNEA SE COTIZÓ: con un total
+                  // pactado, «× 3 personas» sería multiplicar algo que no se multiplica.
+                  helperText: r.vigente!.modo.esPorPersona
+                      ? 'Hoy ${dineroEnPantalla(r.vigente!.precioQueSeEdita, r.vigente!.moneda)}'
+                            ' × ${r.vigente!.plazas} '
+                            '${r.vigente!.plazas == 1 ? 'persona' : 'personas'}.'
+                      : 'Hoy ${dineroEnPantalla(r.vigente!.precioQueSeEdita, r.vigente!.moneda)}'
+                            ' al mes, en total.',
+                  helperMaxLines: 2,
+                  items: [
+                    for (final d in DecisionDeRenovacion.values)
+                      // 🚫 **A UNA QUE ENTRÓ POR SU CASILLA NO SE LE OFRECE LA BAJA:
+                      // desmarcarla ES darla de baja**, y dos controles para la misma
+                      // decisión son dos sitios donde puede quedar dicha al revés.
+                      if (d != DecisionDeRenovacion.darDeBaja || _sigue(r))
+                        RisegSelectItem(value: d, label: d.enPantalla),
                   ],
-                  helperText: 'Viene con el de hoy. Cámbialo por el pactado.',
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (v) => setState(() {
+                    _decisiones[r.linea.id] = v ?? DecisionDeRenovacion.mismoPrecio;
+                  }),
                 ),
+                // EL CAMPO SÓLO EXISTE CUANDO HAY PRECIO QUE PONER. Enseñarlo apagado en las
+                // otras dos salidas invitaría a teclear en un número que no se va a mandar.
+                if (_decisionDe(r) == DecisionDeRenovacion.precioNuevo) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  RisegTextField(
+                    key: Key('renovacion-contrato-precio-${r.linea.id}'),
+                    label: r.vigente!.modo.esPorPersona
+                        ? 'Precio nuevo por persona'
+                        : 'Total mensual nuevo',
+                    controller: _precios[r.linea.id],
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                    ],
+                    helperText: 'Viene con el de hoy. Cámbialo por el pactado.',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
+                if (_decisionDe(r) == DecisionDeRenovacion.darDeBaja) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  const Text(
+                    'Deja de cobrarse con el periodo nuevo, y la línea queda retirada. Su '
+                    'historia se conserva entera.',
+                    style: AppTypography.caption,
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.md),
               ],
-              if (_decisiones[r.linea.id] == DecisionDeRenovacion.darDeBaja) ...[
-                const SizedBox(height: AppSpacing.xs),
-                const Text(
-                  'Deja de cobrarse con el periodo nuevo, y la línea queda retirada. Su '
-                  'historia se conserva entera.',
-                  style: AppTypography.caption,
-                ),
-              ],
-              const SizedBox(height: AppSpacing.md),
-            ],
 
-          // LAS QUE NO COBRAN NADA SE ENUMERAN DENTRO DE SU SERVICIO.
-          for (final r in s.renglones)
-            if (r.vigente == null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                child: Text(
-                  '${r.linea.nombre}: no cobra nada, así que no hay precio que renovar.',
-                  style: AppTypography.caption,
+            // LAS QUE NO COBRAN NADA SE ENUMERAN DENTRO DE SU SERVICIO.
+            for (final r in s.renglones)
+              if (r.vigente == null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                  child: Text(
+                    '${r.linea.nombre}: no cobra nada, así que no hay precio que renovar.',
+                    style: AppTypography.caption,
+                  ),
                 ),
-              ),
-          const SizedBox(height: AppSpacing.sm),
-        ],
+            const SizedBox(height: AppSpacing.sm),
+          ],
       ],
     );
   }
+
+  /// Los ids de las líneas que **no seguían cobrando**, para que el resumen pueda decir qué
+  /// clase de baja es cada una sin volver a calcular la regla.
+  Set<String> get _idsQueNoSiguen => {
+    for (final n in _noSiguen) n.renglon.linea.id,
+  };
+
+  /// **¿Este servicio tiene algo que decir en el paso de los precios?** Una línea que se
+  /// captura, o una que no cobra nada y se nombra.
+  bool _hayAlgoQueDecirDe(ServicioParaRenovar s) =>
+      s.renglones.any((r) => _seCaptura(r) || r.vigente == null);
 
   /// El porcentaje tecleado, o nulo si no es un número. **Admite el 0**, que es «0 %» y
   /// significa lo mismo que no haber ajustado esa línea.
@@ -551,8 +780,10 @@ class _DialogoDeRenovacionDeContratoState
     setState(() {
       for (final s in _queCobran) {
         for (final r in s.renglones) {
-          if (!r.sePuedeRenovar) continue;
-          if (_decisiones[r.linea.id] == DecisionDeRenovacion.darDeBaja) continue;
+          // 🚫 **SE PREGUNTA POR LA DECISIÓN EFECTIVA, no por el mapa:** una línea que no
+          // sigue y no entró tiene el mapa **vacío** y se va de baja, así que mirar
+          // `_decisiones` le pondría un precio nuevo a una línea que se retira.
+          if (!_llevaPrecio(r)) continue;
 
           // SE REDONDEA AL CENTAVO, que es la unidad en la que se guarda el dinero: un
           // tercer decimal no es una cantidad en pesos.
@@ -617,12 +848,25 @@ class _DialogoDeRenovacionDeContratoState
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                   child: Text(
-                    p.seDaDeBaja
-                        ? '${s.servicio.nombre} · ${p.linea.nombre}: se da de baja con el '
-                              'periodo nuevo, y la línea queda retirada.'
-                        : '${s.servicio.nombre} · ${p.linea.nombre}: '
-                              '${dineroEnPantalla(p.vigente.precioQueSeEdita, p.vigente.moneda)} → '
-                              '${dineroEnPantalla(p.precioNuevoMenores!, p.vigente.moneda)}',
+                    // 🚫 **LAS DOS BAJAS NO DICEN LO MISMO, porque no le pasa lo mismo a la
+                    // condición:** la elegida **se cierra** el día anterior al periodo
+                    // nuevo, y la que no entró **se queda con su propio término** —el motor
+                    // no la alarga— y sólo retira la línea. Una frase para las dos haría
+                    // creer que a una le quitaron días.
+                    switch ((p.seDaDeBaja, _idsQueNoSiguen.contains(p.linea.id))) {
+                      (true, true) =>
+                        '${s.servicio.nombre} · ${p.linea.nombre}: no entra en la '
+                            'renovación. Cobra hasta el '
+                            '${fechaDeNegocioCorta(p.vigente.termino!)} y la línea queda '
+                            'retirada.',
+                      (true, false) =>
+                        '${s.servicio.nombre} · ${p.linea.nombre}: se da de baja con el '
+                            'periodo nuevo, y la línea queda retirada.',
+                      (false, _) =>
+                        '${s.servicio.nombre} · ${p.linea.nombre}: '
+                            '${dineroEnPantalla(p.vigente.precioQueSeEdita, p.vigente.moneda)} → '
+                            '${dineroEnPantalla(p.precioNuevoMenores!, p.vigente.moneda)}',
+                    },
                     style: p.seDaDeBaja
                         ? AppTypography.bodyStrong
                         : AppTypography.body,

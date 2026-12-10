@@ -47,6 +47,7 @@ import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/features/comercial/web/datos/clientes_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/condiciones_repositorio_http.dart';
+import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/organizacion/web/datos/areas_repositorio_http.dart';
 import 'package:riseg_one/features/organizacion/web/datos/puestos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
@@ -209,6 +210,13 @@ void main() {
       return http.Response(jsonEncode(const []), 200);
     }
 
+    // LOS CONTRATOS QUE CUBREN EL SERVICIO, vacíos: de ellos sale **sólo** el aviso de
+    // operar sin papel vigente, y sin contratos no hay nada que decir. El grupo que lo
+    // mide los pone con `responder`.
+    if (ruta.endsWith('/contracts')) {
+      return http.Response(jsonEncode(const []), 200);
+    }
+
     // LA IDENTIDAD DEL CLIENTE, que es lo que la cabecera enseña desde el 13 de
     // noviembre de 2026: su nombre comercial, y **sin logotipo** —que es el caso en que
     // se pintan las iniciales—.
@@ -337,6 +345,7 @@ void main() {
           clientes: ClientesRepositorioHttp(api),
           sucursales: SucursalesRepositorioHttp(api),
           empleados: EmpleadosRepositorioHttp(api),
+          contratos: ContratosRepositorioHttp(api),
           empresaId: empresa,
           servicioId: servicio,
           capacidades: capacidades,
@@ -876,6 +885,77 @@ void main() {
       // **activo** y vencido la insignia temporal dice «Vencido»; «Terminó el …» es la de
       // un servicio terminado, que es otro estado.
       expect(find.text('Vencido'), findsOneWidget);
+    });
+
+    // =======================================================================
+    // 2.5 · OPERAR SIN CONTRATO VIGENTE, cableado
+    // =======================================================================
+    //
+    // ⚠️ **PRUEBA DE CABLEADO, no de la redacción:** las combinaciones las fija
+    // `avisos_de_la_ficha_del_servicio_test.dart`. Lo que aquí se mide es que la ficha
+    // **pida los contratos del servicio y enseñe lo que salga** — [D-88].
+
+    testWidgets('la ficha PIDE los contratos de este servicio y enseña el aviso', (
+      tester,
+    ) async {
+      final pedidas = await montar(
+        tester,
+        responder: (p) => p.url.path.endsWith('/contracts')
+            ? http.Response(
+                jsonEncode([
+                  {
+                    'id': '0193f0a0-0000-7000-8000-00000000d001',
+                    'clientId': '0193f0a0-0000-7000-8000-00000000c001',
+                    'code': 'CTR-000001',
+                    'title': 'Vigilancia 2026',
+                    'status': 'active',
+                    'temporalCondition': 'expired',
+                    'effectiveEndDate': '2026-12-01',
+                    'updatedAt': '2026-12-01T00:00:00Z',
+                  },
+                ]),
+                200,
+              )
+            : null,
+      );
+
+      // 🔑 **SE PIDE POR `serviceId`, que es lo que hace la lista correcta**: sin el filtro
+      // llegarían los contratos de toda la empresa y el aviso hablaría de otro servicio.
+      expect(
+        pedidas.any(
+          (p) =>
+              p.url.path.endsWith('/contracts') &&
+              p.url.queryParameters['serviceId'] == servicio,
+        ),
+        isTrue,
+      );
+
+      expect(
+        find.byKey(const Key('aviso_de_la_ficha_sin_contrato_vigente')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('opera sin contrato vigente desde el 1/dic/2026'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('si la lectura de contratos CAE, la ficha no afirma que no hay papel', (
+      tester,
+    ) async {
+      // ⚠️ Un fallo no es «no hay ninguno»: es la misma regla de [D-103], y aquí decir
+      // «opera sin contrato vigente» por una lectura caída sería inventar un hueco.
+      await montar(
+        tester,
+        responder: (p) => p.url.path.endsWith('/contracts')
+            ? http.Response('{"error":"boom"}', 500)
+            : null,
+      );
+
+      expect(
+        find.byKey(const Key('aviso_de_la_ficha_sin_contrato_vigente')),
+        findsNothing,
+      );
     });
 
     // =======================================================================
@@ -2359,6 +2439,7 @@ void main() {
         clientes: ClientesRepositorioHttp(api),
         sucursales: SucursalesRepositorioHttp(api),
         empleados: EmpleadosRepositorioHttp(api),
+        contratos: ContratosRepositorioHttp(api),
         empresaId: empresa,
         servicioId: servicio,
         capacidades: todo,

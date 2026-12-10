@@ -27,9 +27,11 @@ import '../../../organizacion/web/datos/sucursales_repositorio_http.dart';
 import '../../../organizacion/web/modelos/sucursal.dart';
 import '../datos/clientes_repositorio_http.dart';
 import '../datos/condiciones_repositorio_http.dart';
+import '../datos/contratos_repositorio_http.dart';
 import '../datos/servicios_repositorio_http.dart';
 import '../modelos/cliente.dart';
 import '../modelos/contacto.dart';
+import '../modelos/contrato.dart';
 import '../modelos/entidad_fiscal.dart';
 import '../modelos/servicio.dart';
 import 'avisos_de_la_ficha_del_servicio.dart';
@@ -96,6 +98,7 @@ class ExpedienteServicioWebScreen extends StatefulWidget {
     required this.clientes,
     required this.sucursales,
     required this.empleados,
+    required this.contratos,
     required this.empresaId,
     required this.servicioId,
     required this.capacidades,
@@ -128,6 +131,13 @@ class ExpedienteServicioWebScreen extends StatefulWidget {
   /// sus **contactos** y sus **entidades fiscales**, que son lo que los dos selectores de
   /// vínculo ofrecen.
   final ClientesRepositorioHttp clientes;
+
+  /// Los **contratos**, sólo para una pregunta: **¿este servicio opera sin papel vigente?**
+  /// (decisiones **2.5** y **(b)** del dueño, 2-dic-2026).
+  ///
+  /// 🚫 **La ficha del servicio NO administra contratos** —se capturan y se renuevan desde el
+  /// cliente, porque un contrato siempre es de alguien—: de aquí sólo sale **un aviso**.
+  final ContratosRepositorioHttp contratos;
 
   /// Las sucursales **propias**, para el vínculo administrativo.
   ///
@@ -242,6 +252,10 @@ class _ExpedienteServicioWebScreenState
   IndicadoresDeServicio? _indicadores;
   Direccion? _domicilioCargado;
   SupervisorDelServicio? _supervisor;
+
+  /// Lo que se sabe de **los contratos que cubren este servicio**, ya destilado.
+  /// ⚠️ **Nulo es «no se pudieron leer»**, y entonces el aviso del papel **calla**.
+  ContratosDelServicio? _contratosDelServicio;
 
   /// **El cliente dueño del servicio**, sólo para la identidad de la cabecera.
   ///
@@ -443,6 +457,14 @@ class _ExpedienteServicioWebScreenState
         empresaId: widget.empresaId,
         clienteId: ficha.clienteId,
       ),
+      // LOS CONTRATOS QUE CUBREN ESTE SERVICIO, para el aviso de operar sin papel vigente.
+      //
+      // ⚠️ **Es una lista y no un campo:** un servicio puede estar cubierto por varios
+      // consecutivos, y «desde cuándo opera sin contrato» es el final del último.
+      widget.contratos.contratos(
+        empresaId: widget.empresaId,
+        servicioId: widget.servicioId,
+      ),
       // EL SUPERVISOR SE PIDE SÓLO SI LA FICHA DICE QUE HAY UNO: su ruta responde 404
       // cuando no, y pedirlo igual sería pagar una consulta para que conteste «no hay»
       // algo que la ficha ya dijo.
@@ -496,8 +518,17 @@ class _ExpedienteServicioWebScreenState
         ok: (v) => v as Uint8List?,
         failure: (_) => null,
       );
-      _supervisor = resto.length > 8
-          ? resto[8].when<SupervisorDelServicio?>(
+      // 🚫 **UN FALLO DEJA EL AVISO CALLADO, no afirmando que no hay papel:** la función de
+      // avisos recibe **nulo** y no dice nada, que es lo mismo que hace con los indicadores
+      // caídos.
+      _contratosDelServicio = resto[8].when<ContratosDelServicio?>(
+        ok: (v) => contratosDelServicio(v as List<Contrato>),
+        failure: (_) => null,
+      );
+      // ⚠️ EL ÍNDICE SUBIÓ A 9 PORQUE LA LECTURA DE CONTRATOS SE METIÓ ANTES, que es lo que
+      // el comentario de arriba pedía: el único que puede faltar se queda **al final**.
+      _supervisor = resto.length > 9
+          ? resto[9].when<SupervisorDelServicio?>(
               ok: (v) => v as SupervisorDelServicio?,
               failure: (_) => null,
             )
@@ -693,6 +724,7 @@ class _ExpedienteServicioWebScreenState
       // la deriva: ni aquí ni en la función.
       condicionTemporal: s.condicion,
       indicadores: _indicadores,
+      contratos: _contratosDelServicio,
     );
 
     if (avisos.isEmpty) return const [];

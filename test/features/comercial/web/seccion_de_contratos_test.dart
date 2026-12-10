@@ -204,10 +204,68 @@ void main() {
       expect(find.text('Vence en 20 días'), findsOneWidget);
 
       // Y LA FECHA LÍMITE PARA AVISAR, que es la cláusula del papel.
+      //
+      // ⚠️ **ESTA ASERCIÓN CAMBIÓ CON LA DECISIÓN (d), y el cambio es la mejora:** la fecha
+      // de este contrato era el 29-nov y hoy es el 9-dic, así que **ya pasó** — y hasta
+      // ahora la fila decía «Hay que avisar antes del 29/nov/2026.» en gris, o sea que
+      // enseñaba un plazo vencido como si quedara tiempo.
       expect(
-        find.text('Hay que avisar antes del 29/nov/2026.'),
+        find.text('Se pasó la fecha para avisar: era el 29/nov/2026.'),
         findsOneWidget,
       );
+    });
+
+    // =======================================================================
+    // 2.11 · LA FECHA LÍMITE AVISA, cableado
+    // =======================================================================
+    //
+    // ⚠️ **PRUEBAS DE CABLEADO:** los cuatro tramos y sus tonos los fija
+    // `aviso_de_la_fecha_limite_test.dart`. Aquí se mide que **la fila lo llame** y que
+    // los dos extremos se distingan en pantalla.
+
+    testWidgets('dentro del escalón corto la fila dice cuántos días quedan', (
+      tester,
+    ) async {
+      // Hoy es el 9-dic y la fecha es el 19: diez días, dentro de los quince del escalón
+      // más corto.
+      final api = await apiQueResponde(
+        (p) => http.Response(
+          jsonEncode([
+            unContrato(id: 'c1', folio: 'CTR-000001', fechaDeAviso: '2026-12-19'),
+          ]),
+          200,
+        ),
+      );
+
+      await montar(tester, api);
+
+      expect(
+        find.text('Quedan 10 días para avisar, hasta el 19/dic/2026.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('un contrato YA RENOVADO no manda avisar de nada', (tester) async {
+      // 🔑 LA MISMA REGLA QUE APAGA LA CUENTA ATRÁS: con sucesor no hay nada que decidir,
+      // así que mandar a avisar mandaría a decidir algo ya decidido.
+      final api = await apiQueResponde(
+        (p) => http.Response(
+          jsonEncode([
+            unContrato(
+              id: 'c1',
+              folio: 'CTR-000001',
+              idDelSucesor: 'c2',
+              folioDelSucesor: 'CTR-000002',
+            ),
+          ]),
+          200,
+        ),
+      );
+
+      await montar(tester, api);
+
+      expect(find.textContaining('para avisar'), findsNothing);
+      expect(find.textContaining('Se pasó la fecha'), findsNothing);
     });
 
     testWidgets('un contrato YA RENOVADO no cuenta los días: dice con qué sigue', (

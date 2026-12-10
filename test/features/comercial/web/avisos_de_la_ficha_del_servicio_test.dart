@@ -28,6 +28,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/features/comercial/web/modelos/cliente.dart';
+import 'package:riseg_one/features/comercial/web/modelos/contrato.dart';
 import 'package:riseg_one/features/comercial/web/modelos/servicio.dart';
 import 'package:riseg_one/features/comercial/web/presentation/avisos_de_la_ficha_del_servicio.dart';
 
@@ -56,19 +57,233 @@ void main() {
   );
 
   /// Los avisos de un servicio **activo y vigente**, que es el caso de partida.
+  ///
+  /// ⚠️ **[contratos] NULO por omisión, que es «no se pudieron leer»**: así ninguna de las
+  /// pruebas que miden otra cosa arrastra el aviso del papel.
   List<AvisoDeLaFicha> deUnServicio({
     EstatusDeServicio? estatus = EstatusDeServicio.activo,
     CondicionTemporal? temporal = CondicionTemporal.vigente,
     IndicadoresDeServicio? i,
+    ContratosDelServicio? contratos,
   }) => avisosDeLaFichaDelServicio(
     estatus: estatus,
     condicionTemporal: temporal,
     indicadores: i,
+    contratos: contratos,
   );
+
+  /// Un contrato a medida, para destilar la lista como lo hace la pantalla.
+  Contrato contrato({
+    required CondicionTemporalDeContrato condicion,
+    DiaDeNegocio? finEfectivo,
+  }) => Contrato.deJson({
+    'id': '0193f0a0-0000-7000-8000-0000000000${condicion.index}0',
+    'clientId': '0193f0a0-0000-7000-8000-00000000c001',
+    'code': 'CTR-00000${condicion.index}',
+    'title': 'Contrato ${condicion.nombre}',
+    'status': 'active',
+    'temporalCondition': condicion.codigo,
+    if (finEfectivo != null) 'effectiveEndDate': finEfectivo.enTexto,
+    'updatedAt': '2026-12-01T00:00:00Z',
+  });
 
   List<String> clavesDe(List<AvisoDeLaFicha> avisos) => [
     for (final a in avisos) a.clave,
   ];
+
+  // =========================================================================
+  // 2.5 y (b) · OPERAR SIN CONTRATO VIGENTE
+  // =========================================================================
+  //
+  // Las tres mitades de la decisión (b) del dueño del 2-dic-2026, cada una con su prueba de
+  // que **sin ella el aviso mentiría**: hubo contrato · venció o se terminó · el servicio
+  // sigue activo.
+  group('operar sin contrato vigente', () {
+    final primeroDeDiciembre = DiaDeNegocio.deTexto('2026-12-01')!;
+
+    test('un contrato VENCIDO y el servicio activo: lo dice, y con la fecha', () {
+      final avisos = deUnServicio(
+        i: indicadores(mensual: const [Monto(moneda: 'MXN', menores: 1000)]),
+        contratos: contratosDelServicio([
+          contrato(
+            condicion: CondicionTemporalDeContrato.vencida,
+            finEfectivo: primeroDeDiciembre,
+          ),
+        ]),
+      );
+
+      expect(clavesDe(avisos), contains(claveSinContratoVigente));
+
+      // LA FECHA ES PARTE DEL AVISO: «opera sin contrato» sin decir desde cuándo no deja
+      // hacer nada con el dato. Es el caso Sportium, que venció el 1-dic-2026.
+      expect(
+        avisos.firstWhere((a) => a.clave == claveSinContratoVigente).mensaje,
+        allOf(contains('sin contrato vigente'), contains('1/dic/2026')),
+      );
+    });
+
+    test('un contrato TERMINADO avisa igual que uno vencido', () {
+      // 🔑 **ES LA MITAD QUE EL DUEÑO AÑADIÓ:** terminar el papel no para el servicio, así
+      // que operar sin él es el mismo hueco, llegue por vencimiento o por decisión.
+      expect(
+        clavesDe(
+          deUnServicio(
+            contratos: contratosDelServicio([
+              contrato(
+                condicion: CondicionTemporalDeContrato.terminada,
+                finEfectivo: primeroDeDiciembre,
+              ),
+            ]),
+          ),
+        ),
+        contains(claveSinContratoVigente),
+      );
+    });
+
+    test('con uno VIGENTE no se dice nada, aunque otro haya vencido', () {
+      // LA CADENA NORMAL: el viejo venció y el nuevo corre. No hay hueco ninguno.
+      expect(
+        clavesDe(
+          deUnServicio(
+            contratos: contratosDelServicio([
+              contrato(
+                condicion: CondicionTemporalDeContrato.vencida,
+                finEfectivo: primeroDeDiciembre,
+              ),
+              contrato(condicion: CondicionTemporalDeContrato.vigente),
+            ]),
+          ),
+        ),
+        isNot(contains(claveSinContratoVigente)),
+      );
+    });
+
+    test('SIN NINGÚN CONTRATO calla: la decisión 2.3 dice que eso es legítimo', () {
+      // 🚫 Sin esta mitad **todo servicio sin papel avisaría**, y el dueño decidió lo
+      // contrario: cliente y servicio pueden existir sin contrato, y entonces silencio.
+      expect(
+        clavesDe(deUnServicio(contratos: contratosDelServicio(const []))),
+        isNot(contains(claveSinContratoVigente)),
+      );
+    });
+
+    test('un BORRADOR no es «hubo contrato», y un PRÓXIMO no apaga el aviso', () {
+      // Un borrador no estuvo nunca en vigor: no hay hueco que señalar.
+      expect(
+        clavesDe(
+          deUnServicio(
+            contratos: contratosDelServicio([
+              contrato(condicion: CondicionTemporalDeContrato.borrador),
+            ]),
+          ),
+        ),
+        isNot(contains(claveSinContratoVigente)),
+      );
+
+      // Y uno que empieza el mes que viene NO cubre hoy: el servicio está operando sin
+      // papel ahora, que es justo lo que el aviso dice.
+      expect(
+        clavesDe(
+          deUnServicio(
+            contratos: contratosDelServicio([
+              contrato(
+                condicion: CondicionTemporalDeContrato.vencida,
+                finEfectivo: primeroDeDiciembre,
+              ),
+              contrato(condicion: CondicionTemporalDeContrato.proxima),
+            ]),
+          ),
+        ),
+        contains(claveSinContratoVigente),
+      );
+    });
+
+    test('en un servicio TERMINADO no se dice: no hay nada que renovar', () {
+      expect(
+        clavesDe(
+          deUnServicio(
+            estatus: EstatusDeServicio.terminado,
+            temporal: CondicionTemporal.vencida,
+            contratos: contratosDelServicio([
+              contrato(
+                condicion: CondicionTemporalDeContrato.vencida,
+                finEfectivo: primeroDeDiciembre,
+              ),
+            ]),
+          ),
+        ),
+        isNot(contains(claveSinContratoVigente)),
+      );
+    });
+
+    test('sin poder LEER los contratos no se afirma nada', () {
+      // ⚠️ Nulo es «no se pudieron leer». Decir «opera sin contrato» porque una lectura
+      // cayó sería inventar, igual que con los indicadores.
+      expect(
+        clavesDe(deUnServicio(contratos: null)),
+        isNot(contains(claveSinContratoVigente)),
+      );
+    });
+
+    test('sin fecha en ninguno, la frase sale SIN fecha y no se inventa una', () {
+      final avisos = deUnServicio(
+        contratos: contratosDelServicio([
+          contrato(condicion: CondicionTemporalDeContrato.vencida),
+        ]),
+      );
+
+      // SE NIEGA «vigente desde» Y NO «desde» a secas: la frase dice «desde el cliente»
+      // para decir dónde se captura la renovación, y eso tiene que seguir ahí.
+      expect(
+        avisos.firstWhere((a) => a.clave == claveSinContratoVigente).mensaje,
+        allOf(
+          contains('opera sin contrato vigente.'),
+          isNot(contains('vigente desde')),
+        ),
+      );
+    });
+
+    test('«desde cuándo» es el fin del ÚLTIMO que lo cubrió, no el primero', () {
+      // Un servicio puede estar cubierto por varios consecutivos, y el orden de la lista
+      // no se promete: se compara por fecha.
+      final avisos = deUnServicio(
+        contratos: contratosDelServicio([
+          contrato(
+            condicion: CondicionTemporalDeContrato.vencida,
+            finEfectivo: primeroDeDiciembre,
+          ),
+          contrato(
+            condicion: CondicionTemporalDeContrato.terminada,
+            finEfectivo: DiaDeNegocio.deTexto('2025-01-31'),
+          ),
+        ]),
+      );
+
+      expect(
+        avisos.firstWhere((a) => a.clave == claveSinContratoVigente).mensaje,
+        allOf(contains('1/dic/2026'), isNot(contains('2025'))),
+      );
+    });
+
+    test('puede salir JUNTO al aviso del vencido, y son dos cosas distintas', () {
+      // Una habla de la vigencia del SERVICIO y la otra de su PAPEL, y las dos son ciertas
+      // a la vez: lo que no puede es que una tape a la otra.
+      final claves = clavesDe(
+        deUnServicio(
+          temporal: CondicionTemporal.vencida,
+          i: indicadores(personal: 4),
+          contratos: contratosDelServicio([
+            contrato(
+              condicion: CondicionTemporalDeContrato.vencida,
+              finEfectivo: primeroDeDiciembre,
+            ),
+          ]),
+        ),
+      );
+
+      expect(claves, containsAll([claveVencidoConPersonal, claveSinContratoVigente]));
+    });
+  });
 
   // =========================================================================
   // [D-104] · LO QUE SIGNIFICA DINERO O RIESGO VA EN LA CAJA, NO EN LETRA GRIS
@@ -569,6 +784,7 @@ void main() {
           estatus: null,
           condicionTemporal: null,
           indicadores: indicadores(personal: 3),
+          contratos: null,
         ),
         isEmpty,
       );

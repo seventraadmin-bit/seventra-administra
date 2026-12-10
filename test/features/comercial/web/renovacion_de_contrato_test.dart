@@ -96,12 +96,15 @@ void main() {
     int? total,
     int version = 0,
     String? inicio = '2026-01-01',
+    String? fin,
   }) => {
     'id': id,
     'commercialLineId': lineaId,
     'temporality': temporalidad,
     'startsOn': inicio,
-    'endsOn': null,
+    // ⚠️ **NULO POR OMISIÓN, O SEA «COBRA SIN FECHA DE FIN»**, que es el caso en que la
+    // línea sigue cobrando en el periodo nuevo. [D-109] es el contrario, y lo pide.
+    'endsOn': fin,
     'kind': 'personal',
     'positionId': '0193f0aa-0000-7000-8000-00000000aaaa',
     'shiftModalityId': '0193f0aa-0000-7000-8000-00000000bbbb',
@@ -129,6 +132,7 @@ void main() {
     int version = 0,
     bool conProgramada = false,
     bool sinCondicion = false,
+    String? cobraHasta,
   }) => RenglonDeRenovacion(
     linea: LineaComercial.deJson(unaLinea(id: lineaId, nombre: nombre)),
     vigente: sinCondicion
@@ -140,6 +144,7 @@ void main() {
               unitario: unitario,
               total: total,
               version: version,
+              fin: cobraHasta,
             ),
           ),
     tieneProgramada: conProgramada,
@@ -822,6 +827,464 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+  });
+
+  // =========================================================================
+  // [D-109] · LAS LÍNEAS QUE NO SIGUEN COBRANDO
+  // =========================================================================
+  //
+  // El contrato sucesor arranca el **1-ene-2027**, así que una condición que cobra hasta el
+  // **31-dic-2026** NO sigue cobrando en el periodo nuevo. Antes de esto no se enseñaba en
+  // ninguna parte: el contrato nuevo arrancaba sin ella **sin que nadie lo decidiera**.
+  //
+  // 🔑 **Y el caso del dueño es el que lo vuelve obligatorio**: sus aumentos entran en
+  // enero, así que si las condiciones de un contrato terminan el 31-dic, al renovar
+  // **todas** caen en «no siguen».
+  group('[D-109] las líneas que no siguen cobrando', () {
+    /// Un servicio cuyas DOS líneas dejan de cobrar el 31-dic-2026, el día antes de que
+    /// arranque el contrato nuevo.
+    List<ServicioParaRenovar> queNoSiguen() => [
+      (
+        id: servicioUno,
+        codigo: 'SRV-000001',
+        nombre: 'Sportium Satélite',
+        termino: const DiaDeNegocio(2026, 12, 31),
+        renglones: [
+          unRenglon(
+            lineaId: lineaGuardias,
+            nombre: 'Guardias intramuros',
+            cobraHasta: '2026-12-31',
+          ),
+          unRenglon(
+            lineaId: lineaSupervisor,
+            nombre: 'Supervisor',
+            unitario: 2000000,
+            version: 2,
+            cobraHasta: '2026-12-31',
+          ),
+        ],
+      ),
+    ];
+
+    Key laPregunta(String lineaId) => Key('renovacion-contrato-entra-$lineaId');
+
+    /// Contesta si una línea **entra o no** en la renovación.
+    ///
+    /// ⚠️ **Se toca el `DropdownButtonFormField`**, por lo mismo que en [decidir]: tocar el
+    /// conjunto cae en la etiqueta de arriba y no abre nada, sin fallar.
+    Future<void> contestarSiEntra(
+      WidgetTester tester,
+      String lineaId, {
+      required bool entra,
+    }) async {
+      final desplegable = find.descendant(
+        of: find.byKey(laPregunta(lineaId)),
+        matching: find.byWidgetPredicate((w) => w is DropdownButtonFormField),
+      );
+
+      await tester.ensureVisible(desplegable);
+      await tester.pumpAndSettle();
+      await tester.tap(desplegable);
+      await tester.pumpAndSettle();
+
+      await tester
+          .tap(
+            find
+                .text(
+                  entra ? 'Sí entra en la renovación' : 'No entra: baja al término',
+                )
+                .last,
+          )
+          .then((_) => tester.pumpAndSettle());
+    }
+
+    testWidgets('se enseñan ABAJO DE LA PREGUNTA, con su fecha y SIN contestar', (
+      tester,
+    ) async {
+      final api = await apiQueResponde((p) => http.Response('{}', 500));
+
+      await abrir(tester, api: api, servicios: queNoSiguen());
+
+      // 🔑 **ABAJO DE LA PREGUNTA Y NO EN EL PASO DE LOS PRECIOS**, que es la mitad que
+      // importa: con «no hubo ajuste» ese paso se salta, así que puestas allí no se verían
+      // nunca y el defecto seguiría igual con otra forma.
+      expect(find.byKey(laPregunta(lineaGuardias)), findsOneWidget);
+      expect(find.byKey(laPregunta(lineaSupervisor)), findsOneWidget);
+
+      expect(
+        find.textContaining('2 líneas dejan de cobrar antes de que empiece'),
+        findsOneWidget,
+      );
+
+      // 🚫 **NINGUNA NACE CONTESTADA** —decisión del dueño del 10-dic-2026—: el hueco dice
+      // que falta, en vez de traer «no entra» de fábrica.
+      expect(find.text('Falta contestar'), findsNWidgets(2));
+
+      // CADA UNA DICE HASTA CUÁNDO COBRA Y CUÁNTO: sin eso, contestar sería firmar a ciegas.
+      expect(
+        find.textContaining('Cobra hasta el 31/dic/2026'),
+        findsNWidgets(2),
+      );
+    });
+
+    testWidgets('mientras falte una respuesta, «Renovar» NO se puede pulsar y las nombra', (
+      tester,
+    ) async {
+      final api = await apiQueResponde((p) => http.Response('{}', 500));
+
+      await abrir(tester, api: api, servicios: queNoSiguen());
+
+      // Se contesta UNA de las dos: la otra sigue faltando.
+      await contestarSiEntra(tester, lineaGuardias, entra: false);
+
+      await contestar(tester, huboAjuste: false);
+
+      final confirmar = tester.widget<FilledButton>(
+        find.byKey(const Key('renovacion-contrato-confirmar')),
+      );
+
+      // DESHABILITADO Y NO ESCONDIDO: quien llegó hasta aquí tiene que ver el botón y leer
+      // por qué no puede pulsarlo.
+      expect(confirmar.onPressed, isNull);
+
+      // 🔑 **Y DICE CUÁLES FALTAN, con su servicio y su línea**: «falta algo» sin nombrarlo
+      // obliga a recorrer la pantalla buscando el hueco.
+      expect(
+        find.textContaining('Falta decir si estas líneas entran en la renovación'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Sportium Satélite · Supervisor'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('con «No entra» en las dos, la petición las manda DE BAJA y no las omite', (
+      tester,
+    ) async {
+      final cuerpos = <String>[];
+
+      final api = await apiQueResponde((p) {
+        if (p.method == 'POST' && p.url.path.endsWith('/renew')) {
+          cuerpos.add((p as http.Request).body);
+          return http.Response(jsonEncode(laRenovacion()), 200);
+        }
+
+        return http.Response('{}', 404);
+      });
+
+      await abrir(tester, api: api, servicios: queNoSiguen());
+
+      await contestarSiEntra(tester, lineaGuardias, entra: false);
+      await contestarSiEntra(tester, lineaSupervisor, entra: false);
+
+      await contestar(tester, huboAjuste: false);
+
+      await tester.tap(find.byKey(const Key('renovacion-contrato-confirmar')));
+      await tester.pumpAndSettle();
+
+      final enviado = jsonDecode(cuerpos.single) as Map<String, dynamic>;
+      final servicios = enviado['services'] as List<dynamic>;
+      final precios =
+          (servicios.single as Map<String, dynamic>)['prices'] as List<dynamic>;
+
+      // 🚫 **LAS DOS VIAJAN**, y ésa es la mitad que el motor exige: una línea que cobra hoy
+      // y no viene en la petición responde 400 nombrándola.
+      expect(precios, hasLength(2));
+
+      for (final p in precios.cast<Map<String, dynamic>>()) {
+        // Y VIAJAN COMO BAJA AL TÉRMINO, que es una DECISIÓN y no una omisión: el motor
+        // retira la línea y **no alarga** su condición, porque ya terminaba antes.
+        expect(p['terminate'], isTrue);
+
+        // ⚠️ **EL PRECIO NO VIAJA CON LA BAJA**, y la clave no está puesta en nulo: no
+        // está. Un cero o un nulo se leerían como «gratis» en vez de «no hay condición».
+        expect(p.containsKey('unitPriceMinor'), isFalse);
+        expect(p.containsKey('monthlyTotalMinor'), isFalse);
+      }
+    });
+
+    testWidgets('marcada, PIDE SU PRECIO como las demás y lo manda', (
+      tester,
+    ) async {
+      final cuerpos = <String>[];
+
+      final api = await apiQueResponde((p) {
+        if (p.method == 'POST' && p.url.path.endsWith('/renew')) {
+          cuerpos.add((p as http.Request).body);
+          return http.Response(jsonEncode(laRenovacion()), 200);
+        }
+
+        return http.Response('{}', 404);
+      });
+
+      await abrir(tester, api: api, servicios: queNoSiguen());
+
+      await contestarSiEntra(tester, lineaGuardias, entra: true);
+      await contestarSiEntra(tester, lineaSupervisor, entra: false);
+
+      await contestar(tester, huboAjuste: true);
+
+      // ENTRA EN LA CAPTURA, y dice por qué está ahí si su condición ya había terminado.
+      expect(
+        find.textContaining('Entra en la renovación: cobraba hasta el 31/dic/2026.'),
+        findsOneWidget,
+      );
+
+      await decidir(tester, lineaGuardias, DecisionDeRenovacion.precioNuevo);
+      await tester.enterText(
+        find.byKey(const Key('renovacion-contrato-precio-$lineaGuardias')),
+        '1800.00',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('renovacion-contrato-siguiente')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('renovacion-contrato-confirmar')));
+      await tester.pumpAndSettle();
+
+      final enviado = jsonDecode(cuerpos.single) as Map<String, dynamic>;
+      final precios =
+          ((enviado['services'] as List<dynamic>).single
+                  as Map<String, dynamic>)['prices']
+              as List<dynamic>;
+
+      final marcada = precios.cast<Map<String, dynamic>>().firstWhere(
+        (p) => p['lineId'] == lineaGuardias,
+      );
+
+      // `terminate` SÓLO VIAJA CUANDO ES BAJA, así que aquí **no está**.
+      expect(marcada.containsKey('terminate'), isFalse);
+      expect(marcada['unitPriceMinor'], 180000);
+
+      // Y LA QUE SE CONTESTÓ «NO ENTRA» SIGUE YÉNDOSE DE BAJA: una respuesta no arrastra a
+      // la otra línea.
+      final laOtra = precios.cast<Map<String, dynamic>>().firstWhere(
+        (p) => p['lineId'] == lineaSupervisor,
+      );
+
+      expect(laOtra['terminate'], isTrue);
+    });
+
+    testWidgets('a una que entró NO se le ofrece «dar de baja» en el desplegable', (
+      tester,
+    ) async {
+      // 🚫 **Contestar «No entra» ES darla de baja**, y dos controles para la misma decisión
+      // son dos sitios donde puede quedar dicha al revés.
+      final api = await apiQueResponde((p) => http.Response('{}', 500));
+
+      await abrir(tester, api: api, servicios: queNoSiguen());
+
+      await contestarSiEntra(tester, lineaGuardias, entra: true);
+      await contestarSiEntra(tester, lineaSupervisor, entra: false);
+
+      await contestar(tester, huboAjuste: true);
+
+      final desplegable = find.descendant(
+        of: find.byKey(
+          const Key('renovacion-contrato-decision-$lineaGuardias'),
+        ),
+        matching: find.byWidgetPredicate((w) => w is DropdownButtonFormField),
+      );
+
+      await tester.ensureVisible(desplegable);
+      await tester.pumpAndSettle();
+      await tester.tap(desplegable);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(DecisionDeRenovacion.darDeBaja.enPantalla),
+        findsNothing,
+      );
+
+      // Y LAS DOS QUE SÍ: mismo precio y precio nuevo.
+      expect(find.text(DecisionDeRenovacion.mismoPrecio.enPantalla), findsWidgets);
+      expect(find.text(DecisionDeRenovacion.precioNuevo.enPantalla), findsWidgets);
+    });
+
+    testWidgets('con TODAS en «No entra» lo dice: no pone ningún precio', (
+      tester,
+    ) async {
+      // ⚠️ **ES EL CASO QUE EL DUEÑO NOMBRÓ:** la pantalla funcionaría y no haría nada. No
+      // se bloquea —retirar las líneas y acortar el anterior es legítimo—, pero no puede
+      // ser invisible.
+      final api = await apiQueResponde((p) => http.Response('{}', 500));
+
+      await abrir(tester, api: api, servicios: queNoSiguen());
+
+      // 🔑 **CON RESPUESTAS A MEDIAS ESTE AVISO CALLA**, y lo que se dice es que falta
+      // contestar: con las dos cosas a la vez, la pantalla pediría dos cosas distintas.
+      expect(
+        find.textContaining('esta renovación no pone ningún precio nuevo'),
+        findsNothing,
+      );
+
+      await contestarSiEntra(tester, lineaGuardias, entra: false);
+      await contestarSiEntra(tester, lineaSupervisor, entra: false);
+
+      expect(
+        find.textContaining('esta renovación no pone ningún precio nuevo'),
+        findsOneWidget,
+      );
+
+      // Y AL CONTESTAR «SÍ ENTRA» EN UNA, EL AVISO SE VA: ya hay un precio que poner.
+      await contestarSiEntra(tester, lineaGuardias, entra: true);
+
+      expect(
+        find.textContaining('esta renovación no pone ningún precio nuevo'),
+        findsNothing,
+      );
+    });
+
+    testWidgets('el resumen distingue las DOS bajas, porque no son lo mismo', (
+      tester,
+    ) async {
+      final api = await apiQueResponde((p) => http.Response('{}', 500));
+
+      // Un servicio con una línea que sigue cobrando y otra que no.
+      await abrir(
+        tester,
+        api: api,
+        servicios: [
+          (
+            id: servicioUno,
+            codigo: 'SRV-000001',
+            nombre: 'Sportium Satélite',
+            termino: const DiaDeNegocio(2026, 12, 31),
+            renglones: [
+              unRenglon(lineaId: lineaGuardias, nombre: 'Guardias intramuros'),
+              unRenglon(
+                lineaId: lineaSupervisor,
+                nombre: 'Supervisor',
+                unitario: 2000000,
+                version: 2,
+                cobraHasta: '2026-12-31',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      // LA QUE NO SIGUE, contestada «No entra».
+      await contestarSiEntra(tester, lineaSupervisor, entra: false);
+
+      await contestar(tester, huboAjuste: true);
+
+      // LA QUE SIGUE, dada de baja a mano.
+      await decidir(tester, lineaGuardias, DecisionDeRenovacion.darDeBaja);
+
+      await tester.tap(find.byKey(const Key('renovacion-contrato-siguiente')));
+      await tester.pumpAndSettle();
+
+      // 🚫 **DOS FRASES, PORQUE NO LE PASA LO MISMO A LA CONDICIÓN:** la elegida se cierra
+      // el día anterior al periodo nuevo; la que no entró se queda con su propio término.
+      expect(
+        find.textContaining(
+          'Guardias intramuros: se da de baja con el periodo nuevo',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          'Supervisor: no entra en la renovación. Cobra hasta el 31/dic/2026',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('contestar «No entra» OLVIDA el precio que se le había puesto', (
+      tester,
+    ) async {
+      final api = await apiQueResponde((p) => http.Response('{}', 500));
+
+      await abrir(tester, api: api, servicios: queNoSiguen());
+
+      await contestarSiEntra(tester, lineaGuardias, entra: true);
+      await contestarSiEntra(tester, lineaSupervisor, entra: false);
+
+      await contestar(tester, huboAjuste: true);
+
+      await decidir(tester, lineaGuardias, DecisionDeRenovacion.precioNuevo);
+      await tester.enterText(
+        find.byKey(const Key('renovacion-contrato-precio-$lineaGuardias')),
+        '9999.00',
+      );
+      await tester.pumpAndSettle();
+
+      // Atrás, contestar «No entra» y volver a «Sí entra»: lo decidido sobre ella se
+      // olvida, porque la decisión que vale es la última que se tomó viéndola.
+      await tester.tap(find.text('Atrás'));
+      await tester.pumpAndSettle();
+
+      await contestarSiEntra(tester, lineaGuardias, entra: false);
+      await contestarSiEntra(tester, lineaGuardias, entra: true);
+
+      await tester.tap(find.byKey(const Key('renovacion-contrato-siguiente')));
+      await tester.pumpAndSettle();
+
+      // SE OLVIDA LA DECISIÓN Y EL PRECIO: vuelve a «Mismo precio», así que el campo ni
+      // aparece. Dejar el 9 999 escrito lo reviviría si alguien volviera a decir «sí» sin
+      // mirar.
+      expect(
+        find.byKey(const Key('renovacion-contrato-precio-$lineaGuardias')),
+        findsNothing,
+      );
+
+      // Y AL PEDIR PRECIO OTRA VEZ, NACE CON EL DE HOY y no con el que se tecleó antes.
+      await decidir(tester, lineaGuardias, DecisionDeRenovacion.precioNuevo);
+
+      // SIN CENTAVOS, igual que al abrir: `textoDeMenores` no escribe «.00».
+      expect(precioEnPantalla(tester, lineaGuardias), '15000');
+    });
+
+    group('la regla, sin pantalla', () {
+      final arranque = DiaDeNegocio.deTexto('2027-01-01')!;
+
+      CondicionComercial condicionQueTerminaEl(String? fin) =>
+          CondicionComercial.deJson(
+            unaCondicion(id: 'c1', lineaId: lineaGuardias, fin: fin),
+          );
+
+      test('sin término SIGUE cobrando', () {
+        expect(
+          sigueCobrandoEnElPeriodoNuevo(condicionQueTerminaEl(null), arranque),
+          isTrue,
+        );
+      });
+
+      test('terminando EL DÍA ANTES del arranque, NO sigue', () {
+        expect(
+          sigueCobrandoEnElPeriodoNuevo(
+            condicionQueTerminaEl('2026-12-31'),
+            arranque,
+          ),
+          isFalse,
+        );
+      });
+
+      test('terminando EL MISMO DÍA del arranque, SÍ sigue', () {
+        // 🔑 **LA FRONTERA ES LA DEL MOTOR, no una parecida:** `CerrarSiHaceFalta` cierra la
+        // condición vigente sólo si su término cae en el periodo nuevo o después, así que
+        // una que termina ese mismo día **alcanza** el periodo y se cierra el día anterior.
+        expect(
+          sigueCobrandoEnElPeriodoNuevo(
+            condicionQueTerminaEl('2027-01-01'),
+            arranque,
+          ),
+          isTrue,
+        );
+      });
+
+      test('SIN FECHA DE ARRANQUE no hay pregunta que hacer: sigue', () {
+        // ⚠️ Un borrador puede no tener inicio. Darla por «no sigue» sin saber la fecha la
+        // retiraría sin que nadie lo decidiera, que es el defecto de [D-109].
+        expect(
+          sigueCobrandoEnElPeriodoNuevo(condicionQueTerminaEl('2026-12-31'), null),
+          isTrue,
+        );
+      });
     });
   });
 }

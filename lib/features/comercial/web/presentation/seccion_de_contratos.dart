@@ -12,6 +12,7 @@ import '../datos/contratos_repositorio_http.dart';
 import '../datos/servicios_repositorio_http.dart';
 import '../modelos/contrato.dart';
 import '../modelos/servicio.dart';
+import 'aviso_de_la_fecha_limite.dart';
 import 'detalle_de_contrato.dart';
 import 'dialogo_de_renovacion_de_contrato.dart';
 import 'insignia_de_contrato.dart';
@@ -662,11 +663,18 @@ class _Fila extends StatelessWidget {
           ),
           // LA FECHA LÍMITE PARA AVISAR, que es la cláusula del papel y no una invención de
           // la pantalla: sale de `notice_days` y la calcula el servidor.
-          if (contrato.fechaDeAviso case final aviso?)
-            Text(
-              'Hay que avisar antes del ${fechaDeNegocioCorta(aviso)}.',
-              style: AppTypography.caption.copyWith(color: colors.textMuted),
-            ),
+          //
+          // 🔑 **Y DESDE LOS QUINCE DÍAS AVISA, decisión (d):** antes esta frase se veía
+          // siempre en gris, o sea que la fecha estaba y **no avisaba nunca**. El tono y el
+          // texto los decide `avisoDeLaFechaLimite`, que es también quien calla cuando ya
+          // hay sucesor.
+          if (avisoDeLaFechaLimite(
+            fechaDeAviso: contrato.fechaDeAviso,
+            condicion: contrato.condicionTemporal,
+            folioDelSucesor: contrato.folioDelSucesor,
+            hoy: hoy,
+          ) case final aviso?)
+            aviso.enPantalla(context),
         ],
       ),
     );

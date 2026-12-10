@@ -335,6 +335,62 @@ void main() {
       expect(find.text('Último día efectivo'), findsNothing);
       expect(find.text('No tiene convenios.'), findsOneWidget);
     });
+
+    // =====================================================================
+    // 2.11 · LA FECHA LÍMITE PARA AVISAR, cableada en la cabecera
+    // =====================================================================
+    //
+    // ⚠️ **CABLEADO:** los tramos y sus tonos los fija
+    // `aviso_de_la_fecha_limite_test.dart`. Aquí se mide que el expediente lo llame — y que
+    // el **dato** de «El papel» siga estando, porque son dos cosas: uno es el campo que se
+    // consulta y el otro es en qué estado está hoy este contrato.
+
+    testWidgets('el dato del plazo y el AVISO con su urgencia son dos cosas', (
+      tester,
+    ) async {
+      final api = await apiQueResponde(responderCon());
+
+      await abrir(
+        tester,
+        api: api,
+        // Hoy es el 9-dic-2026 y la fecha de aviso, el 19: diez días, dentro del escalón
+        // más corto.
+        contrato: Contrato.deJson({
+          ...unContrato(),
+          'noticeDate': '2026-12-19',
+        }),
+      );
+
+      // EL CAMPO, con su plazo y su fecha derivada.
+      expect(find.text('Plazo de aviso pactado'), findsOneWidget);
+      expect(find.text('30 días, hasta el 19/dic/2026'), findsOneWidget);
+
+      // Y EL AVISO, arriba y con urgencia.
+      expect(
+        find.text('Quedan 10 días para avisar, hasta el 19/dic/2026.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('con la fecha PASADA el expediente lo dice en el estado más urgente', (
+      tester,
+    ) async {
+      final api = await apiQueResponde(responderCon());
+
+      await abrir(
+        tester,
+        api: api,
+        contrato: Contrato.deJson({
+          ...unContrato(),
+          'noticeDate': '2026-11-01',
+        }),
+      );
+
+      expect(
+        find.text('Se pasó la fecha para avisar: era el 1/nov/2026.'),
+        findsOneWidget,
+      );
+    });
   });
 
   group('la cadena del papel', () {

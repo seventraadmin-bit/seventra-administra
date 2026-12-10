@@ -22,6 +22,32 @@ import '../modelos/condicion_comercial.dart';
 bool elTerminoYaPaso(DiaDeNegocio? termino, DiaDeNegocio hoy) =>
     termino != null && termino.diasDesde(hoy) < 0;
 
+/// **¿ESTA CONDICIÓN SIGUE COBRANDO EN EL PERIODO NUEVO?** De aquí sale la separación que
+/// pidió el dueño el 2-dic-2026 al contestar Q5, y que [D-109] convirtió en obligatoria.
+///
+/// 🔑 **LA FRONTERA ES LA MISMA QUE USA EL MOTOR, y no una parecida.** `CerrarSiHaceFalta`
+/// cierra la condición vigente el día anterior al periodo nuevo **sólo si** su término es
+/// nulo o **cae en el periodo nuevo o después**; una que ya terminó antes **no se toca**,
+/// porque moverla la alargaría. Así que «sigue cobrando» es exactamente
+/// `termino == null || termino >= arranque`, y las dos mitades —la pantalla y el motor—
+/// parten las líneas por el mismo sitio.
+///
+/// ⚠️ **[arranque] NULO: no hay pregunta que hacer.** Un borrador puede no tener fecha de
+/// inicio, y sin ella no se sabe cuándo empieza el periodo nuevo. Entonces se contesta que
+/// **sí sigue**, que es lo que ya hacía la pantalla antes de existir esta regla: dar la línea
+/// por «no sigue» sin saber la fecha la retiraría sin que nadie lo decidiera, que es
+/// justamente el defecto de [D-109].
+bool sigueCobrandoEnElPeriodoNuevo(
+  CondicionComercial vigente,
+  DiaDeNegocio? arranque,
+) {
+  if (arranque == null) return true;
+
+  final termino = vigente.termino;
+
+  return termino == null || termino.diasDesde(arranque) >= 0;
+}
+
 /// Una línea del servicio con la condición de la que se parte, tal como entra a renovar.
 class RenglonDeRenovacion {
   const RenglonDeRenovacion({

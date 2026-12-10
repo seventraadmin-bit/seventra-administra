@@ -27,7 +27,9 @@
 /// de verdad las enseñe.
 library;
 
+import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
+import '../modelos/contrato.dart';
 import '../modelos/servicio.dart';
 
 /// Un aviso de la ficha: **qué se dice, y con qué llave se encuentra**.
@@ -61,6 +63,74 @@ const claveFaltanPlazas = 'faltan_plazas';
 
 /// La llave del aviso de **gente trabajando sin turno registrado** ([D-104]).
 const claveSinTurnoConGente = 'sin_turno_con_gente';
+
+/// La llave del aviso de **operar sin contrato vigente** (decisiones **2.5** y **(b)** del
+/// dueño, 2-dic-2026).
+const claveSinContratoVigente = 'sin_contrato_vigente';
+
+/// **Lo que la ficha sabe de los CONTRATOS de este servicio**, ya destilado.
+///
+/// 🔑 **Se destila fuera de la función de avisos a propósito:** la lista de contratos es una
+/// lectura más —`GET /contracts?serviceId=…`— y la pregunta «¿opera sin papel?» tiene que
+/// poder probarse sin montar contratos de mentira. Lo calcula [contratosDelServicio].
+typedef ContratosDelServicio = ({
+  /// ¿Hay **uno vigente hoy**? Entonces no hay nada que decir.
+  bool algunoVigente,
+
+  /// ¿Hubo **alguno en vigor** alguna vez —vencido o terminado—? Es la mitad **«hubo
+  /// contrato»** de la decisión (b): sin ella, **todo servicio sin papel avisaría**, y el
+  /// dueño decidió lo contrario en 2.3 —cliente y servicio pueden existir sin contrato, y
+  /// entonces **silencio**—.
+  bool huboAlgunoEnVigor,
+
+  /// **Desde cuándo opera sin papel**: el último día del último contrato que lo cubrió.
+  /// ⚠️ Nulo si ninguno tenía fecha, y entonces la frase sale **sin fecha** en vez de
+  /// inventar una.
+  DiaDeNegocio? sinContratoDesde,
+});
+
+/// **Destila los contratos de un servicio** en lo que la ficha necesita.
+///
+/// 🚫 **UN BORRADOR NO ES UN CONTRATO, y uno PRÓXIMO tampoco apaga el aviso.** Un borrador no
+/// estuvo nunca en vigor —así que no cuenta como «hubo contrato»— y uno que empieza el mes que
+/// viene **no cubre hoy**: el servicio **está operando** sin papel ahora, que es justo lo que
+/// el aviso dice. Apagarlo por una captura futura escondería el hueco que el dueño quiere ver.
+ContratosDelServicio contratosDelServicio(List<Contrato> contratos) {
+  var algunoVigente = false;
+  var huboAlgunoEnVigor = false;
+  DiaDeNegocio? desde;
+
+  for (final c in contratos) {
+    // 🚫 **NO SE MIRAN DOS EJES.** `condicionTemporal` ya trae `terminated` como un valor
+    // suyo, así que aquí no hace falta cruzarla con el estatus — que es la trampa que la
+    // insignia de un servicio tuvo que resolver.
+    switch (c.condicionTemporal) {
+      case CondicionTemporalDeContrato.vigente:
+        algunoVigente = true;
+      case CondicionTemporalDeContrato.vencida:
+      case CondicionTemporalDeContrato.terminada:
+        huboAlgunoEnVigor = true;
+
+        // EL MÁS RECIENTE MANDA: un servicio pudo estar cubierto por varios consecutivos, y
+        // «desde cuándo» es el final del último que lo cubrió.
+        if (c.finEfectivo case final fin?) {
+          if (desde == null || fin.diasDesde(desde) > 0) desde = fin;
+        }
+      case CondicionTemporalDeContrato.borrador:
+      case CondicionTemporalDeContrato.proxima:
+      // 🚫 SIN COMODÍN: un miembro nuevo de la enumeración tiene que romper aquí, no caer
+      // en una rama que lo ignore en silencio.
+      case null:
+        break;
+    }
+  }
+
+  return (
+    algunoVigente: algunoVigente,
+    huboAlgunoEnVigor: huboAlgunoEnVigor,
+    sinContratoDesde: desde,
+  );
+}
 
 /// **Los avisos de esta ficha, en el orden en que se leen.** Vacía si no hay nada que decir.
 ///
@@ -101,10 +171,30 @@ const claveSinTurnoConGente = 'sin_turno_con_gente';
 ///
 /// [indicadores] **nulo** significa que no se pudieron leer, y entonces **no se afirma nada
 /// sobre el dinero**: decir «no cobra nada» con los indicadores caídos sería inventar.
+///
+/// ## El aviso de operar **sin contrato vigente** (decisiones 2.5 y (b))
+///
+/// 🔑 **Un contrato vencido sin renovar NO detiene el servicio** —decisión del dueño del
+/// 2-dic-2026—, y ahí está el problema que este aviso resuelve: el servicio sigue operando,
+/// sigue cobrando y sigue teniendo gente, y **nada en la pantalla decía que el papel se
+/// acabó**. Es el caso **Sportium**: venció el 1-dic-2026 y nadie sabe qué pasa en enero.
+///
+/// Las tres mitades de la decisión **(b)**, y ninguna sobra:
+///
+/// | | Por qué |
+/// |---|---|
+/// | **hubo contrato** | sin ella, un servicio que nunca tuvo papel avisaría — y 2.3 dice que eso es legítimo y va en **silencio** |
+/// | **venció o se terminó** | un contrato **terminado** avisa igual que uno vencido: en los dos casos se opera sin papel |
+/// | **el servicio sigue activo** | en uno terminado no hay nada que renovar, y el aviso mandaría a decidir sobre algo que paró |
+///
+/// ⚠️ **[contratos] nulo = no se pudieron leer**, y entonces **no se afirma nada**: decir
+/// «opera sin contrato» porque una lectura falló sería inventar, igual que con los
+/// indicadores.
 List<AvisoDeLaFicha> avisosDeLaFichaDelServicio({
   required EstatusDeServicio? estatus,
   required CondicionTemporal? condicionTemporal,
   required IndicadoresDeServicio? indicadores,
+  required ContratosDelServicio? contratos,
 }) {
   final avisos = <AvisoDeLaFicha>[];
 
@@ -156,6 +246,34 @@ List<AvisoDeLaFicha> avisosDeLaFichaDelServicio({
         ),
       );
     }
+  }
+
+  // ===================================================================
+  // OPERAR SIN CONTRATO VIGENTE (decisiones 2.5 y (b), 2-dic-2026)
+  // ===================================================================
+  //
+  // ⚠️ **PUEDE SALIR JUNTO AL AVISO DEL VENCIDO, y las dos frases son ciertas y distintas:**
+  // una habla de **la vigencia del servicio** y la otra de **su papel**, y un servicio puede
+  // tener la suya corriendo con el contrato caído. Lo que no puede es que una tape a la otra.
+  if (estatus == EstatusDeServicio.activo &&
+      contratos != null &&
+      contratos.huboAlgunoEnVigor &&
+      !contratos.algunoVigente) {
+    final desde = contratos.sinContratoDesde;
+
+    avisos.add(
+      AvisoDeLaFicha(
+        clave: claveSinContratoVigente,
+        // QUÉ PASA, DESDE CUÁNDO Y QUÉ HACER. Y **no regaña**: operar sin contrato firmado
+        // es una situación real de esta casa, no un error de captura.
+        mensaje: desde == null
+            ? 'Este servicio opera sin contrato vigente. Captura su renovación desde el '
+                  'cliente, o déjalo así a propósito.'
+            : 'Este servicio opera sin contrato vigente desde el '
+                  '${fechaDeNegocioCorta(desde)}. Captura su renovación desde el cliente, '
+                  'o déjalo así a propósito.',
+      ),
+    );
   }
 
   // ===================================================================
