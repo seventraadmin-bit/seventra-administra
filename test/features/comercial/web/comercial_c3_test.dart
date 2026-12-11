@@ -1984,15 +1984,27 @@ void main() {
     });
   });
 
-  group('el periodo del turno lo decide la modalidad', () {
-    testWidgets('12 × 12 pide Diurno/Nocturno y 24 × 24 no', (tester) async {
+  // =========================================================================
+  // H4 · EL PERIODO SE DERIVA DE LA HORA DE ENTRADA, y ya no se pregunta
+  // =========================================================================
+  //
+  // 🚫 **Decisión del dueño del 10-dic-2026, de su ronda en el ensayo:** la pantalla pedía
+  // «Hora de entrada del turno de DÍA» **y** el periodo, y **rechazó las 21:00** cuando él
+  // capturaba un 12 × 12 nocturno. «Que escriba el horario y calcule el resto.»
+  //
+  // ⚠️ **La regla pura vive en `plaza_del_turno_test.dart`**, con sus bordes y su ida y
+  // vuelta. Lo que se mide aquí es **la pantalla**: que el desplegable ya no exista, que el
+  // campo enseñe la hora que se escribió y que la ayuda diga qué plaza salió.
+  group('el periodo del turno se deriva de la hora', () {
+    testWidgets('🚫 ya NO hay desplegable de periodo, en ninguna modalidad', (
+      tester,
+    ) async {
       final (api, _) = await cliente(condiciones: [vigente]);
       await montar(tester, api: api);
       await abrirCorreccion(tester);
 
-      // La condición llega con 24 × 24, que ROTA y cubre el día completo: el periodo no
-      // significaría nada, así que su desplegable no existe.
-      expect(find.byKey(clavesDeCondicion.periodo), findsNothing);
+      // La condición llega con 24 × 24, que ROTA y cubre el día completo.
+      expect(find.text('Periodo del turno'), findsNothing);
 
       // Y su explicación, con la cuenta de personas, se lee al elegir el turno. ⚠️ Es la
       // mitad del trabajo de C3 en esta pantalla: ese número es el que de verdad se usa al
@@ -2006,61 +2018,82 @@ void main() {
       await tester.tap(find.text('12 × 12 corrido').last);
       await tester.pumpAndSettle();
 
-      // 12 × 12 NO rota: la plaza es de día o de noche, y se cobra distinto.
-      expect(find.byKey(clavesDeCondicion.periodo), findsOneWidget);
+      // 🔑 **Y CON 12 × 12 TAMPOCO**, que es el cambio: antes aquí aparecía el desplegable
+      // y había que marcar «Diurno» o «Nocturno» a mano, que es lo que se contradecía con
+      // la hora.
+      expect(find.text('Periodo del turno'), findsNothing);
+      expect(find.textContaining('la plaza es de día o de noche'), findsNothing);
+    });
+
+    testWidgets('una plaza DIURNA enseña su hora y dice que es la de día', (
+      tester,
+    ) async {
+      final (api, _) = await cliente(
+        condiciones: [
+          {
+            ...vigente,
+            'shiftModalityId': modalidad12Rotativa,
+            'shiftPeriod': 'diurno',
+            'shiftChangeMinute': 480,
+            'schedules': const <Object?>[],
+          },
+        ],
+      );
+
+      await montar(tester, api: api);
+      await abrirCorreccion(tester);
+
+      // EL CAMPO SE LLAMA «HORA DE ENTRADA», sin apellido: ya no hace falta decir de qué
+      // plaza es, porque es la de ésta.
+      expect(find.text('Hora de entrada'), findsOneWidget);
+      expect(find.text('Hora de entrada del turno de día'), findsNothing);
+      expect(find.text('Hora de cambio de turno'), findsNothing);
+
+      // Y LA AYUDA DICE QUÉ SALIÓ, en una frase en vez de dos plazas que comparar.
       expect(
-        find.textContaining('la plaza es de día o de noche'),
+        find.textContaining('Es la plaza de DÍA: 08:00 a 20:00'),
         findsOneWidget,
       );
     });
 
-    testWidgets(
-      'con periodo, la hora es la del turno de DÍA y la ayuda enseña las dos plazas',
-      (tester) async {
-        // 🚫 **ESTO SE CONTRADECÍA, y el dueño lo vio el 19-nov-2026:** capturó un 12×12
-        // Diurno con hora 20:00 y la ayuda dijo «esta plaza va de 20:00 a 08:00» —noche en
-        // una plaza de día—. No era un error de cálculo: el campo se llamaba «Hora de
-        // cambio de turno» y **no decía de qué plaza era la hora**, y en un 12×12 el cambio
-        // ocurre dos veces al día, así que el nombre admitía las dos lecturas.
-        final (api, _) = await cliente(
-          condiciones: [
-            {
-              ...vigente,
-              'shiftModalityId': modalidad12Rotativa,
-              'shiftPeriod': 'diurno',
-              'shiftChangeMinute': 480,
-              'schedules': const <Object?>[],
-            },
-          ],
-        );
-
-        await montar(tester, api: api);
-        await abrirCorreccion(tester);
-
-        // EL NOMBRE DICE DE QUÉ PLAZA ES LA HORA, y el viejo no está.
-        expect(find.text('Hora de entrada del turno de día'), findsOneWidget);
-        expect(find.text('Hora de cambio de turno'), findsNothing);
-
-        // Y LA AYUDA ENSEÑA LAS DOS PLAZAS, más cuál es la de esta condición: con 08:00 de
-        // entrada, día 08:00–20:00 y noche 20:00–08:00.
-        expect(find.textContaining('Día 08:00 a 20:00'), findsOneWidget);
-        expect(find.textContaining('Noche 20:00 a 08:00'), findsOneWidget);
-        expect(
-          find.textContaining('Esta plaza es la de DÍA'),
-          findsOneWidget,
-        );
-      },
-    );
-
-    testWidgets('🚫 la entrada del turno de día va entre las 05:00 y las 11:00', (
+    testWidgets('🔑 una plaza NOCTURNA enseña LA HORA QUE SE ESCRIBIÓ, no la guardada', (
       tester,
     ) async {
-      // **REGLA NUEVA DEL DUEÑO, 19-nov-2026**, de su prueba de cierre: un 12×12 con
-      // descanso **Diurno** aceptó entrada a las **20:00** y la tarjeta leyó «de 20:00 a
-      // 08:00» — una plaza de noche llamada de día. La hora guardada es SIEMPRE la del
-      // turno de día, así que fuera de esa ventana describe otra cosa.
+      // 🚫 **ES LA MITAD QUE HACE QUE EL ARREGLO NO MIENTA.** Lo guardado es la entrada del
+      // turno de DÍA —09:00—, y quien capturó esta plaza escribió **21:00**. Enseñar lo
+      // guardado tal cual pondría en el campo una hora que nadie escribió, y corregir el
+      // precio movería el horario sin que nadie lo pidiera.
+      final (api, _) = await cliente(
+        condiciones: [
+          {
+            ...vigente,
+            'shiftModalityId': modalidad12Rotativa,
+            'shiftPeriod': 'nocturno',
+            'shiftChangeMinute': 540,
+            'schedules': const <Object?>[],
+          },
+        ],
+      );
+
+      await montar(tester, api: api);
+      await abrirCorreccion(tester);
+
+      expect(
+        find.textContaining('Es la plaza de NOCHE: 21:00 a 09:00'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('cruza la medianoche'), findsOneWidget);
+    });
+
+    testWidgets('🚫 una hora que no es de NINGUNA plaza se rechaza sin viajar', (
+      tester,
+    ) async {
+      // ⚠️ **LO QUE SE CONSERVA DEL 19-nov:** una hora fuera de las dos ventanas describe
+      // una plaza que no existe. Con 14:00, la de día entraría a las 02:00 y las 14:00
+      // tampoco están dentro.
       //
-      // Aquí se carga una condición con 20:00 —el caso real— y se intenta guardar.
+      // 🔑 **Y LO QUE CAMBIA:** las 20:00 **ya no se rechazan** —son la plaza de noche—,
+      // que es exactamente el defecto H4.
       var patches = 0;
 
       final (api, _) = await cliente(
@@ -2069,7 +2102,7 @@ void main() {
             ...vigente,
             'shiftModalityId': modalidad12Rotativa,
             'shiftPeriod': 'diurno',
-            'shiftChangeMinute': 1200,
+            'shiftChangeMinute': 840,
             'schedules': const <Object?>[],
           },
         ],
@@ -2093,8 +2126,19 @@ void main() {
       await tester.tap(find.byKey(clavesDeCondicion.guardar));
       await tester.pumpAndSettle();
 
+      // Y EL MENSAJE NOMBRA LAS DOS VENTANAS, no una: decir sólo la del día es lo que hizo
+      // que él escribiera la hora de la noche y se la rechazaran.
       expect(
-        find.textContaining('entre las 05:00 y las 11:00'),
+        find.textContaining('no es de ninguna de las dos plazas'),
+        findsWidgets,
+      );
+      expect(find.textContaining('entre las 17:00 y las 23:00'), findsWidgets);
+
+      // 🔑 **Y MANDA A «PERSONALIZADO»** —decisión del dueño del 10-dic-2026—: el horario que
+      // esa persona quiere capturar EXISTE; lo que no existe es un rol de dos plazas que lo
+      // describa. Sin esta frase el mensaje era un muro.
+      expect(
+        find.textContaining('usa la modalidad «Personalizado»'),
         findsWidgets,
       );
 
@@ -2103,9 +2147,9 @@ void main() {
       expect(patches, 0);
     });
 
-    testWidgets('y la ayuda dice la ventana ANTES de capturar', (tester) async {
-      // Lo que faltaba de verdad: él puso 20:00 porque **nada le había dicho** que esa hora
-      // es la del día. Decirlo al rechazar llega tarde.
+    testWidgets('y la ayuda dice LAS DOS ventanas antes de capturar', (tester) async {
+      // Lo que faltaba de verdad: él puso 20:00 porque **nada le había dicho** qué horas
+      // valen. Decirlo al rechazar llega tarde, y decir sólo la del día lo manda al error.
       final (api, _) = await cliente(
         condiciones: [
           {
@@ -2122,7 +2166,11 @@ void main() {
       await abrirCorreccion(tester);
 
       expect(
-        find.textContaining('entre las 05:00 y las 11:00'),
+        find.textContaining('A qué hora entra ESTA plaza'),
+        findsWidgets,
+      );
+      expect(
+        find.textContaining('la de noche, entre las 17:00 y las 23:00'),
         findsWidgets,
       );
     });
@@ -2146,17 +2194,15 @@ void main() {
       await montar(tester, api: api);
       await abrirCorreccion(tester);
 
-      expect(find.text('Hora de entrada del turno'), findsOneWidget);
-      expect(find.textContaining('Noche'), findsNothing);
+      expect(find.text('Hora de entrada'), findsOneWidget);
+      expect(find.textContaining('NOCHE'), findsNothing);
       expect(
         find.textContaining('el turno va de 08:00 a 08:00'),
         findsOneWidget,
       );
     });
 
-    testWidgets('sin modalidad no hay periodo que preguntar (segundo caso)', (
-      tester,
-    ) async {
+    testWidgets('sin modalidad no se pide ninguna hora', (tester) async {
       final (api, _) = await cliente(
         condiciones: [
           {...vigente, 'shiftModalityId': null},
@@ -2166,7 +2212,8 @@ void main() {
       await montar(tester, api: api);
       await abrirCorreccion(tester);
 
-      expect(find.byKey(clavesDeCondicion.periodo), findsNothing);
+      expect(find.text('Periodo del turno'), findsNothing);
+      expect(find.text('Hora de entrada'), findsNothing);
     });
   });
 

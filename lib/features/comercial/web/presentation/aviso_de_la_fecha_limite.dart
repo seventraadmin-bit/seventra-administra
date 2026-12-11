@@ -93,9 +93,16 @@ AvisoDeLaFechaLimite? avisoDeLaFechaLimite({
   required CondicionTemporalDeContrato? condicion,
   required String? folioDelSucesor,
   required DiaDeNegocio hoy,
+  DiaDeNegocio? terminacionPendiente,
 }) {
   if (fechaDeAviso == null) return null;
   if (folioDelSucesor != null) return null;
+
+  // 🚫 **CON LA TERMINACIÓN YA DECIDIDA, EL PLAZO DE AVISO NO DICE NADA** —decisión del dueño
+  // del 10-dic-2026—. El contrato sigue **vigente** hasta esa fecha, así que sin esta mitad
+  // seguiría diciendo «quedan N días para avisar» o «se pasó la fecha para avisar»: dos frases
+  // que piden avisar de una renovación **que ya se decidió que no va a haber**.
+  if (terminacionPendiente != null) return null;
 
   if (condicion == CondicionTemporalDeContrato.terminada ||
       condicion == CondicionTemporalDeContrato.borrador) {

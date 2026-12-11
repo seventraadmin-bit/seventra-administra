@@ -68,12 +68,23 @@ export '../modelos/contrato.dart' show CondicionTemporalDeContrato;
 ///
 /// [hoy] se recibe y **no se lee del reloj**: con el día de negocio tomado aquí dentro,
 /// una prueba de pantalla diría cosas distintas según el día en que se corra.
+/// ⚠️ **[terminacionPendiente] es la fecha en que un contrato YA TERMINADO va a dejar de
+/// regir, cuando todavía no ha llegado** —`Contrato.terminacionPendiente(hoy)`—, y **manda
+/// sobre todo lo demás**.
+///
+/// 🚫 **Decisión del dueño del 10-dic-2026, y paró lo que yo había dejado:** con una
+/// terminación futura el contrato sigue **vigente** para la cobertura, así que esto decía
+/// «**Vence en 16 días**» — y «**vence» se lee como «hay que renovar o avisar**», cuando la
+/// decisión ya está tomada y nadie va a renovar nada. Ahora dice «**Termina el …**».
 InsigniaTemporal? insigniaDeContrato({
   required CondicionTemporalDeContrato condicion,
   required DiaDeNegocio? finEfectivo,
   required String? folioDelSucesor,
   required DiaDeNegocio hoy,
-}) => switch (condicion) {
+  DiaDeNegocio? terminacionPendiente,
+}) => terminacionPendiente != null
+    ? _terminacionDeclarada(terminacionPendiente, hoy)
+    : switch (condicion) {
   // UN BORRADOR NO TIENE VIGENCIA QUE LEER, y su estatus ya se enseña al lado. Inventar
   // un texto genérico aquí no añadiría nada —es la misma decisión que un servicio
   // terminado sin fecha—.
@@ -102,6 +113,22 @@ InsigniaTemporal? insigniaDeContrato({
           tono: RisegStatusTone.neutral,
         ),
 };
+
+/// **UN CONTRATO QUE YA TIENE SU TERMINACIÓN DECIDIDA Y TODAVÍA NO LLEGA.**
+///
+/// 🔑 **«Termina» y no «Vence», y es toda la diferencia:** vencer es que se acabe el plazo
+/// —toca renovar o avisar—; terminar es que alguien ya lo decidió. Y el tono es **neutral**,
+/// no ámbar: no hay nada que decidir.
+///
+/// ⚠️ **El día mismo dice «Termina hoy»**, porque ese día todavía rige; «Terminado» llega al
+/// día siguiente, y entonces esta función ya no se llama.
+InsigniaTemporal _terminacionDeclarada(DiaDeNegocio cuando, DiaDeNegocio hoy) =>
+    InsigniaTemporal(
+      etiqueta: cuando.diasDesde(hoy) == 0
+          ? 'Termina hoy'
+          : 'Termina el ${fechaDeNegocioCorta(cuando)}',
+      tono: RisegStatusTone.neutral,
+    );
 
 InsigniaTemporal _vigente({
   required DiaDeNegocio? finEfectivo,

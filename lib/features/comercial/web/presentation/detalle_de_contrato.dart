@@ -306,6 +306,9 @@ class _DetalleDeContratoState extends State<DetalleDeContrato>
       finEfectivo: _contrato.finEfectivo,
       folioDelSucesor: _contrato.folioDelSucesor,
       hoy: widget.hoy,
+      // «Termina el …» en vez de «Vence en N días» cuando la terminación ya está decidida
+      // y todavía no llega (dueño, 10-dic-2026).
+      terminacionPendiente: _contrato.terminacionPendiente(widget.hoy),
     );
 
     return Column(
@@ -340,6 +343,7 @@ class _DetalleDeContratoState extends State<DetalleDeContrato>
           condicion: _contrato.condicionTemporal,
           folioDelSucesor: _contrato.folioDelSucesor,
           hoy: widget.hoy,
+          terminacionPendiente: _contrato.terminacionPendiente(widget.hoy),
         ) case final aviso?) ...[
           const SizedBox(height: AppSpacing.xs),
           aviso.enPantalla(context),

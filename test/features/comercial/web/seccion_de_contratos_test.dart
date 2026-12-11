@@ -419,11 +419,149 @@ void main() {
       expect(find.text('Activar'), findsNothing);
     });
 
-    testWidgets('terminar pide el motivo y avisa de que no es la forma de renovar', (
-      tester,
-    ) async {
-      // 🔑 ES LA CONFUSIÓN QUE HAY QUE EVITAR: terminar es definitivo, y quien quiere
-      // seguir con otro contrato tiene que capturar la renovación, que ACORTA éste.
+    // =======================================================================
+    // H11 · TERMINAR PIDE LA FECHA, con hoy puesto y editable
+    // =======================================================================
+    //
+    // 🚫 **Decisión del dueño del 10-dic-2026, de su ronda:** terminar mandaba **sólo el
+    // motivo**, así que el servidor ponía **hoy** — y un contrato que terminó la semana
+    // pasada quedaba registrado con la fecha de la captura.
+
+    /// Abre el menú de la primera fila y pulsa «Terminar».
+    Future<void> abrirTerminar(WidgetTester tester) async {
+      await tester.tap(find.byType(RisegActionsMenu).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Terminar'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('terminar pide LA FECHA con hoy puesto, y el motivo', (tester) async {
+      final api = await apiQueResponde((p) {
+        if (p.url.path.endsWith('/contracts')) {
+          return http.Response(
+            jsonEncode([unContrato(id: 'c1', folio: 'CTR-000001')]),
+            200,
+          );
+        }
+
+        // La cobertura, para poder decir qué les pasa a sus servicios.
+        return http.Response(
+          jsonEncode([
+            {
+              'id': 'v1',
+              'contractId': 'c1',
+              'serviceId': '0193f0aa-0000-7000-8000-000000000001',
+              'status': 'vigente',
+              'isCurrent': true,
+              'linkedAt': '2026-01-01T06:00:00Z',
+              'unlinkedAt': null,
+            },
+          ]),
+          200,
+        );
+      });
+
+      await montar(tester, api, puedeAdministrar: true);
+      await abrirTerminar(tester);
+
+      // ✅ EL CAMPO EXISTE Y VIENE CON HOY, que es el 9-dic-2026 de estas pruebas.
+      //
+      // ⚠️ **El campo del sistema de diseño pinta con `DateFormat.yMMMd`**, que no es el
+      // formato corto de la casa: por eso se busca el AÑO dentro del campo y la fecha en
+      // formato de la casa se comprueba en la frase derivada de abajo.
+      expect(find.byKey(const Key('terminar-contrato-fecha')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('terminar-contrato-fecha')),
+          matching: find.textContaining('2026'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Viene con hoy puesto'), findsOneWidget);
+
+      // Y LO QUE VA A QUEDAR ESCRITO: el periodo que rigió, contado con esa fecha.
+      expect(
+        find.textContaining('del 1/ene/2026 al 9/dic/2026'),
+        findsOneWidget,
+      );
+
+      // 🔑 **QUÉ LES PASA A SUS SERVICIOS, que es lo que nadie espera:** el papel se acaba
+      // y ellos siguen operando.
+      expect(
+        find.textContaining('Su servicio sigue operando y cobrando'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('sin contrato vigente desde el 10/dic/2026'),
+        findsOneWidget,
+      );
+
+      // Y LO PACTADO NO CAMBIA (H12).
+      expect(find.textContaining('Lo pactado no cambia'), findsOneWidget);
+    });
+
+    testWidgets('🚫 sin motivo no se termina, y no viaja nada', (tester) async {
+      var termina = 0;
+
+      final api = await apiQueResponde((p) {
+        if (p.url.path.endsWith('/terminate')) {
+          termina++;
+
+          return http.Response(jsonEncode(unContrato(id: 'c1', folio: 'CTR-000001')), 200);
+        }
+
+        if (p.url.path.endsWith('/contracts')) {
+          return http.Response(
+            jsonEncode([unContrato(id: 'c1', folio: 'CTR-000001')]),
+            200,
+          );
+        }
+
+        return http.Response(jsonEncode(const []), 200);
+      });
+
+      await montar(tester, api, puedeAdministrar: true);
+      await abrirTerminar(tester);
+
+      await tester.tap(find.byKey(const Key('terminar-contrato-confirmar')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Di por qué se termina.'), findsOneWidget);
+      expect(termina, 0);
+    });
+
+    // =======================================================================
+    // H11 · UN CONTRATO QUE NO HA EMPEZADO NO SE TERMINA: SE CANCELA
+    // =======================================================================
+    //
+    // 🚫 **El dueño lo cazó leyendo mi diálogo, el 10-dic-2026:** con un contrato Próximo, el
+    // primer día que el selector admitía —su inicio— quedaba **después** del último, y el
+    // valor inicial era anterior al primero. **El selector de fechas lo rechaza.** Su
+    // decisión: a un contrato que no ha empezado **no se le ofrece Terminar**.
+
+    /// El contrato que empieza el 31-dic-2026, con hoy en el 9-dic.
+    Map<String, dynamic> elProximo() => {
+      ...unContrato(id: 'c1', folio: 'CTR-000001', condicion: 'upcoming',
+          fin: '2027-12-31', finEfectivo: '2027-12-31'),
+      'startsOn': '2026-12-31',
+    };
+
+    testWidgets('🚫 el que NO HA EMPEZADO ofrece CANCELAR y no Terminar', (tester) async {
+      final api = await apiQueResponde(
+        (p) => http.Response(jsonEncode([elProximo()]), 200),
+      );
+
+      await montar(tester, api, puedeAdministrar: true);
+
+      await tester.tap(find.byType(RisegActionsMenu).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cancelar antes de que empiece'), findsOneWidget);
+      expect(find.text('Terminar'), findsNothing);
+    });
+
+    testWidgets('y el que YA EMPEZÓ ofrece Terminar y no cancelar', (tester) async {
+      // LA OTRA MITAD: sin ella, un reparto invertido pasaría la prueba de arriba.
       final api = await apiQueResponde(
         (p) => http.Response(
           jsonEncode([unContrato(id: 'c1', folio: 'CTR-000001')]),
@@ -435,11 +573,172 @@ void main() {
 
       await tester.tap(find.byType(RisegActionsMenu).first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Terminar'));
+
+      expect(find.text('Terminar'), findsOneWidget);
+      expect(find.text('Cancelar antes de que empiece'), findsNothing);
+    });
+
+    testWidgets('H11 · terminado con fecha FUTURA: «Termina el …», sin plazo y sin renovar', (
+      tester,
+    ) async {
+      // =====================================================================
+      // LA PANTALLA DEL CASO QUE EL DUEÑO CORRIGIÓ — 10-dic-2026
+      // =====================================================================
+      //
+      // 🚫 **«La insignia no puede decir «Vence» en un contrato terminado cuya fecha aún no
+      // llega, porque «vence» se lee como «hay que renovar o avisar».»** Aquí se miden las
+      // tres mitades juntas, que es como él las pidió: la insignia, el plazo y el menú.
+      final api = await apiQueResponde(
+        (p) => http.Response(
+          jsonEncode([
+            {
+              ...unContrato(
+                id: 'c1',
+                folio: 'CTR-000001',
+                // ⚠️ **LO QUE MANDA EL SERVIDOR ES `in_force`**, y es correcto: hasta el
+                // 31-dic el contrato cubre. Si esta prueba pusiera `terminated`, no mediría
+                // nada — el caso difícil es justo éste.
+                estatus: 'terminated',
+                condicion: 'in_force',
+                fin: '2027-12-31',
+                finEfectivo: '2026-12-31',
+                // El plazo de aviso ya pasó, que es el estado más urgente que el aviso
+                // tiene: así se mide que de verdad calla.
+                fechaDeAviso: '2026-11-29',
+              ),
+              'terminatedOn': '2026-12-31',
+            },
+          ]),
+          200,
+        ),
+      );
+
+      await montar(tester, api, puedeAdministrar: true, puedeTocarPrecios: true);
+
+      // ✅ LA INSIGNIA DICE QUÉ VA A PASAR, no que haya que renovar.
+      expect(find.text('Termina el 31/dic/2026'), findsOneWidget);
+      expect(find.textContaining('Vence'), findsNothing);
+
+      // ✅ Y EL PLAZO DE AVISO CALLA, aunque su fecha ya pasó.
+      expect(find.textContaining('para avisar'), findsNothing);
+      expect(find.textContaining('Se pasó la fecha'), findsNothing);
+
+      await tester.tap(find.byType(RisegActionsMenu).first);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('no se puede deshacer'), findsOneWidget);
-      expect(find.textContaining('captura la renovación'), findsOneWidget);
+      // 🔑 **Y EL MENÚ NO OFRECE RENOVAR NI CAPTURAR RENOVACIÓN.** ⚠️ Esto ya era cierto
+      // antes del cambio —las dos acciones miran el **estatus**, no la condición temporal—,
+      // y la prueba está para que siga siéndolo: con la condición `in_force` llegando del
+      // servidor, cualquiera de las dos podría colarse al tocar esa lista.
+      expect(find.text('Renovar'), findsNothing);
+      expect(find.text('Capturar renovación'), findsNothing);
+
+      // Y tampoco terminar otra vez ni cancelar: ya está terminado.
+      expect(find.text('Terminar'), findsNothing);
+      expect(find.text('Cancelar antes de que empiece'), findsNothing);
+    });
+
+    testWidgets('cancelar pide el motivo y manda a /cancel SIN fecha', (tester) async {
+      final cuerpos = <String>[];
+      final rutas = <String>[];
+
+      final api = await apiQueResponde((p) {
+        if (p.url.path.endsWith('/cancel')) {
+          rutas.add(p.url.path);
+          cuerpos.add((p as http.Request).body);
+
+          return http.Response(jsonEncode(elProximo()), 200);
+        }
+
+        if (p.url.path.endsWith('/contracts')) {
+          return http.Response(jsonEncode([elProximo()]), 200);
+        }
+
+        return http.Response(jsonEncode(const []), 200);
+      });
+
+      await montar(tester, api, puedeAdministrar: true);
+
+      await tester.tap(find.byType(RisegActionsMenu).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar antes de que empiece'));
+      await tester.pumpAndSettle();
+
+      // 🚫 **NO HAY CAMPO DE FECHA**, y se dice por qué: no ha regido ningún día.
+      expect(find.byKey(const Key('terminar-contrato-fecha')), findsNothing);
+      expect(
+        find.textContaining('Empieza el 31/dic/2026, así que todavía no ha regido'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('se cancela, no se termina'), findsOneWidget);
+
+      // SIN MOTIVO NO VIAJA NADA.
+      await tester.tap(find.byKey(const Key('cancelar-contrato-confirmar')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Di por qué se cancela.'), findsOneWidget);
+      expect(rutas, isEmpty);
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('cancelar-contrato-motivo')),
+          matching: find.byType(TextFormField),
+        ),
+        'El cliente no firmó',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('cancelar-contrato-confirmar')));
+      await tester.pumpAndSettle();
+
+      expect(rutas, hasLength(1));
+      expect(cuerpos.single, contains('El cliente no firmó'));
+
+      // 🔑 **Y NINGUNA FECHA EN EL CUERPO**: la pone el servidor, que es lo que hace que
+      // signifique «el día antes de empezar» y no una fecha que alguien eligió.
+      expect(cuerpos.single, isNot(contains('terminatedOn')));
+    });
+
+    testWidgets('la fecha elegida VIAJA en la petición', (tester) async {
+      // 🔑 **LA PRUEBA DE QUE EL ARREGLO SIRVE DE ALGO:** antes el cuerpo iba sin fecha y
+      // el servidor ponía hoy. Si esto dejara de mandarla, el defecto volvería entero.
+      final cuerpos = <String>[];
+
+      final api = await apiQueResponde((p) {
+        if (p.url.path.endsWith('/terminate')) {
+          cuerpos.add((p as http.Request).body);
+
+          return http.Response(jsonEncode(unContrato(id: 'c1', folio: 'CTR-000001')), 200);
+        }
+
+        if (p.url.path.endsWith('/contracts')) {
+          return http.Response(
+            jsonEncode([unContrato(id: 'c1', folio: 'CTR-000001')]),
+            200,
+          );
+        }
+
+        return http.Response(jsonEncode(const []), 200);
+      });
+
+      await montar(tester, api, puedeAdministrar: true);
+      await abrirTerminar(tester);
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('terminar-contrato-motivo')),
+          matching: find.byType(TextFormField),
+        ),
+        'El cliente cerró la sucursal',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('terminar-contrato-confirmar')));
+      await tester.pumpAndSettle();
+
+      expect(cuerpos, hasLength(1));
+      expect(cuerpos.single, contains('"terminatedOn":"2026-12-09"'));
+      expect(cuerpos.single, contains('El cliente cerró la sucursal'));
     });
 
     testWidgets('«Ver» no pide permiso de escribir, y abre el papel entero', (

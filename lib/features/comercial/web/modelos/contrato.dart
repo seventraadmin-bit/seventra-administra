@@ -184,6 +184,45 @@ class Contrato {
 
   /// Si **este** contrato es una renovación de otro. Lo que habilita «Renovar».
   bool get esRenovacion => renuevaAlContratoId != null;
+
+  /// **LA FECHA EN QUE ESTE CONTRATO VA A TERMINAR, cuando ya está decidida y todavía no
+  /// llega.** Nula en cualquier otro caso.
+  ///
+  /// ## De dónde sale — decisión del dueño del 10-dic-2026
+  ///
+  /// Terminar **acepta una fecha futura**: «el cliente avisa hoy y se va a fin de mes, sin
+  /// hacer convenio». Hasta esa fecha el contrato **sigue cubriendo**, así que el servidor lo
+  /// devuelve con condición temporal **vigente** — y eso es correcto para la cobertura.
+  ///
+  /// 🚫 **PERO NO PARA LO QUE LA PANTALLA ACONSEJA.** La insignia decía «**Vence en 16
+  /// días**» y el dueño lo paró el mismo día: «**vence» se lee como «hay que renovar o
+  /// avisar**», y aquí ya nadie va a renovar nada — la decisión está tomada. Así que en este
+  /// estado la insignia dice «**Termina el …**», el aviso del plazo **calla** y el menú **no
+  /// ofrece renovar**.
+  ///
+  /// ## ⚠️ POR QUÉ AQUÍ SÍ SE MIRAN DOS EJES
+  ///
+  /// La insignia de un servicio aprendió a **no** cruzar estatus y condición temporal, porque
+  /// `condicionTemporal` ya traía `terminada` como valor suyo. **Este caso es la excepción, y
+  /// no por descuido:** es justo el estado en que los dos ejes dicen cosas distintas y las dos
+  /// son ciertas —**el estatus dice que alguien ya decidió que se acaba**, y el calendario dice
+  /// que **todavía cubre**—. Colapsarlos perdería una de las dos.
+  ///
+  /// 🔑 **Y VIVE AQUÍ, UNA VEZ, porque lo leen TRES pantallas** —la insignia, el aviso del
+  /// plazo y el menú de la fila—: con una copia por sitio, el día que la frontera cambie, dos
+  /// de los tres seguirían ofreciendo renovar.
+  DiaDeNegocio? terminacionPendiente(DiaDeNegocio hoy) {
+    if (estatus != EstatusDeContrato.terminado) return null;
+
+    final cuando = terminadoEn;
+
+    // INCLUSIVO: el último día todavía rige, así que ese día dice «Termina hoy» y no
+    // «Terminado». Es la misma frontera que el servidor usa para la condición temporal, y
+    // las dos tienen que mover a la vez.
+    if (cuando == null || cuando.diasDesde(hoy) < 0) return null;
+
+    return cuando;
+  }
 }
 
 /// El estatus de un vínculo entre un contrato y un servicio.

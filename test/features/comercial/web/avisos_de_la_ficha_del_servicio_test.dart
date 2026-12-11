@@ -76,6 +76,7 @@ void main() {
   Contrato contrato({
     required CondicionTemporalDeContrato condicion,
     DiaDeNegocio? finEfectivo,
+    DiaDeNegocio? inicio,
   }) => Contrato.deJson({
     'id': '0193f0a0-0000-7000-8000-0000000000${condicion.index}0',
     'clientId': '0193f0a0-0000-7000-8000-00000000c001',
@@ -83,6 +84,10 @@ void main() {
     'title': 'Contrato ${condicion.nombre}',
     'status': 'active',
     'temporalCondition': condicion.codigo,
+    // ⚠️ **EL INICIO HACE FALTA PARA DISTINGUIR UNA CANCELACIÓN**: un contrato cancelado
+    // antes de empezar tiene su fin en el día ANTERIOR a su inicio, y sin las dos fechas no
+    // se puede saber que nunca rigió.
+    if (inicio != null) 'startsOn': inicio.enTexto,
     if (finEfectivo != null) 'effectiveEndDate': finEfectivo.enTexto,
     'updatedAt': '2026-12-01T00:00:00Z',
   });
@@ -124,6 +129,25 @@ void main() {
         avisos.firstWhere((a) => a.clave == claveSinContratoVigente).mensaje,
         allOf(contains('sin contrato vigente desde el'), contains('2/dic/2026')),
       );
+    });
+
+    test('🚫 un contrato CANCELADO antes de empezar NO cuenta como «hubo contrato»', () {
+      // 🔑 **LA 0071 PODÍA ESTRENAR UN DEFECTO AQUÍ, y esta prueba es lo que lo impide.** Un
+      // contrato cancelado queda en estado **terminado** con su fin en el día ANTERIOR a su
+      // inicio, así que sin esta mitad el servicio habría empezado a decir «opera sin
+      // contrato vigente desde el 31/dic/2026» —la fecha de arranque de un contrato que
+      // **nunca rigió**, y encima en el futuro—.
+      final avisos = deUnServicio(
+        contratos: contratosDelServicio([
+          contrato(
+            condicion: CondicionTemporalDeContrato.terminada,
+            inicio: DiaDeNegocio.deTexto('2026-12-31'),
+            finEfectivo: DiaDeNegocio.deTexto('2026-12-30'),
+          ),
+        ]),
+      );
+
+      expect(clavesDe(avisos), isNot(contains(claveSinContratoVigente)));
     });
 
     test('el hueco empieza AL DÍA SIGUIENTE, y cruza el mes (H7)', () {

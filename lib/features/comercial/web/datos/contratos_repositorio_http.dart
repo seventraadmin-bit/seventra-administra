@@ -261,6 +261,25 @@ class ContratosRepositorioHttp {
     Contrato.deJson,
   );
 
+  /// **Cancela un contrato que TODAVÍA NO EMPIEZA.** No rige ni un día.
+  ///
+  /// 🚫 **NO LLEVA FECHA, y es la diferencia con [terminar]:** la pone el servidor en el día
+  /// anterior al inicio, y desde la 0071 eso significa que el contrato **no ocupa ningún
+  /// día** — así que otro puede empezar justo ahí. Decisión del dueño del 10-dic-2026:
+  /// terminar y cancelar son **dos actos**.
+  Future<Result<Contrato>> cancelar({
+    required String empresaId,
+    required String contratoId,
+    String? motivo,
+  }) async => _uno(
+    await _api.post(
+      CompanyRuta.de(empresaId, '/contracts/$contratoId/cancel'),
+      json: {'reason': motivo},
+    ),
+    'el contrato',
+    Contrato.deJson,
+  );
+
   /// Elimina un contrato **EN BORRADOR**.
   ///
   /// Es el único borrado físico del dominio, y sólo alcanza a algo que **nunca estuvo

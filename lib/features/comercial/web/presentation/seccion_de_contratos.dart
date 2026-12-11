@@ -14,7 +14,9 @@ import '../modelos/contrato.dart';
 import '../modelos/servicio.dart';
 import 'aviso_de_la_fecha_limite.dart';
 import 'detalle_de_contrato.dart';
+import 'dialogo_de_cancelar_contrato.dart';
 import 'dialogo_de_renovacion_de_contrato.dart';
+import 'dialogo_de_terminar_contrato.dart';
 import 'insignia_de_contrato.dart';
 import 'panel_de_contrato.dart';
 import 'renglones_de_renovacion.dart';
@@ -198,6 +200,7 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
             onCorregir: () => _abrirPanel(c),
             onActivar: () => _activar(c),
             onTerminar: () => _terminar(c),
+            onCancelar: () => _cancelar(c),
             onCapturarRenovacion: () => _capturarRenovacion(c),
             onRenovar: () => _renovar(c),
           ),
@@ -546,28 +549,80 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
     );
   }
 
-  Future<void> _terminar(Contrato contrato) async {
-    // TERMINAR ES DEFINITIVO, así que se pregunta y se pide el motivo. 🚫 Y el texto dice
-    // que NO es la forma de renovar: para eso se crea la renovación, que ACORTA éste.
-    final motivo = await mostrarDialogoMotivo(
+  /// **Cancelar un contrato que todavía no empieza** (H11 · 0071).
+  ///
+  /// 🚫 **No manda fecha**: la pone el servidor en el día anterior al inicio, y desde la 0071
+  /// eso significa que el contrato **no ocupa ningún día**.
+  Future<void> _cancelar(Contrato contrato) async {
+    // CUÁNTOS SERVICIOS IBA A CUBRIR, para poder decir que no les pasa nada. Un fallo no
+    // detiene la cancelación: se pasa nulo y la frase sale sin número.
+    final cubiertos = await widget.repositorio.servicios(
+      empresaId: widget.empresaId,
+      contratoId: contrato.id,
+    );
+
+    if (!mounted) return;
+
+    final motivo = await mostrarCancelarContrato(
       context,
-      titulo: 'Terminar ${contrato.codigo}',
-      etiquetaMotivo: 'Por qué se termina',
-      confirmarLabel: 'Terminar',
-      cancelarLabel: 'Cancelar',
-      errorMotivoRequerido: 'Di por qué se termina.',
-      advertencia:
-          'Terminar es definitivo y no se puede deshacer. Si lo que sigue es otro '
-          'contrato, no lo termines: captura la renovación y actívala, que acorta éste.',
-      destructivo: true,
+      contrato: contrato,
+      cuantosServicios: cubiertos.when(
+        ok: (v) => v.where((s) => s.vigente).length,
+        failure: (_) => null,
+      ),
     );
 
     if (motivo == null || !mounted) return;
 
-    final resultado = await widget.repositorio.terminar(
+    final resultado = await widget.repositorio.cancelar(
       empresaId: widget.empresaId,
       contratoId: contrato.id,
       motivo: motivo.isEmpty ? null : motivo,
+    );
+
+    if (!mounted) return;
+
+    await resultado.when(
+      ok: (_) async => _cargar(),
+      failure: (f) async => mostrarRechazoDelServidor(context, f),
+    );
+  }
+
+  Future<void> _terminar(Contrato contrato) async {
+    // 🚫 **LA FECHA SE PIDE, NO SE SUPONE** (H11, 10-dic-2026). Antes esto mandaba un motivo
+    // y **nada más**, así que el servidor ponía **hoy**: un contrato que terminó la semana
+    // pasada quedaba registrado con la fecha de la captura, y lo que queda escrito es
+    // cuándo dejó de regir.
+    //
+    // CUÁNTOS SERVICIOS CUBRE, para poder decir qué les pasa. ⚠️ **Un fallo no detiene la
+    // terminación**: se pasa nulo y la frase sale sin número, que es menos que la verdad y
+    // no es falso.
+    final cubiertos = await widget.repositorio.servicios(
+      empresaId: widget.empresaId,
+      contratoId: contrato.id,
+    );
+
+    if (!mounted) return;
+
+    final cuantos = cubiertos.when(
+      ok: (v) => v.where((s) => s.vigente).length,
+      failure: (_) => null,
+    );
+
+    final decidido = await mostrarTerminarContrato(
+      context,
+      contrato: contrato,
+      hoy: widget.hoy,
+      cuantosServicios: cuantos,
+    );
+
+    if (decidido == null || !mounted) return;
+
+    final resultado = await widget.repositorio.terminar(
+      empresaId: widget.empresaId,
+      contratoId: contrato.id,
+      fecha: decidido.fecha,
+      motivo: decidido.motivo.isEmpty ? null : decidido.motivo,
     );
 
     if (!mounted) return;
@@ -591,6 +646,7 @@ class _Fila extends StatelessWidget {
     required this.onCorregir,
     required this.onActivar,
     required this.onTerminar,
+    required this.onCancelar,
     required this.onCapturarRenovacion,
     required this.onRenovar,
   });
@@ -606,6 +662,10 @@ class _Fila extends StatelessWidget {
   final VoidCallback onCorregir;
   final VoidCallback onActivar;
   final VoidCallback onTerminar;
+
+  /// 🚫 **Es otra acción, no «terminar con otra fecha»**: la fila ofrece una o la otra según
+  /// si el contrato ya empezó.
+  final VoidCallback onCancelar;
   final VoidCallback onCapturarRenovacion;
   final VoidCallback onRenovar;
 
@@ -621,6 +681,7 @@ class _Fila extends StatelessWidget {
       finEfectivo: contrato.finEfectivo,
       folioDelSucesor: contrato.folioDelSucesor,
       hoy: hoy,
+      terminacionPendiente: _terminacionPendiente,
     );
 
     return Padding(
@@ -681,6 +742,7 @@ class _Fila extends StatelessWidget {
             condicion: contrato.condicionTemporal,
             folioDelSucesor: contrato.folioDelSucesor,
             hoy: hoy,
+            terminacionPendiente: _terminacionPendiente,
           ) case final aviso?)
             aviso.enPantalla(context),
         ],
@@ -733,14 +795,52 @@ class _Fila extends StatelessWidget {
         onTap: onCapturarRenovacion,
       ),
 
+    // =====================================================================
+    // TERMINAR O CANCELAR: LO DECIDE SI YA EMPEZÓ (H11, dueño 10-dic-2026)
+    // =====================================================================
+    //
+    // 🚫 **NO SON LA MISMA ACCIÓN CON OTRA FECHA, y por eso no es el mismo botón:** terminar
+    // registra **cuándo dejó de regir** —y pide esa fecha—; cancelar registra que **nunca
+    // rigió**, y entonces no hay fecha que pedir.
+    //
+    // ⚠️ **Y OFRECER «Terminar» EN UNO QUE NO HA EMPEZADO ERA UN CAMINO SIN SALIDA**: el
+    // servidor contestaba «la fecha de término no puede ser anterior a la de inicio» —H11—,
+    // y el diálogo de fecha ni se podía abrir, porque su primer día admisible quedaba
+    // después del último.
     if (contrato.estatus == EstatusDeContrato.activo)
-      RisegMenuAction(
-        label: 'Terminar',
-        icon: Icons.cancel_outlined,
-        destructive: true,
-        onTap: onTerminar,
-      ),
+      if (_todaviaNoEmpieza)
+        RisegMenuAction(
+          label: 'Cancelar antes de que empiece',
+          icon: Icons.event_busy_outlined,
+          destructive: true,
+          onTap: onCancelar,
+        )
+      else
+        RisegMenuAction(
+          label: 'Terminar',
+          icon: Icons.cancel_outlined,
+          destructive: true,
+          onTap: onTerminar,
+        ),
   ];
+
+  /// ¿Este contrato **todavía no ha regido ningún día**?
+  ///
+  /// ⚠️ **Se mide contra el día de negocio que llega**, no contra el reloj del navegador: de
+  /// las 18:00 a las 23:59 de la Ciudad de México el día UTC ya es el siguiente, y un contrato
+  /// que empieza mañana ofrecería terminar en vez de cancelar durante seis horas al día.
+  bool get _todaviaNoEmpieza {
+    final inicio = contrato.inicio;
+
+    return inicio != null && inicio.diasDesde(hoy) > 0;
+  }
+
+  /// **La fecha en que este contrato va a terminar, ya decidida y todavía sin llegar.**
+  ///
+  /// 🔑 **La leen TRES cosas de esta fila** —la insignia, el aviso del plazo y el menú—, y por
+  /// eso se calcula una vez: con una copia por sitio, el día que la frontera cambie, dos de
+  /// los tres seguirían ofreciendo renovar.
+  DiaDeNegocio? get _terminacionPendiente => contrato.terminacionPendiente(hoy);
 
   /// La vigencia **efectiva**: la que ya lleva dentro los convenios y la terminación.
   ///

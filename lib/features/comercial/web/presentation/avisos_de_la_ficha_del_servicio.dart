@@ -117,6 +117,19 @@ ContratosDelServicio contratosDelServicio(List<Contrato> contratos) {
         algunoVigente = true;
       case CondicionTemporalDeContrato.vencida:
       case CondicionTemporalDeContrato.terminada:
+        // 🚫 **UN CONTRATO CANCELADO ANTES DE EMPEZAR NO ES «HUBO CONTRATO»**, y sin esto la
+        // cancelación de la 0071 habría estrenado un defecto: su fin efectivo es el día
+        // ANTERIOR a su inicio, así que el servicio habría empezado a decir «opera sin
+        // contrato vigente desde el …» **con la fecha de arranque de un contrato que nunca
+        // rigió** — y en el futuro, además.
+        //
+        // ⚠️ **Se mide con sus dos fechas y no con el estatus**: «cancelado» no es un estado
+        // propio —el contrato queda `terminado`—, y la única señal de que no rigió ni un día
+        // es que su fin caiga antes de su inicio.
+        if (c.finEfectivo case final fin? when c.inicio != null) {
+          if (fin.diasDesde(c.inicio!) < 0) break;
+        }
+
         huboAlgunoEnVigor = true;
 
         // EL MÁS RECIENTE MANDA: un servicio pudo estar cubierto por varios consecutivos, y

@@ -39,11 +39,13 @@ void main() {
     int? faltan,
     CondicionTemporalDeContrato? condicion = CondicionTemporalDeContrato.vigente,
     String? folioDelSucesor,
+    DiaDeNegocio? terminacionPendiente,
   }) => avisoDeLaFechaLimite(
     fechaDeAviso: faltan == null ? null : enDias(faltan),
     condicion: condicion,
     folioDelSucesor: folioDelSucesor,
     hoy: hoy,
+    terminacionPendiente: terminacionPendiente,
   );
 
   group('la fecha límite para avisar', () {
@@ -159,6 +161,39 @@ void main() {
               '18:00 a las 23:59 de la Ciudad de México.',
         );
       }
+    });
+  });
+
+  // =========================================================================
+  // CON LA TERMINACIÓN YA DECIDIDA, EL PLAZO CALLA — dueño, 10-dic-2026
+  // =========================================================================
+  //
+  // 🚫 **Las dos frases del plazo piden avisar de una renovación**, y con la terminación
+  // decidida ya se sabe que no va a haber ninguna. El contrato sigue **vigente** hasta esa
+  // fecha, así que sin esta mitad el aviso seguiría saliendo.
+  group('un contrato terminado cuya fecha todavía no llega', () {
+    test('no dice «quedan N días para avisar»', () {
+      // Dentro del escalón más corto, que es cuando el aviso SÍ saldría.
+      final dentro = escalonMasCortoDeAvisoEnDias - 1;
+
+      // Sin terminación pendiente, sale: es la falsificación en la misma prueba.
+      expect(aviso(faltan: dentro), isNotNull);
+
+      expect(
+        aviso(faltan: dentro, terminacionPendiente: enDias(30)),
+        isNull,
+      );
+    });
+
+    test('ni «se pasó la fecha para avisar»', () {
+      // El estado más urgente, que es el que más llamaría la atención sin razón.
+      expect(aviso(faltan: -3), isNotNull);
+
+      expect(aviso(faltan: -3, terminacionPendiente: enDias(30)), isNull);
+    });
+
+    test('y calla también el día mismo en que termina', () {
+      expect(aviso(faltan: -3, terminacionPendiente: hoy), isNull);
     });
   });
 }

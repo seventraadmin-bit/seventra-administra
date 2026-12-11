@@ -102,6 +102,97 @@ class ModalidadDeTurno {
   bool get rejillaPrecargada =>
       capturaDelHorario == CapturaDelHorario.semanalPrecargada;
 
+  /// **LA VENTANA DE LA ENTRADA DEL TURNO DE DÍA: de las 05:00 a las 11:00, inclusivas.**
+  ///
+  /// 🚫 **Es la misma que el dominio y la misma que el `CHECK` de la 0067**, y vive aquí una
+  /// sola vez por eso: tres copias de una ventana son tres verdades que se van separando.
+  /// Regla del dueño del 19-nov-2026.
+  ///
+  /// ⚠️ **Se movió de la pantalla a este modelo el 10-dic-2026 (H4)**, porque ahora la usa la
+  /// derivación de abajo y no sólo un mensaje de error: la regla y su ventana tienen que
+  /// estar en el mismo archivo o se separan.
+  static const int entradaDiurnaMinima = 5 * 60;
+  static const int entradaDiurnaMaxima = 11 * 60;
+
+  /// **LA ENTRADA DE ESTA PLAZA**, a partir de lo que está guardado.
+  ///
+  /// Lo guardado es **siempre la entrada del turno de DÍA** —`shift_change_minute`—, así que
+  /// la plaza de noche entra cuando acaba la de día. Es la mitad de lectura de
+  /// [plazaDeLaEntrada], y la pantalla la necesita para **enseñar lo que la persona escribió**
+  /// cuando vuelve a abrir una condición nocturna.
+  int? entradaDeLaPlaza(int? horaDeCambioMinuto, {required bool nocturno}) {
+    if (horaDeCambioMinuto == null || minutosDelTurno == null) return null;
+
+    return nocturno
+        ? (horaDeCambioMinuto + minutosDelTurno!) % 1440
+        : horaDeCambioMinuto;
+  }
+
+  /// 🔑 **LO QUE SE GUARDA, A PARTIR DE LA HORA QUE SE ESCRIBIÓ.** Nulo cuando esa hora no
+  /// describe ninguna de las dos plazas.
+  ///
+  /// ## De dónde sale — **H4, decisión del dueño del 10-dic-2026**
+  ///
+  /// 🚫 **La pantalla pedía «Hora de entrada del turno de DÍA» y rechazaba las 21:00**, que es
+  /// lo que él escribió al capturar un **12×12 nocturno**: la hora de su plaza. Su decisión:
+  /// «**que escriba el horario y calcule el resto**». Así que ahora se escribe **la entrada de
+  /// esta plaza** y de ahí salen **las dos cosas que se guardan** —el periodo y la hora de
+  /// cambio—, en vez de pedirlas por separado y cruzarlas a mano.
+  ///
+  /// ## Y NO CAMBIA NI UN BYTE DE LO GUARDADO, que es lo que la hace posible
+  ///
+  /// Con 21:00 en un 12×12: la plaza es **nocturna** y la entrada del turno de día es
+  /// `21:00 + 12 h = 09:00`, que **cae dentro de la ventana**. Así que el `CHECK` de la 0067
+  /// sigue valiendo igual, el dominio sigue recibiendo lo mismo y **no hay migración**: lo
+  /// único que cambia es quién hace la cuenta.
+  ///
+  /// ⚠️ **Y SIGUE RECHAZANDO LO QUE NO ES NINGUNA DE LAS DOS:** con 14:00, la plaza de día
+  /// entraría a las 02:00 —fuera de la ventana— y las 14:00 tampoco están dentro, así que no
+  /// hay plaza que lo explique. Esa hora se rechaza, como antes, pero ahora **nombrando las
+  /// dos ventanas**.
+  ///
+  /// 🚫 **Sin periodo no hay dos plazas** —un 24×24 cubre el día entero—, así que ahí la hora
+  /// se guarda tal cual y el periodo es nulo: se devuelve `diurno` por convención y quien
+  /// llama no lo manda.
+  ({PeriodoDeTurno periodo, int horaDeCambio})? plazaDeLaEntrada(int entradaMinuto) {
+    if (!pideHoraDeCambio) return null;
+
+    if (!pidePeriodo) {
+      return (periodo: PeriodoDeTurno.diurno, horaDeCambio: entradaMinuto);
+    }
+
+    if (minutosDelTurno case final duracion?) {
+      // ES LA DE DÍA si la hora escrita cae en la ventana.
+      if (entradaMinuto >= entradaDiurnaMinima && entradaMinuto <= entradaDiurnaMaxima) {
+        return (periodo: PeriodoDeTurno.diurno, horaDeCambio: entradaMinuto);
+      }
+
+      // Y ES LA DE NOCHE si, llevada al turno de día, cae en la ventana.
+      final deDia = (entradaMinuto - duracion) % 1440;
+      final positiva = deDia < 0 ? deDia + 1440 : deDia;
+
+      if (positiva >= entradaDiurnaMinima && positiva <= entradaDiurnaMaxima) {
+        return (periodo: PeriodoDeTurno.nocturno, horaDeCambio: positiva);
+      }
+    }
+
+    return null;
+  }
+
+  /// La ventana en que puede entrar **la plaza de noche**, derivada de la de día: `17:00 a
+  /// 23:00` en un 12×12.
+  ///
+  /// 🚫 **Derivada y no escrita:** con una modalidad de otra duración, 17:00 sería falso. Es
+  /// la frase que el rechazo de [plazaDeLaEntrada] necesita para no decir sólo la mitad.
+  ({int desde, int hasta})? get ventanaNocturna {
+    if (!pidePeriodo || minutosDelTurno == null) return null;
+
+    return (
+      desde: (entradaDiurnaMinima + minutosDelTurno!) % 1440,
+      hasta: (entradaDiurnaMaxima + minutosDelTurno!) % 1440,
+    );
+  }
+
   /// Las horas del turno, derivadas de la hora de cambio: `08:00 a 20:00`.
   ///
   /// 🚫 **Derivado y nunca capturado dos veces.** Con un periodo nocturno la plaza empieza

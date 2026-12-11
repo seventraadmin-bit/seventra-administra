@@ -10,6 +10,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riseg_one/core/avisos/escalones_de_aviso.dart';
+import 'package:riseg_one/core/fechas/fecha_en_pantalla.dart';
 import 'package:riseg_one/core/design_system/design_system_web.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/features/comercial/web/presentation/insignia_de_contrato.dart';
@@ -34,11 +35,13 @@ void main() {
     required CondicionTemporalDeContrato condicion,
     DiaDeNegocio? finEfectivo,
     String? folioDelSucesor,
+    DiaDeNegocio? terminacionPendiente,
   }) => insigniaDeContrato(
     condicion: condicion,
     finEfectivo: finEfectivo,
     folioDelSucesor: folioDelSucesor,
     hoy: hoy,
+    terminacionPendiente: terminacionPendiente,
   );
 
   group('un contrato que todavía no rige', () {
@@ -200,6 +203,68 @@ void main() {
         ),
         isNull,
       );
+    });
+  });
+
+  // =========================================================================
+  // LA TERMINACIÓN YA DECIDIDA Y TODAVÍA SIN LLEGAR — dueño, 10-dic-2026
+  // =========================================================================
+  //
+  // 🚫 **ÉL PARÓ LO QUE YO HABÍA DEJADO.** Terminar admite una fecha futura, y hasta ella el
+  // contrato sigue **vigente** para la cobertura, así que la insignia decía «**Vence en 16
+  // días**». Su corrección: «**la insignia no puede decir «Vence» en un contrato terminado
+  // cuya fecha aún no llega, porque «vence» se lee como «hay que renovar o avisar»**».
+  group('un contrato terminado cuya fecha todavía no llega', () {
+    test('con fecha FUTURA dice «Termina el …», y en neutral', () {
+      final temporal = insignia(
+        // Lo que llega del servidor es VIGENTE, que es lo correcto para la cobertura: por eso
+        // sin la fecha de terminación esta insignia no podría distinguir el caso.
+        condicion: CondicionTemporalDeContrato.vigente,
+        finEfectivo: const DiaDeNegocio(2026, 12, 31),
+        terminacionPendiente: const DiaDeNegocio(2026, 12, 31),
+      );
+
+      expect(temporal?.etiqueta, 'Termina el 31/dic/2026');
+
+      // 🔑 **NEUTRAL Y NO ÁMBAR:** ámbar pide una decisión, y aquí ya se tomó.
+      expect(temporal?.tono, RisegStatusTone.neutral);
+    });
+
+    test('el día mismo dice «Termina hoy», porque ese día todavía rige', () {
+      final temporal = insignia(
+        condicion: CondicionTemporalDeContrato.vigente,
+        finEfectivo: hoy,
+        terminacionPendiente: hoy,
+      );
+
+      expect(temporal?.etiqueta, 'Termina hoy');
+      expect(temporal?.tono, RisegStatusTone.neutral);
+    });
+
+    test('🚫 y NUNCA dice «Vence», que es lo que el dueño paró', () {
+      // La falsificación del arreglo: con la fecha dentro del primer escalón del aviso, la
+      // insignia vieja habría dicho «Vence en N días» — y eso invita a renovar algo que ya
+      // está decidido que se acaba.
+      final temporal = insignia(
+        condicion: CondicionTemporalDeContrato.vigente,
+        finEfectivo: enDias(5),
+        terminacionPendiente: enDias(5),
+      );
+
+      expect(temporal?.etiqueta, isNot(contains('Vence')));
+      expect(temporal?.etiqueta, 'Termina el ${fechaDeNegocioCorta(enDias(5))}');
+    });
+
+    test('una vez pasada, vuelve a ser la de siempre', () {
+      // ⚠️ **Ya no hay terminación PENDIENTE**: el modelo devuelve nulo en cuanto la fecha
+      // pasa, y entonces el servidor manda la condición `terminada`.
+      final temporal = insignia(
+        condicion: CondicionTemporalDeContrato.terminada,
+        finEfectivo: enDias(-1),
+      );
+
+      expect(temporal?.etiqueta, 'Terminó el ${fechaDeNegocioCorta(enDias(-1))}');
+      expect(temporal?.tono, RisegStatusTone.neutral);
     });
   });
 }

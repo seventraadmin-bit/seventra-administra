@@ -106,7 +106,9 @@ class ClavesDeCondicion {
   Key get crearPuesto => const Key('condicion-crear-puesto');
   Key get modalidad => const Key('condicion-modalidad');
   Key get agregarModalidades => const Key('condicion-agregar-modalidades');
-  Key get periodo => const Key('condicion-periodo');
+  // 🚫 AQUÍ VIVÍA LA LLAVE DEL DESPLEGABLE DEL PERIODO, y se borra con él (H4, 10-dic-2026):
+  // el periodo se deriva de la hora de entrada, así que no hay control que nombrar. Una
+  // llave sin widget es una prueba que pasa sin mirar nada.
   Key get horaDeCambio => const Key('condicion-hora-de-cambio');
   Key get plazas => const Key('condicion-plazas');
   Key get modo => const Key('condicion-modo');
@@ -282,8 +284,40 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
   DateTime? _termino;
   String? _puestoId;
   String? _modalidadId;
+  /// 🚫 **LOS DOS SON DERIVADOS DESDE H4, y ya no se capturan.** Lo que se escribe es
+  /// [_entradaEscrita] —la hora de **esta** plaza—, y de ahí sale el periodo y la hora de
+  /// cambio que se guardan. Siguen siendo estado porque son **lo que viaja** en la petición y
+  /// lo que el candado de trabajo sin guardar compara.
   PeriodoDeTurno? _periodo;
   TimeOfDay? _horaDeCambio;
+
+  /// **La hora que la persona escribió**, o nula mientras no haya escrito ninguna.
+  ///
+  /// 🔑 **Existe porque una hora que no describe ninguna plaza tiene que QUEDARSE EN EL
+  /// CAMPO.** Si el campo se pintara sólo desde lo derivado, al escribir 14:00 —que no es ni
+  /// la de día ni la de noche— el valor se borraría solo y nadie sabría qué pasó.
+  TimeOfDay? _entradaEscrita;
+
+  /// **LO QUE EL CAMPO ENSEÑA: lo escrito, y si no, la entrada de la plaza guardada.**
+  ///
+  /// ⚠️ **Lo derivado va DESPUÉS a propósito:** al abrir una condición nocturna ya guardada,
+  /// lo almacenado es la entrada del turno de **día**, así que enseñarlo tal cual mostraría
+  /// una hora que nadie escribió. Y no se puede calcular en `initState` porque la modalidad
+  /// —de donde sale la duración del turno— llega con el catálogo, más tarde.
+  TimeOfDay? get _entrada {
+    if (_entradaEscrita case final escrita?) return escrita;
+
+    final guardada = _horaDeCambio;
+
+    if (guardada == null) return null;
+
+    final minuto = _modalidad?.entradaDeLaPlaza(
+      guardada.hour * 60 + guardada.minute,
+      nocturno: _periodo == PeriodoDeTurno.nocturno,
+    );
+
+    return minuto == null ? guardada : _comoHora(minuto);
+  }
   ModoDeCotizacion _modo = ModoDeCotizacion.porPersona;
   String _moneda = 'MXN';
   TratamientoDeIva _iva = TratamientoDeIva.masIva;
@@ -448,31 +482,72 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
   /// dos plazas. Con periodo, la ayuda **enseña las dos** y dice cuál es la de esta
   /// condición; sin periodo no hay dos plazas que enseñar.
   String _ayudaDeLaHoraDeCambio(ModalidadDeTurno modalidad) {
-    final minuto = _horaDeCambio == null
-        ? null
-        : _horaDeCambio!.hour * 60 + _horaDeCambio!.minute;
+    final escrita = _entrada;
 
-    final dia = modalidad.ventanaDelTurno(minuto);
-
-    if (dia == null) {
+    if (escrita == null) {
+      // LA VENTANA SE DICE ANTES DE CAPTURAR, no sólo al rechazar.
       return modalidad.pidePeriodo
-          // LA VENTANA SE DICE ANTES DE CAPTURAR, no sólo al rechazar: el dueño puso 20:00
-          // porque nada le había dicho que esa hora es la del DÍA.
-          ? 'A qué hora entra el turno de DÍA, entre las 05:00 y las 11:00. De ahí salen '
-                'las dos plazas —la de día y la de noche—, así que no hay que capturarlas '
-                'día por día.'
+          ? 'A qué hora entra ESTA plaza. De ahí sale su salida y si es de día o de noche, '
+                'así que no hay que capturarlo día por día: ${_ventanasEnPantalla(modalidad)}.'
           : 'A qué hora entra el turno. De ahí sale el horario, así que no hay que '
                 'capturarlo día por día.';
     }
 
-    if (!modalidad.pidePeriodo) return 'Con esa hora, el turno va de $dia.';
+    final minuto = escrita.hour * 60 + escrita.minute;
+    final plaza = modalidad.plazaDeLaEntrada(minuto);
 
-    final noche = modalidad.ventanaDelTurno(minuto, nocturno: true);
-    final esNocturna = _periodo == PeriodoDeTurno.nocturno;
+    if (!modalidad.pidePeriodo) {
+      final turno = modalidad.ventanaDelTurno(minuto);
 
-    return 'Con esa hora: Día $dia · Noche ${noche ?? '—'}. '
-        '${_periodo == null ? 'Elige el periodo para saber cuál es esta plaza.' : 'Esta '
-              'plaza es la de ${esNocturna ? 'NOCHE' : 'DÍA'}: ${esNocturna ? noche : dia}.'}';
+      return turno == null
+          ? 'A qué hora entra el turno.'
+          : 'Con esa hora, el turno va de $turno.';
+    }
+
+    // 🚫 **LA HORA QUE NO ES DE NINGUNA PLAZA SE DICE AQUÍ TAMBIÉN**, y no sólo al guardar:
+    // la ayuda es lo que se lee mientras se escribe.
+    if (plaza == null) return _horaQueNoEsDeNadie(modalidad);
+
+    final nocturna = plaza.periodo == PeriodoDeTurno.nocturno;
+    final ventana = modalidad.ventanaDelTurno(
+      plaza.horaDeCambio,
+      nocturno: nocturna,
+    );
+
+    return 'Es la plaza de ${nocturna ? 'NOCHE' : 'DÍA'}: ${ventana ?? '—'}'
+        '${nocturna ? ', así que cruza la medianoche' : ''}.';
+  }
+
+  /// **EL RECHAZO DE UNA HORA QUE NO ES DE NINGUNA PLAZA, en un solo sitio.**
+  ///
+  /// 🔑 **Y MANDA A «PERSONALIZADO», por decisión del dueño del 10-dic-2026.** Decir sólo las
+  /// dos ventanas deja a quien captura sin salida: su horario **existe** —un velador de 14:00
+  /// a 02:00, una guardia de ocho horas—, lo que no existe es un **rol de dos plazas** que lo
+  /// describa. La salida es la modalidad **Personalizado**, que no pregunta ninguna hora y
+  /// captura **los días laborados, el horario de cada día y la cantidad de elementos**.
+  ///
+  /// 🚫 **Sin esta frase el mensaje era un muro:** la ventana explica por qué se rechaza, no
+  /// qué hacer.
+  String _horaQueNoEsDeNadie(ModalidadDeTurno modalidad) =>
+      'Esa hora no es de ninguna de las dos plazas de «${modalidad.nombre}». '
+      '${_ventanasEnPantalla(modalidad)}. Para otro horario usa la modalidad '
+      '«Personalizado», que captura los días y las horas uno por uno.';
+
+  /// Las dos ventanas en que puede entrar una plaza, **con la de noche derivada**.
+  ///
+  /// 🚫 **No se escribe «17:00 a 23:00»:** sale de la duración del turno, y con una
+  /// modalidad de otra duración ese literal sería falso.
+  String _ventanasEnPantalla(ModalidadDeTurno modalidad) {
+    final noche = modalidad.ventanaNocturna;
+
+    final deDia =
+        '${BloqueHorario.reloj(ModalidadDeTurno.entradaDiurnaMinima)} y las '
+        '${BloqueHorario.reloj(ModalidadDeTurno.entradaDiurnaMaxima)}';
+
+    if (noche == null) return 'La de día entra entre las $deDia';
+
+    return 'La de día entra entre las $deDia; la de noche, entre las '
+        '${BloqueHorario.reloj(noche.desde)} y las ${BloqueHorario.reloj(noche.hasta)}';
   }
 
   /// Si la modalidad trae rejilla **precargada** y la rejilla está vacía, se pone la de
@@ -577,6 +652,7 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
                       _modalidadId = null;
                       _periodo = null;
                       _horaDeCambio = null;
+                      _entradaEscrita = null;
                       _horario.clear();
                       _sueldo.clear();
                       _bono.clear();
@@ -708,7 +784,15 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
                     // puesto mandaría un campo sobrante y el servidor contestaría 422 por
                     // algo que la pantalla ya había escondido.
                     if (_modalidad?.pidePeriodo != true) _periodo = null;
-                    if (_modalidad?.pideHoraDeCambio != true) _horaDeCambio = null;
+
+                    // ⚠️ **Y LO ESCRITO SE BORRA CON ELLOS**: la misma hora significa otra
+                    // plaza con otra duración de turno, así que conservarla dejaría una
+                    // derivación hecha con la modalidad vieja.
+                    if (_modalidad?.pideHoraDeCambio != true) {
+                      _horaDeCambio = null;
+                      _entradaEscrita = null;
+                    }
+
                     if (_modalidad?.pideHoraDeCambio == true) _horario.clear();
 
                     _precargarRejillaSiHaceFalta();
@@ -738,27 +822,12 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
                     ),
                   ),
                 ],
-                if (modalidad?.pidePeriodo == true) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  RisegSelect<PeriodoDeTurno>(
-                    key: clavesDeCondicion.periodo,
-                    label: 'Periodo del turno',
-                    value: _periodo,
-                    errorText: _errores['periodo'],
-                    helperText:
-                        '«${modalidad!.nombre}» no rota, así que la plaza es de día o '
-                        'de noche — y se cobra distinto.',
-                    helperMaxLines: 3,
-                    items: [
-                      for (final p in PeriodoDeTurno.values)
-                        RisegSelectItem(value: p, label: p.nombre),
-                    ],
-                    onChanged: (v) => setState(() {
-                      _periodo = v;
-                      _errores.remove('periodo');
-                    }),
-                  ),
-                ],
+                // 🚫 **AQUÍ VIVÍA «PERIODO DEL TURNO», Y EL DUEÑO LO QUITÓ el 10-dic-2026
+                // (H4): «que escriba el horario y calcule el resto».** Preguntar la hora Y
+                // el periodo era pedir dos veces el mismo hecho y dejar que se
+                // contradijeran — que es exactamente lo que pasó: 20:00 en una plaza
+                // marcada DIURNA. Ahora el periodo **se deriva** de la hora de entrada, y
+                // se enseña junto a ella en la ayuda del campo.
                 // LA HORA DE CAMBIO, cuando el turno se captura así: UNA sola hora, y de
                 // ella sale el horario. 🚫 Y entonces la rejilla semanal no aparece —el
                 // ciclo de un 24×24 no cabe en una semana—.
@@ -766,21 +835,30 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
                   const SizedBox(height: AppSpacing.md),
                   RisegTimeField(
                     key: clavesDeCondicion.horaDeCambio,
-                    // 🚫 **«HORA DE CAMBIO DE TURNO» NO DECÍA DE QUÉ PLAZA ERA LA HORA**, y
-                    // por eso el dueño capturó 20:00 en una plaza **Diurna** el
-                    // 19-nov-2026: en un 12×12 hay dos plazas y «el cambio» ocurre dos
-                    // veces al día, así que el nombre admitía las dos lecturas. La hora
-                    // guardada es **siempre la entrada del turno de día**, y el nombre lo
-                    // dice ahora. Sin periodo no hay dos plazas, así que ahí sobra decirlo.
-                    label: modalidad!.pidePeriodo
-                        ? 'Hora de entrada del turno de día'
-                        : 'Hora de entrada del turno',
-                    value: _horaDeCambio,
+                    // 🚫 **«HORA DE ENTRADA», SIN APELLIDO** (H4, 10-dic-2026). Decía «del
+                    // turno de DÍA» —que era honesto, porque eso es lo que se guardaba— y
+                    // obligaba a quien captura una plaza de noche a hacer la cuenta de
+                    // cabeza, o a que la pantalla le rechazara su propia hora. Ahora se
+                    // escribe la hora de **esta** plaza y el resto se calcula.
+                    label: 'Hora de entrada',
+                    value: _entrada,
                     errorText: _errores['horaDeCambio'],
-                    helperText: _ayudaDeLaHoraDeCambio(modalidad),
+                    helperText: _ayudaDeLaHoraDeCambio(modalidad!),
                     onChanged: (v) => setState(() {
-                      _horaDeCambio = v;
+                      _entradaEscrita = v;
                       _errores.remove('horaDeCambio');
+
+                      // LO DERIVADO SE GUARDA EN CUANTO LA HORA SIRVE, y si no sirve se
+                      // deja lo que había: el rechazo lo da `_guardar`, nombrando las dos
+                      // ventanas. Borrar lo derivado aquí mandaría una condición a medias.
+                      final plaza = modalidad.plazaDeLaEntrada(
+                        v.hour * 60 + v.minute,
+                      );
+
+                      if (plaza == null) return;
+
+                      _periodo = modalidad.pidePeriodo ? plaza.periodo : null;
+                      _horaDeCambio = _comoHora(plaza.horaDeCambio);
                     }),
                   ),
                 ],
@@ -1039,13 +1117,10 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
   /// El techo de la cantidad que se cobra, **el mismo que el servidor** (0066).
   static const int _maxCantidad = 999;
 
-  /// La ventana de la **entrada del turno de día**: de las 05:00 a las 11:00, inclusivas.
-  ///
-  /// 🚫 **Es la misma que el dominio y la misma que el `CHECK` de la 0067**, y aquí vive una
-  /// sola vez por eso: tres copias de una ventana son tres verdades que se van separando.
-  /// Regla del dueño del 19-nov-2026.
-  static const int entradaDiurnaMinima = 5 * 60;
-  static const int entradaDiurnaMaxima = 11 * 60;
+  // 🚫 **LA VENTANA DE LA ENTRADA DEL TURNO DE DÍA SE MUDÓ A `ModalidadDeTurno`** el
+  // 10-dic-2026, al derivar la plaza de la hora (H4): la regla que la usa vive ahí, y una
+  // ventana en la pantalla con su regla en el modelo son dos piezas que se separan. Se lee
+  // como `ModalidadDeTurno.entradaDiurnaMinima`.
 
   /// Desde cuántos se pregunta «¿seguro?» antes de guardar.
   ///
@@ -1102,32 +1177,28 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
             : 'Elige la modalidad del turno.';
       }
 
-      if (_modalidad?.pidePeriodo == true && _periodo == null) {
-        errores['periodo'] = 'Di si la plaza es diurna o nocturna.';
+      // 🚫 **EL PERIODO YA NO SE COMPRUEBA PORQUE YA NO SE PIDE** (H4): se deriva de la hora
+      // de entrada, así que lo único que puede faltar es la hora.
+      if (_pideHoraDeCambio && _entrada == null) {
+        errores['horaDeCambio'] = 'Di a qué hora entra el turno.';
       }
 
-      if (_pideHoraDeCambio && _horaDeCambio == null) {
-        errores['horaDeCambio'] = 'Di a qué hora entra el turno diurno.';
-      }
-
-      // 🚫 **LA VENTANA DE ENTRADA DEL TURNO DE DÍA: 05:00 A 11:00** (regla del dueño,
-      // 19-nov-2026, después de capturar 20:00 en un 12×12 con descanso DIURNO y leer «de
-      // 20:00 a 08:00», que es una plaza de noche llamada de día).
+      // 🚫 **LA HORA TIENE QUE DESCRIBIR UNA DE LAS DOS PLAZAS** (H4, 10-dic-2026). Antes
+      // esto exigía que la hora cayera entre las 05:00 y las 11:00 —la del turno de día— y
+      // por eso rechazaba las 21:00, que es una plaza de noche perfectamente normal.
       //
-      // ⚠️ **SÓLO CUANDO LA MODALIDAD PIDE PERIODO**, y es la misma frontera que el `CHECK`
-      // de la 0067: un 24×24 no tiene dos plazas, así que su turno puede entrar a las 20:00
-      // si así opera. La ventana es de las plazas que se llaman de día.
+      // ⚠️ **SIGUE RECHAZANDO LO MISMO QUE ANTES, menos la mitad que era un falso negativo:**
+      // con 14:00 no hay plaza que lo explique, y el mensaje **nombra las dos ventanas** en
+      // vez de una. La ventana sale del modelo, que es donde vive la regla.
       //
       // Comprobarlo aquí ahorra el viaje; el 422 `hora_de_entrada_fuera_de_ventana` sigue
       // siendo la garantía, no esto.
-      if (_modalidad?.pidePeriodo == true) {
-        if (_horaDeCambio case final hora?) {
+      if (_modalidad case final modalidad? when modalidad.pidePeriodo) {
+        if (_entrada case final hora?) {
           final minuto = hora.hour * 60 + hora.minute;
 
-          if (minuto < entradaDiurnaMinima || minuto > entradaDiurnaMaxima) {
-            errores['horaDeCambio'] =
-                'La entrada del turno de día va entre las 05:00 y las 11:00. La hora de '
-                'la plaza de noche se deriva de ésta.';
+          if (modalidad.plazaDeLaEntrada(minuto) == null) {
+            errores['horaDeCambio'] = _horaQueNoEsDeNadie(modalidad);
           }
         }
       }
