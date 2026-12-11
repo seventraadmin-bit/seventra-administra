@@ -325,22 +325,28 @@ class _DialogoDeRenovacionDeContratoState
 
   /// **Por qué no se puede guardar, o nulo si se puede.** Un solo sitio para los dos sitios
   /// que lo enseñan: con dos textos, uno de los dos acabaría diciendo otra cosa.
-  String? get _porQueNoSePuedeGuardar {
+  String? get _porQueNoSePuedeGuardar =>
+      _porQueNoSePuedeNiEmpezar ?? _quePreguntaFalta;
+
+  /// **Lo que NO SE PUEDE ARREGLAR DESDE AQUÍ**, y por eso cierra la puerta en el primer paso.
+  ///
+  /// 🔑 **La distinción la pidió H10 y no es cosmética:** el texto rojo decía «no hay precios
+  /// que renovar, actívalo desde Activar» **y «Siguiente» se habilitaba igual**, así que el
+  /// camino seguía abierto dos pantallas más hasta un «Renovar» apagado. Estas dos razones se
+  /// resuelven **fuera** del diálogo —activando el contrato, o cancelando una condición
+  /// programada—, así que avanzar no puede hacer nada por ellas.
+  ///
+  /// 🚫 **Y «falta contestar» NO ESTÁ AQUÍ, a propósito:** ésa **sí** se contesta dentro, en
+  /// este mismo paso, y el dueño decidió el 10-dic-2026 que lo que bloquea es **«Renovar»**.
+  /// Apagar «Siguiente» por una respuesta que falta dejaría la pantalla sin forma de seguir
+  /// después de contestarla… si alguien la contestara en otro paso.
+  String? get _porQueNoSePuedeNiEmpezar {
     if (_estorban.isNotEmpty) {
       return 'No se puede renovar mientras alguna línea tenga una condición programada: '
           'una renovación vuelve a poner el precio de TODAS las líneas que cobran, y una '
           'línea no puede tener dos precios futuros a la vez.\n\n'
           'Cancela la programada y vuelve aquí: '
           '${_estorban.map((e) => '${e.servicio.nombre} · ${e.renglon.linea.nombre}').join(' · ')}.';
-    }
-
-    // 🚫 **FALTA CONTESTAR, Y SE NOMBRA CADA UNA** —decisión del dueño del 10-dic-2026—: una
-    // línea que dejó de cobrar antes del periodo nuevo no tiene respuesta por omisión, así
-    // que hasta que alguien diga si entra, no se renueva.
-    if (_sinContestar.isNotEmpty) {
-      return 'Falta decir si estas líneas entran en la renovación, y no hay respuesta por '
-          'omisión: cada una tiene que elegir «Sí entra» o «No entra».\n\n'
-          '${_sinContestar.map((n) => '${n.servicio.nombre} · ${n.renglon.linea.nombre}').join(' · ')}.';
     }
 
     if (_queCobran.isEmpty) {
@@ -352,6 +358,17 @@ class _DialogoDeRenovacionDeContratoState
     }
 
     return null;
+  }
+
+  /// 🚫 **FALTA CONTESTAR, Y SE NOMBRA CADA UNA** —decisión del dueño del 10-dic-2026—: una
+  /// línea que dejó de cobrar antes del periodo nuevo no tiene respuesta por omisión, así que
+  /// hasta que alguien diga si entra, no se renueva.
+  String? get _quePreguntaFalta {
+    if (_sinContestar.isEmpty) return null;
+
+    return 'Falta decir si estas líneas entran en la renovación, y no hay respuesta por '
+        'omisión: cada una tiene que elegir «Sí entra» o «No entra».\n\n'
+        '${_sinContestar.map((n) => '${n.servicio.nombre} · ${n.renglon.linea.nombre}').join(' · ')}.';
   }
 
   bool get _sePuedeGuardar => _porQueNoSePuedeGuardar == null;
@@ -440,7 +457,14 @@ class _DialogoDeRenovacionDeContratoState
       if (_paso < 2)
         FilledButton(
           key: const Key('renovacion-contrato-siguiente'),
-          onPressed: _huboAjuste == null ? null : _siguiente,
+          // 🚫 **EL BOTÓN NO PUEDE CONTRADECIR AL TEXTO ROJO** (H10, ronda del 10-dic-2026):
+          // el paso 0 decía «no hay precios que renovar, actívalo desde Activar» **y
+          // «Siguiente» se habilitaba igual**, así que el camino seguía abierto hasta un
+          // «Renovar» apagado dos pantallas después. Lo que cierra la puerta es sólo lo que
+          // **no se arregla desde aquí**: ver [_porQueNoSePuedeNiEmpezar].
+          onPressed: _huboAjuste == null || _porQueNoSePuedeNiEmpezar != null
+              ? null
+              : _siguiente,
           child: const Text('Siguiente'),
         )
       else

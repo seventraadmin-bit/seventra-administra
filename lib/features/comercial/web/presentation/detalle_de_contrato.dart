@@ -657,6 +657,55 @@ class _DetalleDeContratoState extends State<DetalleDeContrato>
 
     if (elegido == null || !mounted) return;
 
+    // =======================================================================
+    // CUBRIR CON UN PAPEL QUE YA NO ESTÁ VIGENTE PIDE CONFIRMACIÓN (Q2)
+    // =======================================================================
+    //
+    // 🔑 **La confirmación la añadió el dueño el 2-dic-2026 al contestar Q2**, sobre una
+    // propuesta que permitía vincular a un contrato vencido **a secas**: hace falta para
+    // capturar historia —el caso Sportium—, pero **nunca es lo que se quiere por descuido**.
+    // Faltaba, y la encontró él en pantalla el 10-dic (H6).
+    //
+    // ⚠️ **SE DICE LA CONSECUENCIA, que es lo que nadie espera:** el servicio **empieza a dar
+    // el aviso ámbar** de «opera sin contrato vigente» en ese momento. Una confirmación que
+    // sólo pregunte «¿seguro?» no informa de nada.
+    //
+    // 🚫 **SIN COMODÍN:** un estado nuevo del contrato tiene que romper aquí y decidirse, no
+    // caer en una rama que lo deje pasar sin preguntar.
+    final yaNoCubre = switch (_contrato.condicionTemporal) {
+      CondicionTemporalDeContrato.vencida => true,
+      // ⚠️ **ESTA RAMA NO SE ALCANZA HOY, y se queda escrita a propósito:** la sección de
+      // cobertura esconde «Cubrir otro servicio» cuando el contrato está **terminado**, así
+      // que por aquí sólo llega el vencido. El día que ese botón se abra, la confirmación ya
+      // está decidida en vez de faltar otra vez.
+      CondicionTemporalDeContrato.terminada => true,
+      // Un BORRADOR y uno PRÓXIMO no sorprenden a nadie: el primero todavía no rige y el
+      // segundo va a regir. Y el vigente es el caso normal.
+      CondicionTemporalDeContrato.borrador => false,
+      CondicionTemporalDeContrato.proxima => false,
+      CondicionTemporalDeContrato.vigente => false,
+      null => false,
+    };
+
+    if (yaNoCubre) {
+      final fin = _contrato.finEfectivo;
+
+      final confirmado = await RisegDialog.showConfirmation(
+        context: context,
+        title: 'Cubrir con un contrato que ya no está vigente',
+        message:
+            '${_contrato.codigo} '
+            '${_contrato.condicionTemporal == CondicionTemporalDeContrato.terminada ? 'está terminado' : 'ya venció'}'
+            '${fin == null ? '' : ' el ${fechaDeNegocioCorta(fin)}'}. Se puede cubrir '
+            '«${elegido.nombre}» con él —así se captura un contrato que ya pasó—, y el '
+            'servicio empezará a avisar que opera sin contrato vigente.',
+        confirmLabel: 'Cubrirlo igual',
+        cancelLabel: 'Cancelar',
+      );
+
+      if (confirmado != true || !mounted) return;
+    }
+
     final resultado = await widget.repositorio.vincularServicio(
       empresaId: widget.empresaId,
       contratoId: _contrato.id,

@@ -934,8 +934,10 @@ void main() {
         find.byKey(const Key('aviso_de_la_ficha_sin_contrato_vigente')),
         findsOneWidget,
       );
+      // ⚠️ **EL DÍA SIGUIENTE AL ÚLTIMO CUBIERTO** (H7): el contrato cubre hasta el 1-dic, así
+      // que el hueco empieza el 2-dic. Antes decía 1/dic, que es un día **con** papel.
       expect(
-        find.textContaining('opera sin contrato vigente desde el 1/dic/2026'),
+        find.textContaining('opera sin contrato vigente desde el 2/dic/2026'),
         findsOneWidget,
       );
     });

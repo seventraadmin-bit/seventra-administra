@@ -475,6 +475,175 @@ void main() {
       expect(renglon.sePuedeRenovar, isFalse);
     });
 
+    // =======================================================================
+    // H10 · LA REFERENCIA ES EL ÚLTIMO DÍA DEL PERIODO QUE SE CIERRA
+    // =======================================================================
+    //
+    // 🚫 **EL CASO QUE EL DUEÑO MIDIÓ EN PANTALLA el 10-dic-2026**: CTR-000006 terminó el
+    // **30-nov**, CTR-000007 arranca el **1-dic**, y la renovación se captura el **10-dic**.
+    // GUARDIAS cobró hasta el 30-nov, así que **ninguna condición estaba vigente hoy** y el
+    // diálogo decía «0 servicios cubiertos cobran, con 0 líneas»: ni precio ni baja. Es el
+    // caso normal de una renovación **firmada tarde**.
+
+    test('la condición del ÚLTIMO DÍA del periodo viejo es la referencia (H10)', () {
+      final renglon = renglonDeRenovacionDeUnHistorial(
+        LineaComercial.deJson(unaLinea(id: lineaGuardias, nombre: 'Guardias')),
+        [
+          CondicionComercial.deJson(
+            unaCondicion(
+              id: 'la-que-cobraba-hasta-el-30-nov',
+              lineaId: lineaGuardias,
+              // ⚠️ `past` Y NO `current`: el 10-dic esta condición ya es historia, que es
+              // exactamente por lo que la pantalla no la encontraba.
+              temporalidad: 'past',
+              inicio: '2026-01-01',
+              fin: '2026-11-30',
+            ),
+          ),
+        ],
+        ultimaComoReferencia: false,
+        diaDelCierre: const DiaDeNegocio(2026, 11, 30),
+      );
+
+      expect(renglon.vigente!.id, 'la-que-cobraba-hasta-el-30-nov');
+      expect(renglon.sePuedeRenovar, isTrue);
+    });
+
+    test('sin el día del cierre, la misma línea NO tiene referencia', () {
+      // 🔑 **LA FALSIFICACIÓN DEL ARREGLO**: con la pregunta vieja —sólo «la que cobra
+      // hoy»— esta línea no aparece. Si esto dejara de ser cierto, la prueba de arriba
+      // pasaría por otra razón.
+      final renglon = renglonDeRenovacionDeUnHistorial(
+        LineaComercial.deJson(unaLinea(id: lineaGuardias, nombre: 'Guardias')),
+        [
+          CondicionComercial.deJson(
+            unaCondicion(
+              id: 'la-que-cobraba-hasta-el-30-nov',
+              lineaId: lineaGuardias,
+              temporalidad: 'past',
+              inicio: '2026-01-01',
+              fin: '2026-11-30',
+            ),
+          ),
+        ],
+        ultimaComoReferencia: false,
+      );
+
+      expect(renglon.vigente, isNull);
+      expect(renglon.sePuedeRenovar, isFalse);
+    });
+
+    test('el día del cierre MANDA sobre hoy cuando las dos contestan', () {
+      // Lo que se renueva es el periodo que se cierra, no el día en que alguien abrió la
+      // pantalla. Con una condición abierta las dos preguntas dan la misma, así que para
+      // medir el orden hacen falta dos condiciones distintas.
+      final renglon = renglonDeRenovacionDeUnHistorial(
+        LineaComercial.deJson(unaLinea(id: lineaGuardias, nombre: 'Guardias')),
+        [
+          CondicionComercial.deJson(
+            unaCondicion(
+              id: 'la-de-hoy',
+              lineaId: lineaGuardias,
+              inicio: '2026-12-01',
+            ),
+          ),
+          CondicionComercial.deJson(
+            unaCondicion(
+              id: 'la-del-cierre',
+              lineaId: lineaGuardias,
+              temporalidad: 'past',
+              inicio: '2026-01-01',
+              fin: '2026-11-30',
+            ),
+          ),
+        ],
+        ultimaComoReferencia: false,
+        diaDelCierre: const DiaDeNegocio(2026, 11, 30),
+      );
+
+      expect(renglon.vigente!.id, 'la-del-cierre');
+    });
+
+    test('si NADIE cobraba ese día, se cae a la que cobra hoy', () {
+      // ⚠️ **LA SEGUNDA PREGUNTA, y no sobra:** una línea que cobra hoy y **termina antes**
+      // del periodo nuevo sigue teniendo que decidirse ([D-109]). Sin esta mitad
+      // desaparecería de la pantalla y el servidor la pediría nombrándola.
+      final renglon = renglonDeRenovacionDeUnHistorial(
+        LineaComercial.deJson(unaLinea(id: lineaSupervisor, nombre: 'Supervisor')),
+        [
+          CondicionComercial.deJson(
+            unaCondicion(
+              id: 'la-de-hoy',
+              lineaId: lineaSupervisor,
+              inicio: '2026-01-01',
+              fin: '2026-12-15',
+            ),
+          ),
+        ],
+        ultimaComoReferencia: false,
+        diaDelCierre: const DiaDeNegocio(2026, 12, 31),
+      );
+
+      expect(renglon.vigente!.id, 'la-de-hoy');
+    });
+
+    test('🚫 NO se cae a «la última» cuando el servicio sigue vivo', () {
+      // 🚫 **LA TERCERA PREGUNTA NO SE ENSANCHA.** Una condición que murió en junio es un
+      // **404 del servidor** —«no tiene ninguna condición de la que partir»—, así que
+      // ofrecerla sería prometer lo que la petición va a rechazar.
+      final renglon = renglonDeRenovacionDeUnHistorial(
+        LineaComercial.deJson(unaLinea(id: lineaRonda, nombre: 'Rondines')),
+        [
+          CondicionComercial.deJson(
+            unaCondicion(
+              id: 'la-de-junio',
+              lineaId: lineaRonda,
+              temporalidad: 'past',
+              inicio: '2026-01-01',
+              fin: '2026-06-30',
+            ),
+          ),
+        ],
+        ultimaComoReferencia: false,
+        diaDelCierre: const DiaDeNegocio(2026, 12, 31),
+      );
+
+      expect(renglon.vigente, isNull);
+    });
+
+    test('cobrabaEl es el intervalo cerrado, con sus dos bordes', () {
+      // LA MISMA PREGUNTA QUE `LineasQueCobranAsync` EN EL MOTOR, con los dos días que más
+      // se equivocan: el primero y el último cuentan.
+      final cerrada = CondicionComercial.deJson(
+        unaCondicion(
+          id: 'c',
+          lineaId: lineaGuardias,
+          inicio: '2026-11-01',
+          fin: '2026-11-30',
+        ),
+      );
+
+      expect(cobrabaEl(cerrada, const DiaDeNegocio(2026, 11, 1)), isTrue);
+      expect(cobrabaEl(cerrada, const DiaDeNegocio(2026, 11, 30)), isTrue);
+      expect(cobrabaEl(cerrada, const DiaDeNegocio(2026, 10, 31)), isFalse);
+      expect(cobrabaEl(cerrada, const DiaDeNegocio(2026, 12, 1)), isFalse);
+
+      // UNA ABIERTA NO TIENE BORDE DERECHO: cobra ese día y todos los siguientes.
+      final abierta = CondicionComercial.deJson(
+        unaCondicion(id: 'a', lineaId: lineaGuardias, inicio: '2026-11-01'),
+      );
+
+      expect(cobrabaEl(abierta, const DiaDeNegocio(2030, 1, 1)), isTrue);
+
+      // ⚠️ SIN INICIO NO SE PUEDE SITUAR, así que no cobraba: dar por bueno que sí elegiría
+      // una referencia inventada.
+      final sinInicio = CondicionComercial.deJson(
+        unaCondicion(id: 's', lineaId: lineaGuardias, inicio: null),
+      );
+
+      expect(cobrabaEl(sinInicio, const DiaDeNegocio(2026, 11, 30)), isFalse);
+    });
+
     test('«el término ya pasó» es ayer, no hoy', () {
       // 🔑 EL DÍA DEL TÉRMINO EL SERVICIO SÍ OPERA, así que ese día todavía cobra: adelantar
       // la frontera un día tomaría la última condición cuando aún hay una vigente.
@@ -795,15 +964,21 @@ void main() {
       // el camino bueno es activarlo, que es otra acción con su propio botón.
       expect(find.textContaining('Actívalo desde «Activar»'), findsOneWidget);
 
-      await contestar(tester, huboAjuste: false);
+      await tester.tap(find.byKey(const Key('renovacion-contrato-sin-ajuste')));
+      await tester.pumpAndSettle();
 
-      final confirmar = tester.widget<FilledButton>(
-        find.byKey(const Key('renovacion-contrato-confirmar')),
+      // 🚫 **Y «SIGUIENTE» SE APAGA CON ÉL** (H10, ronda del dueño del 10-dic-2026): antes
+      // el texto rojo decía «actívalo desde Activar» **y el botón se habilitaba igual**, así
+      // que el camino seguía abierto dos pantallas más hasta un «Renovar» apagado. Esto se
+      // arregla **fuera** del diálogo, así que avanzar no puede hacer nada por ello.
+      final siguiente = tester.widget<FilledButton>(
+        find.byKey(const Key('renovacion-contrato-siguiente')),
       );
 
-      // DESHABILITADO Y NO ESCONDIDO: quien llegó hasta aquí tiene que ver que el botón
-      // existe y leer por qué no puede pulsarlo.
-      expect(confirmar.onPressed, isNull);
+      expect(siguiente.onPressed, isNull);
+
+      // DESHABILITADO Y NO ESCONDIDO: el botón sigue a la vista, con su razón al lado.
+      expect(find.text('Siguiente'), findsOneWidget);
     });
 
     testWidgets('un servicio cubierto que no cobra nada se NOMBRA en el resumen', (
@@ -958,6 +1133,26 @@ void main() {
         find.textContaining('Sportium Satélite · Supervisor'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('🚫 una respuesta que falta NO apaga «Siguiente»', (tester) async {
+      // 🔑 **LA DISTINCIÓN ENTRE LOS DOS IMPEDIMENTOS, y la pidió H10 sin nombrarla:** lo
+      // que **no se arregla desde aquí** cierra la puerta en el primer paso —«actívalo desde
+      // Activar»—, y lo que **sí se contesta aquí** bloquea **«Renovar»**, que es lo que el
+      // dueño decidió el 10-dic-2026. Apagar «Siguiente» por una respuesta que falta habría
+      // sido arreglar un defecto rompiendo una decisión.
+      final api = await apiQueResponde((p) => http.Response('{}', 500));
+
+      await abrir(tester, api: api, servicios: queNoSiguen());
+
+      await tester.tap(find.byKey(const Key('renovacion-contrato-sin-ajuste')));
+      await tester.pumpAndSettle();
+
+      final siguiente = tester.widget<FilledButton>(
+        find.byKey(const Key('renovacion-contrato-siguiente')),
+      );
+
+      expect(siguiente.onPressed, isNotNull);
     });
 
     testWidgets('con «No entra» en las dos, la petición las manda DE BAJA y no las omite', (

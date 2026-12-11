@@ -137,6 +137,26 @@ class DiaDeNegocio {
       .difference(DateTime.utc(desde.anio, desde.mes, desde.dia))
       .inDays;
 
+  /// **El día que cae [dias] después de éste.** Negativo para ir hacia atrás.
+  ///
+  /// 🔑 **Existe porque «el día siguiente» y «el día anterior» son DOS PREGUNTAS DEL NEGOCIO,
+  /// no una comodidad.** «Desde cuándo opera sin contrato» es el día **siguiente** al último
+  /// que cubrió el papel —H7 de la ronda del dueño del 10-dic-2026: la pantalla decía el
+  /// último día cubierto, que es el día en que **todavía** había contrato—, y «el último día
+  /// del periodo que se cierra» es el **anterior** al primero del periodo nuevo, que es la
+  /// frontera exacta con la que el motor cierra una condición al renovar.
+  ///
+  /// ⚠️ **SE SUMA EN UTC Y NO EN LA MEDIANOCHE LOCAL**, por lo mismo que [diasDesde]: dos
+  /// medianoches locales a los lados de un cambio de horario distan 23 o 25 horas, y sumar
+  /// `Duration(days: 1)` sobre `DateTime(...)` daría **el mismo día otra vez** dos veces al
+  /// año. En UTC todos los días miden lo mismo, y los meses y los años los lleva el calendario
+  /// —31/dic + 1 = 1/ene—, que es justo lo que no hay que escribir a mano.
+  DiaDeNegocio masDias(int dias) {
+    final movido = DateTime.utc(anio, mes, dia).add(Duration(days: dias));
+
+    return DiaDeNegocio(movido.year, movido.month, movido.day);
+  }
+
   @override
   bool operator ==(Object other) =>
       other is DiaDeNegocio &&

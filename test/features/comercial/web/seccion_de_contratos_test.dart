@@ -556,6 +556,148 @@ void main() {
       expect(find.text('Activar'), findsOneWidget);
     });
 
+    testWidgets('H10 · la renovación FIRMADA TARDE ofrece la línea del periodo viejo', (
+      tester,
+    ) async {
+      // =====================================================================
+      // H10 · EL CASO QUE EL DUEÑO MIDIÓ EN PANTALLA el 10-dic-2026
+      // =====================================================================
+      //
+      // CTR-000006 terminó el **30-nov**, su renovación arranca el **1-dic**, y la captura
+      // es el **10-dic**. GUARDIAS cobró hasta el 30-nov, así que **ninguna condición está
+      // vigente hoy** y el diálogo decía «0 servicios cubiertos cobran, con 0 líneas»: la
+      // línea no aparecía ni para ponerle precio ni para darla de baja.
+      //
+      // 🔑 **ES LA PRUEBA DE CABLEADO, no de la regla:** lo que mide es que el día del
+      // cierre —el anterior al inicio del contrato nuevo— **llega** desde esta sección hasta
+      // los renglones. La regla tiene las suyas en `renovacion_de_contrato_test.dart`.
+      const servicio = '0193f0aa-0000-7000-8000-000000000001';
+      const linea = '0193f0aa-0000-7000-8000-00000000000d';
+
+      final api = await apiQueResponde((p) {
+        final ruta = p.url.path;
+
+        if (ruta.endsWith('/commercial-lines/$linea/terms')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'la-que-cobraba-hasta-el-30-nov',
+                'commercialLineId': linea,
+                // ⚠️ `past`: el 10-dic esta condición ya es historia.
+                'temporality': 'past',
+                'startsOn': '2026-01-01',
+                'endsOn': '2026-11-30',
+                'kind': 'personal',
+                'positionId': '0193f0aa-0000-7000-8000-00000000aaaa',
+                'shiftModalityId': '0193f0aa-0000-7000-8000-00000000bbbb',
+                'shiftPeriod': null,
+                'shiftChangeMinute': null,
+                'headcount': 3,
+                'pricingMode': 'por_persona',
+                'unitPriceMinor': 1500000,
+                'monthlyTotalMinor': null,
+                'monthlyAmountMinor': 4500000,
+                'currency': 'MXN',
+                'taxTreatment': 'mas_iva',
+                'description': null,
+                'observations': null,
+                'version': 0,
+                'schedules': const [],
+                'updatedAt': '2026-01-10T18:00:00Z',
+              },
+            ]),
+            200,
+          );
+        }
+
+        if (ruta.endsWith('/services/$servicio/commercial-lines')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': linea,
+                'serviceId': servicio,
+                'name': 'Guardias intramuros',
+                'kind': 'personal',
+                'status': 'active',
+                'updatedAt': '2026-01-10T18:00:00Z',
+              },
+            ]),
+            200,
+          );
+        }
+
+        if (ruta.endsWith('/contracts/c7/services')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'v1',
+                'contractId': 'c7',
+                'serviceId': servicio,
+                'status': 'vigente',
+                'isCurrent': true,
+                'linkedAt': '2026-12-01T06:00:00Z',
+                'unlinkedAt': null,
+              },
+            ]),
+            200,
+          );
+        }
+
+        if (ruta.endsWith('/contracts')) {
+          return http.Response(
+            jsonEncode([
+              unContrato(
+                id: 'c6',
+                folio: 'CTR-000006',
+                condicion: 'expired',
+                fin: '2026-11-30',
+                finEfectivo: '2026-11-30',
+                idDelSucesor: 'c7',
+                folioDelSucesor: 'CTR-000007',
+              ),
+              // EL BORRADOR QUE RENUEVA, y arranca el día siguiente al fin del anterior.
+              {
+                ...unContrato(
+                  id: 'c7',
+                  folio: 'CTR-000007',
+                  estatus: 'draft',
+                  condicion: 'draft',
+                  fin: '2027-11-30',
+                  finEfectivo: '2027-11-30',
+                  renuevaA: 'c6',
+                ),
+                'startsOn': '2026-12-01',
+              },
+            ]),
+            200,
+          );
+        }
+
+        return http.Response('{}', 404);
+      });
+
+      await montar(
+        tester,
+        api,
+        puedeAdministrar: true,
+        puedeTocarPrecios: true,
+        conCondiciones: true,
+      );
+
+      await tester.tap(find.byType(RisegActionsMenu).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Renovar'));
+      await tester.pumpAndSettle();
+
+      // 🚫 **LO QUE DECÍA ANTES**, y era todo lo que decía.
+      expect(find.textContaining('0 servicios cubiertos cobran'), findsNothing);
+
+      // ✅ LA LÍNEA APARECE, y con la pregunta de [D-109]: su condición terminó antes del
+      // periodo nuevo, así que hay que decir si entra.
+      expect(find.byKey(const Key('renovacion-contrato-entra-$linea')), findsOneWidget);
+      expect(find.textContaining('Cobra hasta el 30/nov/2026'), findsOneWidget);
+    });
+
     testWidgets('capturar la renovación sólo si no hay sucesor ya capturado', (
       tester,
     ) async {

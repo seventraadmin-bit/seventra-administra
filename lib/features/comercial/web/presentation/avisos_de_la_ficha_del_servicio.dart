@@ -83,7 +83,15 @@ typedef ContratosDelServicio = ({
   /// entonces **silencio**—.
   bool huboAlgunoEnVigor,
 
-  /// **Desde cuándo opera sin papel**: el último día del último contrato que lo cubrió.
+  /// **Desde cuándo opera sin papel**: el **día siguiente** al último día que cubrió el
+  /// último contrato.
+  ///
+  /// 🚫 **NO ES EL ÚLTIMO DÍA CUBIERTO, y la diferencia la midió el dueño en pantalla** —H7
+  /// de la ronda del 10-dic-2026—: Sportium, cubierto hasta el 30-nov, decía «opera sin
+  /// contrato vigente desde el 30/nov», y **el 30 de noviembre sí tenía contrato**. El hueco
+  /// empieza el 1-dic. Un día de diferencia que invita a buscar el papel en el mes
+  /// equivocado.
+  ///
   /// ⚠️ Nulo si ninguno tenía fecha, y entonces la frase sale **sin fecha** en vez de
   /// inventar una.
   DiaDeNegocio? sinContratoDesde,
@@ -112,9 +120,11 @@ ContratosDelServicio contratosDelServicio(List<Contrato> contratos) {
         huboAlgunoEnVigor = true;
 
         // EL MÁS RECIENTE MANDA: un servicio pudo estar cubierto por varios consecutivos, y
-        // «desde cuándo» es el final del último que lo cubrió.
+        // el hueco empieza al día siguiente del final del último que lo cubrió.
         if (c.finEfectivo case final fin?) {
-          if (desde == null || fin.diasDesde(desde) > 0) desde = fin;
+          final hueco = fin.masDias(1);
+
+          if (desde == null || hueco.diasDesde(desde) > 0) desde = hueco;
         }
       case CondicionTemporalDeContrato.borrador:
       case CondicionTemporalDeContrato.proxima:

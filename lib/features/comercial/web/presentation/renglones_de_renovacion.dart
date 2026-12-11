@@ -48,6 +48,26 @@ bool sigueCobrandoEnElPeriodoNuevo(
   return termino == null || termino.diasDesde(arranque) >= 0;
 }
 
+/// **¿ESTA CONDICIÓN COBRABA EL DÍA [dia]?** Su intervalo lo contiene.
+///
+/// 🔑 **ES LA MISMA PREGUNTA QUE `LineasQueCobranAsync` EN EL MOTOR** —`starts_on <= dia AND
+/// (ends_on IS NULL OR ends_on >= dia)`—, escrita aquí porque un `.cs` y un `.dart` no pueden
+/// compartir una línea de código. Si una de las dos cambia, la pantalla manda la versión de una
+/// condición que el servidor no eligió y la renovación se rechaza por «el precio cambió
+/// mientras preparabas la renovación», que es el mensaje más desorientador posible.
+///
+/// ⚠️ **Sin inicio no cobra nada:** una condición sin fecha de arranque no se puede situar, y
+/// dar por bueno que cobraba ese día elegiría una referencia inventada.
+bool cobrabaEl(CondicionComercial condicion, DiaDeNegocio dia) {
+  final inicio = condicion.inicio;
+
+  if (inicio == null || dia.diasDesde(inicio) < 0) return false;
+
+  final termino = condicion.termino;
+
+  return termino == null || termino.diasDesde(dia) >= 0;
+}
+
 /// Una línea del servicio con la condición de la que se parte, tal como entra a renovar.
 class RenglonDeRenovacion {
   const RenglonDeRenovacion({
@@ -138,11 +158,16 @@ class PrecioDeRenovacion {
 /// pasó** —uno terminado que se reactiva, o el caso Sportium, cuyo papel venció y nadie
 /// renovó— ninguna lo está, así que es **la última** que tuvo. Es la misma pregunta que
 /// `LineasADecidirAsync` contesta en el motor.
+///
+/// ⚠️ **[diaDelCierre] ES EL ÚLTIMO DÍA DEL PERIODO QUE SE CIERRA**, y se pasa cuando se
+/// conoce: al renovar un **contrato**, el día anterior al que arranca el contrato nuevo. Ver
+/// [_renglonDe] — es la mitad que arregla **H10**.
 Future<Result<List<RenglonDeRenovacion>>> renglonesDeRenovacion({
   required CondicionesRepositorioHttp condiciones,
   required String empresaId,
   required String servicioId,
   required bool ultimaComoReferencia,
+  DiaDeNegocio? diaDelCierre,
 }) async {
   // LAS LÍNEAS Y SUS CONDICIONES SE LEEN AL RENOVAR, no al abrir la pantalla: renovar es una
   // acción puntual y la mayoría de las visitas no la hacen.
@@ -171,6 +196,7 @@ Future<Result<List<RenglonDeRenovacion>>> renglonesDeRenovacion({
         linea,
         (historial as Ok<List<CondicionComercial>>).value,
         ultimaComoReferencia: ultimaComoReferencia,
+        diaDelCierre: diaDelCierre,
       ),
     );
   }
@@ -182,10 +208,34 @@ Future<Result<List<RenglonDeRenovacion>>> renglonesDeRenovacion({
 ///
 /// Se separa de la lectura para poder probarla sin red, que es donde vive el riesgo: el orden
 /// de las condiciones y cuál cuenta como referencia.
+///
+/// ## 🚫 TRES PREGUNTAS EN ORDEN, Y LA PRIMERA FALTABA — **H10**
+///
+/// La ronda del dueño del **10-dic-2026** midió esto: CTR-000006 terminó el **30-nov**, su
+/// renovación CTR-000007 arranca el **1-dic**, y el diálogo se abrió el **10-dic** diciendo
+/// «**0 servicios cubiertos cobran, con 0 líneas**». GUARDIAS tuvo precio **hasta el 30-nov**,
+/// así que ninguna condición estaba vigente **hoy** y la línea no aparecía: ni para ponerle
+/// precio ni para darla de baja. **Es el caso normal de una renovación firmada tarde**, y la
+/// pantalla no ofrecía ninguna salida.
+///
+/// 🔑 **La referencia es la condición que cobraba el ÚLTIMO DÍA DEL PERIODO QUE SE CIERRA**
+/// —[diaDelCierre]—, y sólo si ninguna cobraba ese día se pregunta por hoy. En ese orden:
+///
+/// | | Qué contesta | Por qué va ahí |
+/// |---|---|---|
+/// | **1 · [diaDelCierre]** | la que cobraba el día anterior al periodo nuevo | es **la frontera del motor**: `CerrarSiHaceFalta` cierra la vigente ese mismo día |
+/// | **2 · hoy** | la que cobra ahora | una línea que cobra hoy y termina **antes** del periodo nuevo sigue teniendo que decidirse ([D-109]) |
+/// | **3 · la última** | la última que cobró | sólo con el **término del servicio ya pasado**: el caso Sportium |
+///
+/// 🚫 **Y LA TERCERA NO SE ENSANCHA A TODOS LOS CASOS.** Caer en «la última» cuando el
+/// servicio sigue vivo haría renovable una condición que murió en junio, que es un **404 del
+/// servidor** —«no tiene ninguna condición de la que partir»— convertido en una pantalla que
+/// promete lo que la petición va a rechazar.
 RenglonDeRenovacion _renglonDe(
   LineaComercial linea,
   List<CondicionComercial> condiciones, {
   required bool ultimaComoReferencia,
+  DiaDeNegocio? diaDelCierre,
 }) {
   CondicionComercial? referencia;
   var programada = false;
@@ -195,7 +245,21 @@ RenglonDeRenovacion _renglonDe(
     if (c.estado == TemporalidadDeCondicion.futura) programada = true;
   }
 
-  if (ultimaComoReferencia) {
+  // 1 · EL ÚLTIMO DÍA DEL PERIODO QUE SE CIERRA. Manda sobre «hoy» cuando las dos contestan:
+  // lo que se renueva es ese periodo, no el día en que alguien abrió la pantalla.
+  if (diaDelCierre != null) {
+    for (final c in condiciones) {
+      if (!cobrabaEl(c, diaDelCierre)) continue;
+
+      return RenglonDeRenovacion(
+        linea: linea,
+        vigente: c,
+        tieneProgramada: programada,
+      );
+    }
+  }
+
+  if (referencia == null && ultimaComoReferencia) {
     // LA MÁS RECIENTE POR FECHA, y no «la primera de la lista»: el orden lo promete la ruta,
     // pero depender de él haría que un cambio de orden eligiera la condición equivocada sin
     // que nada fallara.
@@ -222,4 +286,10 @@ RenglonDeRenovacion renglonDeRenovacionDeUnHistorial(
   LineaComercial linea,
   List<CondicionComercial> condiciones, {
   required bool ultimaComoReferencia,
-}) => _renglonDe(linea, condiciones, ultimaComoReferencia: ultimaComoReferencia);
+  DiaDeNegocio? diaDelCierre,
+}) => _renglonDe(
+  linea,
+  condiciones,
+  ultimaComoReferencia: ultimaComoReferencia,
+  diaDelCierre: diaDelCierre,
+);

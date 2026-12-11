@@ -548,6 +548,130 @@ void main() {
       );
     });
 
+    // =======================================================================
+    // Q2 (H6) · CUBRIR CON UN PAPEL QUE YA NO ESTÁ VIGENTE PIDE CONFIRMACIÓN
+    // =======================================================================
+    //
+    // 🔑 **La confirmación la añadió el dueño el 2-dic-2026** sobre una propuesta que lo
+    // permitía a secas, y **faltaba**: la encontró él en pantalla el 10-dic (H6). Hace falta
+    // para capturar un contrato que ya pasó —Sportium—, pero nunca se quiere por descuido.
+
+    /// Elige un servicio en el diálogo de «Cubrir otro servicio».
+    Future<void> cubrir(WidgetTester tester, String servicioId) async {
+      await tester.tap(find.byKey(const Key('contrato-vincular-servicio')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('contrato-elegir-servicio-$servicioId')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('con el contrato VENCIDO se confirma, y se dice el aviso ámbar', (
+      tester,
+    ) async {
+      var sePidioVincular = false;
+
+      final api = await apiQueResponde((p) {
+        if (p.url.path.endsWith('/services') && p.method == 'POST') {
+          sePidioVincular = true;
+
+          return http.Response('{}', 204);
+        }
+
+        return responderCon()(p);
+      });
+
+      await abrir(
+        tester,
+        api: api,
+        contrato: Contrato.deJson(
+          unContrato(condicion: 'expired', finEfectivo: '2026-11-30'),
+        ),
+        servicios: losServicios(),
+      );
+
+      await cubrir(tester, servicioLibre);
+
+      // 🚫 **NO SE MANDÓ NADA TODAVÍA**: la confirmación va ANTES de la petición, no como
+      // un aviso después de hecho.
+      expect(sePidioVincular, isFalse);
+
+      // ⚠️ **SE DICE LA CONSECUENCIA, que es lo que nadie espera**: el servicio empieza a
+      // avisar que opera sin contrato vigente. Una pregunta «¿seguro?» no informa de nada.
+      expect(find.textContaining('ya venció el 30/nov/2026'), findsOneWidget);
+      expect(
+        find.textContaining('avisar que opera sin contrato vigente'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('«Sportium Coapa»'), findsOneWidget);
+
+      await tester.tap(find.text('Cubrirlo igual'));
+      await tester.pumpAndSettle();
+
+      expect(sePidioVincular, isTrue);
+    });
+
+    testWidgets('al cancelar la confirmación NO se cubre nada', (tester) async {
+      var sePidioVincular = false;
+
+      final api = await apiQueResponde((p) {
+        if (p.url.path.endsWith('/services') && p.method == 'POST') {
+          sePidioVincular = true;
+
+          return http.Response('{}', 204);
+        }
+
+        return responderCon()(p);
+      });
+
+      // ⚠️ **VENCIDO Y NO TERMINADO, Y ESO ESTÁ MEDIDO**: con el contrato terminado la
+      // sección de cobertura **no enseña «Cubrir otro servicio»** —ya no se le cuelga nada—,
+      // así que la rama `terminada` de la confirmación no se alcanza desde esta pantalla. Se
+      // queda escrita por si ese botón se abre algún día, pero lo que se prueba es el camino
+      // que existe.
+      await abrir(
+        tester,
+        api: api,
+        contrato: Contrato.deJson(unContrato(condicion: 'expired')),
+        servicios: losServicios(),
+      );
+
+      await cubrir(tester, servicioLibre);
+
+      expect(find.textContaining('ya venció'), findsOneWidget);
+
+      await tester.tap(find.text('Cancelar').last);
+      await tester.pumpAndSettle();
+
+      expect(sePidioVincular, isFalse);
+    });
+
+    testWidgets('con el contrato VIGENTE no se pregunta nada', (tester) async {
+      // 🚫 **EL CASO NORMAL NO PIDE PERMISO**: una confirmación en el camino de todos los
+      // días es una que nadie lee, y ésta tiene que significar algo.
+      var sePidioVincular = false;
+
+      final api = await apiQueResponde((p) {
+        if (p.url.path.endsWith('/services') && p.method == 'POST') {
+          sePidioVincular = true;
+
+          return http.Response('{}', 204);
+        }
+
+        return responderCon()(p);
+      });
+
+      await abrir(
+        tester,
+        api: api,
+        contrato: Contrato.deJson(unContrato()),
+        servicios: losServicios(),
+      );
+
+      await cubrir(tester, servicioLibre);
+
+      expect(find.textContaining('avisar que opera sin contrato'), findsNothing);
+      expect(sePidioVincular, isTrue);
+    });
+
     testWidgets('desvincular avisa de que la fila SE CIERRA y no se borra', (
       tester,
     ) async {

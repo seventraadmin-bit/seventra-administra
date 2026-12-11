@@ -213,6 +213,58 @@ void main() {
       );
     });
 
+    test('masDias cruza el mes, el año y el 29 de febrero', () {
+      // 🔑 **LOS BORDES QUE SE ESCRIBEN MAL A MANO**, que es la razón de que esto sea un
+      // método y no un `dia + 1` en cada pantalla: el día siguiente al 30-nov es el 1-dic
+      // —el caso Sportium de H7—, el del 31-dic es el 1-ene del año siguiente, y 2028 es
+      // bisiesto.
+      expect(
+        const DiaDeNegocio(2026, 11, 30).masDias(1),
+        const DiaDeNegocio(2026, 12, 1),
+      );
+      expect(
+        const DiaDeNegocio(2026, 12, 31).masDias(1),
+        const DiaDeNegocio(2027, 1, 1),
+      );
+      expect(
+        const DiaDeNegocio(2028, 2, 28).masDias(1),
+        const DiaDeNegocio(2028, 2, 29),
+      );
+
+      // HACIA ATRÁS, que es la pregunta del otro lado: el último día del periodo que se
+      // cierra es el anterior al primero del nuevo (H10).
+      expect(
+        const DiaDeNegocio(2026, 12, 1).masDias(-1),
+        const DiaDeNegocio(2026, 11, 30),
+      );
+      expect(
+        const DiaDeNegocio(2027, 1, 1).masDias(-1),
+        const DiaDeNegocio(2026, 12, 31),
+      );
+
+      // CERO NO MUEVE NADA, y la ida y la vuelta vuelven al mismo día.
+      expect(const DiaDeNegocio(2026, 12, 10).masDias(0), const DiaDeNegocio(2026, 12, 10));
+      expect(
+        const DiaDeNegocio(2026, 12, 10).masDias(40).masDias(-40),
+        const DiaDeNegocio(2026, 12, 10),
+      );
+    });
+
+    test('masDias NO se mueve con el cambio de horario', () {
+      // ⚠️ **LA RAZÓN DE SUMAR EN UTC.** En una zona con horario de verano, `DateTime(...)`
+      // más `Duration(days: 1)` da **el mismo día otra vez** en la madrugada del cambio.
+      // Aquí se cuenta en días de calendario, que todos miden lo mismo: 365 saltos de un día
+      // desde el 1-ene caen en el 1-ene siguiente, pase lo que pase con los relojes.
+      var dia = const DiaDeNegocio(2026, 1, 1);
+
+      for (var i = 0; i < 365; i++) {
+        dia = dia.masDias(1);
+      }
+
+      expect(dia, const DiaDeNegocio(2027, 1, 1));
+      expect(dia.diasDesde(const DiaDeNegocio(2026, 1, 1)), 365);
+    });
+
     test('hoy() sale del ayudante y no del día UTC', () {
       // No se puede fijar el reloj, así que lo que se afirma es la PROPIEDAD: el día
       // que devuelve es el del instante actual con −06:00 aplicado. Comparar contra

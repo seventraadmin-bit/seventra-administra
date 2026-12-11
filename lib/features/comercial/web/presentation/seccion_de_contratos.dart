@@ -423,6 +423,14 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
         // LA MISMA PREGUNTA QUE EL MOTOR: con el término pasado se parte de la última
         // condición que cobró, y si no, de la vigente.
         ultimaComoReferencia: elTerminoYaPaso(servicio?.termino, widget.hoy),
+        // 🔑 **EL ÚLTIMO DÍA DEL PERIODO QUE SE CIERRA, y manda sobre «hoy»** (H10): un
+        // contrato que arranca el 1-dic renueva lo que se cobraba el **30-nov**, aunque la
+        // renovación se capture el 10-dic. Sin esto, una renovación firmada tarde no
+        // ofrecía ni una línea.
+        //
+        // ⚠️ **Nulo si el borrador no tiene fecha de inicio**, y entonces se pregunta por hoy:
+        // sin fecha no se sabe qué periodo se cierra, y la activación lo va a rechazar antes.
+        diaDelCierre: contrato.inicio?.masDias(-1),
       );
 
       if (!mounted) return;

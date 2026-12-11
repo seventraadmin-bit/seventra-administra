@@ -115,10 +115,33 @@ void main() {
       expect(clavesDe(avisos), contains(claveSinContratoVigente));
 
       // LA FECHA ES PARTE DEL AVISO: «opera sin contrato» sin decir desde cuándo no deja
-      // hacer nada con el dato. Es el caso Sportium, que venció el 1-dic-2026.
+      // hacer nada con el dato.
+      //
+      // 🚫 **Y ES EL DÍA SIGUIENTE AL ÚLTIMO CUBIERTO** (H7, ronda del dueño del
+      // 10-dic-2026): cubierto hasta el 1-dic, el hueco empieza el **2-dic**. Esta prueba
+      // decía `1/dic/2026` y **afirmaba el defecto**: el 1 de diciembre sí había contrato.
       expect(
         avisos.firstWhere((a) => a.clave == claveSinContratoVigente).mensaje,
-        allOf(contains('sin contrato vigente'), contains('1/dic/2026')),
+        allOf(contains('sin contrato vigente desde el'), contains('2/dic/2026')),
+      );
+    });
+
+    test('el hueco empieza AL DÍA SIGUIENTE, y cruza el mes (H7)', () {
+      // 🔑 **EL CASO QUE EL DUEÑO MIDIÓ EN PANTALLA**, con el borde que más se equivoca a
+      // mano: Sportium, cubierto hasta el **30-nov**, tiene que decir **1/dic** — ni 30/nov,
+      // que es un día con papel, ni 31/nov, que no existe.
+      final avisos = deUnServicio(
+        contratos: contratosDelServicio([
+          contrato(
+            condicion: CondicionTemporalDeContrato.vencida,
+            finEfectivo: DiaDeNegocio.deTexto('2026-11-30'),
+          ),
+        ]),
+      );
+
+      expect(
+        avisos.firstWhere((a) => a.clave == claveSinContratoVigente).mensaje,
+        allOf(contains('1/dic/2026'), isNot(contains('30/nov'))),
       );
     });
 
@@ -261,7 +284,7 @@ void main() {
 
       expect(
         avisos.firstWhere((a) => a.clave == claveSinContratoVigente).mensaje,
-        allOf(contains('1/dic/2026'), isNot(contains('2025'))),
+        allOf(contains('2/dic/2026'), isNot(contains('2025'))),
       );
     });
 
