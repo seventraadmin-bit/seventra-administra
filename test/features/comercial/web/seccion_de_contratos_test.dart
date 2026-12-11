@@ -638,6 +638,62 @@ void main() {
       expect(find.text('Cancelar antes de que empiece'), findsNothing);
     });
 
+    testWidgets('🚫 YA CANCELADO: «Cancelado antes de empezar», y el menú no ofrece nada', (
+      tester,
+    ) async {
+      // =====================================================================
+      // EL CASO QUE EL DUEÑO CAZÓ LEYENDO LA REGLA — 10-dic-2026
+      // =====================================================================
+      //
+      // CTR-000001 empieza el **31-dic** y al cancelarlo queda con `terminated_on = 30-dic`,
+      // que **es futuro**. Con la regla a dos condiciones, la fila decía «**Termina el
+      // 30/dic/2026**» — como si fuera a cubrir hasta entonces—. **Un contrato cancelado
+      // nunca rige.**
+      final api = await apiQueResponde(
+        (p) => http.Response(
+          jsonEncode([
+            {
+              ...unContrato(
+                id: 'c1',
+                folio: 'CTR-000001',
+                estatus: 'terminated',
+                // Lo que manda el servidor, con sus tres condiciones: `terminated`.
+                condicion: 'terminated',
+                fin: '2027-12-31',
+                finEfectivo: '2026-12-30',
+                fechaDeAviso: '2026-11-29',
+              ),
+              'startsOn': '2026-12-31',
+              'terminatedOn': '2026-12-30',
+            },
+          ]),
+          200,
+        ),
+      );
+
+      await montar(tester, api, puedeAdministrar: true, puedeTocarPrecios: true);
+
+      // ✅ LO QUE DICE LA FILA.
+      expect(find.text('Cancelado antes de empezar'), findsOneWidget);
+
+      // 🚫 Y NINGUNA DE LAS TRES FORMAS DE MENTIR SOBRE ÉL.
+      expect(find.textContaining('Termina el'), findsNothing);
+      expect(find.textContaining('Terminó el'), findsNothing);
+      expect(find.textContaining('Vence'), findsNothing);
+
+      // ✅ SIN PLAZO DE AVISO, aunque su fecha ya pasó.
+      expect(find.textContaining('para avisar'), findsNothing);
+
+      await tester.tap(find.byType(RisegActionsMenu).first);
+      await tester.pumpAndSettle();
+
+      // ✅ EL MENÚ NO OFRECE NADA QUE HACER CON ÉL.
+      expect(find.text('Renovar'), findsNothing);
+      expect(find.text('Capturar renovación'), findsNothing);
+      expect(find.text('Cancelar antes de que empiece'), findsNothing);
+      expect(find.text('Terminar'), findsNothing);
+    });
+
     testWidgets('cancelar pide el motivo y manda a /cancel SIN fecha', (tester) async {
       final cuerpos = <String>[];
       final rutas = <String>[];

@@ -76,13 +76,26 @@ export '../modelos/contrato.dart' show CondicionTemporalDeContrato;
 /// terminación futura el contrato sigue **vigente** para la cobertura, así que esto decía
 /// «**Vence en 16 días**» — y «**vence» se lee como «hay que renovar o avisar**», cuando la
 /// decisión ya está tomada y nadie va a renovar nada. Ahora dice «**Termina el …**».
+/// ⚠️ **[canceladoAntesDeEmpezar] manda sobre todo lo demás**, y es
+/// `Contrato.canceladoAntesDeEmpezar`: un contrato cancelado **nunca rigió**, así que no
+/// «terminó» ni «vence» ni «termina» — y decir «Terminó el 30/dic/2026» sonaría a que operó.
+///
+/// 🚫 **Los dos parámetros son OBLIGATORIOS a propósito:** con un valor por omisión, una
+/// pantalla nueva que los olvidara enseñaría «Terminó el …» sobre un contrato cancelado **sin
+/// que nada fallara**. Olvidarlos no compila.
 InsigniaTemporal? insigniaDeContrato({
   required CondicionTemporalDeContrato condicion,
   required DiaDeNegocio? finEfectivo,
   required String? folioDelSucesor,
   required DiaDeNegocio hoy,
-  DiaDeNegocio? terminacionPendiente,
-}) => terminacionPendiente != null
+  required DiaDeNegocio? terminacionPendiente,
+  required bool canceladoAntesDeEmpezar,
+}) => canceladoAntesDeEmpezar
+    ? const InsigniaTemporal(
+        etiqueta: 'Cancelado antes de empezar',
+        tono: RisegStatusTone.neutral,
+      )
+    : terminacionPendiente != null
     ? _terminacionDeclarada(terminacionPendiente, hoy)
     : switch (condicion) {
   // UN BORRADOR NO TIENE VIGENCIA QUE LEER, y su estatus ya se enseña al lado. Inventar

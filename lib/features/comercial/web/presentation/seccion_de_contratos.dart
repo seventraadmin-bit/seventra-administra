@@ -682,6 +682,7 @@ class _Fila extends StatelessWidget {
       folioDelSucesor: contrato.folioDelSucesor,
       hoy: hoy,
       terminacionPendiente: _terminacionPendiente,
+      canceladoAntesDeEmpezar: contrato.canceladoAntesDeEmpezar,
     );
 
     return Padding(

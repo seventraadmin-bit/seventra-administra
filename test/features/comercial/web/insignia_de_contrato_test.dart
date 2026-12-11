@@ -36,12 +36,14 @@ void main() {
     DiaDeNegocio? finEfectivo,
     String? folioDelSucesor,
     DiaDeNegocio? terminacionPendiente,
+    bool canceladoAntesDeEmpezar = false,
   }) => insigniaDeContrato(
     condicion: condicion,
     finEfectivo: finEfectivo,
     folioDelSucesor: folioDelSucesor,
     hoy: hoy,
     terminacionPendiente: terminacionPendiente,
+    canceladoAntesDeEmpezar: canceladoAntesDeEmpezar,
   );
 
   group('un contrato que todavía no rige', () {
@@ -130,6 +132,8 @@ void main() {
         finEfectivo: const DiaDeNegocio(2026, 10, 31),
         folioDelSucesor: 'CTR-000123',
         hoy: const DiaDeNegocio(2026, 10, 1),
+        terminacionPendiente: null,
+        canceladoAntesDeEmpezar: false,
       );
 
       expect(
@@ -253,6 +257,35 @@ void main() {
 
       expect(temporal?.etiqueta, isNot(contains('Vence')));
       expect(temporal?.etiqueta, 'Termina el ${fechaDeNegocioCorta(enDias(5))}');
+    });
+
+    test('🚫 un contrato CANCELADO antes de empezar dice que se canceló', () {
+      // **EL CASO DEL DUEÑO, 10-dic-2026.** CTR-000001 empieza el 31-dic y al cancelarlo
+      // queda con terminación el **30-dic**, que es **futuro**: sin esta rama la insignia
+      // decía «Termina el 30/dic/2026» —como si fuera a cubrir hasta entonces— o «Terminó
+      // el 30/dic/2026», que suena a que operó. **Nunca operó.**
+      final temporal = insignia(
+        condicion: CondicionTemporalDeContrato.terminada,
+        finEfectivo: const DiaDeNegocio(2026, 12, 30),
+        canceladoAntesDeEmpezar: true,
+      );
+
+      expect(temporal?.etiqueta, 'Cancelado antes de empezar');
+      expect(temporal?.tono, RisegStatusTone.neutral);
+    });
+
+    test('y manda sobre la terminación pendiente, no al revés', () {
+      // 🔑 **EL ORDEN IMPORTA**: las dos condiciones pueden ser ciertas a la vez si alguien
+      // pasara las dos, y la cancelación es la que describe el contrato.
+      expect(
+        insignia(
+          condicion: CondicionTemporalDeContrato.terminada,
+          finEfectivo: const DiaDeNegocio(2026, 12, 30),
+          terminacionPendiente: const DiaDeNegocio(2026, 12, 30),
+          canceladoAntesDeEmpezar: true,
+        )?.etiqueta,
+        'Cancelado antes de empezar',
+      );
     });
 
     test('una vez pasada, vuelve a ser la de siempre', () {

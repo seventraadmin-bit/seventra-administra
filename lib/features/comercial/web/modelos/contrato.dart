@@ -221,7 +221,37 @@ class Contrato {
     // las dos tienen que mover a la vez.
     if (cuando == null || cuando.diasDesde(hoy) < 0) return null;
 
+    // 🚫 **Y LA TERCERA CONDICIÓN, QUE AQUÍ FALTABA: UN CONTRATO CANCELADO NUNCA RIGE.** Lo
+    // cazó el dueño el 10-dic-2026 leyendo la regla: CTR-000001 empieza el 31-dic y al
+    // cancelarlo hoy queda con `terminated_on = 30-dic`, que **es futuro**, así que con dos
+    // condiciones esto devolvía la fecha y la insignia decía «**Termina el 30/dic/2026**» —
+    // como si fuera a cubrir hasta entonces—.
+    //
+    // 🔑 **EL SERVIDOR YA TENÍA LAS TRES**, y es la misma: la terminación cuenta como
+    // «pendiente» sólo si cae **dentro de la vida** del contrato. Las dos mitades tienen que
+    // decir lo mismo o la pantalla contradice a la condición temporal que recibe.
+    if (canceladoAntesDeEmpezar) return null;
+
     return cuando;
+  }
+
+  /// **¿ESTE CONTRATO SE CANCELÓ ANTES DE EMPEZAR?** O sea: nunca rigió ni un día.
+  ///
+  /// 🔑 **Se mide con sus dos fechas y no con un estado propio**, porque no existe: cancelar
+  /// deja el contrato **terminado**, y la única señal de que nunca rigió es que su terminación
+  /// caiga **antes** de su inicio — que es lo que la 0071 hizo representable.
+  ///
+  /// ⚠️ **Sin esto la insignia diría «Terminó el 30/dic/2026»**, que suena a que operó y se
+  /// acabó. Nunca operó.
+  bool get canceladoAntesDeEmpezar {
+    if (estatus != EstatusDeContrato.terminado) return false;
+
+    final cuando = terminadoEn;
+    final arranque = inicio;
+
+    if (cuando == null || arranque == null) return false;
+
+    return cuando.diasDesde(arranque) < 0;
   }
 }
 

@@ -309,6 +309,7 @@ class _DetalleDeContratoState extends State<DetalleDeContrato>
       // «Termina el …» en vez de «Vence en N días» cuando la terminación ya está decidida
       // y todavía no llega (dueño, 10-dic-2026).
       terminacionPendiente: _contrato.terminacionPendiente(widget.hoy),
+      canceladoAntesDeEmpezar: _contrato.canceladoAntesDeEmpezar,
     );
 
     return Column(
