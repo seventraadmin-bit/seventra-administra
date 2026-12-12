@@ -4,7 +4,6 @@ import '../../../../app/shell/se_cierra_al_cambiar_la_direccion.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/rechazo_del_servidor.dart';
-import '../../../../core/estatus/tono_de_estatus.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
@@ -12,6 +11,7 @@ import '../datos/contratos_repositorio_http.dart';
 import '../modelos/contrato.dart';
 import 'aviso_de_la_fecha_limite.dart';
 import 'dialogo_de_convenio.dart';
+import 'estatus_de_contrato_en_pantalla.dart';
 import 'insignia_de_contrato.dart';
 
 /// Abre el expediente del contrato. Devuelve **`true` si algo cambió** y hay que recargar la
@@ -323,13 +323,12 @@ class _DetalleDeContratoState extends State<DetalleDeContrato>
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.xs,
           children: [
-            // EL TONO SALE DE `tonoDelEstatus`, que es el único sitio.
-            if (_contrato.estatus case final e?)
-              RisegStatusBadge(
-                label: e.nombre,
-                tone: tonoDelEstatus(_contrato.estatusCrudo).tono,
-                icon: tonoDelEstatus(_contrato.estatusCrudo).icono,
-              ),
+            // EL TONO SALE DE `tonoDelEstatus` y LA ETIQUETA DE
+            // `estatusDeContratoEnPantalla` (H16 y H17), que es la misma pieza que usa la
+            // fila del listado: leer la columna cruda aquí dejaría el expediente diciendo
+            // «Terminado» mientras la fila dice «Activo», y es el mismo contrato.
+            if (estatusDeContratoEnPantalla(_contrato, widget.hoy) case final e?)
+              RisegStatusBadge(label: e.etiqueta, tone: e.tono, icon: e.icono),
             // CP-17 · LA ETIQUETA TAMBIÉN AQUÍ, no sólo en la lista del cliente: quien abre
             // el contrato para decidir si lo renueva tiene que ver que vence sin volver.
             if (temporal != null) temporal.pintar(),
@@ -369,7 +368,15 @@ class _DetalleDeContratoState extends State<DetalleDeContrato>
         'Último día pactado',
         _contrato.finPactado == null ? 'Sin término' : _dia(_contrato.finPactado),
       ),
-      if (_contrato.finEfectivo != _contrato.finPactado)
+      // 🔑 **H17 · UN CANCELADO NO TIENE «último día efectivo» QUE SIGNIFIQUE ALGO.** Por
+      // construcción cae el día ANTERIOR al inicio, así que esa fecha sola se lee como un
+      // periodo al revés —«empieza el 31, acaba el 30»—. Se dice el hecho y no la fecha.
+      if (_contrato.canceladoAntesDeEmpezar)
+        const _Dato(
+          'Cancelado',
+          'No rigió ningún día: se canceló antes de que empezara.',
+        )
+      else if (_contrato.finEfectivo != _contrato.finPactado)
         _Dato(
           'Último día efectivo',
           _contrato.finEfectivo == null

@@ -259,32 +259,42 @@ void main() {
       expect(temporal?.etiqueta, 'Termina el ${fechaDeNegocioCorta(enDias(5))}');
     });
 
-    test('🚫 un contrato CANCELADO antes de empezar dice que se canceló', () {
+    test('🚫 un contrato CANCELADO antes de empezar NO LLEVA INSIGNIA', () {
       // **EL CASO DEL DUEÑO, 10-dic-2026.** CTR-000001 empieza el 31-dic y al cancelarlo
       // queda con terminación el **30-dic**, que es **futuro**: sin esta rama la insignia
       // decía «Termina el 30/dic/2026» —como si fuera a cubrir hasta entonces— o «Terminó
       // el 30/dic/2026», que suena a que operó. **Nunca operó.**
-      final temporal = insignia(
-        condicion: CondicionTemporalDeContrato.terminada,
-        finEfectivo: const DiaDeNegocio(2026, 12, 30),
-        canceladoAntesDeEmpezar: true,
+      //
+      // 🔑 **Y DESDE EL 11-dic DEVUELVE NULO, no un texto.** Al verlo en pantalla, el dueño
+      // decidió (H16 y H17) que lo dijeran **el estatus** —«Cancelado»— y **el renglón de
+      // vigencia** —«no rigió ningún día»—. Con la insignia puesta eran **tres copias del
+      // mismo hecho**, que es el defecto que él mismo señaló en H15 en otro sitio.
+      //
+      // ⚠️ **Lo que esta prueba vigila es que siga CALLANDO**, no que no haga nada: sin la
+      // rama, un cancelado cae en el `switch` con condición `terminada` y diría «Terminó el
+      // 30/dic/2026» **al lado de un estatus que dice «Cancelado»**.
+      expect(
+        insignia(
+          condicion: CondicionTemporalDeContrato.terminada,
+          finEfectivo: const DiaDeNegocio(2026, 12, 30),
+          canceladoAntesDeEmpezar: true,
+        ),
+        isNull,
       );
-
-      expect(temporal?.etiqueta, 'Cancelado antes de empezar');
-      expect(temporal?.tono, RisegStatusTone.neutral);
     });
 
     test('y manda sobre la terminación pendiente, no al revés', () {
       // 🔑 **EL ORDEN IMPORTA**: las dos condiciones pueden ser ciertas a la vez si alguien
-      // pasara las dos, y la cancelación es la que describe el contrato.
+      // pasara las dos, y la cancelación es la que describe el contrato — así que el nulo
+      // de la cancelación tiene que ganarle al «Termina el …» de la terminación.
       expect(
         insignia(
           condicion: CondicionTemporalDeContrato.terminada,
           finEfectivo: const DiaDeNegocio(2026, 12, 30),
           terminacionPendiente: const DiaDeNegocio(2026, 12, 30),
           canceladoAntesDeEmpezar: true,
-        )?.etiqueta,
-        'Cancelado antes de empezar',
+        ),
+        isNull,
       );
     });
 

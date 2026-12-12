@@ -149,6 +149,7 @@ void main() {
     bool puedeAdministrar = false,
     bool puedeTocarPrecios = false,
     bool conCondiciones = false,
+    Future<void> Function()? alCambiar,
   }) async {
     tester.view.physicalSize = const Size(1400, 1800);
     tester.view.devicePixelRatio = 1;
@@ -175,6 +176,7 @@ void main() {
               condiciones: conCondiciones
                   ? CondicionesRepositorioHttp(api)
                   : null,
+              alCambiar: alCambiar,
             ),
           ),
         ),
@@ -420,6 +422,57 @@ void main() {
     });
 
     // =======================================================================
+    // H14 · LA CABECERA DEL CLIENTE SE ENTERA
+    // =======================================================================
+
+    testWidgets('🔑 H14 · una mutación AVISA a la cabecera; abrir la pestaña NO', (
+      tester,
+    ) async {
+      // =====================================================================
+      // EL HALLAZGO DEL DUEÑO — 11-dic-2026
+      // =====================================================================
+      //
+      // Tras renovar, el «Importe mensual contratado» del cliente seguía enseñando el de
+      // antes **hasta que alguien recargaba con F5**. La cifra del servidor era correcta: la
+      // pantalla no la volvía a pedir. Medido: la sección de razones sociales ya tenía este
+      // aviso y ésta no.
+      //
+      // 🚫 **Y LA SEGUNDA MITAD ES LA QUE EVITA EL REMEDIO PEOR:** abrir la pestaña **no**
+      // avisa. Si el aviso viviera dentro de `_cargar`, cada vez que alguien mirara la lista
+      // se pedirían otra vez los indicadores que la cabecera **ya cargó**.
+      var avisos = 0;
+
+      final api = await apiQueResponde((p) {
+        if (p.method == 'POST' && p.url.path.endsWith('/activate')) {
+          return http.Response(jsonEncode(unContrato(id: 'c1', folio: 'CTR-000001')), 200);
+        }
+
+        return http.Response(
+          jsonEncode([unContrato(id: 'c1', folio: 'CTR-000001', estatus: 'draft')]),
+          200,
+        );
+      });
+
+      await montar(
+        tester,
+        api,
+        puedeAdministrar: true,
+        alCambiar: () async => avisos++,
+      );
+
+      // ✅ CARGAR LA LISTA NO ES UNA MUTACIÓN.
+      expect(avisos, 0);
+
+      await tester.tap(find.byType(RisegActionsMenu).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Activar'));
+      await tester.pumpAndSettle();
+
+      // ✅ Y LA MUTACIÓN SÍ AVISA, una vez.
+      expect(avisos, 1);
+    });
+
+    // =======================================================================
     // H11 · TERMINAR PIDE LA FECHA, con hoy puesto y editable
     // =======================================================================
     //
@@ -619,6 +672,13 @@ void main() {
       expect(find.text('Termina el 31/dic/2026'), findsOneWidget);
       expect(find.textContaining('Vence'), findsNothing);
 
+      // 🔑 **H16 (dueño, 11-dic-2026): EL ESTATUS DICE «Activo», NO «Terminado».** Hasta
+      // ese día la fila enseñaba «Terminado» **en rojo** junto a «Termina el 31/dic/2026»,
+      // sobre un contrato que **todavía cubría veinte días**. Las dos cosas a la vez eran
+      // una contradicción, y el rojo es el tono de una decisión con consecuencias.
+      expect(find.text('Activo'), findsOneWidget);
+      expect(find.text('Terminado'), findsNothing);
+
       // ✅ Y EL PLAZO DE AVISO CALLA, aunque su fecha ya pasó.
       expect(find.textContaining('para avisar'), findsNothing);
       expect(find.textContaining('Se pasó la fecha'), findsNothing);
@@ -638,7 +698,7 @@ void main() {
       expect(find.text('Cancelar antes de que empiece'), findsNothing);
     });
 
-    testWidgets('🚫 YA CANCELADO: «Cancelado antes de empezar», y el menú no ofrece nada', (
+    testWidgets('🚫 YA CANCELADO: el estatus dice «Cancelado», y el menú no ofrece nada', (
       tester,
     ) async {
       // =====================================================================
@@ -673,13 +733,22 @@ void main() {
 
       await montar(tester, api, puedeAdministrar: true, puedeTocarPrecios: true);
 
-      // ✅ LO QUE DICE LA FILA.
-      expect(find.text('Cancelado antes de empezar'), findsOneWidget);
+      // ✅ LO QUE DICE LA FILA, desde H16 y H17 (dueño, 11-dic-2026): el **estatus** lo
+      // dice, y el renglón de vigencia dice que no hubo días. Antes el estatus decía
+      // «Terminado» en rojo y la vigencia «Del 31/dic/2026 al 30/dic/2026», un periodo que
+      // acaba antes de empezar.
+      expect(find.text('Cancelado'), findsOneWidget);
+      expect(find.text('Cancelado: no rigió ningún día.'), findsOneWidget);
 
-      // 🚫 Y NINGUNA DE LAS TRES FORMAS DE MENTIR SOBRE ÉL.
+      // 🚫 Y «Terminado» YA NO SALE: es el mismo contrato, y decir las dos cosas a la vez
+      // fue el defecto.
+      expect(find.text('Terminado'), findsNothing);
+
+      // 🚫 NI NINGUNA DE LAS TRES FORMAS DE MENTIR SOBRE SU CALENDARIO.
       expect(find.textContaining('Termina el'), findsNothing);
       expect(find.textContaining('Terminó el'), findsNothing);
       expect(find.textContaining('Vence'), findsNothing);
+      expect(find.textContaining('al 30/dic/2026'), findsNothing);
 
       // ✅ SIN PLAZO DE AVISO, aunque su fecha ya pasó.
       expect(find.textContaining('para avisar'), findsNothing);

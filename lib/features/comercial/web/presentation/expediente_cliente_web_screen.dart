@@ -674,6 +674,12 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
                   guardia: widget.guardia,
                   puedeAdministrar: widget.capacidades.puedeModificar,
                   puedeTocarPrecios: widget.puedeTocarPrecios,
+                  // 🔑 **H14 · LA CABECERA SE ENTERA.** Renovar escribe condiciones, así
+                  // que mueve el «Importe mensual contratado» de arriba — y hasta el
+                  // 11-dic-2026 esa cifra se quedaba con la de antes **hasta que alguien
+                  // recargaba con F5**. La costura era exactamente ésta: razones sociales
+                  // ya avisaba y contratos no.
+                  alCambiar: _recargarLosIndicadores,
                 ),
 
                 // 🚫 EL COMODÍN SE FUE, Y ESO ES EL ARREGLO. Hasta W1 la última pestaña
@@ -1097,6 +1103,32 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
   /// No recarga la ficha entera: lo único que depende de ellas arriba es la razón social
   /// y el RFC, y volver a pedir el cliente, los indicadores, el domicilio y el logotipo
   /// por haber archivado una razón social serían cuatro peticiones de más.
+  /// Vuelve a pedir **las cifras de la cabecera** cuando algo que las mueve se confirmó.
+  ///
+  /// 🔑 **H14 (dueño, 11-dic-2026).** El importe mensual sale de las condiciones vigentes,
+  /// y renovar las escribe: sin esto la cifra se quedaba con la que se cargó al abrir, y
+  /// sólo un F5 la corregía. La cifra del servidor **era correcta** — faltaba pedirla.
+  ///
+  /// ⚠️ **Y UN FALLO AQUÍ NO ENSEÑA NADA**, igual que en [_recargarLasEntidades]: la
+  /// cabecera se queda con lo último que el servidor confirmó, que es lo más cierto que
+  /// hay. Un error por no haber podido refrescar una cifra molestaría sin ofrecer nada que
+  /// hacer, y la mutación **sí** se guardó.
+  Future<void> _recargarLosIndicadores() async {
+    final id = widget.clienteId;
+
+    final resultado = await widget.repositorio.verIndicadores(
+      empresaId: widget.empresaId,
+      clienteId: id,
+    );
+
+    if (!mounted || widget.clienteId != id) return;
+
+    resultado.when(
+      ok: (i) => setState(() => _indicadores = i),
+      failure: (_) {},
+    );
+  }
+
   Future<void> _recargarLasEntidades() async {
     final id = widget.clienteId;
 

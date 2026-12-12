@@ -11,6 +11,9 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../modelos/contrato.dart';
+// 🔑 LA CONDICIÓN QUE SE MANDA ES LA MISMA, y por eso se importa en vez de copiarse: el alta
+// completa de un contrato escribe las mismas condiciones que el alta suelta de una línea.
+import 'condiciones_repositorio_http.dart' show CondicionEnviada;
 import 'servicios_repositorio_http.dart' show PrecioRenovado;
 
 /// Lo que se decide para **un servicio** dentro de la renovación de un contrato.
@@ -223,6 +226,54 @@ class ContratosRepositorioHttp {
     ),
     'el contrato',
     Contrato.deJson,
+  );
+
+  /// **C7-1 · EL ALTA COMPLETA: el contrato, sus servicios y sus líneas en UNA petición.**
+  ///
+  /// 🔑 **De dónde sale (dueño, 10-dic-2026, cambio «b» de C7):** «todo o nada al guardar,
+  /// pero sin perder lo capturado». Con [crear] + [vincular] + `crearLinea` serían cuatro
+  /// peticiones, y un fallo en la tercera deja **medio contrato** escrito — que en pantalla
+  /// no se distingue de uno entero.
+  ///
+  /// 🚫 **SIN `renewsContractId`, y no es un olvido:** un contrato nuevo **no renueva a
+  /// ninguno**. Para renovar está [renovar], que entra por «Renovar» en la fila del que se
+  /// acaba. El servidor **rechaza** ese campo aquí en lugar de ignorarlo.
+  ///
+  /// ⚠️ **[activar] por omisión es `false`** (cambio «c»): el paso 4 tiene dos botones y
+  /// **nada marcado de antemano**.
+  ///
+  /// 🔑 **Y LA CONDICIÓN DE CADA LÍNEA VIAJA COMO `CondicionEnviada`, la misma que usa
+  /// `crearLinea`.** No hay una segunda forma del cable: el día que una condición estrene un
+  /// campo, las dos rutas lo mandan sin que nadie se acuerde de esta.
+  Future<Result<AltaCompletaEscrita>> altaCompleta({
+    required String empresaId,
+    required String clienteId,
+    required String titulo,
+    required List<ServicioDelAlta> servicios,
+    DiaDeNegocio? firma,
+    DiaDeNegocio? inicio,
+    DiaDeNegocio? fin,
+    int? diasDeAviso,
+    String? observaciones,
+    bool activar = false,
+  }) async => _uno(
+    await _api.post(
+      CompanyRuta.de(empresaId, '/clients/$clienteId/contracts/with-services'),
+      json: {
+        'contract': {
+          'title': titulo,
+          'signedOn': firma?.enTexto,
+          'startsOn': inicio?.enTexto,
+          'endsOn': fin?.enTexto,
+          'noticeDays': diasDeAviso,
+          'notes': observaciones,
+        },
+        'services': [for (final s in servicios) s.aJson()],
+        'activate': activar,
+      },
+    ),
+    'el alta del contrato',
+    AltaCompletaEscrita.deJson,
   );
 
   /// Activa el borrador. **Exige fecha de firma y de inicio.**
@@ -471,4 +522,166 @@ class ContratosRepositorioHttp {
       );
     },
   );
+}
+
+// ===========================================================================
+// C7-1 · El alta completa: lo que se manda y lo que vuelve
+// ===========================================================================
+
+/// Un servicio dentro del alta completa: **o uno que ya existe, o uno que nace ahí**.
+///
+/// 🚫 **Los dos constructores son nombrados a propósito** —[ServicioDelAlta.existente] y
+/// [ServicioDelAlta.nuevo]—, así que «ninguno de los dos» y «los dos a la vez» **no se
+/// pueden construir**. El servidor también los rechaza, y con sus mensajes; esto evita
+/// llegar hasta allá para enterarse.
+class ServicioDelAlta {
+  /// Uno que ya existe, por su id.
+  const ServicioDelAlta.existente(String this.servicioId, {required this.lineas})
+    : nuevo = null;
+
+  /// Uno que nace con el contrato.
+  const ServicioDelAlta.nuevo(NuevoServicioDelAlta this.nuevo, {required this.lineas})
+    : servicioId = null;
+
+  final String? servicioId;
+  final NuevoServicioDelAlta? nuevo;
+  final List<LineaDelAlta> lineas;
+
+  Map<String, Object?> aJson() => {
+    if (servicioId != null) 'serviceId': servicioId,
+    if (nuevo != null) 'new': nuevo!.aJson(),
+    'lines': [for (final l in lineas) l.aJson()],
+  };
+}
+
+/// El alta de un servicio **nuevo** dentro del contrato, con su domicilio operativo.
+///
+/// ⚠️ **El domicilio es obligatorio desde la 0059** y lo exige un disparador diferido: sin
+/// él el servidor contesta qué campo falta, no un fallo de integridad.
+class NuevoServicioDelAlta {
+  const NuevoServicioDelAlta({
+    required this.nombre,
+    required this.tipoDeServicioId,
+    required this.inicio,
+    required this.domicilio,
+    this.sucursalId,
+    this.contactoId,
+    this.entidadFiscalId,
+    this.observaciones,
+  });
+
+  final String nombre;
+  final String tipoDeServicioId;
+  final DiaDeNegocio inicio;
+
+  /// El domicilio tal como lo manda el alta suelta de un servicio, **sin copiar su forma**:
+  /// quien construye esto usa el mismo objeto que esa pantalla.
+  final Map<String, Object?> domicilio;
+
+  final String? sucursalId;
+  final String? contactoId;
+  final String? entidadFiscalId;
+  final String? observaciones;
+
+  Map<String, Object?> aJson() => {
+    'name': nombre,
+    'serviceTypeId': tipoDeServicioId,
+    'startedOn': inicio.enTexto,
+    'administrativeBranchId': sucursalId,
+    'responsibleContactId': contactoId,
+    'fiscalEntityId': entidadFiscalId,
+    'notes': observaciones,
+    'address': domicilio,
+  };
+}
+
+/// Una línea del alta completa, con su primera condición o sin ninguna.
+class LineaDelAlta {
+  const LineaDelAlta({
+    required this.nombre,
+    required this.tipo,
+    this.condicion,
+    this.sueldoDeReferenciaMenores,
+    this.bonoDeReferenciaMenores,
+  });
+
+  final String nombre;
+
+  /// El código del tipo de línea —`personal` o `concepto`—, el mismo que manda `crearLinea`.
+  final String tipo;
+
+  /// 🔑 **`CondicionEnviada`, la MISMA del alta suelta de una línea.** Nula deja la línea
+  /// sin condición, que es un estado legítimo.
+  final CondicionEnviada? condicion;
+
+  final int? sueldoDeReferenciaMenores;
+  final int? bonoDeReferenciaMenores;
+
+  Map<String, Object?> aJson() => {
+    'name': nombre,
+    'kind': tipo,
+    if (condicion case final c?)
+      'firstTerm': {
+        ...c.aJson(),
+        if (sueldoDeReferenciaMenores != null)
+          'salaryReferenceMinor': sueldoDeReferenciaMenores,
+        if (bonoDeReferenciaMenores != null)
+          'salaryBonusMinor': bonoDeReferenciaMenores,
+      },
+  };
+}
+
+/// Lo que el alta completa dejó escrito: el contrato y, por servicio, qué pasó con él.
+class AltaCompletaEscrita {
+  const AltaCompletaEscrita({required this.contrato, required this.servicios});
+
+  factory AltaCompletaEscrita.deJson(Map<String, dynamic> json) => AltaCompletaEscrita(
+    contrato: Contrato.deJson(json['contract'] as Map<String, dynamic>),
+    servicios: [
+      for (final s in (json['services'] as List? ?? const []))
+        ServicioEscrito.deJson(s as Map<String, dynamic>),
+    ],
+  );
+
+  final Contrato contrato;
+  final List<ServicioEscrito> servicios;
+
+  /// Cuántos servicios **nacieron** con el contrato, para poder decirlo sin volver a
+  /// preguntar: «se dieron de alta 2 y se vincularon 3».
+  int get cuantosCreados => servicios.where((s) => s.creado).length;
+
+  int get cuantasLineas =>
+      servicios.fold(0, (total, s) => total + s.cuantasLineas);
+}
+
+/// Un servicio del alta ya escrito.
+class ServicioEscrito {
+  const ServicioEscrito({
+    required this.id,
+    required this.codigo,
+    required this.nombre,
+    required this.creado,
+    required this.cuantasLineas,
+  });
+
+  factory ServicioEscrito.deJson(Map<String, dynamic> json) {
+    final servicio = json['service'] as Map<String, dynamic>;
+
+    return ServicioEscrito(
+      id: servicio['id'] as String,
+      codigo: servicio['code'] as String,
+      nombre: servicio['name'] as String,
+      // ⚠️ **`created` dice si NACIÓ aquí o sólo se vinculó**, y la pantalla lo necesita
+      // para contarlo bien. Ausente se lee como «no nació»: inventar un `true` diría que se
+      // creó algo que ya existía.
+      creado: json['created'] as bool? ?? false,
+      cuantasLineas: (json['lines'] as List? ?? const []).length,
+    );
+  }
+
+  final String id;
+  final String codigo;
+  final String nombre;
+  final bool creado;
+  final int cuantasLineas;
 }

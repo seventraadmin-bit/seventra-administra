@@ -80,9 +80,17 @@ export '../modelos/contrato.dart' show CondicionTemporalDeContrato;
 /// `Contrato.canceladoAntesDeEmpezar`: un contrato cancelado **nunca rigió**, así que no
 /// «terminó» ni «vence» ni «termina» — y decir «Terminó el 30/dic/2026» sonaría a que operó.
 ///
-/// 🚫 **Los dos parámetros son OBLIGATORIOS a propósito:** con un valor por omisión, una
-/// pantalla nueva que los olvidara enseñaría «Terminó el …» sobre un contrato cancelado **sin
-/// que nada fallara**. Olvidarlos no compila.
+/// 🔑 **Y DESDE C7-1 ESE CASO NO DEVUELVE INSIGNIA: devuelve NULO.** El 10-dic esto decía
+/// «Cancelado antes de empezar», y al verlo en pantalla el dueño decidió (**11-dic-2026**,
+/// H16 y H17) que **el estatus de al lado dijera «Cancelado»** y que el renglón de vigencia
+/// dijera «no rigió ningún día». Con las tres cosas puestas, la insignia era **la tercera
+/// copia del mismo hecho** — justo el defecto que él señaló en H15, en otro sitio. Así que
+/// la frase se fue al estatus, que es donde un estatus se lee, y aquí sólo queda **callar**.
+///
+/// 🚫 **Y SEGUIR CALLANDO ES LA FUNCIÓN DEL PARÁMETRO**, no un resto: sin él, un cancelado
+/// caería en el `switch` con condición `terminated` y la insignia diría «**Terminó el
+/// 30/dic/2026**» al lado de un estatus que dice «Cancelado». Los dos parámetros son
+/// **obligatorios** para que una pantalla nueva que los olvide **no compile**.
 InsigniaTemporal? insigniaDeContrato({
   required CondicionTemporalDeContrato condicion,
   required DiaDeNegocio? finEfectivo,
@@ -91,10 +99,7 @@ InsigniaTemporal? insigniaDeContrato({
   required DiaDeNegocio? terminacionPendiente,
   required bool canceladoAntesDeEmpezar,
 }) => canceladoAntesDeEmpezar
-    ? const InsigniaTemporal(
-        etiqueta: 'Cancelado antes de empezar',
-        tono: RisegStatusTone.neutral,
-      )
+    ? null
     : terminacionPendiente != null
     ? _terminacionDeclarada(terminacionPendiente, hoy)
     : switch (condicion) {

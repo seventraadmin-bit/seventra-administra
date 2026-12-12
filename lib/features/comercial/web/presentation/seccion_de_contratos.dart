@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
-import '../../../../core/estatus/tono_de_estatus.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/error/rechazo_del_servidor.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
@@ -17,6 +16,7 @@ import 'detalle_de_contrato.dart';
 import 'dialogo_de_cancelar_contrato.dart';
 import 'dialogo_de_renovacion_de_contrato.dart';
 import 'dialogo_de_terminar_contrato.dart';
+import 'estatus_de_contrato_en_pantalla.dart';
 import 'insignia_de_contrato.dart';
 import 'panel_de_contrato.dart';
 import 'renglones_de_renovacion.dart';
@@ -53,8 +53,21 @@ class SeccionDeContratos extends StatefulWidget {
     this.condiciones,
     this.puedeAdministrar = false,
     this.puedeTocarPrecios = false,
+    this.alCambiar,
     super.key,
   });
+
+  /// **La cabecera del expediente se entera (H14, dueño del 11-dic-2026).**
+  ///
+  /// 🔑 **De dónde sale:** tras renovar, el «Importe mensual contratado» del cliente seguía
+  /// enseñando el de antes **hasta que alguien recargaba con F5**. Medido: la sección de
+  /// razones sociales ya tenía este aviso y la cabecera se enteraba; ésta **no lo tenía**,
+  /// así que las cifras se quedaban con lo que cargaron al abrir. La cifra del servidor
+  /// **era correcta**: lo que faltaba era volver a pedirla.
+  ///
+  /// ⚠️ **Nulo en las pruebas que no montan la cabecera**, y entonces no se avisa a nadie:
+  /// un valor por omisión que recargara algo inexistente sería peor que no avisar.
+  final Future<void> Function()? alCambiar;
 
   final ContratosRepositorioHttp repositorio;
 
@@ -123,6 +136,21 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
     super.didUpdateWidget(anterior);
 
     if (anterior.clienteId != widget.clienteId) _cargar();
+  }
+
+  /// Recarga **y avisa a la cabecera**, que es lo que toda MUTACIÓN de esta sección usa.
+  ///
+  /// 🚫 **No se mete el aviso dentro de [_cargar]**, y es deliberado: `_cargar` también
+  /// corre al abrir la pestaña y al cambiar de cliente, y entonces esto pediría los
+  /// indicadores otra vez cada vez que alguien mira la lista —la cabecera ya los cargó—.
+  /// Que sean dos nombres hace visible el olvido: una mutación nueva que llame a `_cargar`
+  /// se ve en la revisión.
+  Future<void> _recargarYAvisar() async {
+    await _cargar();
+
+    if (!mounted) return;
+
+    await widget.alCambiar?.call();
   }
 
   Future<void> _cargar() async {
@@ -259,7 +287,7 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
 
     if (guardado == null || !mounted) return;
 
-    await _cargar();
+    await _recargarYAvisar();
     if (!mounted) return;
 
     // 🚫 LO QUE NO SE PUDO CUBRIR SE DICE, NOMBRADO. El contrato ya existe y el vínculo
@@ -341,7 +369,7 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
 
     if (!cambio || !mounted) return;
 
-    await _cargar();
+    await _recargarYAvisar();
   }
 
   /// **Capturar la renovación de [contrato]:** el papel sucesor, con su misma cobertura.
@@ -487,7 +515,7 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
 
     if (renovado == null || !mounted) return;
 
-    await _cargar();
+    await _recargarYAvisar();
 
     if (!mounted) return;
 
@@ -542,7 +570,7 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
     if (!mounted) return;
 
     await resultado.when(
-      ok: (_) async => _cargar(),
+      ok: (_) async => _recargarYAvisar(),
       // EL MENSAJE DEL SERVIDOR, que aquí es lo único accionable: nombra el servicio y el
       // otro contrato cuando la activación choca, o dice qué fecha falta.
       failure: (f) async => mostrarRechazoDelServidor(context, f),
@@ -583,7 +611,7 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
     if (!mounted) return;
 
     await resultado.when(
-      ok: (_) async => _cargar(),
+      ok: (_) async => _recargarYAvisar(),
       failure: (f) async => mostrarRechazoDelServidor(context, f),
     );
   }
@@ -628,7 +656,7 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
     if (!mounted) return;
 
     await resultado.when(
-      ok: (_) async => _cargar(),
+      ok: (_) async => _recargarYAvisar(),
       failure: (f) async => mostrarRechazoDelServidor(context, f),
     );
   }
@@ -701,12 +729,14 @@ class _Fila extends StatelessWidget {
               // sitio: un `switch` propio volvió a pintar «Terminado» en gris cuando en
               // toda la aplicación es ROJO —terminar es una decisión con consecuencias—, y
               // lo cazó su candado.
-              if (contrato.estatus case final e?)
-                RisegStatusBadge(
-                  label: e.nombre,
-                  tone: tonoDelEstatus(contrato.estatusCrudo).tono,
-                  icon: tonoDelEstatus(contrato.estatusCrudo).icono,
-                ),
+              //
+              // 🔑 **Y LA ETIQUETA TAMPOCO SE DECIDE AQUÍ (H16 y H17, 11-dic-2026):** sale
+              // de `estatusDeContratoEnPantalla`, que es la misma pieza que usa el
+              // expediente. Antes esta fila leía la columna cruda y enseñaba «Terminado» en
+              // rojo sobre un contrato que **todavía cubría veinte días**, y «Terminado»
+              // sobre uno **cancelado que nunca rigió**.
+              if (estatusDeContratoEnPantalla(contrato, hoy) case final e?)
+                RisegStatusBadge(label: e.etiqueta, tone: e.tono, icon: e.icono),
               if (temporal != null) temporal.pintar(),
 
               // VER NO PIDE PERMISO DE ESCRITURA, y por eso está fuera del menú: quien sólo
@@ -848,6 +878,12 @@ class _Fila extends StatelessWidget {
   /// 🚫 **Un contrato sin fin no se enseña con un hueco en blanco:** un hueco se lee «no
   /// sé» donde hay que leer «para siempre».
   String _vigencia() {
+    // 🔑 **H17 (dueño, 11-dic-2026): UN CANCELADO NO TIENE PERIODO QUE ENSEÑAR.** Esto
+    // decía «Del 31/dic/2026 al 30/dic/2026» —un periodo que acaba antes de empezar— porque
+    // el fin efectivo de un cancelado es, por construcción, el día ANTERIOR a su inicio. No
+    // es un dato que se pueda redondear: es que no hubo días, y así se dice.
+    if (contrato.canceladoAntesDeEmpezar) return 'Cancelado: no rigió ningún día.';
+
     final inicio = contrato.inicio;
 
     if (inicio == null) return 'Sin fechas capturadas.';

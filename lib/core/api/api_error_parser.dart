@@ -33,7 +33,26 @@ class ApiErrorParser {
   /// LISTA BLANCA, no lista negra, por la misma razón que `AuditPayload` en el
   /// backend: copiar todo el cuerpo «porque puede servir» es cómo un dato
   /// sensible acaba en un registro que nadie limpia.
-  static const Set<String> _clavesUtiles = {'usedBytes', 'capacityBytes'};
+  ///
+  /// 🔑 **`step` y `piece` entran con C7-1** (11-dic-2026). El alta completa de un
+  /// contrato contesta su rechazo con **el paso del asistente** —`contrato`,
+  /// `servicio`, `cobertura`, `linea`, `activacion`— y **el nombre de la pieza**
+  /// que falló, para que el asistente **abra ese paso sin perder lo capturado**.
+  ///
+  /// 🚫 **Y SIN ESTA LÍNEA EL CONTRATO ENTRE LOS DOS REPOS SE ROMPE EN SILENCIO:**
+  /// el servidor los manda, esta lista blanca los **tira**, la suite del backend
+  /// sigue verde porque los devuelve y la de la web sigue verde porque nunca los
+  /// pidió. Es el gotcha de los dos repositorios, exactamente.
+  ///
+  /// ⚠️ **`piece` es un NOMBRE —«Guardia intramuros»— y no un dato nuevo:** ya
+  /// viaja dentro de `message`, así que conservarlo no expone nada que la pantalla
+  /// no fuera a enseñar. 🚫 Un identificador **nunca** viene ahí.
+  static const Set<String> _clavesUtiles = {
+    'usedBytes',
+    'capacityBytes',
+    'step',
+    'piece',
+  };
 
   static ApiHttpFailure interpretar(ApiRespuesta respuesta) {
     final decodificado = respuesta.decodificar().when(

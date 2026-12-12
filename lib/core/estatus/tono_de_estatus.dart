@@ -78,6 +78,22 @@ import '../design_system/tokens/app_color_scheme.dart';
         icono: Icons.remove_circle_outline,
       ),
 
+      // 🔑 **CANCELADO: NUNCA RIGIÓ NI UN DÍA**, y por eso NO es rojo. Terminar es una
+      // decisión con consecuencias —deja servicios cobrando—; cancelar un contrato que aún
+      // no empezaba **no deja nada detrás**, así que pintarlo del rojo de terminar le daría
+      // un peso que no tiene. Neutro, con un calendario tachado: no hubo días.
+      //
+      // ⚠️ **Y ESTE CÓDIGO NO LO MANDA EL SERVIDOR.** Es el único de esta tabla que no
+      // viaja: la base deja el contrato en `terminated` y la señal de que nunca rigió es que
+      // su fin caiga **antes** de su inicio, así que lo deriva la pantalla. Vive aquí porque
+      // la regla de esta casa es que **el tono de todo lo que se enseña como estatus se
+      // decide en un solo sitio**, y un `switch` en la fila fue exactamente el defecto que
+      // este archivo vino a borrar. Lo deriva `estatusDeContratoEnPantalla` (H17).
+      'cancelado' => (
+        tono: RisegStatusTone.neutral,
+        icono: Icons.event_busy_outlined,
+      ),
+
       // Un borrador no está mal, está a medias.
       'draft' => (tono: RisegStatusTone.warning, icono: Icons.edit_outlined),
 
