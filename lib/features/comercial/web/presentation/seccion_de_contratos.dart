@@ -6,11 +6,14 @@ import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/error/rechazo_del_servidor.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
+import '../../../organizacion/web/datos/areas_repositorio_http.dart';
+import '../../../organizacion/web/datos/puestos_repositorio_http.dart';
 import '../datos/condiciones_repositorio_http.dart';
 import '../datos/contratos_repositorio_http.dart';
 import '../datos/servicios_repositorio_http.dart';
 import '../modelos/contrato.dart';
 import '../modelos/servicio.dart';
+import 'asistente_de_contrato.dart';
 import 'aviso_de_la_fecha_limite.dart';
 import 'detalle_de_contrato.dart';
 import 'dialogo_de_cancelar_contrato.dart';
@@ -51,6 +54,8 @@ class SeccionDeContratos extends StatefulWidget {
     required this.guardia,
     this.servicios,
     this.condiciones,
+    this.puestos,
+    this.areas,
     this.puedeAdministrar = false,
     this.puedeTocarPrecios = false,
     this.alCambiar,
@@ -89,6 +94,11 @@ class SeccionDeContratos extends StatefulWidget {
   /// sin poder leerlas no hay renovación que capturar. Ofrecer el botón y fallar al abrirlo
   /// sería peor que no ofrecerlo.
   final CondicionesRepositorioHttp? condiciones;
+
+  /// Para el **paso 3 del asistente**: una línea de personal lleva su puesto. Nulos es «no hay
+  /// de dónde leerlos», y entonces el alta usa el panel, que no captura líneas.
+  final PuestosRepositorioHttp? puestos;
+  final AreasRepositorioHttp? areas;
 
   final String empresaId;
   final String clienteId;
@@ -265,38 +275,70 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
 
     if (!mounted) return;
 
-    final guardado = await abrirPanelDeContrato(
-      context,
-      repositorio: widget.repositorio,
-      empresaId: widget.empresaId,
-      clienteId: widget.clienteId,
-      guardia: widget.guardia,
-      hoy: widget.hoy,
-      contrato: contrato,
-      renuevaA: renuevaA,
-      cubreDesdeElPrincipio: cubre,
-      // SÓLO LOS ACTIVOS SE OFRECEN PARA CUBRIR: cubrir con un papel nuevo un servicio
-      // terminado no es un caso del negocio.
-      serviciosDelCliente: delCliente == null
-          ? null
-          : [
-              for (final s in delCliente)
-                if (s.activo) (id: s.id, codigo: s.codigo, nombre: s.nombre),
-            ],
-    );
+    // SÓLO LOS ACTIVOS SE OFRECEN PARA CUBRIR: cubrir con un papel nuevo un servicio
+    // terminado no es un caso del negocio.
+    final paraCubrir = delCliente == null
+        ? null
+        : [
+            for (final s in delCliente)
+              if (s.activo) (id: s.id, codigo: s.codigo, nombre: s.nombre),
+          ];
+
+    final condiciones = widget.condiciones;
+    final puestos = widget.puestos;
+    final areas = widget.areas;
+
+    // 🔑 **EL CONTRATO NUEVO SE CAPTURA EN EL ASISTENTE (C7-1), si se pueden tocar precios.**
+    // Sin ese permiso el alta completa se rechaza entera, así que queda el panel: captura el
+    // papel y su cobertura, y no toca lo que se cobra. La corrección y la renovación siguen
+    // en el panel hasta C7-2.
+    final conAsistente =
+        contrato == null &&
+        renuevaA == null &&
+        widget.puedeTocarPrecios &&
+        paraCubrir != null &&
+        condiciones != null &&
+        puestos != null &&
+        areas != null;
+
+    final ContratoGuardado? guardado;
+
+    if (conAsistente) {
+      guardado = await abrirAsistenteDeContrato(
+        context,
+        repositorio: widget.repositorio,
+        condiciones: condiciones,
+        puestos: puestos,
+        areas: areas,
+        empresaId: widget.empresaId,
+        clienteId: widget.clienteId,
+        guardia: widget.guardia,
+        hoy: widget.hoy,
+        serviciosDelCliente: paraCubrir,
+      );
+    } else {
+      guardado = await abrirPanelDeContrato(
+        context,
+        repositorio: widget.repositorio,
+        empresaId: widget.empresaId,
+        clienteId: widget.clienteId,
+        guardia: widget.guardia,
+        hoy: widget.hoy,
+        contrato: contrato,
+        renuevaA: renuevaA,
+        cubreDesdeElPrincipio: cubre,
+        serviciosDelCliente: paraCubrir,
+      );
+    }
 
     if (guardado == null || !mounted) return;
 
     await _recargarYAvisar();
     if (!mounted) return;
 
-    // 🔑 **EN UN ALTA NUEVA ESTA LISTA YA LLEGA VACÍA SIEMPRE (C7-1, cambio «b»).** El alta
-    // viaja por la ruta atómica, así que o quedó entera o no quedó nada —y entonces el panel
-    // lo dijo sin cerrarse—.
-    //
-    // 🚫 **Y NO SE BORRA EL AVISO, porque la RENOVACIÓN todavía vincula aparte:** esa ruta
-    // rechaza `renewsContractId` a propósito, así que hasta C7-2 ese camino sí puede dejar
-    // un papel sin cubrir lo que se pidió, y eso se dice nombrado.
+    // DESDE EL ASISTENTE ESTA LISTA LLEGA SIEMPRE VACÍA: o quedó todo, o no quedó nada. El
+    // panel —renovación, y alta sin permiso de precios— vincula aparte y sí puede dejar un
+    // papel sin cubrir lo que se pidió; eso se dice nombrado.
     for (final falta in guardado.sinCubrir) {
       if (!mounted) return;
 

@@ -77,18 +77,26 @@ if ($anterior -eq 0) {
 $inicio = Get-Date
 
 try {
-  $argumentos = @('test', $Ruta, '--reporter', 'expanded')
-  if ($Nombre) { $argumentos += @('--plain-name', $Nombre) }
-
-  # 🚫 **SIN `2>&1`, Y COSTO UNA CORRIDA ENTERA (11-dic-2026).** `flutter.bat` escribe por
-  # stderr un aviso de deprecacion de `package:flutter_gen`, y en PowerShell 5.1 redirigir
-  # el stderr de un ejecutable nativo envuelve CADA LINEA en un `NativeCommandError`. Con
-  # `$ErrorActionPreference = 'Stop'` eso **lanza**: el guion moria justo despues de soltar
-  # el guardia, dejaba la evidencia VACIA y salia con un codigo raro — exactamente el
-  # problema que este guion existe para quitar, reproducido por el guion.
+  # 🔑 **LOS DOS FLUJOS SE UNEN DENTRO DE `cmd`, NO EN PowerShell, y las dos mitades de esta
+  # decision costaron una corrida cada una.**
   #
-  # El stdout de `flutter test` ya trae todo lo que hace falta; el stderr es ruido suyo.
-  & flutter @argumentos | Tee-Object -FilePath $salida | Out-Null
+  # 1. Con `& flutter ... 2>&1` en PowerShell 5.1, cada linea de stderr de un ejecutable
+  #    nativo se envuelve en un `NativeCommandError`; con `ErrorActionPreference = 'Stop'`
+  #    eso **lanza** y el guion muere dejando la evidencia VACIA. Paso el 11-dic-2026.
+  # 2. Quitar el `2>&1` arreglo eso **y abrio otro agujero**: el stderr dejo de llegar al
+  #    archivo —se veia solo en pantalla—, asi que **una roja que dejara su mensaje por
+  #    stderr se perderia igual**. Lo cazo el dueño el 14-dic-2026.
+  #
+  # Con `cmd /c "... 2>&1"` la union la hace **el sistema operativo**: PowerShell recibe un
+  # solo flujo de texto, sin envolver nada, y el archivo se queda con TODO.
+  #
+  # ⚠️ **El canario de que esto funciona** es el aviso de deprecacion de `package:flutter_gen`
+  # que `flutter.bat` manda por stderr: si aparece en la evidencia, el stderr esta llegando.
+  $comando = "flutter test `"$Ruta`" --reporter expanded"
+  if ($Nombre) { $comando += " --plain-name `"$Nombre`"" }
+  $comando += ' 2>&1'
+
+  & cmd /c $comando | Tee-Object -FilePath $salida | Out-Null
   $codigo = $LASTEXITCODE
 } finally {
   [void][EnergiaDeLaSuite]::SetThreadExecutionState([uint32]2147483648)

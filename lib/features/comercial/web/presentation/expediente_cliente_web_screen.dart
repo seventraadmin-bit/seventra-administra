@@ -20,6 +20,8 @@ import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
+import '../../../organizacion/web/datos/areas_repositorio_http.dart';
+import '../../../organizacion/web/datos/puestos_repositorio_http.dart';
 import '../datos/clientes_repositorio_http.dart';
 import '../datos/condiciones_repositorio_http.dart';
 import '../datos/contratos_repositorio_http.dart';
@@ -106,9 +108,16 @@ class ExpedienteClienteWebScreen extends StatefulWidget {
     this.hoy = DiaDeNegocio.hoy,
     this.repositorioDeServicios,
     this.repositorioDeCondiciones,
+    this.repositorioDePuestos,
+    this.repositorioDeAreas,
     this.puedeTocarPrecios = false,
     super.key,
   });
+
+  /// Para el **paso 3 del contrato nuevo**: una línea de personal lleva su puesto, y se puede
+  /// crear uno ahí mismo —para eso las áreas—. Nulos en las pruebas que no lo miden.
+  final PuestosRepositorioHttp? repositorioDePuestos;
+  final AreasRepositorioHttp? repositorioDeAreas;
 
   /// Para leer **los servicios de este cliente**. Nulo en las pruebas que no los miden.
   ///
@@ -668,6 +677,8 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
                   repositorio: widget.contratos,
                   servicios: widget.repositorioDeServicios,
                   condiciones: widget.repositorioDeCondiciones,
+                  puestos: widget.repositorioDePuestos,
+                  areas: widget.repositorioDeAreas,
                   empresaId: widget.empresaId,
                   clienteId: widget.clienteId,
                   hoy: widget.hoy(),

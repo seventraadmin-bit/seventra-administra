@@ -30,7 +30,12 @@ import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/features/comercial/web/datos/condiciones_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
+import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
+import 'package:riseg_one/features/comercial/web/presentation/asistente_de_contrato.dart';
+import 'package:riseg_one/features/comercial/web/presentation/panel_de_contrato.dart';
 import 'package:riseg_one/features/comercial/web/presentation/seccion_de_contratos.dart';
+import 'package:riseg_one/features/organizacion/web/datos/areas_repositorio_http.dart';
+import 'package:riseg_one/features/organizacion/web/datos/puestos_repositorio_http.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 
 class _Almacen implements AlmacenSesionRemota {
@@ -149,6 +154,7 @@ void main() {
     bool puedeAdministrar = false,
     bool puedeTocarPrecios = false,
     bool conCondiciones = false,
+    bool conAsistente = false,
     Future<void> Function()? alCambiar,
   }) async {
     tester.view.physicalSize = const Size(1400, 1800);
@@ -176,6 +182,9 @@ void main() {
               condiciones: conCondiciones
                   ? CondicionesRepositorioHttp(api)
                   : null,
+              servicios: conAsistente ? ServiciosRepositorioHttp(api) : null,
+              puestos: conAsistente ? PuestosRepositorioHttp(api) : null,
+              areas: conAsistente ? AreasRepositorioHttp(api) : null,
               alCambiar: alCambiar,
             ),
           ),
@@ -420,6 +429,47 @@ void main() {
       expect(find.text('Terminar'), findsOneWidget);
       expect(find.text('Activar'), findsNothing);
     });
+
+    // =======================================================================
+    // C7-1 · QUIÉN CAPTURA CON EL ASISTENTE Y QUIÉN CON EL PANEL
+    // =======================================================================
+
+    for (final conPrecios in [true, false]) {
+      testWidgets(
+        conPrecios
+            ? '🔑 con permiso de precios, «Añadir contrato» abre el asistente'
+            : '🚫 sin permiso de precios abre el panel, que no toca lo que se cobra',
+        (tester) async {
+          final api = await apiQueResponde(
+            (p) => http.Response(
+              p.url.path.endsWith('/services') ? '{"items":[]}' : '[]',
+              200,
+            ),
+          );
+
+          await montar(
+            tester,
+            api,
+            puedeAdministrar: true,
+            puedeTocarPrecios: conPrecios,
+            conCondiciones: true,
+            conAsistente: true,
+          );
+
+          await tester.tap(find.text('Añadir contrato'));
+          await tester.pumpAndSettle();
+
+          expect(
+            find.byType(AsistenteDeContrato),
+            conPrecios ? findsOneWidget : findsNothing,
+          );
+          expect(
+            find.byType(PanelDeContrato),
+            conPrecios ? findsNothing : findsOneWidget,
+          );
+        },
+      );
+    }
 
     // =======================================================================
     // H14 · LA CABECERA DEL CLIENTE SE ENTERA

@@ -205,6 +205,7 @@ void main() {
         inicio: const DiaDeNegocio(2027, 1, 1),
         fin: const DiaDeNegocio(2027, 12, 31),
         diasDeAviso: 30,
+        renovacionAutomatica: true,
         servicios: [
           ServicioDelAlta.existente(
             servicioQueYaExiste,
@@ -246,6 +247,9 @@ void main() {
       expect(contrato['startsOn'], '2027-01-01');
       expect(contrato['endsOn'], '2027-12-31');
       expect(contrato['noticeDays'], 30);
+
+      // LA CASILLA SE PERDÍA EN SILENCIO al pasar a esta ruta (14-dic-2026).
+      expect(contrato['autoRenew'], isTrue);
 
       // 🚫 **Y SIN `renewsContractId`, que es una decisión y no un olvido:** un contrato
       // nuevo no renueva a ninguno (dueño, 10-dic-2026), y el servidor lo RECHAZA en vez de

@@ -203,9 +203,15 @@ void main() {
       // guardia:** su botón dice «Renovar» y no «Guardar», así que la detección no lo ve.
       // Se registró igual —son N servicios con sus líneas decididas—, que es la prueba de
       // que el candado es una cota y no un censo.
+      //
+      // ## 23 → 24, el 14 de diciembre de 2026 (C7-1 · el asistente del contrato)
+      //
+      // **Uno: el contrato nuevo en cuatro pasos** —papel, servicios, líneas con su precio y
+      // resumen—. El panel del contrato se queda: por él siguen la corrección, la renovación
+      // y el alta de quien no puede tocar precios.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(23),
+        lessThanOrEqualTo(24),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

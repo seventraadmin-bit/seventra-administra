@@ -1267,6 +1267,9 @@ class _PortonWebState extends State<PortonWeb> {
               // cada servicio que cubre, y el permiso de precios es OTRO: renovar escribe
               // una condición nueva en cada línea, también cuando el importe no cambia.
               repositorioDeCondiciones: widget.repositorioDeCondiciones,
+              // C7-1 — EL PASO 3 DEL CONTRATO NUEVO: cada línea de personal lleva su puesto.
+              repositorioDePuestos: widget.repositorioDePuestos,
+              repositorioDeAreas: widget.repositorioDeAreas,
               puedeTocarPrecios: apartados.puedeTocarPrecios(
                 contexto.effectivePermissions,
               ),

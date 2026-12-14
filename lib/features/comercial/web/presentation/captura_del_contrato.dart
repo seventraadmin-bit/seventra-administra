@@ -78,7 +78,62 @@ class CapturaDeLinea {
   TratamientoDeIva iva;
   String? descripcion;
 
+  // --- «Más…»: lo opcional -------------------------------------------------
+  String? observaciones;
+
+  /// **Nulos son «no se capturó»**, que no es cero.
+  int? sueldoDeReferenciaMenores;
+  int? bonoDeReferenciaMenores;
+
   final List<BloqueDelDia> horario;
+
+  /// El techo de la cantidad que se cobra, **el mismo que el servidor**.
+  static const int maxCantidad = 999;
+
+  /// Desde cuántos se pregunta «¿seguro?» (dueño, 18-nov-2026).
+  static const int cantidadQueConfirma = 50;
+
+  /// **Elegir el turno, con la rejilla de oficina puesta cuando el catálogo la trae.**
+  ///
+  /// 🚫 **No pisa lo capturado:** sólo precarga una rejilla que nadie ha empezado.
+  void elegirTurno(ModalidadDeTurno? elegido) {
+    turno = elegido;
+
+    if (elegido?.rejillaPrecargada != true) return;
+    if (horario.any((d) => d.empezado)) return;
+
+    for (final dia in horario.take(5)) {
+      dia
+        ..marcado = true
+        ..desdeMinuto = 9 * 60
+        ..hastaMinuto = 17 * 60;
+    }
+  }
+
+  /// Lo que esta línea cobra al mes, **sólo para enseñarlo**, o nulo si falta un dato: «no
+  /// hay dato» y «cobra cero» son cosas distintas.
+  int? get importeMenores {
+    final precio = precioMenores;
+    if (precio == null) return null;
+    if (!modo.esPorPersona) return precio;
+
+    final cuantos = cantidad;
+
+    return cuantos == null || cuantos < 1 ? null : precio * cuantos;
+  }
+
+  /// 🔑 **LA PLAZA SALE DE LA HORA ESCRITA (H4), y la regla vive en la modalidad.**
+  ///
+  /// 🚫 **Aquí se mandaba la hora cruda y ningún periodo** (defecto del 11-dic, encontrado el
+  /// 14-dic-2026): un 12 × 12 se rechazaba siempre, y las 21:00 se habrían leído como la
+  /// entrada del turno de día. Nulo cuando esa hora no es de ninguna de las dos plazas.
+  ({PeriodoDeTurno periodo, int horaDeCambio})? get _plaza {
+    if (!pideHoraDeEntrada) return null;
+
+    final entrada = entradaMinuto;
+
+    return entrada == null ? null : turno!.plazaDeLaEntrada(entrada);
+  }
 
   /// 🔑 **LA REGLA DEL DUEÑO DEL 11-dic-2026, Y NO SE ATA A LA PALABRA «Personalizado».**
   ///
@@ -119,6 +174,13 @@ class CapturaDeLinea {
 
     if (pideHoraDeEntrada && entradaMinuto == null) {
       falta.add('Falta la hora de entrada de $como.');
+    } else if (pideHoraDeEntrada && _plaza == null) {
+      // LA SALIDA SE DICE (dueño, 10-dic-2026): su horario existe, lo que no existe es un
+      // rol de dos plazas que lo describa.
+      falta.add(
+        'La hora de entrada de $como no es de ninguna de las dos plazas de '
+        '«${turno!.nombre}». Para otro horario usa un turno que se capture día por día.',
+      );
     }
 
     if (pideHorarioSemanal) {
@@ -132,10 +194,24 @@ class CapturaDeLinea {
       }
     }
 
-    if (cantidad == null || cantidad! < 1) falta.add('Falta la cantidad de $como.');
+    if (cantidad == null || cantidad! < 1) {
+      falta.add('Falta la cantidad de $como.');
+    } else if (cantidad! > maxCantidad) {
+      falta.add('La cantidad de $como es demasiada para una sola línea: repártela.');
+    }
 
     if (precioMenores == null || precioMenores! <= 0) {
       falta.add('Falta el precio de $como.');
+    }
+
+    // LAS DOS REGLAS DEL SUELDO DE REFERENCIA, las mismas que el formulario de la condición:
+    // el sueldo no admite cero, y un bono sin sueldo no se puede guardar.
+    if (tipo.esPersonal) {
+      if (sueldoDeReferenciaMenores case final sueldo? when sueldo <= 0) {
+        falta.add('El sueldo de referencia de $como tiene que ser mayor que cero.');
+      } else if (bonoDeReferenciaMenores != null && sueldoDeReferenciaMenores == null) {
+        falta.add('Falta el sueldo de referencia de $como: capturaste su bono.');
+      }
     }
 
     return falta;
@@ -156,8 +232,9 @@ class CapturaDeLinea {
       // servidor tiene razón —el material no ocupa una plaza—.
       puestoId: tipo.esPersonal ? puestoId : null,
       modalidadId: tipo.esPersonal ? turno?.id : null,
-      // EL PERIODO SE DERIVA DE LA HORA, no se manda (H4, 10-dic-2026).
-      periodo: null,
+      // EL PERIODO SE DERIVA DE LA HORA **y sí viaja** donde hay dos plazas. Donde no las
+      // hay, mandarlo se rechaza.
+      periodo: pideHoraDeEntrada && turno!.pidePeriodo ? _plaza?.periodo : null,
       plazas: cantidad ?? 0,
       moneda: 'MXN',
       iva: iva,
@@ -173,8 +250,14 @@ class CapturaDeLinea {
       modo: modo,
       precioUnitarioMenores: modo.esPorPersona ? precioMenores : null,
       totalMensualMenores: modo.esPorPersona ? null : precioMenores,
-      horaDeCambioMinuto: pideHoraDeEntrada ? entradaMinuto : null,
+      horaDeCambioMinuto: _plaza?.horaDeCambio,
+      observaciones: observaciones?.trim().isEmpty ?? true
+          ? null
+          : observaciones!.trim(),
     ),
+    // UN CONCEPTO NO TIENE SUELDO: el material no cobra nómina.
+    sueldoDeReferenciaMenores: tipo.esPersonal ? sueldoDeReferenciaMenores : null,
+    bonoDeReferenciaMenores: tipo.esPersonal ? bonoDeReferenciaMenores : null,
   );
 }
 
@@ -222,9 +305,10 @@ class CapturaDelContrato {
   DiaDeNegocio? inicio;
   DiaDeNegocio? fin;
   int? diasDeAviso;
+  bool renovacionAutomatica = false;
   String? observaciones;
 
-  // --- Paso 2 y 3 ----------------------------------------------------------
+  // --- Paso 2 y 3 ---------------------------------------------------------
   final List<CapturaDeServicio> servicios = [];
 
   /// 🚫 **¿HAY ALGO QUE COBRE?** Una sola línea capturada ya lo es: en este asistente toda
@@ -284,6 +368,24 @@ class CapturaDelContrato {
 
   int get cuantasLineas =>
       servicios.fold(0, (total, s) => total + s.lineas.length);
+
+  /// Lo que cobran las líneas al mes, **separado por su IVA** y sólo para enseñarlo.
+  ///
+  /// 🚫 **Nunca un solo total:** sumar «más IVA» con «IVA incluido» da una cifra que no es ni
+  /// lo que se factura ni lo que se cobra. Las líneas sin terminar no suman.
+  Map<TratamientoDeIva, int> get totales {
+    final suma = <TratamientoDeIva, int>{};
+
+    for (final servicio in servicios) {
+      for (final linea in servicio.lineas) {
+        if (linea.importeMenores case final importe?) {
+          suma[linea.iva] = (suma[linea.iva] ?? 0) + importe;
+        }
+      }
+    }
+
+    return suma;
+  }
 
   /// Lo que se manda. **El primer día de las condiciones es el del contrato, y punto.**
   ///

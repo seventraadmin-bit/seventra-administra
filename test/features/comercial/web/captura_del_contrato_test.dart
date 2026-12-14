@@ -149,6 +149,59 @@ void main() {
       linea.entradaMinuto = 420;
       expect(linea.lista, isTrue);
     });
+
+    // 🚫 **EL DEFECTO QUE ESTAS TRES ENCONTRARON (14-dic-2026).** El modelo mandaba
+    // `periodo: null` y la hora tal como se escribió. Con un 12 × 12 de verdad —que **sí**
+    // pide periodo, al contrario que el `docePorDoce()` de arriba— el alta entera se
+    // rechazaba, y las 21:00 viajaban como si fueran la entrada del turno de día.
+    ModalidadDeTurno conDosPlazas() => ModalidadDeTurno.deJson({
+      'id': '0193f0aa-0000-7000-8000-00000000bb13',
+      'code': '12X12_CORRIDO',
+      'name': '12 × 12 corrido',
+      'requiresPeriod': true,
+      'scheduleStyle': 'hora_de_cambio',
+      'shiftMinutes': 720,
+      'status': 'activa',
+    });
+
+    Map<String, Object?> condicionDe(CapturaDeLinea linea) =>
+        linea.aLinea(inicio: const DiaDeNegocio(2027, 1, 1)).aJson()['firstTerm']
+            as Map<String, Object?>;
+
+    test('🔑 la entrada de DÍA manda su periodo y su hora', () {
+      final term = condicionDe(
+        unaLineaDePersonal(turno: conDosPlazas())..entradaMinuto = 7 * 60,
+      );
+
+      expect(term['shiftPeriod'], 'diurno');
+      expect(term['shiftChangeMinute'], 7 * 60);
+    });
+
+    test('🔑 la de NOCHE manda «nocturno» y la entrada del turno de DÍA', () {
+      final term = condicionDe(
+        unaLineaDePersonal(turno: conDosPlazas())..entradaMinuto = 21 * 60,
+      );
+
+      expect(term['shiftPeriod'], 'nocturno');
+      expect(term['shiftChangeMinute'], 9 * 60);
+    });
+
+    test('🚫 una hora que no es de ninguna plaza no se puede guardar', () {
+      final linea = unaLineaDePersonal(turno: conDosPlazas())
+        ..entradaMinuto = 14 * 60;
+
+      expect(linea.lista, isFalse);
+      expect(linea.loQueFalta().single, contains('no es de ninguna de las dos plazas'));
+    });
+
+    test('⚠️ y un turno sin dos plazas NO manda periodo: mandarlo se rechaza', () {
+      final term = condicionDe(
+        unaLineaDePersonal(turno: docePorDoce())..entradaMinuto = 14 * 60,
+      );
+
+      expect(term['shiftPeriod'], isNull);
+      expect(term['shiftChangeMinute'], 14 * 60);
+    });
   });
 
   // =========================================================================

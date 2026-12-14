@@ -1,18 +1,14 @@
-// EL ALTA DE UN CONTRATO ES **UNA** PETICIÓN — C7-1
+// EL PANEL DEL CONTRATO USA EL ALTA SUELTA — C7-1
 //
-// 🚫 **QUÉ CAMBIÓ Y POR QUÉ ESTAS PRUEBAS SON NUEVAS.** Hasta C7-1 el alta eran **dos
-// caminos**: crear el contrato y después vincular sus servicios **uno por uno**. Un fallo en
-// el tercer vínculo dejaba el contrato creado **sin cubrir lo que se pidió**, y el panel lo
-// decía servicio por servicio — era lo mejor que se podía hacer sin una ruta atómica.
+// El contrato nuevo de quien puede tocar precios lo captura el asistente, que guarda todo o
+// nada: `asistente_de_contrato_test`. Por el panel quedan dos altas, y **las dos serían
+// rechazadas por aquella ruta**:
 //
-// 🔑 **Decisión del dueño del 10-dic-2026 (cambio «b» de C7): «todo o nada al guardar, pero
-// sin perder lo capturado».** Con la ruta de C7-0 el alta viaja entera, y lo que estas
-// pruebas vigilan es que **de verdad sea una sola petición** y que, si se rechaza, **no
-// quede nada escrito** y el panel diga **en qué paso** falló sin cerrarse.
+//  · la de quien **no tiene el permiso de precios**, que la ruta exige;
+//  · la **renovación**, porque la ruta no acepta `renewsContractId`.
 //
-// ⚠️ **Y una renovación NO pasa por ahí**, a propósito: esa ruta rechaza
-// `renewsContractId`. Hay una prueba de que sigue por el camino suelto, porque si alguien la
-// mandara por el atómico recibiría un 400 sin saber por qué.
+// Así que aquí la cobertura se vincula aparte, y lo que se vigila es que un vínculo que no se
+// pudo **se devuelva nombrado** y no se calle.
 
 import 'dart:convert';
 
@@ -184,107 +180,41 @@ void main() {
   }
 
   // =========================================================================
-  // 1 · Una sola petición
+  // 1 · El alta suelta, con la casilla y la cobertura
   // =========================================================================
 
-  testWidgets('🔑 el alta nueva va por la ruta ATÓMICA, en UNA petición', (
-    tester,
-  ) async {
+  testWidgets('🔑 sin permiso de precios, el alta es la suelta y lleva la renovación '
+      'automática', (tester) async {
     final api = await apiQueResponde(
-      (_) => http.Response(
-        jsonEncode({
-          'contract': unContrato(),
-          'services': const [],
-        }),
-        201,
-      ),
+      (p) => p.url.path.endsWith('/services')
+          ? http.Response(
+              jsonEncode({
+                'code': 'servicio_solapa_con_otro_contrato',
+                'message': 'Ese servicio ya está en el contrato CTR-000013.',
+              }),
+              409,
+            )
+          : http.Response(jsonEncode(unContrato()), 201),
     );
 
     await montar(tester, api);
     await capturar(tester);
+    await tester.tap(find.widgetWithText(RisegCheckbox, 'Se renueva automáticamente'));
+    await tester.pumpAndSettle();
     await guardar(tester);
 
-    // ✅ UNA, Y A LA RUTA DEL ALTA COMPLETA.
-    expect(pedidas, hasLength(1));
-    expect(pedidas.single.metodo, 'POST');
-    expect(pedidas.single.ruta, endsWith('/contracts/with-services'));
+    // 🚫 NUNCA LA RUTA DEL ASISTENTE: exige un permiso que esta persona no tiene.
+    expect(pedidas.where((p) => p.ruta.contains('with-services')), isEmpty);
 
-    // ✅ CON EL SERVICIO ELEGIDO DENTRO, no en una petición aparte.
-    final cuerpo = jsonDecode(pedidas.single.cuerpo) as Map<String, Object?>;
-    final servicios = cuerpo['services'] as List;
+    expect(pedidas, hasLength(2));
+    expect(pedidas.first.ruta, endsWith('/contracts'));
+    expect((jsonDecode(pedidas.first.cuerpo) as Map)['autoRenew'], isTrue);
 
-    expect(servicios, hasLength(1));
-    expect((servicios.single as Map)['serviceId'], servicioUno);
-
-    // 🚫 **Y NINGUNA PETICIÓN A `/contracts` NI A `/services`**, que era el camino viejo:
-    // dos peticiones y un contrato que podía quedar a medias.
-    expect(
-      pedidas.where((p) => p.ruta.endsWith('/contracts')),
-      isEmpty,
-      reason: 'el alta suelta ya no se usa para un contrato nuevo',
-    );
-    expect(pedidas.where((p) => p.ruta.contains('/services')), isEmpty);
+    expect(pedidas.last.ruta, endsWith('/services'));
+    expect((jsonDecode(pedidas.last.cuerpo) as Map)['serviceId'], servicioUno);
   });
 
-  // =========================================================================
-  // 2 · Todo o nada, y dónde falló
-  // =========================================================================
-
-  testWidgets('🚫 un rechazo con PASO no cierra el panel, lo dice y no escribe nada', (
-    tester,
-  ) async {
-    final api = await apiQueResponde(
-      (_) => http.Response(
-        jsonEncode({
-          'code': 'servicio_solapa_con_otro_contrato',
-          'message':
-              'Ese servicio ya está en el contrato CTR-000013, del 1/ene/2027 al '
-              '30/jun/2027.',
-          'step': 'cobertura',
-          'piece': 'Deportivo Las Lomas',
-        }),
-        409,
-      ),
-    );
-
-    await montar(tester, api);
-    await capturar(tester);
-    await guardar(tester);
-
-    // ✅ EL PANEL SIGUE ABIERTO con lo capturado dentro: nada se tiró.
-    expect(find.byType(PanelDeContrato), findsOneWidget);
-    expect(
-      find.widgetWithText(RisegTextField, 'Vigilancia intramuros 2027'),
-      findsOneWidget,
-    );
-
-    // 🔑 **DÓNDE FALLÓ, con la pieza nombrada**, que es lo que el mensaje de arriba no dice:
-    // explica el motivo, no a qué volver.
-    //
-    // 🚫 **Y SIN JERGA NUESTRA.** La primera versión de este texto decía «El servidor
-    // rechazó…» y **lo cazó `textos_sin_jerga_interna_test`** (14-dic-2026): «servidor» es
-    // plomería, no le dice nada a quien captura. Por eso esta prueba afirma la frase en
-    // lenguaje de operación **y niega la palabra**.
-    expect(
-      find.textContaining('Hay que corregir la cobertura de un servicio'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('«Deportivo Las Lomas»'), findsOneWidget);
-    expect(find.textContaining('Nada de lo que capturaste se perdió'), findsOneWidget);
-    expect(find.textContaining('servidor'), findsNothing);
-
-    // ✅ Y EL MENSAJE DEL SERVIDOR TAMBIÉN, tal cual: nombra el otro contrato y sus fechas.
-    expect(find.textContaining('CTR-000013'), findsOneWidget);
-
-    // 🚫 UNA SOLA PETICIÓN, y ninguna de limpieza: no hay nada que limpiar.
-    expect(pedidas, hasLength(1));
-  });
-
-  testWidgets('⚠️ un rechazo SIN paso enseña el mensaje a secas, sin inventar un paso', (
-    tester,
-  ) async {
-    // Un 402 de suscripción no tiene «paso», y la pantalla no se lo inventa: la frase de
-    // «dónde falló» **no sale**, y el mensaje del servidor sí.
+  testWidgets('un rechazo no cierra el panel y enseña su motivo', (tester) async {
     final api = await apiQueResponde(
       (_) => http.Response(
         jsonEncode({
@@ -300,8 +230,11 @@ void main() {
     await guardar(tester);
 
     expect(find.textContaining('sólo lectura'), findsOneWidget);
-    expect(find.textContaining('Hay que corregir'), findsNothing);
-    expect(find.textContaining('Nada de lo que capturaste se perdió'), findsNothing);
+    expect(find.byType(PanelDeContrato), findsOneWidget);
+    expect(
+      find.widgetWithText(RisegTextField, 'Vigilancia intramuros 2027'),
+      findsOneWidget,
+    );
   });
 
   // =========================================================================
@@ -322,9 +255,8 @@ void main() {
     // 🔑 **ESTA PRUEBA MIDE LA COSTURA, que es la mitad que una prueba del modelo no puede
     // ver:** que el botón lea `CapturaDelContrato.puedeGuardar` y no una comprobación
     // propia. El caso de las líneas con precio lo prueba el modelo
-    // —`captura_del_contrato_test`, «sin fecha y con líneas, no se manda»—, y **no se puede
-    // montar todavía desde la pantalla**: la rejilla del paso 3 no existe. Con las dos
-    // mitades, el camino que lanza queda inalcanzable.
+    // —`captura_del_contrato_test`, «sin fecha y con líneas, no se manda»— y, desde la
+    // pantalla, `asistente_de_contrato_test`: este panel no captura líneas.
     final api = await apiQueResponde(
       (_) => http.Response(jsonEncode(unContrato()), 201),
     );
@@ -351,7 +283,7 @@ void main() {
     expect(find.text('Falta el título del contrato.'), findsNothing);
 
     await guardar(tester);
-    expect(pedidas, hasLength(1));
+    expect(pedidas.first.ruta, endsWith('/contracts'));
   });
 
   testWidgets('⚠️ y un panel recién abierto NO regaña: la frase sale al capturar algo', (

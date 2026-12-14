@@ -255,6 +255,7 @@ class ContratosRepositorioHttp {
     DiaDeNegocio? fin,
     int? diasDeAviso,
     String? observaciones,
+    bool renovacionAutomatica = false,
     bool activar = false,
   }) async => _uno(
     await _api.post(
@@ -266,6 +267,9 @@ class ContratosRepositorioHttp {
           'startsOn': inicio?.enTexto,
           'endsOn': fin?.enTexto,
           'noticeDays': diasDeAviso,
+          // 🚫 FALTABA, y la casilla se perdía en silencio (encontrado el 14-dic-2026): el
+          // alta suelta sí la mandaba, y al pasar a esta ruta se quedó en la pantalla.
+          'autoRenew': renovacionAutomatica,
           'notes': observaciones,
         },
         'services': [for (final s in servicios) s.aJson()],
