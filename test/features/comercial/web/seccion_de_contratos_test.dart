@@ -588,14 +588,18 @@ void main() {
         findsOneWidget,
       );
 
-      // 🔑 **QUÉ LES PASA A SUS SERVICIOS, que es lo que nadie espera:** el papel se acaba
-      // y ellos siguen operando.
+      // 🔑 **QUÉ LES PASA A SUS SERVICIOS, que es lo que nadie espera:** dejan de cobrar ese
+      // día y siguen operando (dueño, 14-dic-2026).
       expect(
-        find.textContaining('Su servicio sigue operando y cobrando'),
+        find.textContaining(
+          'Su servicio deja de cobrar: el último día que se cobra es el 9/dic/2026',
+        ),
         findsOneWidget,
       );
       expect(
-        find.textContaining('sin contrato vigente desde el 10/dic/2026'),
+        find.textContaining(
+          'Desde el 10/dic/2026 el servicio avisará que no tiene contrato vigente',
+        ),
         findsOneWidget,
       );
 
@@ -829,7 +833,21 @@ void main() {
           return http.Response(jsonEncode([elProximo()]), 200);
         }
 
-        return http.Response(jsonEncode(const []), 200);
+        // La cobertura: un servicio, para que el diálogo diga qué pasa con sus precios.
+        return http.Response(
+          jsonEncode([
+            {
+              'id': 'v1',
+              'contractId': 'c1',
+              'serviceId': '0193f0aa-0000-7000-8000-000000000001',
+              'status': 'vigente',
+              'isCurrent': true,
+              'linkedAt': '2026-12-01T06:00:00Z',
+              'unlinkedAt': null,
+            },
+          ]),
+          200,
+        );
       });
 
       await montar(tester, api, puedeAdministrar: true);
@@ -838,6 +856,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancelar antes de que empiece'));
       await tester.pumpAndSettle();
+
+      // QUÉ PASA CON EL DINERO (dueño, 14-dic-2026).
+      expect(
+        find.textContaining('se quitan y no llegan a cobrar'),
+        findsOneWidget,
+      );
 
       // 🚫 **NO HAY CAMPO DE FECHA**, y se dice por qué: no ha regido ningún día.
       expect(find.byKey(const Key('terminar-contrato-fecha')), findsNothing);

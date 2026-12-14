@@ -154,19 +154,31 @@ class _DialogoDeTerminarContratoState
                       '${fechaDeNegocioCorta(_fecha)}.',
                 ),
 
-              // 🚫 **QUÉ LES PASA A SUS SERVICIOS, que es lo que nadie espera:** terminar el
-              // papel **no los detiene**. Siguen operando y siguen cobrando, y empiezan a
-              // avisar que operan sin contrato vigente.
-              if (widget.cuantosServicios case final cuantos? when cuantos > 0) ...[
+              // 🚫 **QUÉ LES PASA A SUS SERVICIOS, que es lo que nadie espera:** dejan de
+              // **cobrar** ese día (dueño, 14-dic-2026; antes seguían cobrando), pero
+              // **operar** no se detiene aquí: eso es terminar el servicio.
+              //
+              // Con la lectura fallida sale sin número: es dinero, y callarlo no es opción.
+              if (widget.cuantosServicios != 0) ...[
                 const SizedBox(height: AppSpacing.xs),
                 CajaDeAviso(
                   mensaje:
-                      '${cuantos == 1 ? 'Su servicio sigue' : 'Sus $cuantos servicios siguen'} '
-                      'operando y cobrando: terminar el contrato no '
-                      '${cuantos == 1 ? 'lo detiene' : 'los detiene'}. '
-                      '${cuantos == 1 ? 'Empezará' : 'Empezarán'} a avisar que '
-                      '${cuantos == 1 ? 'opera' : 'operan'} sin contrato vigente desde el '
-                      '${fechaDeNegocioCorta(_fecha.masDias(1))}.',
+                      '${switch (widget.cuantosServicios) {
+                        1 => 'Su servicio deja',
+                        final int n => 'Sus $n servicios dejan',
+                        null => 'Los servicios que cubre dejan',
+                      }} de cobrar: el último día que se cobra es el '
+                      '${fechaDeNegocioCorta(_fecha)}, y los precios programados para '
+                      'después se quitan. Lo que ya cubre otro contrato posterior no cambia.',
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                CajaDeAviso(
+                  mensaje:
+                      'Terminar el contrato no detiene la operación. Desde el '
+                      '${fechaDeNegocioCorta(_fecha.masDias(1))} '
+                      '${widget.cuantosServicios == 1 ? 'el servicio avisará' : 'los servicios avisarán'} '
+                      'que no tiene${widget.cuantosServicios == 1 ? '' : 'n'} contrato '
+                      'vigente; si ya no se va a prestar, termina también el servicio.',
                 ),
               ],
 

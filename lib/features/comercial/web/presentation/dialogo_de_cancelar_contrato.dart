@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../modelos/contrato.dart';
+import 'caja_de_aviso.dart';
 
 /// **Cancela un contrato que todavía no empieza.** Devuelve el motivo, o nulo si se desiste.
 ///
@@ -108,16 +109,16 @@ class _DialogoDeCancelarContratoState
               ),
               const SizedBox(height: AppSpacing.md),
 
-              // ⚠️ **QUÉ LES PASA A LOS SERVICIOS QUE IBA A CUBRIR: nada.** Es lo contrario
-              // que al terminar, y por eso se dice: el papel que los cubre hoy sigue siendo
-              // el de antes.
-              if (widget.cuantosServicios case final cuantos? when cuantos > 0)
-                Text(
-                  '${cuantos == 1 ? 'El servicio' : 'Los $cuantos servicios'} que iba a '
-                  'cubrir ${cuantos == 1 ? 'se queda' : 'se quedan'} como '
-                  '${cuantos == 1 ? 'está' : 'están'}: lo que '
-                  '${cuantos == 1 ? 'cubre' : 'cubren'} hoy no cambia.',
-                  style: AppTypography.caption.copyWith(color: colors.textMuted),
+              // ⚠️ **QUÉ LES PASA A LOS SERVICIOS QUE IBA A CUBRIR** (dueño, 14-dic-2026): los
+              // precios que iban a empezar con él se quitan, y los de hoy no cambian. La
+              // segunda mitad importa: si al programar esos precios el de hoy ganó un último
+              // día, **lo conserva**, y después de él la línea ya no cobra.
+              if (widget.cuantosServicios != 0)
+                const CajaDeAviso(
+                  mensaje:
+                      'Los precios que iban a empezar con este contrato se quitan y no llegan '
+                      'a cobrar. Lo que hoy se cobra no cambia: si un precio ya tiene último '
+                      'día, ese día deja de cobrar.',
                 ),
 
               const SizedBox(height: AppSpacing.xs),
