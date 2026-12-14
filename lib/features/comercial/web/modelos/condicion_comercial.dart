@@ -468,6 +468,7 @@ class LineaComercial {
     required this.estatus,
     required this.actualizadoEn,
     this.personalAsignado,
+    this.esperaContrato = false,
   });
 
   factory LineaComercial.deJson(Map<String, dynamic> json) => LineaComercial(
@@ -483,11 +484,18 @@ class LineaComercial {
     // acaban de tocar sin contar a nadie. Un cero **sí** afirma algo: que hoy no trabaja
     // nadie en esa línea.
     personalAsignado: json['assignedStaff'] as int?,
+    esperaContrato: json['awaitingContract'] as bool? ?? false,
   );
 
   final String id;
   final String servicioId;
   final String nombre;
+
+  /// **Se capturó con un contrato que sigue en borrador**, así que todavía no suma en ningún
+  /// importe aunque su condición esté vigente por fechas (decisión del dueño, 14-dic-2026).
+  ///
+  /// 🚫 Sin mirarlo, la tarjeta diría «Cobra hoy» al lado de un encabezado que no la suma.
+  final bool esperaContrato;
 
   /// Personal o concepto. **No cambia en la vida de la línea**: el servidor lo ata con una
   /// clave compuesta, así que una condición no puede contradecir a su línea.

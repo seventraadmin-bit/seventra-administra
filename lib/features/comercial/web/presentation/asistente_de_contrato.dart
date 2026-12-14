@@ -791,22 +791,10 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          '«Guardar como borrador» deja el contrato sin entrar en vigor hasta que alguien lo '
-          'active. «Guardar y activar» lo deja activo, con su vigencia.',
+          '«Guardar como borrador» no rige ni cobra hasta que alguien lo active. '
+          '«Guardar y activar» lo deja activo, con su vigencia.',
           style: AppTypography.caption.copyWith(color: colors.textMuted),
         ),
-        // 🚫 LA IMAGEN DECÍA «no rige NI COBRA» Y NO ES VERDAD (comprobado el 14-dic-2026): el
-        // importe contratado suma las condiciones de cada línea por su fecha y no mira el
-        // estado del contrato. Se dice lo que pasa; si un borrador no debe contar, es una
-        // decisión de dinero del dueño y su arreglo no está en esta pantalla.
-        if (_captura.cobraAlgo && inicio != null) ...[
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'En los dos casos las líneas quedan con su precio desde el '
-            '${fechaDeNegocioCorta(inicio)}, también si el contrato se queda en borrador.',
-            style: AppTypography.caption.copyWith(color: colors.warning),
-          ),
-        ],
       ],
     );
   }

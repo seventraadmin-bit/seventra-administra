@@ -1145,6 +1145,10 @@ class _TarjetaDeLinea extends StatelessWidget {
   String get _loQueDiceUnaRetirada {
     final vigente = _con(TemporalidadDeCondicion.vigente);
 
+    if (linea.esperaContrato) {
+      return 'Retirada · no cobra: su contrato sigue en borrador';
+    }
+
     if (vigente != null && vigente.termino == null) {
       return 'Retirada · SIGUE COBRANDO: su condición no tiene fecha de término';
     }
@@ -1236,6 +1240,13 @@ class _TarjetaDeLinea extends StatelessWidget {
                         style: AppTypography.caption,
                       ),
                     ],
+                    if (linea.estaActiva && linea.esperaContrato) ...[
+                      const SizedBox(height: AppSpacing.xxs),
+                      const Text(
+                        'Su contrato sigue en borrador: no suma al importe hasta que se active.',
+                        style: AppTypography.caption,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1285,10 +1296,14 @@ class _TarjetaDeLinea extends StatelessWidget {
                 condicion: vigente,
                 modalidades: modalidades,
                 puestos: puestos,
-                etiqueta: vigente.termino == null
+                etiqueta: linea.esperaContrato
+                    ? 'Cobrará al activar su contrato'
+                    : vigente.termino == null
                     ? 'Cobra hoy'
                     : 'Cobra hasta el ${_dia(vigente.termino!)}',
-                tono: vigente.termino == null
+                tono: linea.esperaContrato
+                    ? RisegStatusTone.info
+                    : vigente.termino == null
                     ? RisegStatusTone.success
                     : RisegStatusTone.warning,
               )

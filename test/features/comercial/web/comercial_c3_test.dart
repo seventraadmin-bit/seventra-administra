@@ -51,6 +51,7 @@ import 'package:riseg_one/features/comercial/web/presentation/dialogo_de_condici
         clavesDeRetiro;
 import 'package:riseg_one/features/comercial/web/presentation/caja_de_aviso.dart';
 import 'package:riseg_one/features/comercial/web/presentation/dialogo_de_renovacion.dart';
+import 'package:riseg_one/features/comercial/web/presentation/renglones_de_renovacion.dart';
 import 'package:riseg_one/features/comercial/web/presentation/seccion_comercial.dart';
 import 'package:riseg_one/features/organizacion/web/datos/areas_repositorio_http.dart';
 import 'package:riseg_one/features/organizacion/web/presentation/dialogo_de_puesto_rapido.dart'
@@ -1067,6 +1068,45 @@ void main() {
 
       expect(find.text('Cobra hasta el 31/dic/2026'), findsOneWidget);
       expect(find.text('Cobra hoy'), findsNothing);
+    });
+
+    testWidgets('🚫 la de un contrato en borrador NO dice «Cobra hoy»', (
+      tester,
+    ) async {
+      // El encabezado no la suma (dueño, 14-dic-2026): decir «Cobra hoy» lo contradiría.
+      final (api, _) = await cliente(
+        condiciones: [vigente],
+        responder: (p) => p.url.path.endsWith('/commercial-lines')
+            ? http.Response(
+                jsonEncode([
+                  for (final l in filasDeLineas())
+                    {...l! as Map<String, Object?>, 'awaitingContract': true},
+                ]),
+                200,
+              )
+            : null,
+      );
+      await montar(tester, api: api);
+
+      expect(find.text('Cobrará al activar su contrato'), findsOneWidget);
+      expect(
+        find.textContaining('no suma al importe hasta que se active'),
+        findsOneWidget,
+      );
+      expect(find.text('Cobra hoy'), findsNothing);
+
+      // Y al renovar no se ofrece: todavía no tiene precio que renovar.
+      final renglones = await renglonesDeRenovacion(
+        condiciones: CondicionesRepositorioHttp(api),
+        empresaId: empresa,
+        servicioId: servicio,
+        ultimaComoReferencia: false,
+      );
+
+      renglones.when(
+        ok: (lista) => expect(lista, isEmpty),
+        failure: (f) => fail('$f'),
+      );
     });
   });
 

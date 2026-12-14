@@ -181,7 +181,9 @@ Future<Result<List<RenglonDeRenovacion>>> renglonesDeRenovacion({
   final renglones = <RenglonDeRenovacion>[];
 
   for (final linea in (lineas as Ok<List<LineaComercial>>).value) {
-    if (!linea.estaActiva) continue;
+    // LA QUE ESPERA A SU CONTRATO TAMPOCO SE DECIDE AQUÍ: todavía no cobra, así que no hay
+    // precio que renovar, y la lista de las que faltan por decidir no la incluye.
+    if (!linea.estaActiva || linea.esperaContrato) continue;
 
     final historial = await condiciones.historial(
       empresaId: empresaId,

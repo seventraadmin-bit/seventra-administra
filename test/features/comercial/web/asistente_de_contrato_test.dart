@@ -349,7 +349,7 @@ void main() {
     expect(devuelto?.sinCubrir, isEmpty);
   });
 
-  testWidgets('⚠️ «Guardar como borrador» no activa, y dice que los precios quedan puestos', (
+  testWidgets('⚠️ «Guardar como borrador» no activa, y dice que no rige ni cobra', (
     tester,
   ) async {
     await abrir(tester);
@@ -357,9 +357,11 @@ void main() {
     await unaLinea(tester);
     await pulsar(tester, 'Siguiente: resumen');
 
-    // 🚫 La imagen decía «no cobra», y el importe contratado no mira el estado del contrato.
-    expect(find.textContaining('también si el contrato se queda en borrador'), findsOneWidget);
-    expect(find.textContaining('ni cobra'), findsNothing);
+    // Decisión del dueño del 14-dic-2026: las líneas de un borrador esperan a que se active.
+    expect(
+      find.textContaining('no rige ni cobra hasta que alguien lo active'),
+      findsOneWidget,
+    );
 
     await pulsar(tester, 'Guardar como borrador');
 

@@ -793,7 +793,9 @@ class _DetalleDeContratoState extends State<DetalleDeContrato>
       title: 'Eliminar ${_contrato.codigo}',
       message:
           'Se elimina el borrador y no se puede deshacer. Sólo se puede con algo que '
-          'nunca estuvo vigente: un contrato activo no vuelve a borrador.',
+          'nunca estuvo vigente: un contrato activo no vuelve a borrador.\n\n'
+          'Las líneas que se capturaron con él quedan retiradas y pierden su precio. '
+          'Las demás líneas del servicio no cambian.',
       confirmLabel: 'Eliminar',
       cancelLabel: 'Cancelar',
       destructive: true,
