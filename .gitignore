@@ -54,3 +54,11 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# La evidencia de las corridas de la suite (scripts/correr-suite-web.ps1).
+#
+# 🚫 NO ENTRA AL REPOSITORIO: son decenas de MB por corrida —15 MB en la primera tarde que
+# existio— y su valor es DIAGNOSTICAR LA CORRIDA DE HOY, no quedarse. El guion la escribe
+# ahi a proposito, en vez de en una carpeta temporal, para que sea facil de abrir mientras se
+# diagnostica; lo que se conserva de una corrida es su RESUMEN, en el reporte.
+/artifacts/

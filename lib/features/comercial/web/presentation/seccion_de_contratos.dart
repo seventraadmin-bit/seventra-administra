@@ -290,9 +290,13 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
     await _recargarYAvisar();
     if (!mounted) return;
 
-    // 🚫 LO QUE NO SE PUDO CUBRIR SE DICE, NOMBRADO. El contrato ya existe y el vínculo
-    // falló —casi siempre porque ese servicio está en otro contrato cuyas fechas se
-    // enciman—, así que callarlo dejaría un papel que no cubre lo que se pidió.
+    // 🔑 **EN UN ALTA NUEVA ESTA LISTA YA LLEGA VACÍA SIEMPRE (C7-1, cambio «b»).** El alta
+    // viaja por la ruta atómica, así que o quedó entera o no quedó nada —y entonces el panel
+    // lo dijo sin cerrarse—.
+    //
+    // 🚫 **Y NO SE BORRA EL AVISO, porque la RENOVACIÓN todavía vincula aparte:** esa ruta
+    // rechaza `renewsContractId` a propósito, así que hasta C7-2 ese camino sí puede dejar
+    // un papel sin cubrir lo que se pidió, y eso se dice nombrado.
     for (final falta in guardado.sinCubrir) {
       if (!mounted) return;
 
