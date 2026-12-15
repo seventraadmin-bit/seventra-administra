@@ -291,11 +291,13 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
 
     // 🔑 **EL CONTRATO NUEVO SE CAPTURA EN EL ASISTENTE (C7-1), si se pueden tocar precios.**
     // Sin ese permiso el alta completa se rechaza entera, así que queda el panel: captura el
-    // papel y su cobertura, y no toca lo que se cobra. La corrección y la renovación siguen
-    // en el panel hasta C7-2.
+    // papel y su cobertura, y no toca lo que se cobra. La corrección sigue en el panel.
+    //
+    // 🔑 **C7-2 · LA RENOVACIÓN TAMBIÉN VA POR EL ASISTENTE**, con los datos del anterior y
+    // sus servicios marcados. Sin el permiso de precios sigue en el panel, que captura el
+    // papel citándolo y no toca lo que se cobra.
     final conAsistente =
         contrato == null &&
-        renuevaA == null &&
         widget.puedeTocarPrecios &&
         paraCubrir != null &&
         condiciones != null &&
@@ -318,6 +320,8 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
         guardia: widget.guardia,
         hoy: widget.hoy,
         serviciosDelCliente: paraCubrir,
+        renuevaA: renuevaA,
+        cubriaElAnterior: cubre,
       );
     } else {
       guardado = await abrirPanelDeContrato(
@@ -342,6 +346,13 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
     // DESDE EL ASISTENTE ESTA LISTA LLEGA SIEMPRE VACÍA: o quedó todo, o no quedó nada. El
     // panel —renovación, y alta sin permiso de precios— vincula aparte y sí puede dejar un
     // papel sin cubrir lo que se pidió; eso se dice nombrado.
+    // C7-2 · LOS SERVICIOS QUE LA RENOVACIÓN NO LLEVÓ A PRECIO, con su motivo.
+    for (final aviso in guardado.avisos) {
+      if (!mounted) return;
+
+      RisegFeedback.showError(context, aviso);
+    }
+
     for (final falta in guardado.sinCubrir) {
       if (!mounted) return;
 

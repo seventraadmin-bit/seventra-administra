@@ -27,6 +27,8 @@ import 'cobertura_del_asistente.dart';
 import 'dialogo_de_servicio_nuevo.dart';
 import 'lineas_del_asistente.dart';
 import 'panel_de_contrato.dart' show ContratoGuardado, ServicioParaCubrir;
+import 'renglones_de_renovacion.dart';
+import 'renovacion_del_asistente.dart';
 
 /// Abre el asistente del contrato nuevo y devuelve lo guardado, o nulo si se canceló.
 ///
@@ -44,11 +46,15 @@ Future<ContratoGuardado?> abrirAsistenteDeContrato(
   required GuardiaDeSalida guardia,
   required DiaDeNegocio hoy,
   required List<ServicioParaCubrir> serviciosDelCliente,
+  Contrato? renuevaA,
+  Set<String> cubriaElAnterior = const {},
 }) => showDialog<ContratoGuardado>(
   context: context,
   // UN CLIC FUERA NO TIRA CUATRO PASOS.
   barrierDismissible: false,
   builder: (_) => AsistenteDeContrato(
+    renuevaA: renuevaA,
+    cubriaElAnterior: cubriaElAnterior,
     repositorio: repositorio,
     condiciones: condiciones,
     puestos: puestos,
@@ -84,8 +90,18 @@ class AsistenteDeContrato extends StatefulWidget {
     required this.guardia,
     required this.hoy,
     required this.serviciosDelCliente,
+    this.renuevaA,
+    this.cubriaElAnterior = const {},
     super.key,
   });
+
+  /// **C7-2 · El contrato que se renueva**, o nulo si es un contrato nuevo. Con él, el
+  /// asistente nace con sus datos copiados —salvo las fechas—, sus servicios marcados, y
+  /// en el paso 3 pregunta qué pasa con cada línea que ya cobraba.
+  final Contrato? renuevaA;
+
+  /// Los servicios que [renuevaA] cubría, para marcarlos desde el principio.
+  final Set<String> cubriaElAnterior;
 
   final ContratosRepositorioHttp repositorio;
   final CondicionesRepositorioHttp condiciones;
@@ -160,24 +176,167 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
   @override
   GuardiaDeSalida get guardia => widget.guardia;
 
-  @override
-  String get queSePierde => 'el contrato nuevo';
+  // =========================================================================
+  // C7-2 · Renovar con el mismo asistente
+  // =========================================================================
+
+  /// Lo decidido de las líneas que ya cobran. Sólo se usa al renovar.
+  final _renovacion = RenovacionDeLineas();
+
+  bool get _esRenovacion => widget.renuevaA != null;
+
+  /// Cómo estaba todo al abrir, para no preguntar «¿salir sin guardar?» a quien abre una
+  /// renovación —que nace llena— y la cierra sin tocar nada.
+  late final String _huellaInicial;
+
+  String get _huella => [
+    _titulo.text.trim(),
+    _diasDeAviso.text.trim(),
+    _observaciones.text.trim(),
+    _captura.firma,
+    _captura.inicio,
+    _captura.fin,
+    _captura.renovacionAutomatica,
+    ([..._existentesElegidos]..sort()).join(','),
+  ].join('|');
+
+  /// **Hasta qué día cobra el anterior**: su fin, o el día antes del nuevo si éste empieza
+  /// antes —entonces la activación lo acorta con un convenio—. Nulo si no se sabe.
+  DiaDeNegocio? get _ultimoDiaDelAnterior {
+    final fin = widget.renuevaA?.finEfectivo ?? widget.renuevaA?.finPactado;
+    final inicio = _captura.inicio;
+
+    if (inicio == null) return fin;
+    if (fin != null && fin.diasDesde(inicio) < 0) return fin;
+
+    return inicio.masDias(-1);
+  }
+
+  /// Los servicios que el anterior cubría y **se quitaron**: no se renuevan.
+  List<ServicioParaCubrir> get _noSeRenuevan => [
+    for (final s in widget.serviciosDelCliente)
+      if (widget.cubriaElAnterior.contains(s.id) && !_existentesElegidos.contains(s.id)) s,
+  ];
+
+  /// **El último día propuesto: igual de largo que el anterior**, contado en calendario
+  /// —del 1-ene al 31-dic propone otra vez un año—. Se puede cambiar.
+  static DiaDeNegocio? _finPropuesto(Contrato anterior, DiaDeNegocio inicio) {
+    final desde = anterior.inicio;
+    final hasta = anterior.finPactado;
+
+    if (desde == null || hasta == null) return null;
+
+    return DiaDeNegocio.deFechaLocal(
+      DateTime(
+        inicio.anio + (hasta.anio - desde.anio),
+        inicio.mes + (hasta.mes - desde.mes),
+        inicio.dia + (hasta.dia - desde.dia),
+      ),
+    );
+  }
 
   @override
-  bool get hayCambiosSinGuardar =>
-      _titulo.text.trim().isNotEmpty ||
-      _diasDeAviso.text.trim().isNotEmpty ||
-      _observaciones.text.trim().isNotEmpty ||
-      _captura.firma != null ||
-      _captura.inicio != null ||
-      _captura.fin != null ||
-      _captura.renovacionAutomatica ||
-      _captura.servicios.isNotEmpty;
+  String get queSePierde => _esRenovacion
+      ? 'la renovación de ${widget.renuevaA!.codigo}'
+      : 'el contrato nuevo';
+
+  @override
+  bool get hayCambiosSinGuardar => _esRenovacion
+      ? _huella != _huellaInicial ||
+            _nuevos.isNotEmpty ||
+            _captura.cuantasLineas > 0 ||
+            _renovacion.huboAjuste != null ||
+            _renovacion.decisiones.isNotEmpty
+      : _titulo.text.trim().isNotEmpty ||
+            _diasDeAviso.text.trim().isNotEmpty ||
+            _observaciones.text.trim().isNotEmpty ||
+            _captura.firma != null ||
+            _captura.inicio != null ||
+            _captura.fin != null ||
+            _captura.renovacionAutomatica ||
+            _captura.servicios.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
+
+    if (widget.renuevaA case final anterior?) {
+      // LO DE ESTE PASO VIENE COPIADO DEL ANTERIOR, SALVO LAS FECHAS (pantalla aprobada).
+      // 🚫 La firma NO se copia ni se inventa: es un hecho, y se captura cuando ocurre.
+      _titulo.text = anterior.titulo;
+      _diasDeAviso.text = anterior.diasDeAviso?.toString() ?? '';
+      _observaciones.text = anterior.observaciones ?? '';
+      _captura
+        ..titulo = anterior.titulo
+        ..diasDeAviso = anterior.diasDeAviso
+        ..observaciones = anterior.observaciones
+        ..renovacionAutomatica = anterior.renovacionAutomatica;
+
+      // EL PRIMER DÍA, EL SIGUIENTE AL ÚLTIMO DEL ANTERIOR: así van seguidos y el anterior
+      // no cambia. Se puede cambiar.
+      if ((anterior.finEfectivo ?? anterior.finPactado) case final fin?) {
+        final inicio = fin.masDias(1);
+
+        _captura
+          ..inicio = inicio
+          ..fin = _finPropuesto(anterior, inicio);
+      }
+
+      // LOS QUE CUBRÍA, YA MARCADOS: quitar uno es no renovarlo.
+      for (final s in widget.serviciosDelCliente) {
+        if (!widget.cubriaElAnterior.contains(s.id)) continue;
+
+        _porServicio[s.id] = CapturaDeServicio.existente(
+          servicioId: s.id,
+          etiqueta: '${s.codigo} · ${s.nombre}',
+        );
+      }
+
+      _reordenar(widget.cubriaElAnterior);
+    }
+
+    _huellaInicial = _huella;
     _cargarCatalogos();
+  }
+
+  /// **Lee lo que cobra cada servicio elegido** el día del cierre —el anterior al primer
+  /// día—. Se vuelve a leer si el primer día cambió: lo que cobraba ese día es otra pregunta.
+  Future<void> _cargarLoQueCobra() async {
+    final inicio = _captura.inicio;
+    _renovacion.arranque = inicio;
+
+    final porLeer = [
+      for (final id in {..._existentesElegidos, ...widget.cubriaElAnterior})
+        if (_renovacion.porServicio[id]?.sePudo != true ||
+            _renovacion.leidasPara[id] != inicio)
+          id,
+    ];
+
+    setState(() {
+      for (final id in porLeer) {
+        _renovacion.porServicio.remove(id);
+      }
+    });
+
+    await Future.wait([
+      for (final id in porLeer)
+        () async {
+          final renglones = await renglonesDeRenovacion(
+            condiciones: widget.condiciones,
+            empresaId: widget.empresaId,
+            servicioId: id,
+            ultimaComoReferencia: false,
+            diaDelCierre: inicio?.masDias(-1),
+          );
+
+          if (!mounted) return;
+
+          setState(() {
+            _renovacion.leidasPara[id] = inicio;
+            _renovacion.porServicio[id] = leido(renglones);
+          });
+        }(),
+    ]);
   }
 
   @override
@@ -255,8 +414,11 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
   /// decenas de contratos vencidos que ni cubren hoy ni se encimarían.
   List<Contrato> _queImportan(List<Contrato> contratos) => [
     for (final c in contratos)
-      if (tramoQueOcupa(c) case final tramo?)
-        if (tramo.hasta == null || tramo.hasta!.diasDesde(_desdeQueImporta) >= 0) c,
+      // 🔑 EL QUE SE RENUEVA NO ESTORBA: si el nuevo empieza antes de que termine, la
+      // activación lo acorta con un convenio, y el paso 1 ya lo dice con la fecha exacta.
+      if (c.id != widget.renuevaA?.id)
+        if (tramoQueOcupa(c) case final tramo?)
+          if (tramo.hasta == null || tramo.hasta!.diasDesde(_desdeQueImporta) >= 0) c,
   ];
 
   /// **Quién cubre cada servicio** (paso 2). Se lee al entrar al paso, y otra vez si se
@@ -393,7 +555,11 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
     setState(() => _paso = paso);
 
     if (paso == 1) _cargarCobertura();
-    if (paso == 2) _cargarLoQueYaTiene();
+
+    // AL RENOVAR, LO QUE YA TIENE SE ENSEÑA COMPLETO —con qué pasa con cada línea— y no como
+    // el aviso «ya tiene…» del alta.
+    if (paso >= 1 && _esRenovacion) _cargarLoQueCobra();
+    if (paso == 2 && !_esRenovacion) _cargarLoQueYaTiene();
   }
 
   /// La pregunta de las cantidades grandes (dueño, 18-nov-2026), **con su total dentro**.
@@ -442,8 +608,16 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
   // Guardar
   // =========================================================================
 
+  /// Lo que impide activar: lo del alta y, al renovar, lo de las líneas que ya cobran.
+  List<String> get _faltaParaActivar => [
+    ..._captura.faltaParaActivar(),
+    if (_esRenovacion) ..._renovacion.faltaParaActivar(_captura.servicios),
+  ];
+
+  bool get _puedeActivar => _faltaParaActivar.isEmpty;
+
   Future<void> _guardar({required bool activar}) async {
-    if (activar ? !_captura.puedeActivar : !_captura.puedeGuardar) return;
+    if (activar ? !_puedeActivar : !_captura.puedeGuardar) return;
 
     setState(() {
       _guardando = true;
@@ -452,25 +626,50 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
       _piezaConError = null;
     });
 
-    final escrito = await widget.repositorio.altaCompleta(
-      empresaId: widget.empresaId,
-      clienteId: widget.clienteId,
-      titulo: _captura.titulo.trim(),
-      firma: _captura.firma,
-      inicio: _captura.inicio,
-      fin: _captura.fin,
-      diasDeAviso: _captura.diasDeAviso,
-      renovacionAutomatica: _captura.renovacionAutomatica,
-      observaciones: _observaciones.text.trim(),
-      servicios: _captura.aServicios(),
-      activar: activar,
-    );
+    final escrito = switch (widget.renuevaA) {
+      final anterior? => await widget.repositorio.renovacionCompleta(
+        empresaId: widget.empresaId,
+        contratoId: anterior.id,
+        titulo: _captura.titulo.trim(),
+        firma: _captura.firma,
+        inicio: _captura.inicio,
+        fin: _captura.fin,
+        diasDeAviso: _captura.diasDeAviso,
+        renovacionAutomatica: _captura.renovacionAutomatica,
+        observaciones: _observaciones.text.trim(),
+        servicios: _captura.aServicios(),
+        precios: _renovacion.aEnviar(_captura.servicios),
+        activar: activar,
+      ),
+      null => await widget.repositorio.altaCompleta(
+        empresaId: widget.empresaId,
+        clienteId: widget.clienteId,
+        titulo: _captura.titulo.trim(),
+        firma: _captura.firma,
+        inicio: _captura.inicio,
+        fin: _captura.fin,
+        diasDeAviso: _captura.diasDeAviso,
+        renovacionAutomatica: _captura.renovacionAutomatica,
+        observaciones: _observaciones.text.trim(),
+        servicios: _captura.aServicios(),
+        activar: activar,
+      ),
+    };
 
     if (!mounted) return;
 
     escrito.when(
-      ok: (alta) =>
-          Navigator.of(context).pop(ContratoGuardado(contrato: alta.contrato)),
+      ok: (alta) => Navigator.of(context).pop(
+        ContratoGuardado(
+          contrato: alta.contrato,
+          // LOS SERVICIOS QUE NO LLEVARON PRECIOS SE DICEN CON SU MOTIVO al cerrar, como
+          // en la renovación de siempre.
+          avisos: [
+            for (final a in alta.avisos)
+              '${a.nombreDelServicio}: ${a.motivo?.enPantalla ?? 'no se renovó.'}',
+          ],
+        ),
+      ),
       failure: (f) => setState(() {
         _guardando = false;
         _rechazo = f.message;
@@ -509,7 +708,10 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
             children: [
               Text(
                 switch (_paso) {
-                  0 => 'Contrato nuevo',
+                  0 => switch (widget.renuevaA) {
+                    final anterior? => 'Renovar ${anterior.codigo}',
+                    null => 'Contrato nuevo',
+                  },
                   1 => '¿Qué servicios cubre?',
                   2 => 'Qué se cobra en cada servicio',
                   _ => _rechazo == null ? 'Qué va a pasar al guardar' : 'No se guardó nada',
@@ -537,6 +739,15 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
                       alReintentar: _cargandoCatalogos ? null : _reintentarCatalogos,
                       alCrearPuesto: _puestos.sePudo ? _crearPuesto : null,
                       alAgregarTurnos: _cargandoCatalogos ? null : _agregarTurnos,
+                      arriba: _esRenovacion && _renovacion.hayQueDecidir(_captura.servicios)
+                          ? PreguntaDelAjuste(
+                              renovacion: _renovacion,
+                              servicios: _captura.servicios,
+                              habilitado: !_guardando,
+                              alCambiar: () => setState(() {}),
+                            )
+                          : null,
+                      loQueYaCobra: _esRenovacion ? _loQueYaCobra : null,
                     ),
                     _ => _pasoDelResumen(),
                   },
@@ -600,7 +811,7 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
     // EN EL PASO 1 NO SE REGAÑA A QUIEN ACABA DE ABRIR; en los demás ya se capturó algo.
     final seDice = falta.isNotEmpty && (_paso > 0 || hayCambiosSinGuardar);
 
-    final paraActivar = _paso == 3 ? _captura.faltaParaActivar() : const <String>[];
+    final paraActivar = _paso == 3 ? _faltaParaActivar : const <String>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -628,6 +839,10 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
                 [
                   'Paso ${_paso + 1} de ${_pasos.length}',
                   if (_paso == 1) _cuantosServicios,
+                  if (_paso == 1 && _noSeRenuevan.isNotEmpty)
+                    _noSeRenuevan.length == 1
+                        ? '1 que venía no se renueva'
+                        : '${_noSeRenuevan.length} que venían no se renuevan',
                   if (_paso == 2) ...[_cuantasLineas, ..._totalesEnPantalla],
                 ].join(' · '),
                 style: AppTypography.caption.copyWith(color: colors.textMuted),
@@ -671,7 +886,7 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
         RisegButton(
           label: 'Guardar y activar',
           loading: _guardando,
-          onPressed: _guardando || !_captura.puedeActivar
+          onPressed: _guardando || !_puedeActivar
               ? null
               : () => _guardar(activar: true),
         ),
@@ -685,15 +900,31 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
     final n => '$n servicios elegidos',
   };
 
-  String get _cuantasLineas => switch (_captura.cuantasLineas) {
+  /// Las líneas que cobrarán: las nuevas y, al renovar, las que ya cobraban y siguen.
+  String get _cuantasLineas => switch (_captura.cuantasLineas +
+      (_esRenovacion ? _renovacion.cuantasSiguen(_captura.servicios) : 0)) {
     0 => 'ninguna línea',
     1 => '1 línea',
     final n => '$n líneas',
   };
 
+  /// Lo que se cobrará al mes: lo nuevo más, al renovar, lo que ya cobraba y sigue.
+  Map<TratamientoDeIva, int> get _totales {
+    final suma = {..._captura.totales};
+
+    if (_esRenovacion) {
+      for (final MapEntry(key: iva, value: menores)
+          in _renovacion.totales(_captura.servicios).entries) {
+        suma[iva] = (suma[iva] ?? 0) + menores;
+      }
+    }
+
+    return suma;
+  }
+
   /// Uno por cada IVA: nunca se suman entre sí.
   List<String> get _totalesEnPantalla => [
-    for (final MapEntry(key: iva, value: menores) in _captura.totales.entries)
+    for (final MapEntry(key: iva, value: menores) in _totales.entries)
       '${dineroEnPantalla(menores, 'MXN')} al mes ${switch (iva) {
         TratamientoDeIva.masIva => 'más IVA',
         TratamientoDeIva.ivaIncluido => 'con IVA incluido',
@@ -712,6 +943,16 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (widget.renuevaA case final anterior?) ...[
+          CajaDeAviso(
+            key: const Key('asistente-renueva-a'),
+            mensaje:
+                'Renueva a ${anterior.codigo} · ${anterior.titulo}'
+                '${_vigenciaDe(anterior).isEmpty ? '' : ', vigente ${_vigenciaDe(anterior)}'}.',
+            tono: TonoDeAviso.info,
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
         RisegTextField(
           label: 'Título del contrato',
           controller: _titulo,
@@ -759,6 +1000,10 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
               ),
           ],
         ),
+        if (_avisoDelAnterior() case final aviso?) ...[
+          const SizedBox(height: AppSpacing.sm),
+          aviso,
+        ],
         const SizedBox(height: AppSpacing.md),
         RisegTextField(
           label: 'Plazo de aviso pactado, en días',
@@ -785,11 +1030,58 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
-          'Es un contrato nuevo: no renueva a ninguno. Para renovar, entra por «Renovar» en '
-          'el contrato que se acaba.',
+          switch (widget.renuevaA) {
+            final anterior? =>
+              'Lo de este paso viene copiado de ${anterior.codigo}, salvo las fechas y la '
+                  'firma. Todo se puede cambiar.',
+            null =>
+              'Es un contrato nuevo: no renueva a ninguno. Para renovar, entra por '
+                  '«Capturar renovación» en el contrato que se acaba.',
+          },
           style: AppTypography.caption.copyWith(color: context.colors.textMuted),
         ),
       ],
+    );
+  }
+
+  /// **Qué le pasa al anterior con estas fechas**, dicho con la fecha exacta (corrige H2):
+  /// van seguidos y no cambia, se acorta con un convenio, o queda un hueco sin cobrar.
+  Widget? _avisoDelAnterior() {
+    final anterior = widget.renuevaA;
+    final inicio = _captura.inicio;
+
+    if (anterior == null || inicio == null) return null;
+
+    final fin = anterior.finEfectivo ?? anterior.finPactado;
+    final codigo = anterior.codigo;
+
+    if (fin != null && inicio.diasDesde(fin) == 1) {
+      return CajaDeAviso(
+        key: const Key('asistente-van-seguidos'),
+        mensaje:
+            'Van seguidos: $codigo cubre hasta el ${fechaDeNegocioCorta(fin)} y éste '
+            'empieza el ${fechaDeNegocioCorta(inicio)}. El anterior no cambia.',
+        tono: TonoDeAviso.info,
+      );
+    }
+
+    if (fin != null && inicio.diasDesde(fin) > 1) {
+      return CajaDeAviso(
+        key: const Key('asistente-hueco'),
+        mensaje:
+            'Entre el ${fechaDeNegocioCorta(fin.masDias(1))} y el '
+            '${fechaDeNegocioCorta(inicio.masDias(-1))} no los cubre ninguno de los dos: '
+            'esos días no se cobran.',
+      );
+    }
+
+    return CajaDeAviso(
+      key: const Key('asistente-se-acorta'),
+      mensaje:
+          'Empieza antes de que termine el anterior. Para que no se encimen, $codigo pasa a '
+          'terminar el ${fechaDeNegocioCorta(inicio.masDias(-1))} en lugar '
+          '${fin == null ? 'de no tener término' : 'del ${fechaDeNegocioCorta(fin)}'}, con '
+          'un convenio de renovación que queda en su historial.',
     );
   }
 
@@ -934,8 +1226,26 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
                 style: AppTypography.caption.copyWith(color: colors.warning),
               ),
             ),
-          for (final s in widget.serviciosDelCliente)
-            _renglonDeServicio(s, elegidos.contains(s.id), cobertura),
+          if (widget.renuevaA case final anterior?) ...[
+            // LOS QUE VENÍAN, ARRIBA Y MARCADOS; los demás, aparte (pantalla aprobada).
+            Text(
+              'Los que cubría ${anterior.codigo}',
+              style: AppTypography.caption.copyWith(color: colors.textMuted),
+            ),
+            for (final s in widget.serviciosDelCliente)
+              if (widget.cubriaElAnterior.contains(s.id))
+                _renglonDeServicio(s, elegidos.contains(s.id), cobertura),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Otros servicios activos de este cliente',
+              style: AppTypography.caption.copyWith(color: colors.textMuted),
+            ),
+            for (final s in widget.serviciosDelCliente)
+              if (!widget.cubriaElAnterior.contains(s.id))
+                _renglonDeServicio(s, elegidos.contains(s.id), cobertura),
+          ] else
+            for (final s in widget.serviciosDelCliente)
+              _renglonDeServicio(s, elegidos.contains(s.id), cobertura),
         ],
         const SizedBox(height: AppSpacing.md),
         if (_nuevos.isNotEmpty) ...[
@@ -970,12 +1280,41 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
-          'Opcional. Un servicio puede estar cubierto por varios contratos seguidos; lo que no '
-          'se puede es que dos contratos con fechas que se encimen cubran el mismo servicio.',
+          _esRenovacion
+              ? 'Los que venían ya están marcados. Quitar uno es no renovarlo.'
+              : 'Opcional. Un servicio puede estar cubierto por varios contratos seguidos; lo '
+                    'que no se puede es que dos contratos con fechas que se encimen cubran el '
+                    'mismo servicio.',
           style: AppTypography.caption.copyWith(color: colors.textMuted),
         ),
       ],
     );
+  }
+
+  /// La nota de un servicio que **venía en el anterior**. 🔑 Quitarlo es no renovarlo, y eso
+  /// se dice con la fecha en que deja de cobrar (regla aprobada con las pantallas de C7-2).
+  String _notaDeLoQueVenia(String servicioId, bool marcado) {
+    final codigo = widget.renuevaA!.codigo;
+
+    if (!marcado) {
+      final ultimo = _ultimoDiaDelAnterior;
+
+      return ultimo == null
+          ? 'Venía en $codigo · si no se renueva, sus precios dejan de cobrar cuando termine '
+                'el anterior.'
+          : 'Venía en $codigo · si no se renueva, sus precios dejan de cobrar el '
+                '${fechaDeNegocioCorta(ultimo)}, cuando termina el anterior.';
+    }
+
+    final leido = _renovacion.porServicio[servicioId];
+
+    if (leido == null || !leido.sePudo) return 'Venía en $codigo.';
+
+    return switch (leido.filas.where((r) => r.vigente != null).length) {
+      0 => 'Venía en $codigo · sin líneas con precio.',
+      1 => 'Venía en $codigo · 1 línea con precio.',
+      final n => 'Venía en $codigo · $n líneas con precio.',
+    };
   }
 
   Widget _renglonDeServicio(
@@ -985,6 +1324,8 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
   ) {
     final colors = context.colors;
     final encima = _seEncimaCon(servicio.id, cobertura) != null;
+    final venia = widget.cubriaElAnterior.contains(servicio.id);
+    final quitado = venia && !marcado;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -999,9 +1340,11 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
         Padding(
           padding: const EdgeInsets.only(left: 40, bottom: AppSpacing.xs),
           child: Text(
-            _notaDeCobertura(servicio.id, cobertura),
+            venia
+                ? _notaDeLoQueVenia(servicio.id, marcado)
+                : _notaDeCobertura(servicio.id, cobertura),
             style: AppTypography.caption.copyWith(
-              color: encima ? colors.warning : colors.textMuted,
+              color: encima || quitado ? colors.warning : colors.textMuted,
             ),
           ),
         ),
@@ -1052,6 +1395,8 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
       (null, _) => 'sin primer día de vigencia todavía',
     };
 
+    if (_esRenovacion) return _resumenDeLaRenovacion(vigencia);
+
     final puntos = [
       'Se crea «${_captura.titulo.trim()}», $vigencia'
           '${aviso == null ? '' : ', con $aviso días de aviso'}.',
@@ -1099,6 +1444,114 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
       ],
     );
   }
+
+  /// **El resumen de la renovación (C7-2):** qué le pasa al anterior, cada cambio de precio,
+  /// lo que no se renueva y el total desde el primer día. Pantalla aprobada el 14-dic-2026.
+  Widget _resumenDeLaRenovacion(String vigencia) {
+    final colors = context.colors;
+    final anterior = widget.renuevaA!;
+    final inicio = _captura.inicio;
+    final aviso = _captura.diasDeAviso;
+    final finAnterior = anterior.finEfectivo ?? anterior.finPactado;
+    final ultimo = _ultimoDiaDelAnterior;
+    String cuanto(int menores) => dineroEnPantalla(menores, 'MXN');
+
+    final cambios = [
+      for (final s in _captura.servicios) ...[
+        for (final r in _renovacion.renglonesDe(s.servicioId))
+          if (r.sePuedeRenovar)
+            switch (_renovacion.decisionDe(r)) {
+              null => '${s.etiqueta} · ${r.linea.nombre}: falta decir qué pasa',
+              DecisionDeRenovacion.darDeBaja =>
+                '${s.etiqueta} · ${r.linea.nombre}: ya no se cobra; la línea queda retirada',
+              _ when _renovacion.precioDe(r) == r.vigente!.precioQueSeEdita =>
+                '${s.etiqueta} · ${r.linea.nombre}: sin cambio, '
+                    '${cuanto(r.vigente!.precioQueSeEdita)}',
+              _ =>
+                '${s.etiqueta} · ${r.linea.nombre}: ${cuanto(r.vigente!.precioQueSeEdita)} → '
+                    '${cuanto(_renovacion.precioDe(r)!)}',
+            },
+        for (final l in s.lineas)
+          '${s.etiqueta} · ${l.nombre.trim()}: nueva'
+              '${l.importeMenores == null ? '' : ', ${cuanto(l.importeMenores!)} al mes'}',
+      ],
+    ];
+
+    final puntos = [
+      'Se crea «${_captura.titulo.trim()}», $vigencia'
+          '${aviso == null ? '' : ', con $aviso días de aviso'}. Renueva a ${anterior.codigo}.',
+      if (inicio != null && finAnterior != null && inicio.diasDesde(finAnterior) == 1)
+        '${anterior.codigo} no cambia: termina el ${fechaDeNegocioCorta(finAnterior)}, como '
+            'estaba. Van seguidos.'
+      else if (inicio != null && ultimo != null && ultimo != finAnterior)
+        '${anterior.codigo} pasa a terminar el ${fechaDeNegocioCorta(ultimo)}, con un convenio '
+            'de renovación que queda en su historial.',
+      if (!_captura.noCubreNada)
+        'Cubre ${[for (final s in _captura.servicios) s.etiqueta].join('; ')}.',
+      if (_nuevos.isNotEmpty)
+        '${_nuevos.length == 1 ? 'Da de alta un servicio nuevo' : 'Da de alta ${_nuevos.length} servicios nuevos'}, '
+            'con su domicilio: ${[for (final n in _nuevos) n.etiqueta].join('; ')}.',
+      for (final s in _noSeRenuevan)
+        '${s.codigo} · ${s.nombre} no se renueva: sus precios dejan de cobrar '
+            '${ultimo == null ? 'cuando termine el anterior' : 'el ${fechaDeNegocioCorta(ultimo)}'}.',
+      if (_totales.isNotEmpty && inicio != null)
+        'Total desde el ${fechaDeNegocioCorta(inicio)}: ${_totalesEnPantalla.join(' y ')}.',
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_rechazo case final rechazo?) ...[
+          _cajaDelRechazo(rechazo),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        for (final (i, punto) in puntos.indexed) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Text('${i + 1}. $punto', style: AppTypography.body),
+          ),
+          // LOS CAMBIOS DE PRECIO VAN DEBAJO DE «CUBRE», uno por línea: la que no aparece
+          // no se sabría si alguien la miró.
+          if (i == puntos.indexWhere((p) => p.startsWith('Cubre ')) && cambios.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(left: AppSpacing.lg, bottom: AppSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    inicio == null ? 'Al empezar:' : 'Desde el ${fechaDeNegocioCorta(inicio)}:',
+                    style: AppTypography.bodyStrong,
+                  ),
+                  for (final c in cambios)
+                    Text('· $c', style: AppTypography.body),
+                ],
+              ),
+            ),
+        ],
+        const Text(
+          'Todo o nada: si algo falla, no se guarda nada y lo capturado sigue aquí.',
+          style: AppTypography.bodyStrong,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          '«Guardar como borrador» guarda el contrato, sus servicios y las líneas nuevas, y no '
+          'rige ni cobra hasta que alguien lo active; los precios de lo que ya cobraba se '
+          'deciden entonces, con «Renovar». «Guardar y activar» lo deja activo con estos '
+          'precios.',
+          style: AppTypography.caption.copyWith(color: colors.textMuted),
+        ),
+      ],
+    );
+  }
+
+  /// Las líneas que ya cobraba un servicio, en el paso 3 de la renovación.
+  Widget _loQueYaCobra(CapturaDeServicio servicio) => LineasQueYaCobra(
+    servicio: servicio,
+    renovacion: _renovacion,
+    habilitado: !_guardando,
+    alCambiar: () => setState(() {}),
+    alReintentar: _cargarLoQueCobra,
+  );
 
   Widget _cajaDelRechazo(String rechazo) {
     final colors = context.colors;

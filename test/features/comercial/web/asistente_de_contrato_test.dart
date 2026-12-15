@@ -29,6 +29,8 @@ import 'package:riseg_one/features/comercial/web/datos/condiciones_repositorio_h
 import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/modelos/condicion_comercial.dart';
+import 'package:riseg_one/features/comercial/web/modelos/contrato.dart';
+import 'package:riseg_one/features/comercial/web/presentation/renglones_de_renovacion.dart';
 import 'package:riseg_one/features/comercial/web/presentation/asistente_de_contrato.dart';
 import 'package:riseg_one/features/comercial/web/presentation/dialogo_de_servicio_nuevo.dart';
 import 'package:riseg_one/features/comercial/web/presentation/lineas_del_asistente.dart';
@@ -118,6 +120,9 @@ void main() {
     List<String> lineasDelServicio = const [],
     List<Map<String, dynamic>> contratosDelCliente = const [],
     Map<String, List<String>> serviciosPorContrato = const {},
+    Map<String, dynamic>? renuevaA,
+    Set<String> cubriaElAnterior = const {},
+    Map<String, List<Map<String, dynamic>>> condicionesPorLinea = const {},
   }) async {
     enviadas = [];
     devuelto = null;
@@ -178,6 +183,21 @@ void main() {
           enviadas.add(jsonDecode(p.body) as Map<String, dynamic>);
 
           return (alGuardar ?? aceptado)();
+        }
+
+        // C7-2 · LA RENOVACIÓN COMPLETA: se guarda la ruta para ver a quién renueva.
+        if (ruta.endsWith('/renewal-with-services')) {
+          enviadas.add({...jsonDecode(p.body) as Map<String, dynamic>, '_ruta': ruta});
+
+          return (alGuardar ?? aceptado)();
+        }
+
+        // EL HISTORIAL DE CONDICIONES DE UNA LÍNEA: lo que cobraba, para renovar.
+        if (RegExp(r'/commercial-lines/([^/]+)/terms$').firstMatch(ruta) case final m?) {
+          return http.Response(
+            jsonEncode(condicionesPorLinea[Uri.decodeComponent(m.group(1)!)] ?? const []),
+            200,
+          );
         }
 
         // QUIÉN CUBRE CADA SERVICIO: los contratos del cliente y lo que cubre cada uno.
@@ -267,6 +287,8 @@ void main() {
                   (id: servicioUno, codigo: 'SRV-000014', nombre: 'Deportivo'),
                   (id: servicioDos, codigo: 'SRV-000021', nombre: 'Alberca'),
                 ],
+                renuevaA: renuevaA == null ? null : Contrato.deJson(renuevaA),
+                cubriaElAnterior: cubriaElAnterior,
               ),
               child: const Text('abrir'),
             ),
@@ -822,5 +844,232 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(encendido(tester, 'Siguiente: resumen'), isTrue);
+  });
+
+  // ===========================================================================
+  // C7-2 · RENOVAR CON EL MISMO ASISTENTE (pantallas aprobadas el 14-dic-2026)
+  // ===========================================================================
+
+  const anterior = '0193f0a0-0000-7000-8000-0000000000f6';
+
+  Map<String, dynamic> elAnterior() => {
+    'id': anterior,
+    'clientId': cliente,
+    'code': 'CTR-000006',
+    'title': 'Vigilancia 2026',
+    'status': 'active',
+    'temporalCondition': 'in_force',
+    'signedOn': '2025-12-15',
+    'startsOn': '2026-01-01',
+    'endsOn': '2026-12-31',
+    'effectiveEndDate': '2026-12-31',
+    'noticeDays': 30,
+    'updatedAt': '2026-01-01T00:00:00Z',
+  };
+
+  /// Lo que cobraba una línea: por persona, × 3, más IVA.
+  Map<String, dynamic> cobraba(String lineaId, {int unitario = 1500000, String? fin}) => {
+    'id': 'c-$lineaId',
+    'commercialLineId': lineaId,
+    'temporality': 'current',
+    'startsOn': '2026-01-01',
+    'endsOn': fin,
+    'kind': 'concepto',
+    'headcount': 3,
+    'pricingMode': 'por_persona',
+    'unitPriceMinor': unitario,
+    'monthlyTotalMinor': null,
+    'monthlyAmountMinor': unitario * 3,
+    'currency': 'MXN',
+    'taxTreatment': 'mas_iva',
+    'version': 4,
+    'schedules': const [],
+    'updatedAt': '2026-01-10T18:00:00Z',
+  };
+
+  const deDia = 'l-Guardia de día';
+  const rondin = 'l-Rondín';
+
+  Future<void> abrirLaRenovacion(
+    WidgetTester tester, {
+    Map<String, List<Map<String, dynamic>>>? condiciones,
+  }) => abrir(
+    tester,
+    renuevaA: elAnterior(),
+    cubriaElAnterior: {servicioUno},
+    lineasDelServicio: const ['Guardia de día', 'Rondín'],
+    contratosDelCliente: [elAnterior()],
+    serviciosPorContrato: {anterior: [servicioUno]},
+    condicionesPorLinea:
+        condiciones ??
+        {
+          deDia: [cobraba(deDia)],
+          rondin: [cobraba(rondin, unitario: 1400000)],
+        },
+  );
+
+  testWidgets('🔑 renovar abre lleno: copia el anterior, propone el día siguiente y lo dice', (
+    tester,
+  ) async {
+    await abrirLaRenovacion(tester);
+
+    expect(find.text('Renovar CTR-000006'), findsOneWidget);
+    expect(find.textContaining('Renueva a CTR-000006 · Vigilancia 2026'), findsOneWidget);
+    expect(find.text('Vigilancia 2026'), findsOneWidget);
+
+    // EL PRIMER DÍA, EL SIGUIENTE AL ÚLTIMO; EL ÚLTIMO, IGUAL DE LARGO QUE EL ANTERIOR.
+    final fechas = {
+      for (final c in tester.widgetList<RisegDateField>(find.byType(RisegDateField)))
+        c.label: c.value,
+    };
+    expect(fechas['Primer día de vigencia'], DateTime(2027, 1, 1));
+    expect(fechas['Último día de vigencia'], DateTime(2027, 12, 31));
+    // 🚫 LA FIRMA NO SE INVENTA.
+    expect(fechas['Fecha de firma'], isNull);
+
+    expect(find.byKey(const Key('asistente-van-seguidos')), findsOneWidget);
+    expect(find.textContaining('El anterior no cambia.'), findsOneWidget);
+
+    // SI EMPIEZA ANTES, SE DICE CON LA FECHA EXACTA EN QUE SE ACORTA EL ANTERIOR (H2).
+    await fecha(tester, 'Primer día de vigencia', DateTime(2026, 12, 1));
+    expect(
+      find.textContaining('CTR-000006 pasa a terminar el 30/nov/2026 en lugar del 31/dic/2026'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('🔑 lo que cubría viene marcado, y quitarlo dice cuándo deja de cobrar', (
+    tester,
+  ) async {
+    await abrirLaRenovacion(tester);
+    await pulsar(tester, 'Siguiente: sus servicios');
+
+    expect(find.text('Los que cubría CTR-000006'), findsOneWidget);
+    expect(
+      tester
+          .widgetList<RisegCheckbox>(find.byType(RisegCheckbox))
+          .firstWhere((c) => c.label == 'SRV-000014 · Deportivo')
+          .value,
+      isTrue,
+    );
+    expect(find.text('Venía en CTR-000006 · 2 líneas con precio.'), findsOneWidget);
+
+    await pulsar(tester, 'SRV-000014 · Deportivo');
+
+    expect(
+      find.textContaining('si no se renueva, sus precios dejan de cobrar el 31/dic/2026'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('1 que venía no se renueva'), findsOneWidget);
+  });
+
+  testWidgets('🔑 «Guardar y activar» manda en UNA petición cada línea: nueva, igual o fuera', (
+    tester,
+  ) async {
+    await abrirLaRenovacion(tester);
+    await fecha(tester, 'Fecha de firma', DateTime(2026, 12, 15));
+    await pulsar(tester, 'Siguiente: sus servicios');
+    await pulsar(tester, 'Siguiente: líneas y precio');
+
+    expect(find.text('¿Hubo ajuste de precio?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('asistente-ajuste-si')));
+    await tester.pumpAndSettle();
+
+    await elegir<DecisionDeRenovacion>(
+      tester,
+      const Key('asistente-salida-$deDia'),
+      DecisionDeRenovacion.precioNuevo,
+    );
+    await escribir(tester, const Key('asistente-precio-$deDia-0'), '15750');
+    await elegir<DecisionDeRenovacion>(
+      tester,
+      const Key('asistente-salida-$rondin'),
+      DecisionDeRenovacion.darDeBaja,
+    );
+
+    await pulsar(tester, 'Siguiente: resumen');
+
+    expect(find.textContaining('CTR-000006 no cambia'), findsOneWidget);
+    expect(
+      find.textContaining(r'Guardia de día: $15,000.00 MXN → $15,750.00 MXN'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Rondín: ya no se cobra'), findsOneWidget);
+
+    await pulsar(tester, 'Guardar y activar');
+
+    expect(enviadas, hasLength(1));
+    final cuerpo = enviadas.single;
+    expect(cuerpo['_ruta'], endsWith('/contracts/$anterior/renewal-with-services'));
+    expect(cuerpo['activate'], isTrue);
+    expect(cuerpo['contract']['startsOn'], '2027-01-01');
+    expect(cuerpo['prices'], [
+      {
+        'serviceId': servicioUno,
+        'prices': [
+          {'lineId': deDia, 'unitPriceMinor': 1575000, 'expectedVersion': 4},
+          {'lineId': rondin, 'expectedVersion': 4, 'terminate': true},
+        ],
+      },
+    ]);
+    expect(devuelto, isNotNull);
+  });
+
+  testWidgets('⚠️ sin contestar el ajuste no se activa; como borrador no viaja ningún precio', (
+    tester,
+  ) async {
+    await abrirLaRenovacion(tester);
+    await fecha(tester, 'Fecha de firma', DateTime(2026, 12, 15));
+    await pulsar(tester, 'Siguiente: sus servicios');
+    await pulsar(tester, 'Siguiente: líneas y precio');
+    await pulsar(tester, 'Siguiente: resumen');
+
+    expect(encendido(tester, 'Guardar y activar'), isFalse);
+    expect(
+      find.text('Falta contestar en el paso 3 si hubo ajuste de precio.'),
+      findsOneWidget,
+    );
+
+    await pulsar(tester, 'Guardar como borrador');
+
+    expect(enviadas.single['activate'], isFalse);
+    expect(enviadas.single.containsKey('prices'), isFalse);
+  });
+
+  testWidgets('🚫 la línea que ya no cobraba al empezar obliga a elegir qué pasa con ella', (
+    tester,
+  ) async {
+    await abrirLaRenovacion(
+      tester,
+      condiciones: {
+        deDia: [cobraba(deDia)],
+        rondin: [cobraba(rondin, fin: '2026-11-30')],
+      },
+    );
+    await fecha(tester, 'Fecha de firma', DateTime(2026, 12, 15));
+    await pulsar(tester, 'Siguiente: sus servicios');
+    await pulsar(tester, 'Siguiente: líneas y precio');
+    await tester.tap(find.byKey(const Key('asistente-ajuste-no')));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<RisegSelect<DecisionDeRenovacion>>(
+            find.byKey(const Key('asistente-salida-$rondin')),
+          )
+          .value,
+      isNull,
+    );
+
+    await pulsar(tester, 'Siguiente: resumen');
+    expect(encendido(tester, 'Guardar y activar'), isFalse);
+    expect(find.textContaining('Falta decir qué pasa con'), findsOneWidget);
+  });
+
+  testWidgets('abrir una renovación y cerrarla sin tocar nada no pregunta', (tester) async {
+    await abrirLaRenovacion(tester);
+    await pulsar(tester, 'Cancelar');
+
+    expect(find.byType(AsistenteDeContrato), findsNothing);
   });
 }

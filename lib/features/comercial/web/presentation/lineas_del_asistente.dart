@@ -51,8 +51,17 @@ class PasoDeLineas extends StatelessWidget {
     this.alCrearPuesto,
     this.alAgregarTurnos,
     this.alReintentar,
+    this.arriba,
+    this.loQueYaCobra,
     super.key,
   });
+
+  /// **C7-2 · Sólo al renovar:** la pregunta «¿Hubo ajuste de precio?», encima de todo.
+  final Widget? arriba;
+
+  /// **C7-2 · Sólo al renovar:** las líneas que el servicio ya cobraba, con qué pasa con
+  /// cada una, antes de las nuevas. Nulo en el alta.
+  final Widget Function(CapturaDeServicio servicio)? loQueYaCobra;
 
   final List<CapturaDeServicio> servicios;
   final Leido<Puesto> puestos;
@@ -122,6 +131,10 @@ class PasoDeLineas extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
         ],
+        if (arriba case final pregunta?) ...[
+          pregunta,
+          const Divider(height: AppSpacing.xxl),
+        ],
         for (final (i, servicio) in servicios.indexed) ...[
           if (i > 0) const Divider(height: AppSpacing.xxl),
           _delServicio(context, i, servicio),
@@ -151,6 +164,10 @@ class PasoDeLineas extends StatelessWidget {
             style: AppTypography.caption.copyWith(color: colors.warning),
           ),
         const SizedBox(height: AppSpacing.sm),
+        if (loQueYaCobra case final yaCobra?) ...[
+          yaCobra(servicio),
+          const SizedBox(height: AppSpacing.md),
+        ],
         for (final (j, linea) in servicio.lineas.indexed) ...[
           _FilaDeLinea(
             // POR IDENTIDAD Y NO POR POSICIÓN: al quitar la primera, los textos de la segunda

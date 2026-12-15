@@ -67,9 +67,17 @@ typedef ServicioParaCubrir = ({String id, String codigo, String nombre});
 /// precios**, porque esa ruta lo exige.
 @immutable
 class ContratoGuardado {
-  const ContratoGuardado({required this.contrato, this.sinCubrir = const []});
+  const ContratoGuardado({
+    required this.contrato,
+    this.sinCubrir = const [],
+    this.avisos = const [],
+  });
 
   final Contrato contrato;
+
+  /// **C7-2 · Sólo de la renovación con el asistente:** los servicios que cubre y no
+  /// llevaron precios, ya dichos con su motivo.
+  final List<String> avisos;
 
   /// Nombre del servicio y por qué no se pudo. **Siempre vacío desde el asistente.**
   final List<({String servicio, String porque})> sinCubrir;

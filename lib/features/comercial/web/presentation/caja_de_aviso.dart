@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/design_system_web.dart';
 
+/// El tono de la caja: ámbar para lo que hay que leer antes de seguir, azul para lo que sólo
+/// informa —«Renueva a…», «Van seguidos…»— (C7-2, pantallas aprobadas el 14-dic-2026).
+enum TonoDeAviso { cuidado, info }
+
 /// **LA CAJA ÁMBAR: lo que significa dinero o riesgo operativo no va en letra gris.**
 ///
 /// ## Por qué existe como componente, y no como dos trozos de pantalla
@@ -30,26 +34,38 @@ import '../../../../core/design_system/design_system_web.dart';
 ///
 /// Es el mismo cuadro que el aviso de RFC repetido, con el mismo tono y el mismo ícono:
 /// dos avisos del mismo peso dibujados distinto se leerían como dos niveles de alarma.
+///
+/// **El tono azul ([TonoDeAviso.info]) es para lo que sólo informa** y no pide decidir nada.
 class CajaDeAviso extends StatelessWidget {
-  const CajaDeAviso({required this.mensaje, super.key});
+  const CajaDeAviso({
+    required this.mensaje,
+    this.tono = TonoDeAviso.cuidado,
+    super.key,
+  });
 
   final String mensaje;
+  final TonoDeAviso tono;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
 
+    final (color, fondo, icono) = switch (tono) {
+      TonoDeAviso.cuidado => (colors.warning, colors.warningBg, Icons.warning_amber_outlined),
+      TonoDeAviso.info => (colors.info, colors.infoBg, Icons.info_outline),
+    };
+
     return Container(
       padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
-        color: colors.warningBg,
+        color: fondo,
         borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: colors.warning),
+        border: Border.all(color: color),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.warning_amber_outlined, size: 18, color: colors.warning),
+          Icon(icono, size: 18, color: color),
           const SizedBox(width: AppSpacing.sm),
           Expanded(child: Text(mensaje, style: AppTypography.caption)),
         ],

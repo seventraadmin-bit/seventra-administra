@@ -435,32 +435,83 @@ class ContratosRepositorioHttp {
   }) async => _uno(
     await _api.post(
       CompanyRuta.de(empresaId, '/contracts/$contratoId/renew'),
-      json: {
-        'services': [
-          for (final s in servicios)
-            {
-              'serviceId': s.servicioId,
-              'prices': [
-                for (final p in s.precios)
-                  {
-                    'lineId': p.lineaId,
-                    // EL PRECIO NO VIAJA CON LA BAJA, y viaja en la forma en que esa línea
-                    // se cotizó: el unitario o el total, nunca los dos.
-                    if (!p.darDeBaja && p.totalMensualMenores == null)
-                      'unitPriceMinor': p.precioUnitarioMenores,
-                    if (!p.darDeBaja && p.totalMensualMenores != null)
-                      'monthlyTotalMinor': p.totalMensualMenores,
-                    'expectedVersion': p.version,
-                    if (p.darDeBaja) 'terminate': true,
-                  },
-              ],
-            },
-        ],
-      },
+      json: {'services': _preciosAJson(servicios)},
     ),
     'la renovación del contrato',
     RenovacionDeContrato.deJson,
   );
+
+  /// **C7-2 · Renovar con el mismo asistente: el sucesor de [contratoId], sus servicios y
+  /// líneas nuevas y, si se activa, los precios de lo que ya cobraba, todo en una petición.**
+  ///
+  /// El cuerpo es el del [altaCompleta] más `prices`, que es **exactamente** el `services` de
+  /// [renovar]. Todo o nada: si algo falla no queda ni el contrato.
+  ///
+  /// ⚠️ **Como borrador ([activar] falso) los [precios] no se aplican**: el motor guarda el
+  /// papel, su cobertura y las líneas nuevas, y los precios se deciden al activarlo con
+  /// «Renovar». Por eso aquí sólo viajan cuando se activa.
+  ///
+  /// 🚫 **Exige `clients_services.manage` Y `clients_services.pricing.manage`**, como
+  /// [renovar].
+  Future<Result<AltaCompletaEscrita>> renovacionCompleta({
+    required String empresaId,
+    required String contratoId,
+    required String titulo,
+    required List<ServicioDelAlta> servicios,
+    required List<ServicioRenovadoEnviado> precios,
+    DiaDeNegocio? firma,
+    DiaDeNegocio? inicio,
+    DiaDeNegocio? fin,
+    int? diasDeAviso,
+    String? observaciones,
+    bool renovacionAutomatica = false,
+    bool activar = false,
+  }) async => _uno(
+    await _api.post(
+      CompanyRuta.de(empresaId, '/contracts/$contratoId/renewal-with-services'),
+      json: {
+        'contract': {
+          'title': titulo,
+          'signedOn': firma?.enTexto,
+          'startsOn': inicio?.enTexto,
+          'endsOn': fin?.enTexto,
+          'noticeDays': diasDeAviso,
+          'autoRenew': renovacionAutomatica,
+          'notes': observaciones,
+        },
+        'services': [for (final s in servicios) s.aJson()],
+        'activate': activar,
+        if (activar) 'prices': _preciosAJson(precios),
+      },
+    ),
+    'la renovación del contrato',
+    AltaCompletaEscrita.deJson,
+  );
+
+  /// Los precios de una renovación, **en un solo sitio** para [renovar] y
+  /// [renovacionCompleta]: con dos copias, una acabaría mandando otra forma.
+  static List<Map<String, dynamic>> _preciosAJson(
+    List<ServicioRenovadoEnviado> servicios,
+  ) => [
+    for (final s in servicios)
+      {
+        'serviceId': s.servicioId,
+        'prices': [
+          for (final p in s.precios)
+            {
+              'lineId': p.lineaId,
+              // EL PRECIO NO VIAJA CON LA BAJA, y viaja en la forma en que esa línea se
+              // cotizó: el unitario o el total, nunca los dos.
+              if (!p.darDeBaja && p.totalMensualMenores == null)
+                'unitPriceMinor': p.precioUnitarioMenores,
+              if (!p.darDeBaja && p.totalMensualMenores != null)
+                'monthlyTotalMinor': p.totalMensualMenores,
+              'expectedVersion': p.version,
+              if (p.darDeBaja) 'terminate': true,
+            },
+        ],
+      },
+  ];
 
   // =========================================================================
   // Lectura de la respuesta
@@ -637,7 +688,11 @@ class LineaDelAlta {
 
 /// Lo que el alta completa dejó escrito: el contrato y, por servicio, qué pasó con él.
 class AltaCompletaEscrita {
-  const AltaCompletaEscrita({required this.contrato, required this.servicios});
+  const AltaCompletaEscrita({
+    required this.contrato,
+    required this.servicios,
+    this.avisos = const [],
+  });
 
   factory AltaCompletaEscrita.deJson(Map<String, dynamic> json) => AltaCompletaEscrita(
     contrato: Contrato.deJson(json['contract'] as Map<String, dynamic>),
@@ -645,10 +700,18 @@ class AltaCompletaEscrita {
       for (final s in (json['services'] as List? ?? const []))
         ServicioEscrito.deJson(s as Map<String, dynamic>),
     ],
+    avisos: [
+      for (final a in (json['notices'] as List? ?? const []))
+        AvisoDeRenovacion.deJson(a as Map<String, dynamic>),
+    ],
   );
 
   final Contrato contrato;
   final List<ServicioEscrito> servicios;
+
+  /// **Sólo en la renovación completa (C7-2):** los servicios que cubre y que no llevaron
+  /// precios, con su motivo —los mismos avisos que `/renew`—. El alta no los trae.
+  final List<AvisoDeRenovacion> avisos;
 
   /// Cuántos servicios **nacieron** con el contrato, para poder decirlo sin volver a
   /// preguntar: «se dieron de alta 2 y se vincularon 3».
