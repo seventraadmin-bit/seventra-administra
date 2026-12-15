@@ -148,7 +148,7 @@ void main() {
       expect(c.falta.single, contains('Falta desde qué día'));
     });
 
-    test('la que termina antes no se puede aumentar y la retirada cuenta pero no se edita', () {
+    test('la que termina antes no se puede aumentar y la retirada va aparte', () {
       final c = de([
         _linea('corta', 'Acceso', 'Corta', hoy: _precio(100000, hasta: '2027-01-15')),
         _linea(
@@ -169,10 +169,15 @@ void main() {
       // LO QUE SE VA SOLO ESTÁ EN «YA ESTABA PROGRAMADO», no en el aumento.
       c.textos.clear();
       final t = c.totales('MXN');
-      expect(t.hoy.sinIva, 300000);
+      expect(t.hoy.sinIva, 100000);
       expect(t.programado.sinIva, -100000);
       expect(t.aumento.sinIva, 0);
-      expect(t.despues.sinIva, 200000);
+      expect(t.despues.sinIva, 0);
+
+      // LA RETIRADA VA APARTE, como «Por cerrar» en la ficha: si sumara, «Hoy» no sería el
+      // «Importe contratado» que se ve debajo del diálogo.
+      expect(c.porCerrar.single.lineaId, 'retirada');
+      expect(c.quedanIgual, isEmpty);
     });
 
     test('lo que no se entiende no se ignora', () {

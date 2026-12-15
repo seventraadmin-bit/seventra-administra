@@ -68,18 +68,24 @@ class CapturaDelAumento {
 
   List<PrecioDelCliente> get programadas => [
     for (final l in lineas)
-      if (l.programado != null) l,
+      if (l.estaActiva && l.programado != null) l,
   ];
 
   /// Las que dejan de cobrar antes de [desde]: ni cambian ni siguen.
   List<PrecioDelCliente> get terminan => [
     for (final l in lineas)
-      if (l.programado == null && terminaAntes(l)) l,
+      if (l.estaActiva && l.programado == null && terminaAntes(l)) l,
+  ];
+
+  /// Las dadas de baja que todavía cobran: **van aparte**, como «Por cerrar» en la ficha.
+  List<PrecioDelCliente> get porCerrar => [
+    for (final l in lineas)
+      if (!l.estaActiva) l,
   ];
 
   List<PrecioDelCliente> get quedanIgual => [
     for (final l in lineas)
-      if (l.programado == null && nuevo(l) == null && !terminaAntes(l)) l,
+      if (l.estaActiva && l.programado == null && nuevo(l) == null && !terminaAntes(l)) l,
   ];
 
   /// Qué impide seguir al resumen, en palabras.
@@ -160,6 +166,9 @@ class CapturaDelAumento {
 
   /// Las cuatro cuentas del resumen, por moneda. **Siempre cuadran:** lo programado es lo que
   /// cambia sin este aumento, incluida una línea que deja de cobrar antes.
+  ///
+  /// ⚠️ **Sólo las activas**, para que «Hoy» sea el mismo «Importe contratado» de la ficha: lo
+  /// que una línea dada de baja todavía cobra se dice aparte, en [porCerrar].
   ({ImporteAlMes hoy, ImporteAlMes programado, ImporteAlMes aumento, ImporteAlMes despues})
   totales(String moneda) {
     var hoy = (sinIva: 0, conIva: 0);
@@ -170,7 +179,7 @@ class CapturaDelAumento {
         (sinIva: a.sinIva + signo * b.sinIva, conIva: a.conIva + signo * b.conIva);
 
     for (final l in lineas) {
-      if ((l.hoy ?? l.programado)!.moneda != moneda) continue;
+      if (!l.estaActiva || (l.hoy ?? l.programado)!.moneda != moneda) continue;
 
       final antes = importeConIva(l.hoy?.alMes ?? 0, l.hoy?.iva);
       final luego = importeConIva(alMesDespues(l), _elDeEseDia(l)?.iva);

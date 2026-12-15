@@ -580,6 +580,10 @@ class _AsistenteDeAumentoState extends State<AsistenteDeAumento>
             '${fechaDeNegocioCorta(l.programado!.inicio)}.',
       for (final l in _captura.terminan)
         'Deja de cobrar antes: ${nombre(l)}, el ${fechaDeNegocioCorta(l.hoy!.fin!)}.',
+      for (final l in _captura.porCerrar)
+        if (l.hoy?.fin case final fin?)
+          'Por cerrar, fuera de esta suma: ${nombre(l)} está retirada y cobra hasta el '
+              '${fechaDeNegocioCorta(fin)}.',
     ];
 
     return Column(
