@@ -12,6 +12,7 @@ class MiembroDeEmpresa {
     required this.esMaestro,
     required this.permisos,
     required this.protegidos,
+    this.desde,
   });
 
   factory MiembroDeEmpresa.deJson(Map<String, dynamic> json) => MiembroDeEmpresa(
@@ -25,7 +26,14 @@ class MiembroDeEmpresa {
     esMaestro: json['role'] == 'maestro',
     permisos: (json['permissionCount'] as num).toInt(),
     protegidos: (json['protectedPermissionCount'] as num).toInt(),
+    desde: json['grantedAt'] is String
+        ? DateTime.tryParse(json['grantedAt'] as String)
+        : null,
   );
+
+  /// Desde cuándo tiene **este** periodo de acceso. Si se le quitó y se le volvió a dar,
+  /// es la fecha de la última vez.
+  final DateTime? desde;
 
   /// El identificador del **PERIODO de acceso**, no de la persona.
   ///

@@ -160,6 +160,11 @@ class AuditoriaLegible {
       ('company_access', 'revoked') => 'Quitó el acceso a $persona',
       ('company_access', 'role_changed') => 'Cambió el rol de $persona',
 
+      // LA INVITACIÓN (E5) se cuenta por el correo, que el servidor manda tapado: quien
+      // se invitó puede no tener cuenta, así que no hay persona que nombrar.
+      ('company_invitation', 'created') =>
+        'Invitó a ${_texto(despues['email_masked']) ?? 'una persona'}',
+
       // El permiso ya es «un permiso»: «Concedió el permiso Ver sueldo».
       ('company_access_permission', 'granted') =>
         'Concedió el permiso ${nombre ?? 'desconocido'}',
@@ -377,6 +382,10 @@ class AuditoriaLegible {
 
   bool _yaEstaEnElTitulo(EventoDeAuditoria e, String clave) =>
       (e.tipoDeEntidad == 'company_access' && clave == 'subjectIdentityId') ||
+      // En una invitación aceptada, la persona es quien aparece como autora del hecho.
+      (e.tipoDeEntidad == 'company_invitation' &&
+          (clave == 'subjectIdentityId' ||
+              (clave == 'email_masked' && e.accion == 'created'))) ||
       (e.tipoDeEntidad == 'company_access_permission' && clave == 'permission') ||
       (e.tipoDeEntidad == 'company_module' && clave == 'module');
 
@@ -771,6 +780,7 @@ class AuditoriaLegible {
     'initiated': 'Inició',
     'accepted': 'Aceptó',
     'cancelled': 'Canceló',
+    'resent': 'Reenvió',
     'activated': 'Activó',
     'status_changed': 'Cambió el estado de',
     'replaced': 'Reemplazó',
@@ -987,6 +997,7 @@ class _ObjetoDeAuditoria {
     'company': _ObjetoDeAuditoria('la empresa', 'la empresa'),
     'company_access': _ObjetoDeAuditoria('el acceso de', 'un acceso'),
     'company_access_permission': _ObjetoDeAuditoria('el permiso', 'un permiso'),
+    'company_invitation': _ObjetoDeAuditoria('la invitación de', 'una invitación'),
     'company_module': _ObjetoDeAuditoria('el módulo', 'un módulo'),
 
     // --- Archivos ----------------------------------------------------------
@@ -1199,6 +1210,11 @@ class ValorLegible {
     'activa': 'Activa',
     'inactiva': 'Inactiva',
     'revocada': 'Revocada',
+
+    // Una invitación (E5). `revoked` es la que alguien canceló.
+    'pending': 'Por aceptar',
+    'accepted': 'Aceptada',
+    'revoked': 'Cancelada',
 
     // Cliente, servicio y contrato.
     'active': 'Activo',

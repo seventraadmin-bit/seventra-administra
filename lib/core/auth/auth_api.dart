@@ -121,15 +121,22 @@ class AuthApi {
   /// El backend responde **202 siempre**, exista o no la cuenta, así que aquí no
   /// hay nada que distinguir: decirle a quien pregunta si ese correo tiene cuenta
   /// convertiría esta pantalla en el oráculo que el servidor evita.
+  ///
+  /// ⚠️ **Lo que sí se distingue es que el servidor no haya podido:** un 429 o un 500 son
+  /// un fallo. Darlos por buenos dejaba a la persona esperando un correo que no salió.
   Future<Result<void>> solicitarRestablecimiento({required String email}) async {
     final respuesta = await _cliente.post(
       rutaOlvideContrasena,
-      json: {'email': email},
+      // EL PRODUCTO decide con qué nombre llega el correo.
+      json: {'email': email, 'product': 'administra'},
       timeout: timeoutDeLogin,
     );
 
     return switch (respuesta) {
-      Ok() => const Result.ok(null),
+      Ok(:final value) =>
+        value.esExitosa
+            ? const Result.ok(null)
+            : Result.failure(ApiErrorParser.interpretar(value)),
       Err(:final failure) => Result.failure(failure),
     };
   }

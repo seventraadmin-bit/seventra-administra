@@ -7,6 +7,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../modelos/capacidad_de_accesos.dart';
 import '../modelos/evento_de_auditoria.dart';
+import '../modelos/invitacion_de_empresa.dart';
 import '../modelos/miembro_de_empresa.dart';
 import '../modelos/permiso_de_empresa.dart';
 
@@ -228,6 +229,146 @@ class UsuariosRepositorioHttp {
   }) => _sinCuerpo(
     _api.delete(CompanyRuta.de(empresaId, '/access/$accesoId/permissions/$permiso')),
   );
+
+  // =========================================================================
+  // E5 · INVITAR, QUITAR Y REASIGNAR
+  // =========================================================================
+
+  /// Las invitaciones por aceptar, vencidas incluidas.
+  Future<Result<List<InvitacionDeEmpresa>>> listarInvitaciones(
+    String empresaId,
+  ) async {
+    final respuesta = await _api.get(CompanyRuta.de(empresaId, '/invitations'));
+
+    return respuesta.when(
+      failure: Result.failure,
+      ok: (r) {
+        if (!r.esExitosa) return Result.failure(ApiErrorParser.interpretar(r));
+
+        return r.decodificar().when(
+          failure: Result.failure,
+          ok: (json) {
+            if (json is! List) {
+              return const Result.failure(
+                ApiJsonInvalidoFailure(
+                  'El servidor no devolvió la lista de invitaciones.',
+                ),
+              );
+            }
+
+            return leyendo('las invitaciones', () => [
+              for (final fila in json)
+                InvitacionDeEmpresa.deJson(fila as Map<String, dynamic>),
+            ]);
+          },
+        );
+      },
+    );
+  }
+
+  /// Invita y manda el correo. Invitar otra vez al mismo correo **reemplaza** la que
+  /// estuviera por aceptar.
+  Future<Result<InvitacionEnviada>> invitar({
+    required String empresaId,
+    required String nombre,
+    required String correo,
+    required bool comoMaestro,
+    required Set<String> permisos,
+  }) => _conObjeto(
+    _api.post(
+      CompanyRuta.de(empresaId, '/invitations'),
+      json: {
+        'displayName': nombre,
+        'email': correo,
+        'role': comoMaestro ? 'maestro' : 'user',
+        'permissions': permisos.toList()..sort(),
+      },
+    ),
+    'la invitación',
+    InvitacionEnviada.deJson,
+  );
+
+  /// Qué tiene que ver ese correo con **esta** empresa.
+  Future<Result<ConsultaDeCorreo>> consultarCorreo(
+    String empresaId,
+    String correo,
+  ) => _conObjeto(
+    _api.post(
+      CompanyRuta.de(empresaId, '/invitations/check'),
+      json: {'email': correo},
+    ),
+    'la consulta del correo',
+    ConsultaDeCorreo.deJson,
+  );
+
+  /// Manda otra vez el correo, con un enlace nuevo. El anterior deja de servir.
+  Future<Result<InvitacionEnviada>> reenviarInvitacion(
+    String empresaId,
+    String invitacionId,
+  ) => _conObjeto(
+    _api.post(CompanyRuta.de(empresaId, '/invitations/$invitacionId/resend')),
+    'la invitación',
+    InvitacionEnviada.deJson,
+  );
+
+  /// Cancela la invitación y libera el acceso que apartaba.
+  Future<Result<void>> cancelarInvitacion(
+    String empresaId,
+    String invitacionId,
+  ) => _sinCuerpo(
+    _api.delete(CompanyRuta.de(empresaId, '/invitations/$invitacionId')),
+  );
+
+  /// Quita el acceso a **esta** empresa. Va por la persona y no por su periodo.
+  Future<Result<void>> quitarAcceso({
+    required String empresaId,
+    required String identidadId,
+  }) => _sinCuerpo(_api.delete(CompanyRuta.de(empresaId, '/access/$identidadId')));
+
+  /// Deja a otra persona a cargo, **todo junto o nada**.
+  ///
+  /// [meVoy] es obligatorio y sin valor por omisión: perder el acceso propio no puede
+  /// depender de que alguien haya olvidado un argumento.
+  Future<Result<void>> reasignarAdministracion({
+    required String empresaId,
+    required String identidadId,
+    required Set<String> permisos,
+    required bool meVoy,
+  }) => _sinCuerpo(
+    _api.post(
+      CompanyRuta.de(empresaId, '/administration/transfer'),
+      json: {
+        'identityId': identidadId,
+        'permissions': permisos.toList()..sort(),
+        'leave': meVoy,
+      },
+    ),
+  );
+
+  /// Una respuesta que trae **un objeto**.
+  static Future<Result<T>> _conObjeto<T>(
+    Future<Result<ApiRespuesta>> peticion,
+    String que,
+    T Function(Map<String, dynamic>) deJson,
+  ) async {
+    final respuesta = await peticion;
+
+    return respuesta.when(
+      failure: Result.failure,
+      ok: (r) {
+        if (!r.esExitosa) return Result.failure(ApiErrorParser.interpretar(r));
+
+        return r.decodificar().when(
+          failure: Result.failure,
+          ok: (json) => json is Map<String, dynamic>
+              ? leyendo(que, () => deJson(json))
+              : Result.failure(
+                  ApiJsonInvalidoFailure('El servidor no devolvió $que.'),
+                ),
+        );
+      },
+    );
+  }
 
   /// UNA sola forma de leer una respuesta que no trae cuerpo útil.
   ///

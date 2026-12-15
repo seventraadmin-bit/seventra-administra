@@ -17,13 +17,54 @@ import 'package:riseg_one/core/design_system/design_system_web.dart';
 /// El fondo es azul en los dos temas, así que la variante blanca del
 /// logotipo se fuerza en vez de deducirse del brillo (Etapa 5B.1).
 class AuthIdentityPanel extends StatelessWidget {
-  const AuthIdentityPanel({required this.bienvenidaTitulo, required this.bienvenidaMensaje, super.key});
+  const AuthIdentityPanel({
+    required this.bienvenidaTitulo,
+    required this.bienvenidaMensaje,
+    this.azul = false,
+    super.key,
+  });
 
   final String bienvenidaTitulo;
   final String bienvenidaMensaje;
 
+  /// El azul de Seventra en degradado, aprobado por el dueño el 15-dic-2026 para la
+  /// entrada de la web, los correos y sus páginas. El escritorio se queda con su tinta.
+  final bool azul;
+
   @override
   Widget build(BuildContext context) {
+    if (azul) {
+      return FondoAzulSeventra(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xxl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const LogotipoProducto(key: Key('auth_logo'), ancho: 260, sobreFondoOscuro: true),
+              const Spacer(),
+              Text(
+                bienvenidaTitulo,
+                style: AppTypography.heading1.copyWith(color: Colors.white, fontSize: 36, height: 1.15),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: Text(
+                  bienvenidaMensaje,
+                  style: AppTypography.body.copyWith(color: Colors.white.withValues(alpha: 0.85), fontSize: 16),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                'Administra. Opera. Cumple.',
+                style: AppTypography.caption.copyWith(color: Colors.white.withValues(alpha: 0.7)),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Container(
       // Tinta plana. El degradado azul pertenecía a la identidad anterior.
       color: AppColors.tinta,
@@ -59,6 +100,54 @@ class AuthIdentityPanel extends StatelessWidget {
     );
   }
 
+}
+
+/// El degradado azul de Seventra con la palomita asomando por la esquina.
+///
+/// Los cuatro tonos son **los mismos que las páginas que se abren desde el correo**: quien
+/// acepta una invitación y quien inicia sesión tienen que sentir que es el mismo lugar.
+class FondoAzulSeventra extends StatelessWidget {
+  const FondoAzulSeventra({required this.child, this.anchoDeLaPalomita = 620, super.key});
+
+  final Widget child;
+  final double anchoDeLaPalomita;
+
+  static const _degradado = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF2F6BC0), Color(0xFF1F4F93), Color(0xFF122F5C), AppColors.tinta],
+    stops: [0, 0.38, 0.74, 1],
+  );
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(gradient: _degradado),
+    child: Stack(
+      clipBehavior: Clip.hardEdge,
+      children: [
+        Positioned(
+          right: -anchoDeLaPalomita * 0.2,
+          bottom: -anchoDeLaPalomita * 0.24,
+          child: IgnorePointer(
+            child: ShaderMask(
+              blendMode: BlendMode.srcIn,
+              shaderCallback: (r) => const LinearGradient(
+                begin: Alignment.bottomLeft,
+                end: Alignment.topRight,
+                colors: [Color(0x05FFFFFF), Color(0x4D8FC0FF)],
+              ).createShader(r),
+              child: Image.asset(
+                'assets/images/seventra-palomita.png',
+                width: anchoDeLaPalomita,
+                excludeFromSemantics: true,
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    ),
+  );
 }
 
 /// La palomita de la marca, enorme y tenue, como textura del panel.

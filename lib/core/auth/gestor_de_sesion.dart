@@ -441,6 +441,11 @@ class GestorDeSesion {
     }
   }
 
+  /// Pide el correo para poner una contraseña nueva. **No toca la sesión**: está aquí
+  /// porque la entrada de la web sólo conoce al gestor, no al cliente de `/auth`.
+  Future<Result<void>> solicitarRestablecimiento({required String email}) =>
+      _api.solicitarRestablecimiento(email: email);
+
   Future<void> _avisarCierre(String accessToken) async {
     final resultado = await _api.cerrarSesion(accessToken: accessToken);
 

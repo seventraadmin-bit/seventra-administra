@@ -72,6 +72,24 @@ abstract final class MensajesHumanos {
     return _deTransporte(fallo) ?? _noSePudoEntrar;
   }
 
+  /// El mensaje del fallo al pedir el correo para una **contraseña nueva**.
+  ///
+  /// Que el correo no tenga cuenta no llega aquí: el servidor contesta lo mismo, y la
+  /// pantalla tampoco lo dice.
+  static String deRecuperacion(Failure fallo) {
+    if (fallo is ApiHttpFailure) {
+      if (fallo.statusCode == 429) {
+        return 'Demasiados intentos seguidos. Espera un momento y vuelve a '
+            'intentarlo.';
+      }
+
+      if (fallo.statusCode >= 500) return _servidorConProblemas;
+    }
+
+    return _deTransporte(fallo) ??
+        'No se pudo enviar el enlace. Revisa que el correo esté bien escrito.';
+  }
+
   /// El mensaje del fallo que impide **arrancar**.
   ///
   /// Hoy sólo puede ser uno —`ApiConfig.resolve()` devuelve siempre

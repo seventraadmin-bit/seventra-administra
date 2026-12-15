@@ -63,6 +63,10 @@ class RisegButton extends StatelessWidget {
           onPressed: effectiveOnPressed,
           style: ElevatedButton.styleFrom(
             minimumSize: Size(minWidth, height),
+            // LA MISMA TRAMPA QUE EN `danger`, más abajo: sin esto el ícono sale del
+            // color del acento, que aquí es el del fondo — y el «＋» no se ve.
+            iconColor: Colors.white,
+            disabledIconColor: trulyDisabled ? colors.textDisabled : Colors.white,
             disabledBackgroundColor: trulyDisabled ? colors.borderSubtle : colors.accent,
             disabledForegroundColor: trulyDisabled ? colors.textDisabled : Colors.white,
           ),

@@ -152,6 +152,7 @@ class _SelectorDeEmpresaScreenState extends State<SelectorDeEmpresaScreen> {
                 const Expanded(
                   flex: 4,
                   child: AuthIdentityPanel(
+                    azul: true,
                     bienvenidaTitulo: 'Bienvenido a Seventra Administra',
                     bienvenidaMensaje:
                         'Elige con qué empresa quieres trabajar. '

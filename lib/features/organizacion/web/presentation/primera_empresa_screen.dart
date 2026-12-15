@@ -196,6 +196,7 @@ class _PrimeraEmpresaScreenState extends State<PrimeraEmpresaScreen> {
                 const Expanded(
                   flex: 4,
                   child: AuthIdentityPanel(
+                    azul: true,
                     bienvenidaTitulo: 'Bienvenido a Seventra Administra',
                     bienvenidaMensaje:
                         'Tu cuenta y tu plan ya están listos. Falta dar de alta '

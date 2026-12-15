@@ -155,6 +155,9 @@ void main() {
           body: UsuariosWebScreen(
             repositorio: UsuariosRepositorioHttp(api),
             empresaId: empresa,
+            nombreDeLaEmpresa: 'Empresa de prueba',
+            identidadPropia: null,
+            alPerderMiAcceso: () {},
             guardia: GuardiaDeSalida(),
           ),
         ),
@@ -176,7 +179,10 @@ void main() {
       expect(find.byKey(claveDeLaBarraDelPlan), findsOneWidget);
       expect(tonoDeLaBarra(tester), RisegStatusTone.info);
       expect(
-        find.text('2 de 5 accesos de tu plan, en todas tus empresas'),
+        find.text(
+          '2 de 5 accesos de tu plan, en todas tus empresas. '
+          'Cada invitación aparta uno.',
+        ),
         findsOneWidget,
       );
     });
@@ -186,7 +192,10 @@ void main() {
 
       expect(tonoDeLaBarra(tester), RisegStatusTone.warning);
       expect(
-        find.text('4 de 5 accesos de tu plan, en todas tus empresas · queda 1'),
+        find.text(
+          '4 de 5 accesos de tu plan, en todas tus empresas · queda 1. '
+          'Cada invitación aparta uno.',
+        ),
         findsOneWidget,
       );
     });
@@ -197,7 +206,8 @@ void main() {
       expect(tonoDeLaBarra(tester), RisegStatusTone.error);
       expect(
         find.text(
-          '5 de 5 accesos de tu plan, en todas tus empresas · no queda ninguno',
+          '5 de 5 accesos de tu plan, en todas tus empresas · no queda ninguno. '
+          'Cada invitación aparta uno.',
         ),
         findsOneWidget,
       );
@@ -238,7 +248,8 @@ void main() {
       expect(find.byKey(claveDeLaBarraDelPlan), findsNothing);
       expect(
         find.text(
-          '0 de 0 accesos de tu plan, en todas tus empresas · no queda ninguno',
+          '0 de 0 accesos de tu plan, en todas tus empresas · no queda ninguno. '
+          'Cada invitación aparta uno.',
         ),
         findsOneWidget,
       );

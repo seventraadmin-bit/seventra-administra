@@ -4,9 +4,15 @@ import 'package:flutter/material.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
+import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../datos/usuarios_repositorio_http.dart';
 import '../modelos/capacidad_de_accesos.dart';
+import '../modelos/invitacion_de_empresa.dart';
 import '../modelos/miembro_de_empresa.dart';
+import 'dialogo_de_invitacion.dart';
+import 'dialogo_de_quitar_acceso.dart';
+import 'dialogo_de_reasignar.dart';
+import 'recuadro_de_aviso.dart';
 import '../modelos/permiso_de_empresa.dart';
 import '../../../../app/shell/apartados_web.dart' as apartados;
 import '../../../../app/shell/se_cierra_al_cambiar_la_direccion.dart';
@@ -35,11 +41,11 @@ import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 ///
 /// ## Lo que NO entra aquí
 ///
-///  · **Dar de alta a alguien nuevo** — es 2B, por invitación al correo. Hoy el acceso
-///    se concede sobre una identidad que ya existe, y pedir un UUID a mano no es una
-///    pantalla.
-///  · **Las plantillas de permisos** — entran con Personal (M4), cuando haya puestos
-///    que las hagan significar algo.
+///  · **Las plantillas por puesto** — entran con Personal, cuando haya puestos que las
+///    hagan significar algo. Las de la invitación (E5) son tres y sólo marcan casillas.
+///
+/// Dar de alta a alguien nuevo es **siempre por invitación** (E5, 15-dic-2026): la persona
+/// crea su cuenta desde el correo, y aquí nunca se ve ni se escribe su contraseña.
 ///
 /// <b>Importa `design_system_web.dart`, NUNCA el barrel completo</b>, que arrastra
 /// `dart:io` y rompe la build web sin que nada aquí parezca mal.
@@ -47,12 +53,23 @@ class UsuariosWebScreen extends StatefulWidget {
   const UsuariosWebScreen({
     required this.repositorio,
     required this.empresaId,
+    required this.nombreDeLaEmpresa,
+    required this.identidadPropia,
+    required this.alPerderMiAcceso,
     required this.guardia,
     super.key,
   });
 
   final UsuariosRepositorioHttp repositorio;
   final String empresaId;
+  final String nombreDeLaEmpresa;
+
+  /// Quién está mirando. Sirve para señalar su fila y para no ofrecerle quitarse a sí.
+  final String? identidadPropia;
+
+  /// Se llama cuando quien mira reasignó la administración **y se fue**: esta empresa ya
+  /// no es suya, y quien decide a dónde ir es el portón.
+  final VoidCallback alPerderMiAcceso;
 
   /// Dónde se registra que hay trabajo sin guardar (D-56).
   ///
@@ -76,6 +93,12 @@ class _UsuariosWebScreenState extends State<UsuariosWebScreen> {
   /// cero**: «0 de 0 accesos» diría que el plan no incluye ninguno.
   CapacidadDeAccesos? _capacidad;
   Failure? _falloDeCapacidad;
+
+  List<InvitacionDeEmpresa>? _invitaciones;
+  Failure? _falloDeInvitaciones;
+
+  /// La invitación con una petición en vuelo, si hay una.
+  String? _invitacionOcupada;
 
   Failure? _fallo;
   bool _cargando = true;
@@ -102,12 +125,13 @@ class _UsuariosWebScreenState extends State<UsuariosWebScreen> {
       _falloDeCapacidad = null;
     });
 
-    // LAS TRES A LA VEZ. Son independientes, y en serie la pantalla tardaría el triple
-    // en pintar algo.
-    final (miembros, catalogo, capacidad) = await (
+    // LAS CUATRO A LA VEZ. Son independientes, y en serie la pantalla tardaría cuatro
+    // veces más en pintar algo.
+    final (miembros, catalogo, capacidad, invitaciones) = await (
       widget.repositorio.listarMiembros(widget.empresaId),
       widget.repositorio.listarCatalogo(widget.empresaId),
       widget.repositorio.capacidadDeAccesos(widget.empresaId),
+      widget.repositorio.listarInvitaciones(widget.empresaId),
     ).wait;
 
     if (!mounted) return;
@@ -127,6 +151,19 @@ class _UsuariosWebScreenState extends State<UsuariosWebScreen> {
         failure: (f) => _fallo ??= f,
       );
 
+      // LAS INVITACIONES TAMPOCO TUMBAN LA PANTALLA: se dice que no se leyeron y la lista
+      // de personas sigue ahí.
+      invitaciones.when(
+        ok: (i) {
+          _invitaciones = i;
+          _falloDeInvitaciones = null;
+        },
+        failure: (f) {
+          _invitaciones = null;
+          _falloDeInvitaciones = f;
+        },
+      );
+
       capacidad.when(
         ok: (c) {
           _capacidad = c;
@@ -143,19 +180,21 @@ class _UsuariosWebScreenState extends State<UsuariosWebScreen> {
 
   /// Filtrado por el buscador. **Mira nombre Y correo**: quien escribe «ana» puede
   /// estar buscando a Ana o `ana@...`, y no tiene por qué saber cuál coincide.
-  List<MiembroDeEmpresa> get _visibles {
-    final todos = _miembros ?? const <MiembroDeEmpresa>[];
+  List<MiembroDeEmpresa> get _visibles => [
+    for (final m in _miembros ?? const <MiembroDeEmpresa>[])
+      if (_coincide(m.nombreVisible, m.correo)) m,
+  ];
+
+  List<InvitacionDeEmpresa> get _invitacionesVisibles => [
+    for (final i in _invitaciones ?? const <InvitacionDeEmpresa>[])
+      if (_coincide(i.nombreVisible, i.correo)) i,
+  ];
+
+  bool _coincide(String nombre, String correo) {
     final texto = _buscador.text.trim().toLowerCase();
 
-    if (texto.isEmpty) return todos;
-
-    return todos
-        .where(
-          (m) =>
-              m.nombreVisible.toLowerCase().contains(texto) ||
-              m.correo.toLowerCase().contains(texto),
-        )
-        .toList();
+    return nombre.toLowerCase().contains(texto) ||
+        correo.toLowerCase().contains(texto);
   }
 
   @override
@@ -172,9 +211,20 @@ class _UsuariosWebScreenState extends State<UsuariosWebScreen> {
             children: [
               _Encabezado(
                 personas: _miembros?.length ?? 0,
+                porAceptar:
+                    _invitaciones?.where((i) => !i.vencida).length ?? 0,
                 capacidad: _capacidad,
                 falloDeCapacidad: _falloDeCapacidad,
                 onReintentarCapacidad: _cargando ? null : _cargar,
+                onInvitar: _cargando || _catalogo == null ? null : _invitar,
+                // SÓLO PARA QUIEN ESTÁ EN LA LISTA: quien entró sin acceso propio no
+                // tiene nada suyo que entregar.
+                onReasignar:
+                    _cargando ||
+                        _catalogo == null ||
+                        !(_miembros ?? const []).any(_soyYo)
+                    ? null
+                    : _reasignar,
               ),
 
               // LAS PESTAÑAS YA NO VIVEN AQUÍ: subieron al apartado, igual que en el
@@ -221,23 +271,52 @@ class _UsuariosWebScreenState extends State<UsuariosWebScreen> {
       );
     }
 
-    if (_visibles.isEmpty) {
+    final miembros = _visibles;
+    final invitaciones = _invitacionesVisibles;
+
+    if (miembros.isEmpty && invitaciones.isEmpty) {
       return RisegEmptyState(
         icon: Icons.search_off_outlined,
         title: 'Nadie coincide',
         message:
-            'Ninguna persona con acceso se llama o se escribe como '
+            'Ninguna persona con acceso ni invitación se llama o se escribe como '
             '«${_buscador.text.trim()}».',
       );
     }
 
-    return ListView.separated(
-      itemCount: _visibles.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
-      itemBuilder: (_, i) => _Fila(
-        miembro: _visibles[i],
-        onTocar: () => _abrirPermisos(_visibles[i]),
-      ),
+    return ListView(
+      children: [
+        // LAS INVITACIONES VAN PRIMERO: son lo que está a medias, y lo que vence.
+        if (_falloDeInvitaciones != null || invitaciones.isNotEmpty) ...[
+          const _TituloDeSeccion('Invitaciones'),
+          if (_falloDeInvitaciones case final f?)
+            RecuadroDeAviso(
+              tono: RisegStatusTone.warning,
+              destacado: 'No se pudieron leer las invitaciones.',
+              mensaje: f.message,
+            ),
+          for (final i in invitaciones) ...[
+            _FilaDeInvitacion(
+              invitacion: i,
+              ocupada: _invitacionOcupada == i.id,
+              onReenviar: () => _reenviar(i),
+              onInvitarDeNuevo: () => _invitar(i),
+              onCancelar: () => _cancelar(i),
+            ),
+            const Divider(height: 1),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+        ],
+        if (miembros.isNotEmpty) const _TituloDeSeccion('Con acceso'),
+        for (final m in miembros) ...[
+          _Fila(
+            miembro: m,
+            soyYo: _soyYo(m),
+            onTocar: () => _abrirPermisos(m),
+          ),
+          const Divider(height: 1),
+        ],
+      ],
     );
   }
 
@@ -264,12 +343,146 @@ class _UsuariosWebScreenState extends State<UsuariosWebScreen> {
         empresaId: widget.empresaId,
         repositorio: widget.repositorio,
         guardia: widget.guardia,
+        nombreDeLaEmpresa: widget.nombreDeLaEmpresa,
+        soyYo: _soyYo(miembro),
       ),
     );
 
     // SE RECARGA TODO, no sólo esa fila: `permissionCount` cambió, y el contador del
     // plan no —pero recargarlo de más cuesta una petición y evita dos caminos.
     if (cambio ?? false) await _cargar();
+  }
+
+  // =========================================================================
+  // E5 · INVITAR Y REASIGNAR
+  // =========================================================================
+
+  bool _soyYo(MiembroDeEmpresa m) => m.identidadId == widget.identidadPropia;
+
+  Future<void> _invitar([InvitacionDeEmpresa? aRepetir]) async {
+    final enviada = await mostrarInvitarPersona(
+      context,
+      repositorio: widget.repositorio,
+      empresaId: widget.empresaId,
+      guardia: widget.guardia,
+      catalogo: _catalogo ?? const [],
+      capacidad: _capacidad,
+      aRepetir: aRepetir,
+    );
+
+    if (!mounted || enviada == null) return;
+
+    _decirQuePasoConElCorreo(enviada);
+    await _cargar();
+  }
+
+  Future<void> _reenviar(InvitacionDeEmpresa i) => _sobreUnaInvitacion(
+    i,
+    () => widget.repositorio.reenviarInvitacion(widget.empresaId, i.id),
+    _decirQuePasoConElCorreo,
+  );
+
+  Future<void> _cancelar(InvitacionDeEmpresa i) async {
+    // UNA VENCIDA SE QUITA SIN PREGUNTAR: su enlace ya no sirve y no aparta nada, así que
+    // no hay nada que se pueda perder.
+    if (!i.vencida) {
+      final seguro = await RisegDialog.showConfirmation(
+        context: context,
+        title: '¿Cancelar la invitación de ${i.nombreVisible}?',
+        message:
+            'El enlace que recibió deja de servir y se libera el acceso que apartaba. '
+            'Puedes invitar otra vez cuando quieras.',
+        confirmLabel: 'Cancelar la invitación',
+        cancelLabel: 'Volver',
+        destructive: true,
+      );
+
+      if (!mounted || seguro != true) return;
+    }
+
+    await _sobreUnaInvitacion<void>(
+      i,
+      () => widget.repositorio.cancelarInvitacion(widget.empresaId, i.id),
+      (_) => RisegFeedback.showSuccess(
+        context,
+        i.vencida ? 'Invitación quitada.' : 'Invitación cancelada.',
+      ),
+    );
+  }
+
+  /// Una acción sobre una invitación, **con su fila ocupada mientras tanto** para que dos
+  /// clics no manden dos correos.
+  Future<void> _sobreUnaInvitacion<T>(
+    InvitacionDeEmpresa i,
+    Future<Result<T>> Function() accion,
+    void Function(T) alLograrlo,
+  ) async {
+    setState(() => _invitacionOcupada = i.id);
+
+    final r = await accion();
+
+    if (!mounted) return;
+
+    setState(() => _invitacionOcupada = null);
+
+    r.when(
+      ok: alLograrlo,
+      failure: (f) => RisegFeedback.showError(context, f.message),
+    );
+
+    // SE RECARGA TAMBIÉN SI FALLÓ: lo más probable es que la invitación ya se haya
+    // aceptado o cancelado en otro lado, y la lista lo tiene que decir.
+    await _cargar();
+  }
+
+  void _decirQuePasoConElCorreo(InvitacionEnviada enviada) {
+    final quien = enviada.invitacion.nombreVisible;
+
+    if (enviada.correoEnviado) {
+      RisegFeedback.showSuccess(
+        context,
+        'Invitación enviada a $quien. Vence el '
+        '${fechaCorta(enviada.invitacion.vence)}.',
+      );
+      return;
+    }
+
+    RisegFeedback.showError(
+      context,
+      'La invitación de $quien quedó guardada, pero el correo no salió. Espera un par '
+      'de minutos y pulsa Reenviar.',
+    );
+  }
+
+  Future<void> _reasignar() async {
+    final miembros = _miembros ?? const <MiembroDeEmpresa>[];
+    final yo = miembros.where(_soyYo).firstOrNull;
+    if (yo == null) return;
+
+    final resultado = await mostrarReasignar(
+      context,
+      repositorio: widget.repositorio,
+      empresaId: widget.empresaId,
+      guardia: widget.guardia,
+      yo: yo,
+      losDemas: [for (final m in miembros) if (!_soyYo(m)) m],
+      catalogo: _catalogo ?? const [],
+    );
+
+    if (!mounted || resultado == null) return;
+
+    RisegFeedback.showSuccess(
+      context,
+      '${resultado.aQuien.nombreVisible} quedó a cargo de ${widget.nombreDeLaEmpresa}.',
+    );
+
+    // QUIEN SE FUE YA NO PUEDE LEER ESTA LISTA: recargarla sólo enseñaría un rechazo.
+    if (resultado.meFui) {
+      widget.alPerderMiAcceso();
+      return;
+    }
+
+    await _cargar();
   }
 }
 
@@ -280,12 +493,22 @@ class _UsuariosWebScreenState extends State<UsuariosWebScreen> {
 class _Encabezado extends StatelessWidget {
   const _Encabezado({
     required this.personas,
+    required this.porAceptar,
     required this.capacidad,
     required this.falloDeCapacidad,
     required this.onReintentarCapacidad,
+    required this.onInvitar,
+    required this.onReasignar,
   });
 
   final int personas;
+
+  /// Cuántas invitaciones siguen vivas. Las vencidas no cuentan: ya no apartan nada.
+  final int porAceptar;
+
+  /// Nulos mientras carga: sin el catálogo no hay nada que marcar.
+  final VoidCallback? onInvitar;
+  final VoidCallback? onReasignar;
   final CapacidadDeAccesos? capacidad;
   final Failure? falloDeCapacidad;
   final VoidCallback? onReintentarCapacidad;
@@ -297,14 +520,47 @@ class _Encabezado extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Usuarios', style: AppTypography.heading1),
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.xs,
+            children: [
+              const Text('Usuarios', style: AppTypography.heading1),
+              Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  RisegButton(
+                    key: const Key('reasignar-administracion'),
+                    label: 'Reasignar la administración',
+                    variant: RisegButtonVariant.secondary,
+                    onPressed: onReasignar,
+                  ),
+                  RisegButton(
+                    key: const Key('invitar-persona'),
+                    label: 'Invitar a una persona',
+                    icon: Icons.add,
+                    onPressed: onInvitar,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: AppSpacing.xxs),
 
         // CIFRA 1 — de ESTA empresa, contada de la lista que se está viendo.
         Text(
-          personas == 1
-              ? '1 persona con acceso a esta empresa'
-              : '$personas personas con acceso a esta empresa',
+          [
+            personas == 1
+                ? '1 persona con acceso a esta empresa'
+                : '$personas personas con acceso a esta empresa',
+            if (porAceptar == 1) '1 invitación por aceptar',
+            if (porAceptar > 1) '$porAceptar invitaciones por aceptar',
+          ].join(' · '),
           style: AppTypography.caption.copyWith(color: colors.textMuted),
         ),
         const SizedBox(height: AppSpacing.xxs),
@@ -422,7 +678,9 @@ class _LineaDelPlan extends StatelessWidget {
         ],
         Flexible(
           child: Text(
-            c.enPantalla,
+            // LA SEGUNDA FRASE EXPLICA EL NÚMERO (dueño, 15-dic-2026): sin ella, con tres
+            // personas en la lista y «4 de 10» arriba, la cuenta no sale.
+            '${c.enPantalla}. Cada invitación aparta uno.',
             style: AppTypography.caption.copyWith(color: deTono),
           ),
         ),
@@ -435,10 +693,116 @@ class _LineaDelPlan extends StatelessWidget {
 // Una fila
 // ===========================================================================
 
+class _TituloDeSeccion extends StatelessWidget {
+  const _TituloDeSeccion(this.texto);
+
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxs),
+    child: Text(texto, style: AppTypography.bodyStrong),
+  );
+}
+
+/// Una invitación, con lo que se puede hacer con ella.
+class _FilaDeInvitacion extends StatelessWidget {
+  const _FilaDeInvitacion({
+    required this.invitacion,
+    required this.ocupada,
+    required this.onReenviar,
+    required this.onInvitarDeNuevo,
+    required this.onCancelar,
+  });
+
+  final InvitacionDeEmpresa invitacion;
+
+  /// Hay una petición en vuelo sobre ésta.
+  final bool ocupada;
+
+  final VoidCallback onReenviar;
+  final VoidCallback onInvitarDeNuevo;
+  final VoidCallback onCancelar;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final i = invitacion;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        vertical: AppSpacing.sm,
+        horizontal: AppSpacing.sm,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(i.nombreVisible, style: AppTypography.bodyStrong),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  i.correo,
+                  style: AppTypography.caption.copyWith(color: colors.textMuted),
+                ),
+              ],
+            ),
+          ),
+          // UN `Wrap` PORQUE AQUÍ VAN CUATRO COSAS: en una ventana angosta bajan de
+          // renglón en vez de salirse.
+          Expanded(
+            flex: 3,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xxs,
+              children: [
+                Text(
+                  i.vencida
+                      ? 'Venció el ${fechaCorta(i.vence)} · ya no aparta un acceso'
+                      : 'Vence el ${fechaCorta(i.vence)}',
+                  style: AppTypography.caption.copyWith(color: colors.textMuted),
+                ),
+                RisegStatusBadge(
+                  label: i.vencida ? 'Vencida' : 'Por aceptar',
+                  tone: i.vencida
+                      ? RisegStatusTone.error
+                      : RisegStatusTone.warning,
+                ),
+                if (i.vencida)
+                  TextButton(
+                    onPressed: ocupada ? null : onInvitarDeNuevo,
+                    child: const Text('Invitar de nuevo'),
+                  )
+                else
+                  TextButton(
+                    onPressed: ocupada ? null : onReenviar,
+                    child: const Text('Reenviar'),
+                  ),
+                TextButton(
+                  onPressed: ocupada ? null : onCancelar,
+                  child: Text(i.vencida ? 'Quitar' : 'Cancelar'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Fila extends StatelessWidget {
-  const _Fila({required this.miembro, required this.onTocar});
+  const _Fila({
+    required this.miembro,
+    required this.soyYo,
+    required this.onTocar,
+  });
 
   final MiembroDeEmpresa miembro;
+  final bool soyYo;
   final VoidCallback onTocar;
 
   @override
@@ -458,7 +822,23 @@ class _Fila extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(miembro.nombreVisible, style: AppTypography.bodyStrong),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          miembro.nombreVisible,
+                          style: AppTypography.bodyStrong,
+                        ),
+                      ),
+                      if (soyYo)
+                        Text(
+                          ' (tú)',
+                          style: AppTypography.caption.copyWith(
+                            color: colors.textMuted,
+                          ),
+                        ),
+                    ],
+                  ),
                   const SizedBox(height: AppSpacing.xxs),
                   Text(
                     miembro.correo,
@@ -524,10 +904,18 @@ class _PanelDePermisos extends StatefulWidget {
     required this.empresaId,
     required this.repositorio,
     required this.guardia,
+    required this.nombreDeLaEmpresa,
+    required this.soyYo,
   });
 
   /// D-56 · dónde declara que tiene algo que perder.
   final GuardiaDeSalida guardia;
+
+  final String nombreDeLaEmpresa;
+
+  /// Es la ficha de quien está mirando. **No se quita el acceso desde aquí**: para irse
+  /// está Reasignar, que primero deja a alguien a cargo.
+  final bool soyYo;
 
   final MiembroDeEmpresa miembro;
   final List<PermisoDeEmpresa> catalogo;
@@ -727,7 +1115,10 @@ class _PanelDePermisosState extends State<_PanelDePermisos>
           height: double.infinity,
           child: Column(
             children: [
-              _CabeceraDelPanel(miembro: widget.miembro),
+              _CabeceraDelPanel(
+                miembro: widget.miembro,
+                onQuitarAcceso: widget.soyYo || _guardando ? null : _quitarAcceso,
+              ),
               // EL SCROLL VIVE DENTRO, para que el pie con Guardar quede siempre
               // visible: con cien permisos, un pie que se va con el scroll obliga a
               // bajar hasta el final para guardar.
@@ -744,6 +1135,26 @@ class _PanelDePermisosState extends State<_PanelDePermisos>
         ),
       ),
     );
+  }
+
+  Future<void> _quitarAcceso() async {
+    final seQuito = await mostrarQuitarAcceso(
+      context,
+      repositorio: widget.repositorio,
+      empresaId: widget.empresaId,
+      nombreDeLaEmpresa: widget.nombreDeLaEmpresa,
+      miembro: widget.miembro,
+    );
+
+    if (!mounted || seQuito != true) return;
+
+    RisegFeedback.showSuccess(
+      context,
+      '${widget.miembro.nombreVisible} ya no tiene acceso a esta empresa.',
+    );
+
+    // EL PANEL SE VA CON LA PERSONA: sus casillas ya no son de nadie.
+    Navigator.of(context).pop(true);
   }
 
   String? _resumenDeCambios() {
@@ -1026,9 +1437,12 @@ class _PanelDePermisosState extends State<_PanelDePermisos>
 }
 
 class _CabeceraDelPanel extends StatelessWidget {
-  const _CabeceraDelPanel({required this.miembro});
+  const _CabeceraDelPanel({required this.miembro, required this.onQuitarAcceso});
 
   final MiembroDeEmpresa miembro;
+
+  /// Nulo en la ficha propia: ahí el botón no se enseña.
+  final VoidCallback? onQuitarAcceso;
 
   @override
   Widget build(BuildContext context) {
@@ -1048,6 +1462,13 @@ class _CabeceraDelPanel extends StatelessWidget {
                   miembro.correo,
                   style: AppTypography.caption.copyWith(color: colors.textMuted),
                 ),
+                if (miembro.desde case final desde?)
+                  Text(
+                    'Con acceso desde el ${fechaCorta(desde)}',
+                    style: AppTypography.caption.copyWith(
+                      color: colors.textMuted,
+                    ),
+                  ),
                 if (miembro.esMaestro) ...[
                   const SizedBox(height: AppSpacing.xs),
                   // AHORA LAS CASILLAS LO DICEN SOLAS —marcadas, en gris y con
@@ -1062,6 +1483,16 @@ class _CabeceraDelPanel extends StatelessWidget {
               ],
             ),
           ),
+          if (onQuitarAcceso != null)
+            OutlinedButton(
+              key: const Key('quitar-acceso'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.error,
+                side: BorderSide(color: colors.error),
+              ),
+              onPressed: onQuitarAcceso,
+              child: const Text('Quitar acceso'),
+            ),
           IconButton(
             icon: const Icon(Icons.close),
             onPressed: () => Navigator.of(context).pop(false),

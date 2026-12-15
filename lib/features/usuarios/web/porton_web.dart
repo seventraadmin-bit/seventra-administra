@@ -1467,7 +1467,16 @@ class _PortonWebState extends State<PortonWeb> {
       'usuarios' => UsuariosWebScreen(
         repositorio: widget.repositorioDeUsuarios,
         empresaId: contexto.companyId,
-        // D-56 · PARA EL PANEL DE PERMISOS, que son doce casillas marcadas a mano.
+        nombreDeLaEmpresa: contexto.companyName,
+        identidadPropia: switch (widget.gestorDeSesion.estado) {
+          Autenticado(:final sesion) => sesion.identityId,
+          _ => null,
+        },
+        // QUIEN SE FUE DE LA EMPRESA YA NO PUEDE SEGUIR EN ELLA: se vuelve a preguntar
+        // cuáles tiene, y de ahí sale el selector o la pantalla de «sin empresas».
+        alPerderMiAcceso: widget.gestorDeCompany.resolver,
+        // D-56 · PARA EL PANEL DE PERMISOS, que son doce casillas marcadas a mano, y
+        // para los cuadros de invitar y reasignar.
         guardia: widget.guardia,
       ),
       'auditoria' => AuditoriaWebScreen(

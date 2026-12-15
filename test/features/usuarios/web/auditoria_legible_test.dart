@@ -147,6 +147,31 @@ void main() {
       expect(conDatos.titulo(quitado), 'Quitó el acceso a Juan Pérez');
     });
 
+    test('una invitación se cuenta por el correo, y completa en español (E5)', () {
+      String titulo(String accion, String despues) => conDatos.titulo(
+        evento(entidad: 'company_invitation', accion: accion, despues: despues),
+      );
+
+      expect(
+        titulo(
+          'created',
+          '{"status":"pending","role":"user","email_masked":"d***@ejemplo.mx"}',
+        ),
+        'Invitó a d***@ejemplo.mx',
+      );
+      expect(titulo('resent', '{"status":"pending"}'), 'Reenvió una invitación');
+      expect(titulo('accepted', '{"status":"accepted"}'), 'Aceptó una invitación');
+      expect(titulo('cancelled', '{"status":"revoked"}'), 'Canceló una invitación');
+
+      for (final (codigo, texto) in [
+        ('pending', 'Por aceptar'),
+        ('accepted', 'Aceptada'),
+        ('revoked', 'Cancelada'),
+      ]) {
+        expect(ValorLegible.estado(codigo).texto, texto);
+      }
+    });
+
     test('un permiso se nombra con el nombre del CATÁLOGO', () {
       final e = evento(
         entidad: 'company_access_permission',
@@ -514,6 +539,12 @@ void main() {
         'shiftModalitiesSeeded',
       ],
       'company_access': ['role', 'subjectIdentityId', 'status'],
+      'company_invitation': [
+        'status',
+        'role',
+        'email_masked',
+        'subjectIdentityId',
+      ],
       'company_access_permission': ['permission'],
       'company_module': ['module', 'enabled'],
       'area': ['code', 'name', 'status'],
@@ -916,6 +947,7 @@ void main() {
       'initiated',
       'accepted',
       'cancelled',
+      'resent',
       'activated',
       'status_changed',
       'replaced',
@@ -960,6 +992,7 @@ void main() {
       'subscription_line_activation',
       'subscription_discount',
       'platform_invitation',
+      'company_invitation',
       'file',
       'company_file_slot',
       'area',
@@ -1010,6 +1043,9 @@ void main() {
       'activa',
       'inactiva',
       'revocada',
+      'pending',
+      'accepted',
+      'revoked',
       // Cliente y servicio.
       'active',
       'suspended',
