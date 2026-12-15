@@ -223,9 +223,7 @@ class _CampanaDeAvisosState extends State<CampanaDeAvisos> {
       position: PopupMenuPosition.under,
       constraints: const BoxConstraints(minWidth: 380, maxWidth: 420),
       itemBuilder: (context) => [
-        PopupMenuItem<void>(
-          enabled: false,
-          padding: EdgeInsets.zero,
+        _PanelEnElMenu(
           // EL PANEL SE SUSCRIBE: así la relectura del `onOpened` llega al panel que ya
           // está abierto, y no sólo al número de la campana.
           child: ValueListenableBuilder<List<List<FilaDeAviso>>?>(
@@ -300,6 +298,31 @@ class _CampanaDeAvisosState extends State<CampanaDeAvisos> {
   }
 }
 
+/// El panel como entrada del menú, **sin ser un `PopupMenuItem`** (D-120).
+///
+/// Un `PopupMenuItem` junta la semántica de todo lo que lleva dentro: con lector de pantalla
+/// la campana entera se anunciaba como **un solo botón**, y cualquier toque abría el primer
+/// aviso. Aquí cada fila y cada «Ver todos» conservan el suyo.
+class _PanelEnElMenu extends PopupMenuEntry<void> {
+  const _PanelEnElMenu({required this.child});
+
+  final Widget child;
+
+  @override
+  double get height => kMinInteractiveDimension;
+
+  @override
+  bool represents(void value) => false;
+
+  @override
+  State<_PanelEnElMenu> createState() => _PanelEnElMenuState();
+}
+
+class _PanelEnElMenuState extends State<_PanelEnElMenu> {
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 class _Panel extends StatelessWidget {
   const _Panel({required this.grupos, required this.porGrupo});
 
@@ -334,7 +357,10 @@ class _Panel extends StatelessWidget {
           children: [
             Icon(Icons.check_circle_outline, size: 18, color: colors.success),
             const SizedBox(width: AppSpacing.sm),
-            const Text('Nada pendiente', style: AppTypography.body),
+            Text(
+              'Nada pendiente',
+              style: AppTypography.body.copyWith(color: colors.textMuted),
+            ),
           ],
         ),
       );

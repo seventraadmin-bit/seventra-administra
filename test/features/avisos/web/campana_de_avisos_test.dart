@@ -191,6 +191,38 @@ void main() {
       expect(find.text('Servicio 1'), findsNothing);
     });
 
+    testWidgets('CON LECTOR DE PANTALLA cada fila y «Ver todos» son su botón', (
+      tester,
+    ) async {
+      // D-120: el panel entero se anunciaba como un solo botón y todo abría la primera
+      // fila. Se toca POR SEMÁNTICA, que es como lo hace un lector de pantalla: con
+      // `tester.tap` esto salía bien aunque estuviera roto.
+      final semantica = tester.ensureSemantics();
+      final abiertos = <String>[];
+
+      await montar(tester, [
+        GrupoDeAvisos(
+          nombre: 'Servicios por terminar',
+          leer: () async => [
+            _fila('Primero', alAbrir: () => abiertos.add('primero')),
+            _fila('Segundo', alAbrir: () => abiertos.add('segundo')),
+          ],
+          verTodos: () => abiertos.add('todos'),
+        ),
+      ]);
+
+      await abrir(tester);
+      tester.semantics.tap(find.semantics.byLabel(RegExp('^Segundo')));
+      await tester.pumpAndSettle();
+
+      await abrir(tester);
+      tester.semantics.tap(find.semantics.byLabel('Ver todos'));
+      await tester.pumpAndSettle();
+
+      expect(abiertos, ['segundo', 'todos']);
+      semantica.dispose();
+    });
+
     testWidgets('🚫 ABRIR VUELVE A LEER: el aviso es la condición, no un mensaje', (
       tester,
     ) async {

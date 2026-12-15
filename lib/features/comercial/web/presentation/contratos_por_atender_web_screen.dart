@@ -201,7 +201,13 @@ class _ContratosPorAtenderWebScreenState
           RisegColumn(
             label: 'Avisar antes del',
             width: 140,
-            cellBuilder: (c) => _dia(c.contrato.fechaDeAviso),
+            // YA TERMINADO NO HAY NADA QUE AVISAR: el plazo sale del último día pactado, y
+            // uno terminado antes enseñaba una fecha posterior a su propio fin.
+            cellBuilder: (c) => _dia(
+              c.motivo == MotivoDeAtencion.operaSinContrato
+                  ? null
+                  : c.contrato.fechaDeAviso,
+            ),
           ),
           RisegColumn(
             label: 'Servicios',

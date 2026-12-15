@@ -175,8 +175,8 @@ void main() {
             "startsOn": "2026-01-01",
             "endsOn": "2026-11-30",
             "effectiveEndDate": "2026-11-30",
-            "noticeDate": null,
-            "noticeDays": null,
+            "noticeDate": "2026-12-21",
+            "noticeDays": 30,
             "updatedAt": "2026-01-01T12:00:00Z"
           },
           "clientName": "Sportium",
@@ -424,6 +424,10 @@ void main() {
       );
       expect(find.byType(ContratosPorAtenderWebScreen), findsOneWidget);
       expect(find.byType(ExpedienteClienteWebScreen), findsNothing);
+
+      // YA TERMINÓ: su plazo para avisar no se enseña, aunque el servidor lo mande.
+      expect(find.text('30/nov/2026'), findsOneWidget);
+      expect(find.text('21/dic/2026'), findsNothing);
 
       await tester.tap(find.text('CTR-000006'));
       await esperar(tester);
