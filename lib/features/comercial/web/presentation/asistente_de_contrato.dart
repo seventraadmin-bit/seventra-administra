@@ -220,6 +220,28 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
     return inicio.masDias(-1);
   }
 
+  /// 🚫 **La renovación tiene que empezar después de que empezó el anterior** (ronda del
+  /// dueño, 15-dic-2026): si no, «acortarlo» lo dejaría terminando antes de haber empezado.
+  bool get _empiezaAntesQueElAnterior {
+    final desde = widget.renuevaA?.inicio;
+    final inicio = _captura.inicio;
+
+    return desde != null && inicio != null && inicio.diasDesde(desde) < 1;
+  }
+
+  List<String> _faltaContraElAnterior() {
+    if (!_empiezaAntesQueElAnterior) return const [];
+
+    final anterior = widget.renuevaA!;
+    final desde = anterior.inicio!;
+
+    return [
+      'El primer día de vigencia tiene que ser después del '
+          '${fechaDeNegocioCorta(desde)}, cuando empezó ${anterior.codigo}: el primero '
+          'posible es el ${fechaDeNegocioCorta(desde.masDias(1))}.',
+    ];
+  }
+
   /// Los servicios que el anterior cubría y **se quitaron**: no se renuevan.
   List<ServicioParaCubrir> get _noSeRenuevan => [
     for (final s in widget.serviciosDelCliente)
@@ -544,9 +566,13 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
   /// ⚠️ **El paso 3 vuelve a mirar el contrato:** con la primera línea el primer día de
   /// vigencia pasa a ser obligatorio, y el paso 1 ya quedó atrás.
   List<String> get _loQueFalta => switch (_paso) {
-    0 => _captura.faltaEnElContrato(),
+    0 => [..._captura.faltaEnElContrato(), ..._faltaContraElAnterior()],
     1 => _encimados(),
-    2 => [..._captura.faltaEnElContrato(), ..._captura.faltaEnLasLineas()],
+    2 => [
+      ..._captura.faltaEnElContrato(),
+      ..._faltaContraElAnterior(),
+      ..._captura.faltaEnLasLineas(),
+    ],
     3 => const [],
     _ => throw StateError('Paso desconocido del asistente: $_paso.'),
   };
@@ -674,8 +700,11 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
           // LOS SERVICIOS QUE NO LLEVARON PRECIOS SE DICEN CON SU MOTIVO al cerrar, como
           // en la renovación de siempre.
           avisos: [
+            // «Sin término» es lo normal y sus precios sí se renovaron: no es un error que
+            // decir en rojo (ronda del dueño, 15-dic-2026).
             for (final a in alta.avisos)
-              '${a.nombreDelServicio}: ${a.motivo?.enPantalla ?? 'no se renovó.'}',
+              if (a.motivo != MotivoDelAvisoDeRenovacion.sinTermino)
+                '${a.nombreDelServicio}: ${a.motivo?.enPantalla ?? 'no se renovó.'}',
           ],
         ),
       ),
@@ -1059,7 +1088,8 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
     final anterior = widget.renuevaA;
     final inicio = _captura.inicio;
 
-    if (anterior == null || inicio == null) return null;
+    // Con un primer día imposible el aviso sería falso; lo que falta ya lo dice abajo.
+    if (anterior == null || inicio == null || _empiezaAntesQueElAnterior) return null;
 
     final fin = anterior.finEfectivo ?? anterior.finPactado;
     final codigo = anterior.codigo;

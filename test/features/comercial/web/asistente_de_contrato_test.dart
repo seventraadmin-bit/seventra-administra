@@ -936,6 +936,15 @@ void main() {
       find.textContaining('CTR-000006 pasa a terminar el 30/nov/2026 en lugar del 31/dic/2026'),
       findsOneWidget,
     );
+
+    // 🚫 Y NO PUEDE EMPEZAR EL MISMO DÍA O ANTES QUE EL ANTERIOR (ronda, 15-dic-2026): lo
+    // dejaría terminando antes de empezar. Se dice el primero posible y no deja avanzar.
+    await fecha(tester, 'Primer día de vigencia', DateTime(2026, 1, 1));
+    expect(find.byKey(const Key('asistente-se-acorta')), findsNothing);
+    await pulsar(tester, 'Siguiente: sus servicios');
+    expect(find.text('Los que cubría CTR-000006'), findsNothing);
+    expect(find.textContaining('el primero posible es el '), findsOneWidget);
+    expect(find.textContaining('/ene/2026.'), findsOneWidget);
   });
 
   testWidgets('🔑 lo que cubría viene marcado, y quitarlo dice cuándo deja de cobrar', (
