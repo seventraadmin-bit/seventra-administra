@@ -10,6 +10,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
+import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/modelos/condicion_comercial.dart';
 import 'package:riseg_one/features/comercial/web/presentation/captura_del_contrato.dart';
 
@@ -387,5 +388,42 @@ void main() {
     expect(captura.faltaEnLasLineas(), hasLength(6));
     expect(captura.puedeGuardar, isFalse);
     expect(captura.cuantasLineas, 2);
+  });
+
+  test('🚫 un servicio NUEVO que empieza después que el contrato no lleva precios', () {
+    CapturaDeServicio nuevo(DiaDeNegocio inicio) => CapturaDeServicio.nuevo(
+      NuevoServicioDelAlta(
+        nombre: 'Alberca',
+        tipoDeServicioId: 't1',
+        inicio: inicio,
+        domicilio: const {},
+      ),
+    );
+
+    final captura = CapturaDelContrato(hoy: hoy)
+      ..titulo = 'Vigilancia'
+      ..inicio = const DiaDeNegocio(2027, 1, 1);
+
+    final tarde = nuevo(const DiaDeNegocio(2027, 2, 1));
+    captura.servicios.add(tarde);
+
+    // SIN LÍNEAS NO HAY NADA QUE COBRE ANTES DE TIEMPO.
+    expect(captura.faltaEnLasLineas(), isEmpty);
+
+    tarde.lineas.add(
+      CapturaDeLinea(nombre: 'Radios', tipo: TipoDeLinea.concepto)
+        ..cantidad = 1
+        ..precioMenores = 100,
+    );
+    expect(
+      captura.faltaEnLasLineas().single,
+      contains('«Alberca» empieza después que el contrato'),
+    );
+
+    // EL MISMO DÍA QUE EL CONTRATO, sí.
+    captura.servicios
+      ..clear()
+      ..add(nuevo(const DiaDeNegocio(2027, 1, 1))..lineas.addAll(tarde.lineas));
+    expect(captura.faltaEnLasLineas(), isEmpty);
   });
 }

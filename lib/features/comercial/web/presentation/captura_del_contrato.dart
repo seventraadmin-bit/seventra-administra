@@ -347,8 +347,21 @@ class CapturaDelContrato {
   bool get noCubreNada => servicios.isEmpty;
 
   /// Qué falta en el **paso 3**: la suma de lo que falta a cada línea.
+  ///
+  /// 🚫 **Y un servicio nuevo que empieza después que el contrato no puede llevar precios:**
+  /// sus condiciones empiezan con el contrato, y la base no deja que una condición empiece
+  /// antes que su servicio —igual que RISEG ONE: «Vigente desde no puede ser anterior a la
+  /// fecha de inicio del Servicio»—. Del servicio que ya existe no se sabe aquí su inicio, y
+  /// lo dice el servidor.
   List<String> faltaEnLasLineas() => [
     for (final servicio in servicios) ...servicio.loQueFalta(),
+    if (inicio case final desde?)
+      for (final servicio in servicios)
+        if (servicio.nuevo case final nuevo?
+            when servicio.lineas.isNotEmpty && nuevo.inicio.diasDesde(desde) > 0)
+          'El servicio «${servicio.etiqueta}» empieza después que el contrato, y sus '
+              'precios cobrarían antes de que exista: en el paso 2 quítalo y agrégalo '
+              'con otra fecha, o cambia el primer día del contrato.',
   ];
 
   /// 🔑 **Lo que enciende «Guardar como borrador».**
