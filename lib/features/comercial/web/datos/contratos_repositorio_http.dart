@@ -11,6 +11,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../modelos/contrato.dart';
+import '../modelos/contrato_por_atender.dart';
 // 🔑 LA CONDICIÓN QUE SE MANDA ES LA MISMA, y por eso se importa en vez de copiarse: el alta
 // completa de un contrato escribe las mismas condiciones que el alta suelta de una línea.
 import 'condiciones_repositorio_http.dart' show CondicionEnviada;
@@ -104,6 +105,16 @@ class ContratosRepositorioHttp {
     ),
     'los contratos',
     Contrato.deJson,
+  );
+
+  /// Los contratos **que piden algo hoy**, de todos los clientes y lo más urgente primero.
+  /// Cuáles son y por qué lo decide el servidor, con su día de negocio.
+  Future<Result<List<ContratoPorAtender>>> porAtender({
+    required String empresaId,
+  }) async => _lista(
+    await _api.get(CompanyRuta.de(empresaId, '/contracts/attention')),
+    'los contratos por atender',
+    ContratoPorAtender.deJson,
   );
 
   Future<Result<Contrato>> contrato({

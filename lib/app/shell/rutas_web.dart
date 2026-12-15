@@ -93,6 +93,12 @@ UbicacionWeb? leerUbicacion(String direccion) {
 String direccionDe(String rutaDelApartado, String pestanaId) =>
     '$rutaDelApartado/$pestanaId';
 
+/// El segmento de «Contratos por atender»: `/comercial/clientes/contratos-por-atender`.
+///
+/// Cuelga de Clientes y no es una pestaña: un contrato siempre es de alguien, y la lista es
+/// el destino de «Ver todos» de la campana.
+const String contratosPorAtender = 'contratos-por-atender';
+
 /// Cómo se llama en el rastro lo que se abrió **dentro** de una pestaña.
 ///
 /// **POR QUÉ ESTA TABLA EXISTE, Y POR QUÉ ES PEQUEÑA A PROPÓSITO.** El rastro sale de
@@ -125,6 +131,9 @@ String? nombreDeLoDeDentro(String pestanaId, List<String>? dentro) {
     // pantalla volvería al listado sin decir por qué.
     ('servicios', 'modalidades') => 'Modalidades de turno',
     ('servicios', 'nuevo') => 'Nuevo servicio',
+    // M4-B · Igual que las de arriba: sin ella se abriría el expediente del cliente
+    // «contratos-por-atender».
+    ('clientes', contratosPorAtender) => 'Contratos por atender',
     ('empresa', 'editar') => 'Editar',
     ('empresa', 'administracion') => 'Administración',
     // ⚠️ **CLIENTES NO TIENE PALABRA, Y `editar` SALIÓ DE LA TABLA A PROPÓSITO.**

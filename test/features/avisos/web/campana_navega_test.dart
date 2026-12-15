@@ -48,7 +48,10 @@ import 'package:riseg_one/features/comercial/web/datos/clientes_repositorio_http
 import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/condiciones_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
+import 'package:riseg_one/features/comercial/web/presentation/contratos_por_atender_web_screen.dart';
+import 'package:riseg_one/features/comercial/web/presentation/expediente_cliente_web_screen.dart';
 import 'package:riseg_one/features/comercial/web/presentation/expediente_servicio_web_screen.dart';
+import 'package:riseg_one/features/comercial/web/presentation/seccion_de_contratos.dart';
 import 'package:riseg_one/features/comercial/web/presentation/servicios_web_screen.dart';
 import 'package:riseg_one/features/organizacion/web/datos/areas_repositorio_http.dart';
 import 'package:riseg_one/features/organizacion/web/datos/empresas_repositorio_http.dart';
@@ -98,6 +101,9 @@ void main() {
   /// comprueba que «Ver todos» no sólo cambia la dirección, sino que la pantalla a la que
   /// lleva pide **lo mismo que la campana contó**.
   late List<Uri> pedidas;
+
+  /// Si el servidor de mentira tiene un contrato por atender.
+  late bool conContrato;
 
   MockClient elServidor() => MockClient((peticion) async {
     pedidas.add(peticion.url);
@@ -152,6 +158,33 @@ void main() {
           "enabledModules": ["clients_services"],
           "effectivePermissions": ["clients_services.read"]
         }
+      ''');
+    }
+
+    if (conContrato && ruta.endsWith('/contracts/attention')) {
+      return json('''
+        [{
+          "contract": {
+            "id": "0193f0a0-0000-7000-8000-0000000000d1",
+            "clientId": "$_cliente",
+            "code": "CTR-000006",
+            "title": "Vigilancia",
+            "status": "active",
+            "temporalCondition": "expired",
+            "signedOn": "2025-12-15",
+            "startsOn": "2026-01-01",
+            "endsOn": "2026-11-30",
+            "effectiveEndDate": "2026-11-30",
+            "noticeDate": null,
+            "noticeDays": null,
+            "updatedAt": "2026-01-01T12:00:00Z"
+          },
+          "clientName": "Sportium",
+          "serviceCount": 3,
+          "uncoveredServiceCount": 3,
+          "reason": "without_contract",
+          "reasonDate": "2026-11-30"
+        }]
       ''');
     }
 
@@ -339,7 +372,68 @@ void main() {
     }
   }
 
-  setUp(() => pedidas = []);
+  setUp(() {
+    pedidas = [];
+    conContrato = false;
+  });
+
+  Future<void> esperar(WidgetTester tester) async {
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+  }
+
+  group('los contratos por atender (M4-B)', () {
+    const fila = 'CTR-000006 · Sportium';
+
+    testWidgets('la fila abre los CONTRATOS de su cliente', (tester) async {
+      conContrato = true;
+      final router = await montar(tester);
+      await abrirLaCampana(tester);
+
+      expect(find.text('CONTRATOS POR ATENDER'), findsOneWidget);
+      expect(
+        find.text('Venció el 30/nov/2026 y sus servicios siguen activos'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text(fila));
+      await esperar(tester);
+
+      expect(
+        router.state.uri.toString(),
+        '/comercial/clientes/$_cliente?pestana=contratos',
+      );
+      expect(find.byType(SeccionDeContratos), findsOneWidget);
+    });
+
+    testWidgets('«Ver todos» abre la lista, y de ahí se llega al cliente', (
+      tester,
+    ) async {
+      conContrato = true;
+      final router = await montar(tester);
+      await abrirLaCampana(tester);
+
+      // EL PRIMERO es el de los contratos, que van arriba.
+      await tester.tap(find.text('Ver todos').first);
+      await esperar(tester);
+
+      expect(
+        router.state.uri.toString(),
+        '/comercial/clientes/contratos-por-atender',
+      );
+      expect(find.byType(ContratosPorAtenderWebScreen), findsOneWidget);
+      expect(find.byType(ExpedienteClienteWebScreen), findsNothing);
+
+      await tester.tap(find.text('CTR-000006'));
+      await esperar(tester);
+
+      expect(
+        router.state.uri.toString(),
+        '/comercial/clientes/$_cliente?pestana=contratos',
+      );
+    });
+  });
 
   group('la campana lleva a donde dice', () {
     testWidgets('🚫 UNA FILA ABRE EL EXPEDIENTE DE SU SERVICIO', (tester) async {

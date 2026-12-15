@@ -113,8 +113,18 @@ class ExpedienteClienteWebScreen extends StatefulWidget {
     this.repositorioDePuestos,
     this.repositorioDeAreas,
     this.puedeTocarPrecios = false,
+    this.abrirEnContratos = false,
+    this.alMoverLosContratos,
     super.key,
   });
+
+  /// Si se llega a **la pestaña Contratos** y no a General: `?pestana=contratos`, que es como
+  /// entra quien pulsa un contrato en la campana o en «Contratos por atender».
+  final bool abrirEnContratos;
+
+  /// Cualquier cambio a sus contratos, **para que la campana vuelva a preguntar**: renovar o
+  /// terminar pasa sin salir de esta pantalla, así que nadie más se enteraría.
+  final VoidCallback? alMoverLosContratos;
 
   /// Para el **paso 3 del contrato nuevo**: una línea de personal lleva su puesto, y se puede
   /// crear uno ahí mismo —para eso las áreas—. Nulos en las pruebas que no lo miden.
@@ -302,7 +312,9 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
   /// La pestaña abierta: **General · Domicilio · Contactos · Razones sociales**.
   ///
   /// Se mueve sola cuando un error cae en otra: ver [_pestanaDeLosErrores].
-  int _pestana = 0;
+  late int _pestana = widget.abrirEnContratos ? _pestanaDeContratos : 0;
+
+  static const _pestanaDeContratos = 4;
 
   /// Los nodos de foco, en el orden de la pantalla.
   final _focos = RisegFocosDeFormulario(const [
@@ -350,6 +362,14 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
     // `State`. Sin esto, el expediente seguiría enseñando el cliente anterior con la URL
     // del nuevo. Es el mismo caso que el expediente de una sucursal resolvió en D-39.
     if (anterior.clienteId != widget.clienteId) _cargar();
+
+    // Y LLEGAR DESDE LA CAMPANA ESTANDO YA EN UN CLIENTE, por lo mismo: el `State` se
+    // reutiliza y `initState` no vuelve a correr.
+    if (widget.abrirEnContratos &&
+        (!anterior.abrirEnContratos ||
+            anterior.clienteId != widget.clienteId)) {
+      _pestana = _pestanaDeContratos;
+    }
 
     // SALIR DE LA EDICIÓN SIN GUARDAR DEVUELVE LO CARGADO. La pregunta la hizo ya el
     // `onExit` de la ruta; si llegó aquí, es que se eligió salir.
@@ -692,7 +712,10 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
                   // 11-dic-2026 esa cifra se quedaba con la de antes **hasta que alguien
                   // recargaba con F5**. La costura era exactamente ésta: razones sociales
                   // ya avisaba y contratos no.
-                  alCambiar: _recargarLosIndicadores,
+                  alCambiar: () {
+                    widget.alMoverLosContratos?.call();
+                    return _recargarLosIndicadores();
+                  },
                 ),
 
                 // 🚫 EL COMODÍN SE FUE, Y ESO ES EL ARREGLO. Hasta W1 la última pestaña

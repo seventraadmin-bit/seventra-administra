@@ -26,6 +26,7 @@ import '../../../core/design_system/design_system_web.dart';
 import '../../../core/company/autoridad_de_organizacion.dart';
 import '../../../core/fechas/fecha_en_pantalla.dart';
 import '../../avisos/web/presentation/campana_de_avisos.dart';
+import '../../../core/fechas/dia_de_negocio.dart';
 import '../../comercial/web/datos/clientes_repositorio_http.dart';
 import '../../comercial/web/datos/condiciones_repositorio_http.dart';
 import '../../comercial/web/datos/contratos_repositorio_http.dart';
@@ -33,8 +34,10 @@ import '../../comercial/web/presentation/insignia_temporal.dart';
 import '../../comercial/web/datos/servicios_repositorio_http.dart';
 import '../../comercial/web/presentation/alta_servicio_web_screen.dart';
 import '../../comercial/web/presentation/clientes_web_screen.dart';
+import '../../comercial/web/presentation/contratos_por_atender_web_screen.dart';
 import '../../comercial/web/presentation/expediente_cliente_web_screen.dart';
 import '../../comercial/web/presentation/expediente_servicio_web_screen.dart';
+import '../../comercial/web/presentation/que_pasa_con_el_contrato.dart';
 import '../../comercial/web/presentation/servicios_web_screen.dart';
 import '../../comercial/web/presentation/modalidades_de_turno_web_screen.dart';
 import '../../comercial/web/presentation/tipos_de_servicio_web_screen.dart';
@@ -732,8 +735,8 @@ class _PortonWebState extends State<PortonWeb> {
   /// lee `effectivePermissions`, y la campana pinta lo que le den. Dos sitios decidiendo
   /// quién ve qué es cómo uno de los dos se queda viejo.
   ///
-  /// **Hoy hay un grupo, y está hecho para que haya más:** los contratos a 60, 30 y 15
-  /// días de CP-18 se añaden aquí, con su permiso y su lectura, sin tocar la campana.
+  /// Los contratos van primero: es lo que tiene fecha de no retorno. Los dos grupos son del
+  /// mismo permiso; uno nuevo se añade aquí, con el suyo, sin tocar la campana.
   List<GrupoDeAvisos> _gruposDeAvisos(CompanyContext contexto) {
     // ⚠️ **EL PERMISO SE PREGUNTA POR LA MISMA PUERTA QUE LAS PANTALLAS**
     // —`CapacidadesDeModulo.deClientes`—, y no nombrando `PermisoCompany` aquí. Dos
@@ -759,7 +762,39 @@ class _PortonWebState extends State<PortonWeb> {
       'servicios',
     );
 
+    final clientes = rutas.direccionDe(
+      apartados.apartadoComercial.ruta,
+      'clientes',
+    );
+
     return [
+      GrupoDeAvisos(
+        nombre: 'Contratos por atender',
+        leer: () async {
+          final resultado = await widget.repositorioDeContratos.porAtender(
+            empresaId: contexto.companyId,
+          );
+
+          return resultado.when(
+            ok: (lista) => [
+              for (final c in lista.take(maximoPorGrupo + 1))
+                if (quePasaConElContrato(c, hoy: DiaDeNegocio.hoy())
+                    case final aviso)
+                  FilaDeAviso(
+                    titulo: '${c.contrato.codigo} · ${c.cliente}',
+                    detalle: aviso.texto,
+                    urgencia: aviso.tono,
+                    alAbrir: () => context.go(
+                      '$clientes/${c.contrato.clienteId}?pestana=contratos',
+                    ),
+                  ),
+            ],
+            failure: (_) => const <FilaDeAviso>[],
+          );
+        },
+        verTodos: () =>
+            context.go('$clientes/${rutas.contratosPorAtender}'),
+      ),
       GrupoDeAvisos(
         nombre: 'Servicios por terminar',
         // LA MISMA VENTANA Y EL MISMO FILTRO QUE EL CHIP, de la misma constante: si la
@@ -1212,6 +1247,13 @@ class _PortonWebState extends State<PortonWeb> {
       // formulario. **Son dos pantallas y no un `bool` dentro de una**, igual que
       // Empresa: así «atrás» devuelve de la edición a la consulta y de la consulta al
       // listado, y el enlace de un cliente se puede pegar.
+      'clientes' when abierto == rutas.contratosPorAtender =>
+        ContratosPorAtenderWebScreen(
+          repositorio: widget.repositorioDeContratos,
+          empresaId: contexto.companyId,
+          alAbrirCliente: (clienteId) =>
+              context.go('$deLaPestana/$clienteId?pestana=contratos'),
+        ),
       'clientes' => idDeDentro == null
           ? ClientesWebScreen(
               repositorio: widget.repositorioDeClientes,
@@ -1233,6 +1275,10 @@ class _PortonWebState extends State<PortonWeb> {
           : ExpedienteClienteWebScreen(
               repositorio: widget.repositorioDeClientes,
               contratos: widget.repositorioDeContratos,
+              abrirEnContratos:
+                  GoRouterState.of(context).uri.queryParameters['pestana'] ==
+                  'contratos',
+              alMoverLosContratos: _relecturaDeAvisos.vuelveAPreguntar,
               empresaId: contexto.companyId,
               clienteId: idDeDentro,
               guardia: widget.guardia,
