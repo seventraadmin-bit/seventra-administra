@@ -287,6 +287,7 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
     final condiciones = widget.condiciones;
     final puestos = widget.puestos;
     final areas = widget.areas;
+    final servicios = widget.servicios;
 
     // 🔑 **EL CONTRATO NUEVO SE CAPTURA EN EL ASISTENTE (C7-1), si se pueden tocar precios.**
     // Sin ese permiso el alta completa se rechaza entera, así que queda el panel: captura el
@@ -299,7 +300,8 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
         paraCubrir != null &&
         condiciones != null &&
         puestos != null &&
-        areas != null;
+        areas != null &&
+        servicios != null;
 
     final ContratoGuardado? guardado;
 
@@ -310,6 +312,7 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
         condiciones: condiciones,
         puestos: puestos,
         areas: areas,
+        servicios: servicios,
         empresaId: widget.empresaId,
         clienteId: widget.clienteId,
         guardia: widget.guardia,

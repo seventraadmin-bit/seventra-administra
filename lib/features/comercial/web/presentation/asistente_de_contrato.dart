@@ -18,9 +18,13 @@ import '../../../organizacion/web/modelos/puesto.dart';
 import '../../../organizacion/web/presentation/dialogo_de_puesto_rapido.dart';
 import '../datos/condiciones_repositorio_http.dart';
 import '../datos/contratos_repositorio_http.dart';
+import '../datos/servicios_repositorio_http.dart';
 import '../modelos/condicion_comercial.dart';
+import '../modelos/contrato.dart';
 import 'caja_de_aviso.dart';
 import 'captura_del_contrato.dart';
+import 'cobertura_del_asistente.dart';
+import 'dialogo_de_servicio_nuevo.dart';
 import 'lineas_del_asistente.dart';
 import 'panel_de_contrato.dart' show ContratoGuardado, ServicioParaCubrir;
 
@@ -34,6 +38,7 @@ Future<ContratoGuardado?> abrirAsistenteDeContrato(
   required CondicionesRepositorioHttp condiciones,
   required PuestosRepositorioHttp puestos,
   required AreasRepositorioHttp areas,
+  required ServiciosRepositorioHttp servicios,
   required String empresaId,
   required String clienteId,
   required GuardiaDeSalida guardia,
@@ -48,6 +53,7 @@ Future<ContratoGuardado?> abrirAsistenteDeContrato(
     condiciones: condiciones,
     puestos: puestos,
     areas: areas,
+    servicios: servicios,
     empresaId: empresaId,
     clienteId: clienteId,
     guardia: guardia,
@@ -72,6 +78,7 @@ class AsistenteDeContrato extends StatefulWidget {
     required this.condiciones,
     required this.puestos,
     required this.areas,
+    required this.servicios,
     required this.empresaId,
     required this.clienteId,
     required this.guardia,
@@ -84,6 +91,9 @@ class AsistenteDeContrato extends StatefulWidget {
   final CondicionesRepositorioHttp condiciones;
   final PuestosRepositorioHttp puestos;
   final AreasRepositorioHttp areas;
+
+  /// Para los tipos de servicio del **servicio nuevo** del paso 2.
+  final ServiciosRepositorioHttp servicios;
   final String empresaId;
   final String clienteId;
   final GuardiaDeSalida guardia;
@@ -119,6 +129,15 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
   /// Cada servicio que alguna vez se marcó, **con sus líneas**: desmarcarlo por error y
   /// volver a marcarlo no tira lo capturado.
   final _porServicio = <String, CapturaDeServicio>{};
+
+  /// Los servicios que **nacen con este contrato**, en el orden en que se agregaron.
+  final _nuevos = <CapturaDeServicio>[];
+
+  /// Los contratos del cliente. **Nulo es «todavía no se leen»**.
+  Leido<Contrato>? _contratosDelCliente;
+
+  /// Qué servicios cubre cada contrato que importa, por su id.
+  final _vinculosPorContrato = <String, Leido<VinculoDeServicio>>{};
 
   final _titulo = TextEditingController();
   final _diasDeAviso = TextEditingController();
@@ -223,6 +242,128 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
     ]);
   }
 
+  /// Desde qué día importa un contrato: uno que acabó antes **ni cubre hoy ni se encima**.
+  DiaDeNegocio get _desdeQueImporta {
+    final inicio = _captura.inicio;
+
+    return inicio != null && inicio.diasDesde(widget.hoy) < 0 ? inicio : widget.hoy;
+  }
+
+  /// Los contratos del cliente que ocupan algún día desde [_desdeQueImporta].
+  ///
+  /// 🔑 **Se piden los servicios sólo de éstos**: un cliente con años de historia tendría
+  /// decenas de contratos vencidos que ni cubren hoy ni se encimarían.
+  List<Contrato> _queImportan(List<Contrato> contratos) => [
+    for (final c in contratos)
+      if (tramoQueOcupa(c) case final tramo?)
+        if (tramo.hasta == null || tramo.hasta!.diasDesde(_desdeQueImporta) >= 0) c,
+  ];
+
+  /// **Quién cubre cada servicio** (paso 2). Se lee al entrar al paso, y otra vez si se
+  /// vuelve con otra fecha de inicio: sólo lo que falta.
+  Future<void> _cargarCobertura() async {
+    var contratos = _contratosDelCliente;
+
+    if (contratos == null || !contratos.sePudo) {
+      final leidos = leido(
+        await widget.repositorio.contratos(
+          empresaId: widget.empresaId,
+          clienteId: widget.clienteId,
+        ),
+      );
+
+      if (!mounted) return;
+
+      setState(() => _contratosDelCliente = leidos);
+      if (!leidos.sePudo) return;
+
+      contratos = leidos;
+    }
+
+    final porLeer = [
+      for (final c in _queImportan(contratos.filas))
+        if (_vinculosPorContrato[c.id]?.sePudo != true) c.id,
+    ];
+
+    await Future.wait([
+      for (final id in porLeer)
+        () async {
+          final vinculos = leido(
+            await widget.repositorio.servicios(
+              empresaId: widget.empresaId,
+              contratoId: id,
+            ),
+          );
+
+          if (!mounted) return;
+
+          setState(() => _vinculosPorContrato[id] = vinculos);
+        }(),
+    ]);
+  }
+
+  /// Lo leído, junto. **Nulo mientras falte algo por llegar.**
+  CoberturaDeServicios? get _cobertura {
+    final contratos = _contratosDelCliente;
+
+    if (contratos == null) return null;
+    if (!contratos.sePudo) return CoberturaDeServicios.vacia();
+
+    final porServicio = <String, List<Contrato>>{};
+    var completa = true;
+
+    for (final c in _queImportan(contratos.filas)) {
+      final vinculos = _vinculosPorContrato[c.id];
+
+      if (vinculos == null) return null;
+
+      if (!vinculos.sePudo) {
+        completa = false;
+        continue;
+      }
+
+      for (final v in vinculos.filas) {
+        if (v.vigente) (porServicio[v.servicioId] ??= []).add(c);
+      }
+    }
+
+    return CoberturaDeServicios(porServicio, completa: completa);
+  }
+
+  Contrato? _seEncimaCon(String servicioId, CoberturaDeServicios? cobertura) =>
+      cobertura?.conQuienSeEncima(
+        servicioId,
+        inicio: _captura.inicio,
+        fin: _captura.fin,
+      );
+
+  /// «del 1/ene/2026 al 31/dic/2026» o «desde el 1/ene/2026, sin término».
+  static String _vigenciaDe(Contrato contrato) {
+    final tramo = tramoQueOcupa(contrato);
+
+    if (tramo == null) return '';
+
+    final hasta = tramo.hasta;
+
+    return hasta == null
+        ? 'desde el ${fechaDeNegocioCorta(tramo.desde)}, sin término'
+        : 'del ${fechaDeNegocioCorta(tramo.desde)} al ${fechaDeNegocioCorta(hasta)}';
+  }
+
+  /// 🚫 **Lo que no deja salir del paso 2:** un servicio marcado que ya está en otro
+  /// contrato cuyas fechas se enciman. Pasa si alguien volvió al paso 1 y movió las fechas.
+  List<String> _encimados() {
+    final cobertura = _cobertura;
+
+    return [
+      for (final s in _captura.servicios)
+        if (s.servicioId case final id?)
+          if (_seEncimaCon(id, cobertura) case final otro?)
+            '«${s.etiqueta}» ya está en ${otro.codigo} ${_vigenciaDe(otro)}, y se encima con '
+                'las fechas de este contrato: quítalo, o cambia las fechas en el paso 1.',
+    ];
+  }
+
   // =========================================================================
   // Moverse entre pasos
   // =========================================================================
@@ -233,7 +374,7 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
   /// vigencia pasa a ser obligatorio, y el paso 1 ya quedó atrás.
   List<String> get _loQueFalta => switch (_paso) {
     0 => _captura.faltaEnElContrato(),
-    1 => const [],
+    1 => _encimados(),
     2 => [..._captura.faltaEnElContrato(), ..._captura.faltaEnLasLineas()],
     3 => const [],
     _ => throw StateError('Paso desconocido del asistente: $_paso.'),
@@ -251,6 +392,7 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
   void _irA(int paso) {
     setState(() => _paso = paso);
 
+    if (paso == 1) _cargarCobertura();
     if (paso == 2) _cargarLoQueYaTiene();
   }
 
@@ -665,23 +807,102 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
     }
 
     final elegidos = {
-      for (final s in _captura.servicios) s.servicioId,
+      for (final s in _captura.servicios)
+        if (s.servicioId case final id?) id,
       if (puesto) servicio.id,
     };
     if (!puesto) elegidos.remove(servicio.id);
 
-    // EN EL ORDEN DE LA LISTA y no en el de los clics: es el que se ve en los tres pasos.
-    _captura.servicios
-      ..clear()
-      ..addAll([
-        for (final s in widget.serviciosDelCliente)
-          if (elegidos.contains(s.id)) _porServicio[s.id]!,
-      ]);
+    _reordenar(elegidos);
   });
+
+  /// EN EL ORDEN DE LA LISTA y no en el de los clics: es el que se ve en los tres pasos. Los
+  /// nuevos van al final, en el orden en que se agregaron.
+  void _reordenar(Set<String> elegidos) => _captura.servicios
+    ..clear()
+    ..addAll([
+      for (final s in widget.serviciosDelCliente)
+        if (elegidos.contains(s.id)) _porServicio[s.id]!,
+      ..._nuevos,
+    ]);
+
+  Set<String> get _existentesElegidos => {
+    for (final s in _captura.servicios)
+      if (s.servicioId case final id?) id,
+  };
+
+  Future<void> _agregarNuevo() async {
+    final nuevo = await mostrarServicioNuevo(
+      context,
+      servicios: widget.servicios,
+      empresaId: widget.empresaId,
+      // EL PRIMER DÍA DEL CONTRATO: un servicio que empieza después dejaría sus precios
+      // cobrando antes de que exista.
+      inicioPropuesto: _captura.inicio ?? widget.hoy,
+      guardia: widget.guardia,
+    );
+
+    if (nuevo == null || !mounted) return;
+
+    setState(() {
+      _nuevos.add(CapturaDeServicio.nuevo(nuevo));
+      _reordenar(_existentesElegidos);
+    });
+  }
+
+  Future<void> _quitarNuevo(CapturaDeServicio nuevo) async {
+    // CON LÍNEAS SE PREGUNTA: quitarlo tira también lo capturado en el paso 3.
+    if (nuevo.lineas.isNotEmpty) {
+      final quitar = await RisegDialog.showConfirmation(
+        context: context,
+        title: '¿Quitar «${nuevo.etiqueta}»?',
+        message: 'Se pierden también sus líneas y sus precios.',
+        confirmLabel: 'Quitar',
+        cancelLabel: 'Dejarlo',
+        destructive: true,
+      );
+
+      if (quitar != true || !mounted) return;
+    }
+
+    setState(() {
+      _nuevos.remove(nuevo);
+      _reordenar(_existentesElegidos);
+    });
+  }
+
+  /// Bajo cada servicio: **quién lo cubre hoy**, o por qué no se puede marcar.
+  String _notaDeCobertura(String servicioId, CoberturaDeServicios? cobertura) {
+    if (cobertura == null) return 'Revisando qué contrato lo cubre…';
+
+    if (_seEncimaCon(servicioId, cobertura) case final otro?) {
+      return 'No se puede con estas fechas: ${otro.codigo} lo cubre ${_vigenciaDe(otro)}, '
+          'y se encimarían.';
+    }
+
+    if (cobertura.quienLoCubreHoy(servicioId, widget.hoy) case final hoy?) {
+      final hasta = tramoQueOcupa(hoy)?.hasta;
+
+      return 'Hoy lo cubre ${hoy.codigo}, '
+          '${hasta == null ? 'sin término' : 'hasta el ${fechaDeNegocioCorta(hasta)}'}.';
+    }
+
+    if (!cobertura.completa) {
+      return 'No se pudo saber qué contrato lo cubre; se revisa al activar.';
+    }
+
+    if (cobertura.quienLoCubrira(servicioId, widget.hoy) case final despues?) {
+      return 'Hoy no lo cubre ningún contrato; ${despues.codigo} lo cubrirá desde el '
+          '${fechaDeNegocioCorta(tramoQueOcupa(despues)!.desde)}.';
+    }
+
+    return 'Hoy no lo cubre ningún contrato.';
+  }
 
   Widget _pasoDeServicios() {
     final colors = context.colors;
-    final elegidos = {for (final s in _captura.servicios) s.servicioId};
+    final elegidos = _existentesElegidos;
+    final cobertura = _cobertura;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -690,22 +911,99 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
         const SizedBox(height: AppSpacing.sm),
         if (widget.serviciosDelCliente.isEmpty)
           Text(
-            'Este cliente no tiene servicios activos. Puedes guardar el contrato y cubrirlos '
-            'después.',
+            'Este cliente no tiene servicios activos. Agrega uno nuevo aquí, o guarda el '
+            'contrato y cúbrelos después.',
             style: AppTypography.body.copyWith(color: colors.textMuted),
           )
-        else
-          for (final s in widget.serviciosDelCliente)
-            RisegCheckbox(
-              label: '${s.codigo} · ${s.nombre}',
-              value: elegidos.contains(s.id),
-              onChanged: (v) => _elegir(s, v),
+        else ...[
+          if (_captura.inicio == null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Text(
+                'Sin primer día de vigencia no se puede saber si se encima con otro '
+                'contrato: se revisa al activarlo.',
+                style: AppTypography.caption.copyWith(color: colors.textMuted),
+              ),
             ),
+          if (_contratosDelCliente case final leidos? when !leidos.sePudo)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Text(
+                'No se pudo revisar qué contrato cubre cada servicio: ${leidos.noSePudo} '
+                'Al activar se revisa.',
+                style: AppTypography.caption.copyWith(color: colors.warning),
+              ),
+            ),
+          for (final s in widget.serviciosDelCliente)
+            _renglonDeServicio(s, elegidos.contains(s.id), cobertura),
+        ],
+        const SizedBox(height: AppSpacing.md),
+        if (_nuevos.isNotEmpty) ...[
+          const Text('Servicios nuevos', style: AppTypography.bodyStrong),
+          const SizedBox(height: AppSpacing.xs),
+          for (final n in _nuevos)
+            Row(
+              children: [
+                Icon(Icons.add_business_outlined, size: 18, color: colors.accent),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text(
+                    '${n.etiqueta} · se da de alta junto con el contrato',
+                    style: AppTypography.body,
+                  ),
+                ),
+                RisegButton(
+                  label: 'Quitar',
+                  variant: RisegButtonVariant.ghost,
+                  size: RisegButtonSize.compact,
+                  onPressed: () => _quitarNuevo(n),
+                ),
+              ],
+            ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+        RisegButton(
+          label: 'Agregar un servicio nuevo',
+          icon: Icons.add,
+          variant: RisegButtonVariant.secondary,
+          onPressed: _agregarNuevo,
+        ),
         const SizedBox(height: AppSpacing.md),
         Text(
           'Opcional. Un servicio puede estar cubierto por varios contratos seguidos; lo que no '
           'se puede es que dos contratos con fechas que se encimen cubran el mismo servicio.',
           style: AppTypography.caption.copyWith(color: colors.textMuted),
+        ),
+      ],
+    );
+  }
+
+  Widget _renglonDeServicio(
+    ServicioParaCubrir servicio,
+    bool marcado,
+    CoberturaDeServicios? cobertura,
+  ) {
+    final colors = context.colors;
+    final encima = _seEncimaCon(servicio.id, cobertura) != null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        RisegCheckbox(
+          label: '${servicio.codigo} · ${servicio.nombre}',
+          value: marcado,
+          // 🚫 EL QUE SE ENCIMA NO SE OFRECE; pero si ya estaba marcado, sí se puede quitar.
+          enabled: !encima || marcado,
+          onChanged: (v) => _elegir(servicio, v),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 40, bottom: AppSpacing.xs),
+          child: Text(
+            _notaDeCobertura(servicio.id, cobertura),
+            style: AppTypography.caption.copyWith(
+              color: encima ? colors.warning : colors.textMuted,
+            ),
+          ),
         ),
       ],
     );
@@ -759,6 +1057,9 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
           '${aviso == null ? '' : ', con $aviso días de aviso'}.',
       if (!_captura.noCubreNada)
         'Cubre ${[for (final s in _captura.servicios) s.etiqueta].join('; ')}.',
+      if (_nuevos.isNotEmpty)
+        '${_nuevos.length == 1 ? 'Da de alta un servicio nuevo' : 'Da de alta ${_nuevos.length} servicios nuevos'}, '
+            'con su domicilio: ${[for (final n in _nuevos) n.etiqueta].join('; ')}.',
       if (_captura.cobraAlgo && inicio != null)
         'Se crean con su precio: $_cuantasLineas desde el ${fechaDeNegocioCorta(inicio)}, '
             '${_totalesEnPantalla.join(' y ')}.',

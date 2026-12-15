@@ -27,8 +27,10 @@ import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/features/comercial/web/datos/condiciones_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
+import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/modelos/condicion_comercial.dart';
 import 'package:riseg_one/features/comercial/web/presentation/asistente_de_contrato.dart';
+import 'package:riseg_one/features/comercial/web/presentation/dialogo_de_servicio_nuevo.dart';
 import 'package:riseg_one/features/comercial/web/presentation/lineas_del_asistente.dart';
 import 'package:riseg_one/features/comercial/web/presentation/panel_de_contrato.dart';
 import 'package:riseg_one/features/organizacion/web/datos/areas_repositorio_http.dart';
@@ -114,6 +116,8 @@ void main() {
     WidgetTester tester, {
     http.Response Function()? alGuardar,
     List<String> lineasDelServicio = const [],
+    List<Map<String, dynamic>> contratosDelCliente = const [],
+    Map<String, List<String>> serviciosPorContrato = const {},
   }) async {
     enviadas = [];
     devuelto = null;
@@ -176,6 +180,41 @@ void main() {
           return (alGuardar ?? aceptado)();
         }
 
+        // QUIÉN CUBRE CADA SERVICIO: los contratos del cliente y lo que cubre cada uno.
+        if (ruta.endsWith('/contracts')) {
+          expect(p.url.queryParameters['clientId'], cliente);
+
+          return http.Response(jsonEncode(contratosDelCliente), 200);
+        }
+
+        if (RegExp(r'/contracts/([^/]+)/services$').firstMatch(ruta) case final m?) {
+          final contrato = m.group(1)!;
+
+          return http.Response(
+            jsonEncode([
+              for (final s in serviciosPorContrato[contrato] ?? const <String>[])
+                {
+                  'id': 'v-$contrato-$s',
+                  'contractId': contrato,
+                  'serviceId': s,
+                  'status': 'vigente',
+                  'isCurrent': true,
+                  'linkedAt': '2026-01-01T00:00:00Z',
+                },
+            ]),
+            200,
+          );
+        }
+
+        if (ruta.endsWith('/service-types')) {
+          return http.Response(
+            jsonEncode([
+              {'id': 'tipo-1', 'code': 'VF', 'name': 'Vigilancia fija', 'status': 'activa'},
+            ]),
+            200,
+          );
+        }
+
         // LO QUE QUEDA SON LAS LÍNEAS QUE EL SERVICIO YA TIENE.
         return http.Response(
           jsonEncode([
@@ -219,6 +258,7 @@ void main() {
                 condiciones: CondicionesRepositorioHttp(api),
                 puestos: PuestosRepositorioHttp(api),
                 areas: AreasRepositorioHttp(api),
+                servicios: ServiciosRepositorioHttp(api),
                 empresaId: empresa,
                 clienteId: cliente,
                 guardia: GuardiaDeSalida(),
@@ -585,6 +625,192 @@ void main() {
 
     await pulsar(tester, 'Seguir capturando');
     expect(find.text('Algo'), findsOneWidget);
+  });
+
+  // ===========================================================================
+  // PASO 2 · quién cubre cada servicio, los que se enciman y el servicio nuevo
+  // ===========================================================================
+
+  const otroContrato = '0193f0a0-0000-7000-8000-0000000000f3';
+
+  Map<String, dynamic> contratoQueCubre({String? fin}) => {
+    'id': otroContrato,
+    'clientId': cliente,
+    'code': 'CTR-000003',
+    'title': 'Vigilancia 2026',
+    'status': 'active',
+    'temporalCondition': 'in_force',
+    'signedOn': '2025-12-15',
+    'startsOn': '2026-01-01',
+    'endsOn': fin,
+    'effectiveEndDate': fin,
+    'updatedAt': '2026-01-01T00:00:00Z',
+  };
+
+  /// El paso 1 con título y fechas, y entra al 2.
+  Future<void> hastaElPaso2(WidgetTester tester, {DateTime? inicio}) async {
+    await tester.enterText(find.byType(TextField).first, 'Vigilancia 2027');
+    await tester.pumpAndSettle();
+    await fecha(tester, 'Fecha de firma', DateTime(2026, 12, 15));
+    await fecha(tester, 'Primer día de vigencia', inicio ?? DateTime(2027, 1, 1));
+    await pulsar(tester, 'Siguiente: sus servicios');
+  }
+
+  testWidgets('🔑 cada servicio dice quién lo cubre hoy, y el consecutivo se puede marcar', (
+    tester,
+  ) async {
+    await abrir(
+      tester,
+      contratosDelCliente: [contratoQueCubre(fin: '2026-12-31')],
+      serviciosPorContrato: {otroContrato: [servicioUno]},
+    );
+    await hastaElPaso2(tester);
+
+    expect(find.text('Hoy lo cubre CTR-000003, hasta el 31/dic/2026.'), findsOneWidget);
+    expect(find.text('Hoy no lo cubre ningún contrato.'), findsOneWidget);
+
+    // EMPIEZA AL DÍA SIGUIENTE: consecutivos sí.
+    await pulsar(tester, 'SRV-000014 · Deportivo');
+    expect(find.textContaining('1 servicio elegido'), findsOneWidget);
+    expect(encendido(tester, 'Siguiente: líneas y precio'), isTrue);
+  });
+
+  testWidgets('🚫 el servicio que ya está en un contrato que se encima NO se ofrece', (
+    tester,
+  ) async {
+    await abrir(
+      tester,
+      contratosDelCliente: [contratoQueCubre()],
+      serviciosPorContrato: {otroContrato: [servicioUno]},
+    );
+    await hastaElPaso2(tester);
+
+    expect(
+      find.text(
+        'No se puede con estas fechas: CTR-000003 lo cubre desde el 1/ene/2026, sin '
+        'término, y se encimarían.',
+      ),
+      findsOneWidget,
+    );
+
+    await pulsar(tester, 'SRV-000014 · Deportivo');
+    expect(find.textContaining('ningún servicio elegido'), findsOneWidget);
+
+    // EL OTRO SÍ.
+    await pulsar(tester, 'SRV-000021 · Alberca');
+    expect(find.textContaining('1 servicio elegido'), findsOneWidget);
+  });
+
+  testWidgets('🚫 si se vuelve y se mueven las fechas encima, el paso 2 no deja seguir', (
+    tester,
+  ) async {
+    await abrir(
+      tester,
+      contratosDelCliente: [contratoQueCubre(fin: '2026-12-31')],
+      serviciosPorContrato: {otroContrato: [servicioUno]},
+    );
+    await hastaElPaso2(tester);
+    await pulsar(tester, 'SRV-000014 · Deportivo');
+
+    await pulsar(tester, 'Atrás');
+    await fecha(tester, 'Primer día de vigencia', DateTime(2026, 12, 1));
+    await pulsar(tester, 'Siguiente: sus servicios');
+
+    expect(encendido(tester, 'Siguiente: líneas y precio'), isFalse);
+    expect(
+      find.textContaining(
+        '«SRV-000014 · Deportivo» ya está en CTR-000003 del 1/ene/2026 al 31/dic/2026',
+      ),
+      findsOneWidget,
+    );
+
+    // MARCADO SÍ SE PUEDE QUITAR, y entonces se sigue.
+    await pulsar(tester, 'SRV-000014 · Deportivo');
+    expect(encendido(tester, 'Siguiente: líneas y precio'), isTrue);
+  });
+
+  testWidgets('🔑 un servicio nuevo se captura aquí y viaja en la misma petición', (
+    tester,
+  ) async {
+    await abrir(tester);
+    await hastaElPaso2(tester);
+    await pulsar(tester, 'Agregar un servicio nuevo');
+
+    // SIN NOMBRE NI DOMICILIO NO SE AGREGA, y lo dice en su campo.
+    await tester.tap(find.byKey(clavesDeServicioNuevo.agregar));
+    await tester.pumpAndSettle();
+    expect(find.text('Falta el nombre del servicio.'), findsOneWidget);
+
+    await escribir(tester, clavesDeServicioNuevo.nombre, 'Alberca techada');
+
+    for (final (etiqueta, valor) in [
+      ('Calle', 'Av. de los Deportes'),
+      ('Número exterior', '418'),
+      ('Colonia', 'Ciudad Satélite'),
+      ('Municipio', 'Naucalpan'),
+      ('Ciudad', 'Naucalpan'),
+      ('Estado', 'Estado de México'),
+      ('Código postal', '53100'),
+    ]) {
+      await tester.enterText(
+        find.descendant(
+          of: find.byWidgetPredicate((w) => w is RisegTextField && w.label == etiqueta),
+          matching: find.byType(TextField),
+        ),
+        valor,
+      );
+    }
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(clavesDeServicioNuevo.agregar));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Alberca techada · se da de alta junto con el contrato'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('1 servicio elegido'), findsOneWidget);
+
+    await pulsar(tester, 'Siguiente: líneas y precio');
+    await pulsar(tester, 'Siguiente: resumen');
+
+    expect(
+      find.textContaining('Da de alta un servicio nuevo, con su domicilio: Alberca techada.'),
+      findsOneWidget,
+    );
+
+    await pulsar(tester, 'Guardar como borrador');
+
+    final servicio = (enviadas.single['services'] as List).single as Map;
+    expect(servicio.containsKey('serviceId'), isFalse);
+
+    final nuevo = servicio['new'] as Map;
+    expect(nuevo['name'], 'Alberca techada');
+    // UN SOLO TIPO ACTIVO: queda elegido sin preguntar.
+    expect(nuevo['serviceTypeId'], 'tipo-1');
+    // NACE EL PRIMER DÍA DEL CONTRATO.
+    expect(nuevo['startedOn'], '2027-01-01');
+    expect((nuevo['address'] as Map)['postalCode'], '53100');
+  });
+
+  testWidgets('cancelar el servicio nuevo con algo escrito pregunta, y no agrega nada', (
+    tester,
+  ) async {
+    await abrir(tester);
+    await hastaElPaso2(tester);
+    await pulsar(tester, 'Agregar un servicio nuevo');
+    await escribir(tester, clavesDeServicioNuevo.nombre, 'Caseta');
+    await tester.tap(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('Cancelar')),
+    );
+    await tester.pumpAndSettle();
+
+    // LO ESCRITO SE PREGUNTA ANTES DE TIRARLO.
+    expect(find.text('¿Descartar el servicio nuevo?'), findsOneWidget);
+    await pulsar(tester, 'Descartar');
+
+    expect(find.textContaining('se da de alta junto con el contrato'), findsNothing);
+    expect(find.textContaining('ningún servicio elegido'), findsOneWidget);
   });
 
   testWidgets('en una ventana angosta el paso 3 no se desborda', (tester) async {
