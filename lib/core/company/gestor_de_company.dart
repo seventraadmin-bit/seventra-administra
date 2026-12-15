@@ -396,14 +396,23 @@ class GestorDeCompany {
   /// acabo de cambiar algo, lee otra vez **ahora**» —lo usa el renombrado, y unirse a una
   /// lectura en vuelo que empezó antes del cambio devolvería el nombre viejo—. Esto es
   /// «alguien de fuera cambió algo, ponte al día si no lo estás haciendo ya».
-  Future<void> avisarDeContextoDesactualizado() {
+  ///
+  /// ## EL MENSAJE DICE LA CAUSA DE VERDAD
+  ///
+  /// [alVolverAlFrente] es la otra puerta: la pestaña volvió al frente y se pone al día
+  /// por si acaso, **sin que nadie haya rechazado nada**. Antes las dos escribían «rechazó
+  /// por permiso o por módulo», y en la ronda del 14-dic-2026 ese texto salió en la
+  /// consola al cambiar de pestaña, como si hubiera habido un error.
+  Future<void> avisarDeContextoDesactualizado({bool alVolverAlFrente = false}) {
     final enVuelo = _puestaAlDia;
     if (enVuelo != null) return enVuelo;
 
     if (companyIdActiva == null) return Future<void>.value();
 
     _logger.info(
-      'El servidor rechazó por permiso o por módulo; se vuelve a pedir el contexto.',
+      alVolverAlFrente
+          ? 'La pestaña volvió al frente; se vuelve a pedir el contexto por si cambió.'
+          : 'El servidor rechazó por permiso o por módulo; se vuelve a pedir el contexto.',
     );
 
     // UN SOLO `Future`, guardado y devuelto, que se limpia a sí mismo. Y el error se

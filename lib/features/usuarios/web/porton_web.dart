@@ -418,7 +418,7 @@ class _PortonWebState extends State<PortonWeb> {
   void _alVolverAlFrente() {
     if (widget.gestorDeCompany.estado is! CompanyActiva) return;
 
-    widget.gestorDeCompany.avisarDeContextoDesactualizado();
+    widget.gestorDeCompany.avisarDeContextoDesactualizado(alVolverAlFrente: true);
   }
 
   void _repintar() {

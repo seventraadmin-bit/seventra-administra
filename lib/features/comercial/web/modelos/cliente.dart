@@ -287,18 +287,51 @@ class IndicadoresDeCliente {
 /// que viaja y se vuelve a sumar acumula error, y un importe que se lee de dos maneras
 /// deja de ser un importe.
 class Monto {
-  const Monto({required this.moneda, required this.menores});
+  const Monto({
+    required this.moneda,
+    required this.menores,
+    this.conIvaMenores,
+    this.diarioMenores,
+    this.diarioConIvaMenores,
+  });
 
+  /// ⚠️ **LOS TRES CAMPOS NUEVOS SE LEEN CON OMISIÓN** (14-dic-2026): contra un servidor
+  /// anterior llegan ausentes, y la pantalla enseña sólo la cifra sin IVA en lugar de nada.
   factory Monto.deJson(Map<String, dynamic> json) => Monto(
     moneda: json['currency'] as String,
     menores: json['totalMinor'] as int,
+    conIvaMenores: json['withVatMinor'] as int?,
+    diarioMenores: json['dailyMinor'] as int?,
+    diarioConIvaMenores: json['dailyWithVatMinor'] as int?,
   );
 
   /// `MXN`. El contrato la exige con tres letras mayúsculas.
   final String moneda;
 
-  /// El total en centavos.
+  /// El total **sin IVA**, en centavos. Desde el 14-dic-2026 es sin IVA de verdad: a lo
+  /// que se pactó con IVA incluido el servidor se lo quita antes de sumar.
   final int menores;
+
+  /// El mismo dinero **con IVA**, o nulo si el servidor no lo trae.
+  final int? conIvaMenores;
+
+  /// **Por día**: el mes entre 30 (regla 5 de cobranza), sin y con IVA.
+  final int? diarioMenores;
+  final int? diarioConIvaMenores;
+
+  /// ¿Trae las cuatro cifras de la tabla?
+  bool get tieneDesglose =>
+      conIvaMenores != null &&
+      diarioMenores != null &&
+      diarioConIvaMenores != null;
+
+  /// `$15,862.07`, y con la moneda detrás sólo si no es MXN: la tabla del importe va en
+  /// pesos y repetir «MXN» en cada celda sólo estorba.
+  String cifra(int centavos) {
+    final texto = Monto(moneda: moneda, menores: centavos).enPantalla;
+
+    return moneda == 'MXN' ? texto.substring(0, texto.length - 4) : texto;
+  }
 
   /// Para la pantalla: `$12,345.00 MXN`.
   ///

@@ -136,6 +136,7 @@ class RisegDatoApilado extends StatelessWidget {
     required this.valor,
     this.nota,
     this.vacioDice = 'No registrado',
+    this.contenido,
     super.key,
   });
 
@@ -143,6 +144,10 @@ class RisegDatoApilado extends StatelessWidget {
   final String? valor;
   final String? nota;
   final String vacioDice;
+
+  /// **En lugar del valor**, cuando un texto no basta: la tabla del importe, con y sin IVA,
+  /// al mes y por día. Con él, [valor] no se pinta.
+  final Widget? contenido;
 
   @override
   Widget build(BuildContext context) {
@@ -161,12 +166,15 @@ class RisegDatoApilado extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        Text(
-          hay ? valor!.trim() : vacioDice,
-          style: hay
-              ? AppTypography.bodyStrong
-              : AppTypography.body.copyWith(color: colors.textDisabled),
-        ),
+        if (contenido case final c?)
+          c
+        else
+          Text(
+            hay ? valor!.trim() : vacioDice,
+            style: hay
+                ? AppTypography.bodyStrong
+                : AppTypography.body.copyWith(color: colors.textDisabled),
+          ),
         if (nota case final n?)
           Text(n, style: AppTypography.caption.copyWith(color: colors.textMuted)),
       ],
@@ -346,11 +354,21 @@ class RisegTarjeta extends StatelessWidget {
 /// Una cifra de la cabecera: lo que se mira primero.
 @immutable
 class RisegCifra {
-  const RisegCifra(this.etiqueta, this.valor, {this.nota, this.clave});
+  const RisegCifra(
+    this.etiqueta,
+    this.valor, {
+    this.nota,
+    this.clave,
+    this.contenido,
+  });
 
   final String etiqueta;
   final String? valor;
   final String? nota;
+
+  /// Lo que se pinta **en lugar de [valor]** cuando la cifra es una tabla. Ver
+  /// [RisegDatoApilado.contenido].
+  final Widget? contenido;
 
   /// La llave del widget, **para quien tenga que distinguir ESTA cifra de un texto igual
   /// en otra parte de la pantalla**. La razón social del cliente es el caso real: sale en
@@ -497,6 +515,7 @@ class RisegExpedienteHeader extends StatelessWidget {
                     etiqueta: c.etiqueta,
                     valor: c.valor,
                     nota: c.nota,
+                    contenido: c.contenido,
                   ),
               ],
             ),

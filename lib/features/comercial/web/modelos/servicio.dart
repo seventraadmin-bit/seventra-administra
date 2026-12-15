@@ -494,15 +494,25 @@ class IndicadoresDeServicio {
   /// siguiente. Decisión del dueño, 30-nov-2026.
   final bool? ivaMixto;
 
-  /// Lo que se dice **junto al importe** cuando mezcla IVA, o nulo.
+  /// Lo que se dice **junto al importe**, o nulo.
   ///
-  /// ⚠️ **Va pegado a la cifra y no en la lista de avisos de arriba, y eso es el punto:** es
-  /// lo que separa una cifra **comercial** de una **financiera**. El importe se suma **sin
-  /// impuesto**, así que en un servicio con tratamientos mezclados ese total **no es lo que
-  /// se factura** — y un aviso en otra parte de la pantalla no acompaña al número.
-  String? get notaDelImporteMensual => ivaMixto == true
-      ? 'El IVA se calcula por línea: este importe no es un subtotal.'
-      : null;
+  /// **Con el desglose** (servidor del 14-dic-2026 en adelante) es la nota de la tabla que
+  /// aprobó el dueño: al IVA incluido ya se le quitó antes de sumar, así que la cifra sin
+  /// IVA ES un subtotal y no hay nada que avisar.
+  ///
+  /// ⚠️ **Sin el desglose** —un servidor anterior— la suma todavía mezcla, y el aviso del
+  /// IVA mixto sigue **pegado a la cifra**: es lo que separa una cifra **comercial** de una
+  /// **financiera**, y un aviso en otra parte de la pantalla no acompaña al número.
+  String? get notaDelImporteMensual {
+    if (importeMensual.isNotEmpty &&
+        importeMensual.every((m) => m.tieneDesglose)) {
+      return 'Lo que este servicio cobra hoy. El día es el mes entre 30.';
+    }
+
+    return ivaMixto == true
+        ? 'El IVA se calcula por línea: este importe no es un subtotal.'
+        : null;
+  }
 
   /// **Cuántas condiciones empiezan después de hoy**, en cualquier línea, o nulo si esta
   /// respuesta no lo trae ([D-82], tercer tercio).

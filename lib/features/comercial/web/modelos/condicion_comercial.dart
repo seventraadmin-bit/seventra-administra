@@ -310,6 +310,15 @@ enum TipoDeLinea {
 
   bool get esPersonal => this == TipoDeLinea.personal;
 
+  /// `3 personas` o `3 unidades`: un concepto —material, maquinaria, radios— se cobra por
+  /// unidad, no por persona (dueño, 14-dic-2026).
+  String cantidadEnPantalla(int n) => esPersonal
+      ? '$n ${n == 1 ? 'persona' : 'personas'}'
+      : '$n ${n == 1 ? 'unidad' : 'unidades'}';
+
+  /// `persona` o `unidad`, para «precio por …».
+  String get porQue => esPersonal ? 'persona' : 'unidad';
+
   /// Ausente o desconocido se lee como [personal], que es lo que toda línea era antes de la
   /// 0066.
   static TipoDeLinea deCodigo(String? codigo) {
@@ -339,6 +348,11 @@ enum ModoDeCotizacion {
   final String nombre;
 
   bool get esPorPersona => this == ModoDeCotizacion.porPersona;
+
+  /// El nombre **según lo que se cobra**: en un concepto —material, maquinaria, radios— se
+  /// cobra por unidad y no por persona (dueño, 14-dic-2026).
+  String nombrePara(TipoDeLinea tipo) =>
+      this == porPersona && !tipo.esPersonal ? 'Por unidad × cantidad' : nombre;
 
   static ModoDeCotizacion deCodigo(String? codigo) {
     for (final m in values) {

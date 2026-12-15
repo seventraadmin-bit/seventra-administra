@@ -40,6 +40,7 @@ import 'dialogo_de_renovacion.dart';
 import 'insignia_temporal.dart';
 import 'renglones_de_renovacion.dart';
 import 'seccion_comercial.dart';
+import 'tabla_del_importe.dart';
 
 /// Dónde pinta la cabecera el par **«3 de 3»** —o las plazas solas—.
 ///
@@ -843,18 +844,21 @@ class _ExpedienteServicioWebScreenState
           ),
         if (i != null)
           RisegCifra(
-            'Importe mensual',
+            'Importe contratado',
             // ⚠️ **AUSENCIA NUNCA ES CERO.** Una lista vacía significa que no hay
             // condiciones comerciales vigentes, y «$0.00» diría que el servicio no vale
             // nada. Son dos cosas distintas y se dicen distinto.
             i.importeMensual.isEmpty
                 ? 'Sin condiciones vigentes'
                 : i.importeMensual.map((m) => m.enPantalla).join(' · '),
-            // 🚫 **EL AVISO DEL IVA MIXTO VA PEGADO A LA CIFRA, no arriba con los otros**
-            // ([D-82], segundo tercio). El importe se suma **sin impuesto**, así que en un
-            // servicio con tratamientos mezclados ese total **no es lo que se factura** —y
-            // eso es lo que separa una cifra comercial de una financiera—. Un aviso en otra
-            // parte de la pantalla no acompaña al número.
+            // LA TABLA CON Y SIN IVA, AL MES Y POR DÍA (dueño, 14-dic-2026).
+            contenido: i.importeMensual.isEmpty
+                ? null
+                : TablaDelImporte(montos: i.importeMensual),
+            // 🚫 **YA NO SE AVISA DEL IVA MIXTO** cuando llega el desglose: desde el
+            // 14-dic-2026 al IVA incluido se le quita antes de sumar, así que la cifra sin
+            // IVA ES un subtotal. Contra un servidor anterior el aviso sigue, pegado a la
+            // cifra ([D-82], segundo tercio), porque ahí la suma todavía mezcla.
             nota: i.notaDelImporteMensual,
           ),
         // LA SEGUNDA CIFRA, Y SÓLO CUANDO HAY ALGO QUE DECIR (dueño, 19-nov-2026). Antes

@@ -451,8 +451,7 @@ class _DialogoDeRenovacionState extends State<_DialogoDeRenovacion>
             helperText: r.vigente!.modo.esPorPersona
                 ? '${widget.reactivando ? 'Cobraba' : 'Hoy'} '
                       '${dineroEnPantalla(r.vigente!.precioQueSeEdita, r.vigente!.moneda)} '
-                      '× ${r.vigente!.plazas} '
-                      '${r.vigente!.plazas == 1 ? 'persona' : 'personas'}.'
+                      '× ${r.linea.tipo.cantidadEnPantalla(r.vigente!.plazas)}.'
                 : '${widget.reactivando ? 'Cobraba' : 'Hoy'} '
                       '${dineroEnPantalla(r.vigente!.precioQueSeEdita, r.vigente!.moneda)} '
                       'al mes, en total.',
@@ -471,7 +470,7 @@ class _DialogoDeRenovacionState extends State<_DialogoDeRenovacion>
             const SizedBox(height: AppSpacing.sm),
             RisegTextField(
               key: Key('renovacion-precio-${r.linea.id}'),
-              label: 'Precio nuevo por persona',
+              label: 'Precio nuevo por ${r.linea.tipo.porQue}',
               controller: _precios[r.linea.id],
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [

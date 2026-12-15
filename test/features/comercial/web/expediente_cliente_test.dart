@@ -44,6 +44,7 @@ import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_htt
 import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/modelos/cliente.dart';
 import 'package:riseg_one/features/comercial/web/presentation/expediente_cliente_web_screen.dart';
+import 'package:riseg_one/features/comercial/web/presentation/tabla_del_importe.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 
 class _Almacen implements AlmacenSesionRemota {
@@ -246,7 +247,14 @@ void main() {
               if (personalAsignado != null) 'assignedStaff': personalAsignado,
               'monthlyAmount': [
                 for (final m in importes)
-                  {'currency': m.moneda, 'totalMinor': m.menores},
+                  {
+                    'currency': m.moneda,
+                    'totalMinor': m.menores,
+                    if (m.conIvaMenores case final v?) 'withVatMinor': v,
+                    if (m.diarioMenores case final v?) 'dailyMinor': v,
+                    if (m.diarioConIvaMenores case final v?)
+                      'dailyWithVatMinor': v,
+                  },
               ],
               if (porCerrar != null) 'closingAmount': porCerrar,
             }),
@@ -874,6 +882,50 @@ void main() {
         find.text('Sin IVA, de los servicios no terminados.'),
         findsOneWidget,
       );
+    });
+
+    /// 🔑 **LA TABLA QUE APROBÓ EL DUEÑO EL 14-dic-2026**, con su ejemplo: $15,000 más IVA
+    /// y $1,000 con IVA incluido. Las cuatro cifras vienen del servidor; aquí sólo se
+    /// comprueba que cada una cae en su celda.
+    testWidgets('con desglose, el importe es la tabla con y sin IVA, al mes y por día', (
+      tester,
+    ) async {
+      await montar(
+        tester,
+        importes: const [
+          Monto(
+            moneda: 'MXN',
+            menores: 1586207,
+            conIvaMenores: 1840000,
+            diarioMenores: 52874,
+            diarioConIvaMenores: 61333,
+          ),
+        ],
+      );
+
+      expect(find.text('IMPORTE CONTRATADO'), findsOneWidget);
+      expect(find.byKey(TablaDelImporte.claveDeLaTabla), findsOneWidget);
+      for (final t in [
+        'SIN IVA',
+        'CON IVA',
+        'Al mes',
+        'Por día',
+        r'$15,862.07',
+        r'$18,400.00',
+        r'$528.74',
+        r'$613.33',
+      ]) {
+        expect(find.text(t), findsOneWidget, reason: t);
+      }
+      expect(
+        find.text(
+          'De los servicios no terminados, con los precios vigentes hoy. '
+          'El día es el mes entre 30.',
+        ),
+        findsOneWidget,
+      );
+      // LA CIFRA SUELTA DE ANTES YA NO SALE: la tabla la sustituye, no la acompaña.
+      expect(find.text(r'$15,862.07 MXN'), findsNothing);
     });
 
     testWidgets('si no se pudieron leer, se dice en vez de poner ceros', (

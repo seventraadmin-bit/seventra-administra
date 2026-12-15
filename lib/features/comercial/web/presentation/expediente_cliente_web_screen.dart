@@ -36,6 +36,7 @@ import 'seccion_de_contactos.dart';
 import 'seccion_de_contratos.dart';
 import 'seccion_de_entidades_fiscales.dart';
 import 'seccion_de_portales.dart';
+import 'tabla_del_importe.dart';
 
 /// Dónde pinta la ficha la razón social y el RFC de la **única** entidad fiscal activa.
 ///
@@ -796,13 +797,24 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
             clave: claveDelPersonalDelCliente,
           ),
           RisegCifra(
-            'Importe mensual contratado',
+            'Importe contratado',
             // VACÍO NO ES CERO: sin condiciones vigentes no hay importe, y un `$0.00`
             // diría que se contrató algo por cero pesos.
             i.importeMensual.isEmpty
                 ? 'Sin condiciones vigentes'
                 : i.importeMensual.map((m) => m.enPantalla).join(' · '),
-            nota: 'Sin IVA, de los servicios no terminados.',
+            // LA TABLA CON Y SIN IVA, AL MES Y POR DÍA (dueño, 14-dic-2026). Vacío sigue
+            // diciéndose con palabras: una tabla de ceros afirmaría un precio de cero.
+            contenido: i.importeMensual.isEmpty
+                ? null
+                : TablaDelImporte(montos: i.importeMensual),
+            // Contra un servidor anterior, sin desglose, sigue la nota de antes: hablar
+            // del día sin enseñarlo confundiría.
+            nota: i.importeMensual.isNotEmpty &&
+                    i.importeMensual.every((m) => m.tieneDesglose)
+                ? 'De los servicios no terminados, con los precios vigentes hoy. '
+                      'El día es el mes entre 30.'
+                : 'Sin IVA, de los servicios no terminados.',
           ),
           // LA SEGUNDA CIFRA SÓLO APARECE SI HAY ALGO POR CERRAR: un «Por cerrar: $0.00»
           // permanente diría que siempre se está dando algo de baja.

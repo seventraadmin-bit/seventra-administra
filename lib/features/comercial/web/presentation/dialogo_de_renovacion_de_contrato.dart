@@ -708,8 +708,7 @@ class _DialogoDeRenovacionDeContratoState
                   // pactado, «× 3 personas» sería multiplicar algo que no se multiplica.
                   helperText: r.vigente!.modo.esPorPersona
                       ? 'Hoy ${dineroEnPantalla(r.vigente!.precioQueSeEdita, r.vigente!.moneda)}'
-                            ' × ${r.vigente!.plazas} '
-                            '${r.vigente!.plazas == 1 ? 'persona' : 'personas'}.'
+                            ' × ${r.linea.tipo.cantidadEnPantalla(r.vigente!.plazas)}.'
                       : 'Hoy ${dineroEnPantalla(r.vigente!.precioQueSeEdita, r.vigente!.moneda)}'
                             ' al mes, en total.',
                   helperMaxLines: 2,
@@ -732,7 +731,7 @@ class _DialogoDeRenovacionDeContratoState
                   RisegTextField(
                     key: Key('renovacion-contrato-precio-${r.linea.id}'),
                     label: r.vigente!.modo.esPorPersona
-                        ? 'Precio nuevo por persona'
+                        ? 'Precio nuevo por ${r.linea.tipo.porQue}'
                         : 'Total mensual nuevo',
                     controller: _precios[r.linea.id],
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),

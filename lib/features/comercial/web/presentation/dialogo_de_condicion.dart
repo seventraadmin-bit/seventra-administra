@@ -874,13 +874,14 @@ class _DialogoDeCondicionState extends State<_DialogoDeCondicion>
                 label: 'Cómo se cotizó',
                 value: _modo,
                 helperText: _modo.esPorPersona
-                    ? 'El total mensual sale de multiplicar: cantidad × precio por persona.'
+                    ? 'El total mensual sale de multiplicar: cantidad × precio '
+                          'por ${_tipo.porQue}.'
                     : 'Se pactó un total mensual. La cantidad se sigue capturando —la '
                           'operación necesita saber cuántos— pero no multiplica.',
                 helperMaxLines: 3,
                 items: [
                   for (final m in ModoDeCotizacion.values)
-                    RisegSelectItem(value: m, label: m.nombre),
+                    RisegSelectItem(value: m, label: m.nombrePara(_tipo)),
                 ],
                 onChanged: (v) => setState(() {
                   _modo = v ?? ModoDeCotizacion.porPersona;

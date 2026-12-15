@@ -353,12 +353,14 @@ class _FilaDeLineaState extends State<_FilaDeLinea> {
                 label: 'Cómo se cobra',
                 value: _l.modo,
                 enabled: widget.habilitado,
-                items: const [
+                items: [
+                  // 🔑 «POR UNIDAD» EN UN CONCEPTO (dueño, 14-dic-2026): ahí se cobra
+                  // material, maquinaria o radios, y «por persona» no dice nada de eso.
                   RisegSelectItem(
                     value: ModoDeCotizacion.porPersona,
-                    label: 'Por persona',
+                    label: _l.tipo.esPersonal ? 'Por persona' : 'Por unidad',
                   ),
-                  RisegSelectItem(
+                  const RisegSelectItem(
                     value: ModoDeCotizacion.totalMensual,
                     label: 'Total mensual',
                   ),

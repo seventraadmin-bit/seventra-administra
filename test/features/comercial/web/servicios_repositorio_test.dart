@@ -39,6 +39,7 @@ import 'package:riseg_one/core/error/failure.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
+import 'package:riseg_one/features/comercial/web/modelos/condicion_comercial.dart';
 import 'package:riseg_one/features/comercial/web/modelos/servicio.dart';
 
 class _Almacen implements AlmacenSesionRemota {
@@ -647,6 +648,56 @@ void main() {
       // nadie lea un `false` como una afirmación del servidor.
       expect(con(null).ivaMixto, isNull);
       expect(con(null).notaDelImporteMensual, isNull);
+    });
+
+    test('CON DESGLOSE ya no se avisa del IVA mixto: la cifra sin IVA es un subtotal', () {
+      // 🔑 **14-dic-2026:** al IVA incluido el servidor se lo quita antes de sumar, así que
+      // aunque las líneas mezclen tratamientos, el «sin IVA» es verdad. La nota es la de la
+      // tabla que aprobó el dueño.
+      final i = IndicadoresDeServicio.deJson({
+        'monthlyAmount': [
+          {
+            'currency': 'MXN',
+            'totalMinor': 1586207,
+            'withVatMinor': 1840000,
+            'dailyMinor': 52874,
+            'dailyWithVatMinor': 61333,
+          },
+        ],
+        'seniorityMonths': 7,
+        'mixedTaxTreatment': true,
+      });
+
+      final m = i.importeMensual.single;
+      expect(m.tieneDesglose, isTrue);
+      expect(m.conIvaMenores, 1840000);
+      expect(m.diarioMenores, 52874);
+      expect(m.diarioConIvaMenores, 61333);
+      expect(m.cifra(m.menores), r'$15,862.07');
+      expect(
+        i.notaDelImporteMensual,
+        'Lo que este servicio cobra hoy. El día es el mes entre 30.',
+      );
+    });
+
+    test('«por unidad» en un concepto, «por persona» en personal', () {
+      // EL DUEÑO, 14-dic-2026: en un concepto se cobra material, maquinaria o radios.
+      expect(TipoDeLinea.personal.cantidadEnPantalla(1), '1 persona');
+      expect(TipoDeLinea.personal.cantidadEnPantalla(3), '3 personas');
+      expect(TipoDeLinea.concepto.cantidadEnPantalla(1), '1 unidad');
+      expect(TipoDeLinea.concepto.cantidadEnPantalla(4), '4 unidades');
+      expect(
+        ModoDeCotizacion.porPersona.nombrePara(TipoDeLinea.concepto),
+        'Por unidad × cantidad',
+      );
+      expect(
+        ModoDeCotizacion.porPersona.nombrePara(TipoDeLinea.personal),
+        'Por persona × cantidad',
+      );
+      expect(
+        ModoDeCotizacion.totalMensual.nombrePara(TipoDeLinea.concepto),
+        'Precio total mensual',
+      );
     });
 
     test('lo programado llega como número y DÍA DE NEGOCIO, no como instante', () {
