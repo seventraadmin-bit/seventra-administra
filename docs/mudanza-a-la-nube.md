@@ -413,7 +413,7 @@ memoria. La lista también está en **[CP-31]**, que es la condición de arranqu
 |---|---|---|
 | **1** | **C6 · Contratos** | cierra **M4**. Lleva **[CP-17]**, **[CP-23]** y la mitad contractual de **[D-83]** |
 | **2** | **M4-B** · el grupo de contratos de la campana | **necesita C6**; es **[CP-18]** — 60, 30 y 15 días y el día que vence |
-| **3** | **5D.10F · Prospectos y cotizaciones** | **termina Comercial antes de salir de Comercial.** Lleva **[CP-15]** y **[D-108]**. 🔑 **No depende de nada posterior:** le basta C1, C2 y C3 —una cotización **no se cobra** y un prospecto **no es un cliente**—, y tiene **plazo propio más temprano que el piloto**: CP-15 dice «antes de producción de Administra» |
+| ~~3~~ | ~~5D.10F · Prospectos y cotizaciones~~ | 🚫 **FUERA DEL PLAN desde el 15-dic-2026, por decisión del dueño:** queda como **propuesta para después del piloto**. Ver «Prospectos y cotizaciones salen del plan», abajo. Los demás conservan su número |
 | **4** | **E5 · Usuarios y accesos** | **[CP-26]** y **[CP-30]**. 🔑 **Es lo que se paga solo:** las rondas de C4 y C5 necesitaron un segundo usuario con permisos distintos y **hubo que crearlo por HTTP**. Toda ronda futura lo necesita |
 | **5** | **F1 → F7 · Cobranza** (5D.11) | la propuesta aprobada el 25-nov dice «después de C4, C5 y C6». ⚠️ **Y no necesita nada de M5 a M9**: trae sus propias piezas financieras —el **catálogo de cuentas bancarias** en F1 y el **Ingreso automático** en F5— |
 | **6** | **M5 · Personal: leer** | |
@@ -474,7 +474,21 @@ en Comercial**: va en **Finanzas**, donde vivirá. Comercial enseña **Clientes*
 **Servicios** y **Eventuales**. El detalle de las tres pestañas está más abajo, en los
 ajustes del 27 de octubre.
 
-#### ✅ Y DOS PESTAÑAS MÁS, con 5D.10F — decisión del dueño del 2-dic-2026
+#### 🚫 Prospectos y cotizaciones salen del plan — decisión del dueño del 15-dic-2026
+
+Vio las seis imágenes de la propuesta y no le pareció útil: *«no lo siento algo realmente
+útil… prospectos mucho menos que cotizaciones»*, y la cotización *«la siento más útil para
+venta de productos, no servicios»*. Decidió **quitarlo del plan como propuesta para después**.
+
+- **Comercial se queda con tres pestañas:** Clientes, Servicios y Eventuales.
+- **No bloquea ni el piloto ni la venta.** Reemplaza la condición de [CP-15], del 25-oct-2026.
+- **Si se retoma, hay un camino más corto:** el contrato en borrador ya lleva servicios y
+  precios sin cobrar; le bastaría un botón «Descargar propuesta en PDF», sin pestañas nuevas.
+- Las imágenes quedan en `Claude outputs/Prospectos-y-cotizaciones/`.
+
+Lo que sigue es la decisión anterior, que ésta reemplaza.
+
+#### (Reemplazada) Y dos pestañas más, con 5D.10F — decisión del dueño del 2-dic-2026
 
 **Comercial pasa de tres pestañas a cinco:** **Clientes** · **Servicios** ·
 **Prospectos** · **Cotizaciones** · **Eventuales**.
