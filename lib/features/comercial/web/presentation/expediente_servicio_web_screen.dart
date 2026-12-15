@@ -1062,6 +1062,7 @@ class _ExpedienteServicioWebScreenState
         codigo: s.codigo,
         nombre: s.nombre,
         activo: s.estado == EstatusDeServicio.activo,
+        inicio: s.inicio,
         termino: s.termino,
       ),
     ],

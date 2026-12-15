@@ -410,6 +410,7 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
             codigo: s.codigo,
             nombre: s.nombre,
             activo: s.estatus == EstatusDeServicio.activo.codigo,
+            inicio: s.inicio,
             termino: s.termino,
           ),
       ]);

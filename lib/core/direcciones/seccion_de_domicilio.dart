@@ -156,7 +156,8 @@ class DomicilioEnTexto extends StatelessWidget {
 /// El domicilio **como se escribe en un sobre**: dos renglones, y las referencias si las hay
 /// (C7-4, pantalla aprobada el 15-dic-2026). Para consultar de un vistazo dónde se opera.
 ///
-/// La ciudad sólo se dice cuando no es el mismo nombre que el municipio. **Un obligatorio
+/// La ciudad sólo se dice cuando no es el mismo nombre que el municipio, y el país sólo
+/// cuando no es México, que el servidor pone por omisión. **Un obligatorio
 /// que falte se calla aquí**: se ve al editar, que es donde se puede arreglar.
 class DomicilioEnDosRenglones extends StatelessWidget {
   const DomicilioEnDosRenglones({required this.direccion, super.key});
@@ -178,6 +179,7 @@ class DomicilioEnDosRenglones extends StatelessWidget {
     final ciudad = limpio(d.ciudad);
     final municipio = limpio(d.municipio);
     final referencias = limpio(d.referencias);
+    final pais = limpio(d.pais);
 
     final calle = [
       limpio(d.calle),
@@ -194,7 +196,7 @@ class DomicilioEnDosRenglones extends StatelessWidget {
       if (ciudad != municipio) ciudad,
       municipio,
       limpio(d.estado),
-      limpio(d.pais),
+      if (pais != 'México') pais,
     ].nonNulls.join(', ');
 
     final segundo = [

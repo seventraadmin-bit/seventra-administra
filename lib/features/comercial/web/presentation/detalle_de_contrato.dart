@@ -54,11 +54,14 @@ Future<bool> abrirDetalleDeContrato(
 ///
 /// Y lleva **`termino`** porque la misma lista contesta la pregunta de la que sale cada precio
 /// al renovar: si el término de ese servicio ya pasó, se parte de lo último que cobró.
+///
+/// Y **`inicio`** porque un contrato no cubre a un servicio antes de que el servicio exista.
 typedef ServicioDelCliente = ({
   String id,
   String codigo,
   String nombre,
   bool activo,
+  DiaDeNegocio? inicio,
   DiaDeNegocio? termino,
 });
 
@@ -501,13 +504,19 @@ class _DetalleDeContratoState extends State<DetalleDeContrato>
     );
   }
 
-  /// Desde cuándo cubre **de verdad**: el día en que se vinculó o el inicio del contrato, lo
-  /// que sea después (C7-4). Decía «cubierto desde» el día de la captura, que en un contrato
-  /// que empieza en enero es un día en que todavía no cubría nada.
+  /// Desde cuándo cubre **de verdad**: el inicio del contrato, o el del servicio si empezó
+  /// después.
+  ///
+  /// 🚫 **EL DÍA DE LA CAPTURA NO CUENTA** (dueño, 15-dic-2026: «si capturo un contrato que
+  /// comenzó en enero sí debe decir que cubre desde enero»). Reemplaza la regla del 11-dic,
+  /// que tomaba la más tardía entre el inicio y el día en que se vinculó. Sólo se usa el
+  /// vínculo si el contrato todavía no tiene fecha de inicio.
   String _desdeCuandoCubre(VinculoDeServicio v) {
-    final vinculado = DiaDeNegocio.de(v.vinculadoEn);
-    final inicio = _contrato.inicio;
-    final desde = inicio != null && inicio.diasDesde(vinculado) > 0 ? inicio : vinculado;
+    final delContrato = _contrato.inicio ?? DiaDeNegocio.de(v.vinculadoEn);
+    final delServicio = _servicio(v.servicioId)?.inicio;
+    final desde = delServicio != null && delServicio.diasDesde(delContrato) > 0
+        ? delServicio
+        : delContrato;
 
     return '${desde.diasDesde(widget.hoy) > 0 ? 'Cubrirá' : 'Cubre'} desde el '
         '${fechaDeNegocioCorta(desde)}';

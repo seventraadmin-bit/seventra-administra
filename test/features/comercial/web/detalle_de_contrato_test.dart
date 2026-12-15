@@ -103,13 +103,14 @@ void main() {
   Map<String, dynamic> unVinculo({
     required String servicioId,
     bool vigente = true,
+    String vinculadoEn = '2027-01-01T06:00:00Z',
   }) => {
     'id': 'v-$servicioId',
     'contractId': esteContrato,
     'serviceId': servicioId,
     'status': vigente ? 'vigente' : 'desvinculado',
     'isCurrent': vigente,
-    'linkedAt': '2027-01-01T06:00:00Z',
+    'linkedAt': vinculadoEn,
     'unlinkedAt': vigente ? null : '2027-06-30T06:00:00Z',
   };
 
@@ -182,6 +183,7 @@ void main() {
       codigo: 'SRV-000001',
       nombre: 'Sportium Satélite',
       activo: true,
+      inicio: const DiaDeNegocio(2019, 3, 1),
       termino: null,
     ),
     (
@@ -189,6 +191,8 @@ void main() {
       codigo: 'SRV-000002',
       nombre: 'Sportium Coapa',
       activo: true,
+      // EMPEZÓ DESPUÉS QUE EL CONTRATO, que es el 1 de enero.
+      inicio: const DiaDeNegocio(2027, 3, 15),
       termino: null,
     ),
     (
@@ -196,6 +200,7 @@ void main() {
       codigo: 'SRV-000003',
       nombre: 'Sportium Interlomas',
       activo: false,
+      inicio: null,
       termino: const DiaDeNegocio(2026, 6, 30),
     ),
   ];
@@ -472,7 +477,12 @@ void main() {
       final api = await apiQueResponde(
         responderCon(
           vinculos: [
-            unVinculo(servicioId: servicioCubierto),
+            // SE CAPTURÓ EN JUNIO un contrato que empezó en enero: dice enero.
+            unVinculo(
+              servicioId: servicioCubierto,
+              vinculadoEn: '2027-06-15T18:00:00Z',
+            ),
+            unVinculo(servicioId: servicioLibre),
             unVinculo(servicioId: servicioTerminado, vigente: false),
           ],
         ),
@@ -486,9 +496,13 @@ void main() {
       );
 
       expect(find.text('SRV-000001 · Sportium Satélite'), findsOneWidget);
-      // DESDE CUÁNDO CUBRE DE VERDAD (C7-4): lo que sea después, el vínculo o el inicio.
       expect(
         find.textContaining(RegExp(r'^Cubr(e|irá) desde el 1/ene/2027$')),
+        findsOneWidget,
+      );
+      // Y el servicio que empezó después que el contrato, desde su propio inicio.
+      expect(
+        find.textContaining(RegExp(r'^Cubr(e|irá) desde el 15/mar/2027$')),
         findsOneWidget,
       );
 
