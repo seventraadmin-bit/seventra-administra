@@ -7,6 +7,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../modelos/condicion_comercial.dart';
+import '../modelos/precio_del_cliente.dart';
 
 /// Las líneas comerciales de un servicio, sus condiciones y el sueldo de referencia, contra
 /// la API.
@@ -337,6 +338,44 @@ class CondicionesRepositorioHttp {
       json: {'endsOn': termino.enTexto, 'reason': motivo.trim()},
     ),
   );
+
+  // =========================================================================
+  // Los precios del cliente entero (C7-3)
+  // =========================================================================
+
+  /// Lo que el cliente paga hoy, línea por línea, y lo que ya tiene programado.
+  Future<Result<List<PrecioDelCliente>>> preciosDelCliente({
+    required String empresaId,
+    required String clienteId,
+  }) async => _lista(
+    await _api.get(CompanyRuta.de(empresaId, '/clients/$clienteId/prices')),
+    'los precios del cliente',
+    PrecioDelCliente.deJson,
+  );
+
+  /// Programa los precios nuevos desde [desde], **todos o ninguno**. Sólo viajan los que
+  /// cambian: la línea que no viene se queda igual. Los contratos no se tocan.
+  Future<Result<void>> aumentarPrecios({
+    required String empresaId,
+    required String clienteId,
+    required DiaDeNegocio desde,
+    required List<PrecioAumentado> precios,
+  }) async {
+    final respuesta = await _api.post(
+      CompanyRuta.de(empresaId, '/clients/$clienteId/price-increase'),
+      json: {
+        'startsOn': desde.enTexto,
+        'prices': [for (final p in precios) p.aJson()],
+      },
+    );
+
+    return respuesta.when(
+      failure: Result.failure,
+      ok: (r) => r.esExitosa
+          ? const Result.ok(null)
+          : Result.failure(ApiErrorParser.interpretar(r)),
+    );
+  }
 
   // =========================================================================
   // Sueldo de referencia

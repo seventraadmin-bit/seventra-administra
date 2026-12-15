@@ -40,6 +40,7 @@ import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/features/comercial/web/datos/clientes_repositorio_http.dart';
+import 'package:riseg_one/features/comercial/web/datos/condiciones_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/modelos/cliente.dart';
@@ -366,6 +367,8 @@ void main() {
     /// C5 · cuánta gente trabaja hoy en sus servicios ([D-92]). **Nulo no manda el
     /// campo**, que es cómo llega sin el permiso de Personal.
     int? personalAsignado,
+    /// C7-3 · si esta persona puede poner precios.
+    bool puedeTocarPrecios = false,
   }) async {
     ventanaAlta(tester);
 
@@ -432,6 +435,8 @@ void main() {
             // códigos protegidos e independientes del `manage` general. Se pasan las tres
             // juntas: lo que esta prueba mide es el CABLEADO —que la sección aparezca— y
             // las asimetrías entre los tres las mide `portales_test.dart`.
+            repositorioDeCondiciones: CondicionesRepositorioHttp(api),
+            puedeTocarPrecios: puedeTocarPrecios,
             puedeVerPortales: puedeVerPortales,
             puedeAdministrarPortales: puedeVerPortales,
             puedeRevelarContrasenas: puedeVerPortales,
@@ -798,6 +803,31 @@ void main() {
       );
 
       expect(find.text(r'$1,234,567.89 MXN'), findsOneWidget);
+    });
+
+    testWidgets('C7-3 · «Aumentar precios» sale con permiso y con algo que cobrar', (
+      tester,
+    ) async {
+      const importes = [Monto(moneda: 'MXN', menores: 100000)];
+
+      await montar(tester, importes: importes);
+      expect(find.text('Aumentar precios'), findsNothing);
+
+      await montar(tester, puedeTocarPrecios: true);
+      expect(find.text('Aumentar precios'), findsNothing);
+
+      await montar(
+        tester,
+        importes: importes,
+        puedeTocarPrecios: true,
+        responder: (p) => p.url.path.endsWith('/prices')
+            ? http.Response(jsonEncode(const []), 200)
+            : null,
+      );
+      await tester.tap(find.text('Aumentar precios'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('no hay precios que aumentar'), findsOneWidget);
     });
 
     testWidgets('dos monedas NO se suman', (tester) async {

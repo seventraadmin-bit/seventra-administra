@@ -30,6 +30,7 @@ import '../modelos/cliente.dart';
 import '../modelos/contacto.dart';
 import '../modelos/entidad_fiscal.dart';
 import '../modelos/servicio.dart';
+import 'asistente_de_aumento.dart';
 import 'aviso_de_terminar_cliente.dart';
 import 'insignia_temporal.dart';
 import 'seccion_de_contactos.dart';
@@ -815,6 +816,20 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
                 ? 'De los servicios no terminados, con los precios vigentes hoy. '
                       'El día es el mes entre 30.'
                 : 'Sin IVA, de los servicios no terminados.',
+            // C7-3 · SÓLO SI HAY PRECIOS QUE AUMENTAR Y CON QUÉ PERMISO HACERLO. Editando la
+            // ficha no se ofrece: son dos trabajos sin guardar a la vez.
+            accion: i.importeMensual.isEmpty ||
+                    !widget.puedeTocarPrecios ||
+                    widget.repositorioDeCondiciones == null ||
+                    widget.editando
+                ? null
+                : RisegButton(
+                    label: 'Aumentar precios',
+                    icon: Icons.trending_up,
+                    variant: RisegButtonVariant.secondary,
+                    size: RisegButtonSize.compact,
+                    onPressed: _guardando ? null : () => _aumentarPrecios(cliente),
+                  ),
           ),
           // LA SEGUNDA CIFRA SÓLO APARECE SI HAY ALGO POR CERRAR: un «Por cerrar: $0.00»
           // permanente diría que siempre se está dando algo de baja.
@@ -1150,6 +1165,28 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
       ok: (i) => setState(() => _indicadores = i),
       failure: (_) {},
     );
+  }
+
+  /// C7-3 · El aumento de precios de todos sus servicios, desde una misma fecha.
+  Future<void> _aumentarPrecios(Cliente cliente) async {
+    final cuantos = await abrirAsistenteDeAumento(
+      context,
+      condiciones: widget.repositorioDeCondiciones!,
+      empresaId: widget.empresaId,
+      clienteId: widget.clienteId,
+      nombreDelCliente: cliente.nombreComercial,
+      guardia: widget.guardia,
+    );
+
+    if (cuantos == null || !mounted) return;
+
+    RisegFeedback.showSuccess(
+      context,
+      cuantos == 1
+          ? 'Se guardó el precio nuevo.'
+          : 'Se guardaron los $cuantos precios nuevos.',
+    );
+    await _recargarLosIndicadores();
   }
 
   Future<void> _recargarLasEntidades() async {

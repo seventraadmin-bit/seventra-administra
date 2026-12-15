@@ -137,6 +137,7 @@ class RisegDatoApilado extends StatelessWidget {
     this.nota,
     this.vacioDice = 'No registrado',
     this.contenido,
+    this.accion,
     super.key,
   });
 
@@ -148,6 +149,10 @@ class RisegDatoApilado extends StatelessWidget {
   /// **En lugar del valor**, cuando un texto no basta: la tabla del importe, con y sin IVA,
   /// al mes y por día. Con él, [valor] no se pinta.
   final Widget? contenido;
+
+  /// Lo que se puede hacer **con este dato**, debajo de él: «Aumentar precios» bajo el
+  /// importe contratado.
+  final Widget? accion;
 
   @override
   Widget build(BuildContext context) {
@@ -177,6 +182,7 @@ class RisegDatoApilado extends StatelessWidget {
           ),
         if (nota case final n?)
           Text(n, style: AppTypography.caption.copyWith(color: colors.textMuted)),
+        if (accion case final a?) ...[const SizedBox(height: AppSpacing.xs), a],
       ],
     );
   }
@@ -360,6 +366,7 @@ class RisegCifra {
     this.nota,
     this.clave,
     this.contenido,
+    this.accion,
   });
 
   final String etiqueta;
@@ -369,6 +376,9 @@ class RisegCifra {
   /// Lo que se pinta **en lugar de [valor]** cuando la cifra es una tabla. Ver
   /// [RisegDatoApilado.contenido].
   final Widget? contenido;
+
+  /// Ver [RisegDatoApilado.accion].
+  final Widget? accion;
 
   /// La llave del widget, **para quien tenga que distinguir ESTA cifra de un texto igual
   /// en otra parte de la pantalla**. La razón social del cliente es el caso real: sale en
@@ -516,6 +526,7 @@ class RisegExpedienteHeader extends StatelessWidget {
                     valor: c.valor,
                     nota: c.nota,
                     contenido: c.contenido,
+                    accion: c.accion,
                   ),
               ],
             ),
