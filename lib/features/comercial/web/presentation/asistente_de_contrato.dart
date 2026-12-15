@@ -48,6 +48,7 @@ Future<ContratoGuardado?> abrirAsistenteDeContrato(
   required List<ServicioParaCubrir> serviciosDelCliente,
   Contrato? renuevaA,
   Set<String> cubriaElAnterior = const {},
+  Map<String, DiaDeNegocio> inicioDeLosServicios = const {},
 }) => showDialog<ContratoGuardado>(
   context: context,
   // UN CLIC FUERA NO TIRA CUATRO PASOS.
@@ -55,6 +56,7 @@ Future<ContratoGuardado?> abrirAsistenteDeContrato(
   builder: (_) => AsistenteDeContrato(
     renuevaA: renuevaA,
     cubriaElAnterior: cubriaElAnterior,
+    inicioDeLosServicios: inicioDeLosServicios,
     repositorio: repositorio,
     condiciones: condiciones,
     puestos: puestos,
@@ -92,8 +94,14 @@ class AsistenteDeContrato extends StatefulWidget {
     required this.serviciosDelCliente,
     this.renuevaA,
     this.cubriaElAnterior = const {},
+    this.inicioDeLosServicios = const {},
     super.key,
   });
+
+  /// **El primer día de cada servicio que ya existe**, por su id (hueco C de C7-1). Con
+  /// él, el paso 3 avisa **antes de guardar** si el contrato empieza antes que el servicio,
+  /// en vez de enterarse por el rechazo del servidor. Un servicio ausente no se revisa aquí.
+  final Map<String, DiaDeNegocio> inicioDeLosServicios;
 
   /// **C7-2 · El contrato que se renueva**, o nulo si es un contrato nuevo. Con él, el
   /// asistente nace con sus datos copiados —salvo las fechas—, sus servicios marcados, y
@@ -289,6 +297,7 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
         _porServicio[s.id] = CapturaDeServicio.existente(
           servicioId: s.id,
           etiqueta: '${s.codigo} · ${s.nombre}',
+          inicioDelServicio: widget.inicioDeLosServicios[s.id],
         );
       }
 
@@ -1094,6 +1103,7 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
         () => CapturaDeServicio.existente(
           servicioId: servicio.id,
           etiqueta: '${servicio.codigo} · ${servicio.nombre}',
+          inicioDelServicio: widget.inicioDeLosServicios[servicio.id],
         ),
       );
     }

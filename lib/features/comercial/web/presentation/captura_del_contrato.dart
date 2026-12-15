@@ -20,6 +20,7 @@
 library;
 
 import '../../../../core/fechas/dia_de_negocio.dart';
+import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../datos/condiciones_repositorio_http.dart';
 import '../datos/contratos_repositorio_http.dart';
 import '../modelos/condicion_comercial.dart';
@@ -266,14 +267,24 @@ class CapturaDeServicio {
   CapturaDeServicio.existente({
     required this.servicioId,
     required this.etiqueta,
+    this.inicioDelServicio,
   }) : nuevo = null;
 
   CapturaDeServicio.nuevo(NuevoServicioDelAlta this.nuevo)
     : servicioId = null,
-      etiqueta = nuevo.nombre;
+      etiqueta = nuevo.nombre,
+      inicioDelServicio = null;
 
   final String? servicioId;
   final NuevoServicioDelAlta? nuevo;
+
+  /// **El primer día del servicio que ya existe**, si se conoce (hueco C de C7-1). Nulo
+  /// en uno nuevo —su fecha está en [nuevo]— o si no se pudo leer: entonces lo revisa el
+  /// servidor al guardar, como antes.
+  final DiaDeNegocio? inicioDelServicio;
+
+  /// Desde qué día existe el servicio, sea nuevo o ya existente.
+  DiaDeNegocio? get empieza => nuevo?.inicio ?? inicioDelServicio;
 
   /// Cómo se nombra en pantalla: «SRV-000014 · Deportivo Las Lomas» o el nombre del nuevo.
   final String etiqueta;
@@ -357,11 +368,18 @@ class CapturaDelContrato {
     for (final servicio in servicios) ...servicio.loQueFalta(),
     if (inicio case final desde?)
       for (final servicio in servicios)
-        if (servicio.nuevo case final nuevo?
-            when servicio.lineas.isNotEmpty && nuevo.inicio.diasDesde(desde) > 0)
-          'El servicio «${servicio.etiqueta}» empieza después que el contrato, y sus '
-              'precios cobrarían antes de que exista: en el paso 2 quítalo y agrégalo '
-              'con otra fecha, o cambia el primer día del contrato.',
+        if (servicio.empieza case final empieza?
+            when servicio.lineas.isNotEmpty && empieza.diasDesde(desde) > 0)
+          servicio.nuevo != null
+              ? 'El servicio «${servicio.etiqueta}» empieza después que el contrato, y sus '
+                    'precios cobrarían antes de que exista: en el paso 2 quítalo y agrégalo '
+                    'con otra fecha, o cambia el primer día del contrato.'
+              // 🔑 EL QUE YA EXISTE TAMBIÉN SE DICE ANTES, con su fecha (hueco C de C7-1).
+              // Antes sólo lo decía el servidor al guardar.
+              : 'El servicio «${servicio.etiqueta}» empieza el '
+                    '${fechaDeNegocioCorta(empieza)}, después que el contrato, y sus líneas '
+                    'nuevas cobrarían antes de que exista: cambia el primer día del contrato '
+                    'en el paso 1, o quítale las líneas.',
   ];
 
   /// 🔑 **Lo que enciende «Guardar como borrador».**

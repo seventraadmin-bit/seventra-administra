@@ -135,6 +135,9 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
   Failure? _fallo;
   bool _cargando = true;
 
+  /// El primer día de cada servicio del cliente, por su id, leído con la lista.
+  final _inicioDeServicio = <String, DiaDeNegocio>{};
+
   @override
   void initState() {
     super.initState();
@@ -322,6 +325,7 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
         serviciosDelCliente: paraCubrir,
         renuevaA: renuevaA,
         cubriaElAnterior: cubre,
+        inicioDeLosServicios: Map.of(_inicioDeServicio),
       );
     } else {
       guardado = await abrirPanelDeContrato(
@@ -392,6 +396,12 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
       // cobertura se puede capturar después—, así que un fallo al leerlos no puede impedir
       // capturar el papel. Lo leído hasta ahí se conserva.
       if (leida == null) return todos;
+
+      // EL PRIMER DÍA DE CADA SERVICIO, APARTE (hueco C de C7-1): el asistente avisa
+      // antes de guardar si el contrato empieza antes que el servicio.
+      for (final s in leida.servicios) {
+        if (s.inicio case final inicio?) _inicioDeServicio[s.id] = inicio;
+      }
 
       todos.addAll([
         for (final s in leida.servicios)

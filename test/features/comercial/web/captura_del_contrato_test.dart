@@ -426,4 +426,40 @@ void main() {
       ..add(nuevo(const DiaDeNegocio(2027, 1, 1))..lineas.addAll(tarde.lineas));
     expect(captura.faltaEnLasLineas(), isEmpty);
   });
+
+  test('🔑 uno que YA EXISTE y empieza después que el contrato se dice antes de guardar', () {
+    // Cierra el hueco C del cierre de C7-1: antes sólo lo decía el servidor al guardar.
+    CapturaDeServicio existente(DiaDeNegocio? inicio) => CapturaDeServicio.existente(
+      servicioId: 's1',
+      etiqueta: 'SRV-000014 · Deportivo',
+      inicioDelServicio: inicio,
+    )..lineas.add(
+        CapturaDeLinea(nombre: 'Radios', tipo: TipoDeLinea.concepto)
+          ..cantidad = 1
+          ..precioMenores = 100,
+      );
+
+    final captura = CapturaDelContrato(hoy: hoy)
+      ..titulo = 'Vigilancia'
+      ..inicio = const DiaDeNegocio(2027, 1, 1);
+
+    captura.servicios.add(existente(const DiaDeNegocio(2027, 2, 1)));
+    expect(
+      captura.faltaEnLasLineas().single,
+      contains('«SRV-000014 · Deportivo» empieza el 1/feb/2027, después que el contrato'),
+    );
+    expect(captura.puedeGuardar, isFalse);
+
+    // EL MISMO DÍA, ANTES, O SIN SABERLO: no se dice (sin fecha, lo revisa el servidor).
+    for (final inicio in [
+      const DiaDeNegocio(2027, 1, 1),
+      const DiaDeNegocio(2026, 5, 1),
+      null,
+    ]) {
+      captura.servicios
+        ..clear()
+        ..add(existente(inicio));
+      expect(captura.faltaEnLasLineas(), isEmpty);
+    }
+  });
 }
