@@ -374,6 +374,9 @@ class _DialogoDeReasignarState extends State<_DialogoDeReasignar>
           tono: RisegStatusTone.warning,
           destacado: faltan.length == 1
               ? 'Falta «${faltan.single.nombre}».'
+              // Con más de tres, la lista repetía entera la de arriba.
+              : faltan.length > 3
+              ? 'Faltan ${faltan.length} permisos por entregar.'
               : 'Faltan ${faltan.map((p) => '«${p.nombre}»').join(', ')}.',
           mensaje: faltan.length == 1
               ? 'Si te vas sin entregarlo, nadie más lo tendría. Márcalo para continuar.'
