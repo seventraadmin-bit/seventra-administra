@@ -40,6 +40,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:riseg_one/features/comercial/web/modelos/cliente.dart';
 import 'package:riseg_one/features/comercial/web/modelos/condicion_comercial.dart';
 import 'package:riseg_one/features/comercial/web/modelos/contrato.dart';
+import 'package:riseg_one/features/comercial/web/modelos/contrato_por_atender.dart';
 import 'package:riseg_one/features/comercial/web/modelos/servicio.dart';
 import 'package:riseg_one/features/personal/web/modelos/empleado_elegible.dart';
 
@@ -345,6 +346,23 @@ void main() {
               'La de un servicio es «inforce» y la de un contrato «in_force».',
         );
         expect(c.codigo, isNotEmpty);
+      }
+    });
+
+    test('los contratos POR ATENDER, con su motivo', () {
+      final json = instantanea('contratos-por-atender.json');
+      if (json == null) return;
+
+      final lista = [
+        for (final c in json as List)
+          ContratoPorAtender.deJson(c as Map<String, dynamic>),
+      ];
+
+      expect(lista, isNotEmpty);
+
+      for (final c in lista) {
+        expect(c.motivo, isNotNull, reason: 'Motivo desconocido: «${c.motivoCrudo}».');
+        expect(c.cliente, isNotEmpty);
       }
     });
 
