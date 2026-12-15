@@ -389,6 +389,19 @@ void main() {
     return (ApiClientAutenticado(cliente: desnudo, gestor: gestor), pedidas);
   }
 
+  /// Abre el detalle de la primera línea a la vista, si hay alguna (C7-4): la tabla dice lo
+  /// que cobra, y el horario, lo programado y el historial viven en su detalle.
+  Future<void> desplegar(WidgetTester tester) async {
+    final lineas = find.byWidgetPredicate(
+      (w) => '${w.key}'.contains('detalle_de_linea_'),
+    );
+
+    if (lineas.evaluate().isEmpty) return;
+
+    await tester.tap(lineas.first);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> montar(
     WidgetTester tester, {
     required ApiClientAutenticado api,
@@ -419,6 +432,7 @@ void main() {
     );
 
     await tester.pumpAndSettle();
+    await desplegar(tester);
   }
 
   /// El campo de texto que lleva esa llave.
@@ -495,14 +509,20 @@ void main() {
       // ⚠️ Y SIGUE DICIENDO QUE VA SIN IVA. El servidor suma así en los indicadores, y una
       // pantalla que lo sumara con impuesto daría dos cifras para la misma pregunta.
       expect(find.textContaining('Tarifa mensual, sin IVA'), findsOneWidget);
-      expect(find.textContaining('Más IVA'), findsOneWidget);
+      // LA FILA DE LA TABLA DICE LO MISMO, en columnas: plazas, precio, IVA, al mes y hasta
+      // cuándo (C7-4).
+      expect(find.text('Guardia · 24 × 24 · por persona'), findsOneWidget);
+      expect(find.text(r'$15,000.00'), findsOneWidget);
+      expect(find.text('Más IVA'), findsOneWidget);
+      expect(find.text(r'$45,000.00'), findsOneWidget);
+      expect(find.text('Sin fecha de término'), findsOneWidget);
     });
 
     testWidgets('el turno y el horario se leen con su duración', (tester) async {
       final (api, _) = await cliente(condiciones: [vigente]);
       await montar(tester, api: api);
 
-      expect(find.textContaining('Guardia · 24 × 24'), findsOneWidget);
+      expect(find.text('Guardia · 24 × 24'), findsOneWidget);
       expect(find.text('Lunes 08:00 → 20:00 (12 h)'), findsOneWidget);
     });
 
@@ -672,7 +692,7 @@ void main() {
 
       // ⚠️ **Y LA MODALIDAD SIGUE SALIENDO**, que es la mitad que prueba que no se apagó
       // la tarjeta entera: su catálogo sí es de Comercial.
-      expect(find.textContaining('24 × 24'), findsOneWidget);
+      expect(find.text('24 × 24 · por persona'), findsOneWidget);
     });
 
     testWidgets('[D-103] y un puesto que de verdad no está sigue diciendo «no encontrado»', (
@@ -974,7 +994,6 @@ void main() {
         await tester.tap(find.text('Retiradas (1)'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Retirada'), findsOneWidget);
         expect(
           find.textContaining('Retirada · cobra hasta el'),
           findsOneWidget,
@@ -2673,7 +2692,7 @@ void main() {
       );
 
       expect(
-        find.textContaining('usa «Programar el término»'),
+        find.textContaining('usa «Terminar o programar su término»'),
         findsOneWidget,
       );
 

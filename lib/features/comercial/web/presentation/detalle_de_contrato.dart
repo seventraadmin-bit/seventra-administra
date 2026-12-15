@@ -501,6 +501,18 @@ class _DetalleDeContratoState extends State<DetalleDeContrato>
     );
   }
 
+  /// Desde cuándo cubre **de verdad**: el día en que se vinculó o el inicio del contrato, lo
+  /// que sea después (C7-4). Decía «cubierto desde» el día de la captura, que en un contrato
+  /// que empieza en enero es un día en que todavía no cubría nada.
+  String _desdeCuandoCubre(VinculoDeServicio v) {
+    final vinculado = DiaDeNegocio.de(v.vinculadoEn);
+    final inicio = _contrato.inicio;
+    final desde = inicio != null && inicio.diasDesde(vinculado) > 0 ? inicio : vinculado;
+
+    return '${desde.diasDesde(widget.hoy) > 0 ? 'Cubrirá' : 'Cubre'} desde el '
+        '${fechaDeNegocioCorta(desde)}';
+  }
+
   Widget _filaDeVinculo(VinculoDeServicio v, {required bool cerrado}) {
     final colors = context.colors;
     final servicio = _servicio(v.servicioId);
@@ -525,8 +537,7 @@ class _DetalleDeContratoState extends State<DetalleDeContrato>
                   cerrado
                       ? 'Desvinculado'
                             '${v.desvinculadoEn == null ? '' : ' el ${fechaDeNegocioCorta(DiaDeNegocio.de(v.desvinculadoEn!))}'}'
-                      : 'Cubierto desde el '
-                            '${fechaDeNegocioCorta(DiaDeNegocio.de(v.vinculadoEn))}',
+                      : _desdeCuandoCubre(v),
                   style: AppTypography.caption.copyWith(color: colors.textMuted),
                 ),
               ],

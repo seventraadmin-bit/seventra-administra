@@ -483,6 +483,7 @@ class LineaComercial {
     required this.actualizadoEn,
     this.personalAsignado,
     this.esperaContrato = false,
+    this.vigente,
   });
 
   factory LineaComercial.deJson(Map<String, dynamic> json) => LineaComercial(
@@ -499,9 +500,20 @@ class LineaComercial {
     // nadie en esa línea.
     personalAsignado: json['assignedStaff'] as int?,
     esperaContrato: json['awaitingContract'] as bool? ?? false,
+    vigente: json['currentTerm'] == null
+        ? null
+        : CondicionComercial.deJson(json['currentTerm'] as Map<String, dynamic>),
   );
 
   final String id;
+
+  /// **Su condición vigente hoy**, que sólo trae el listado de líneas de un servicio (C7-4).
+  ///
+  /// Es lo que deja pintar «Puestos contratados» con **una** petición en vez de una por
+  /// línea. ⚠️ Nula significa dos cosas —no cobra hoy, o esta respuesta no lo dice—, así que
+  /// la pantalla nunca afirma «no cobra» a partir de ella.
+  final CondicionComercial? vigente;
+
   final String servicioId;
   final String nombre;
 

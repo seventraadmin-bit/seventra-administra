@@ -1367,8 +1367,8 @@ class _PortonWebState extends State<PortonWeb> {
                 clientes: widget.repositorioDeClientes,
                 sucursales: widget.repositorioDeSucursales,
                 empleados: widget.repositorioDeEmpleados,
-                // SÓLO PARA EL AVISO DE OPERAR SIN CONTRATO VIGENTE: la ficha del servicio
-                // no administra contratos, que se capturan desde el cliente.
+                // PARA ENSEÑAR SU CONTRATO Y AVISAR SI OPERA SIN UNO VIGENTE: la ficha del
+                // servicio no administra contratos, que se capturan desde el cliente.
                 contratos: widget.repositorioDeContratos,
                 empresaId: contexto.companyId,
                 servicioId: idDeDentro,

@@ -31,6 +31,7 @@ import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../modelos/contrato.dart';
 import '../modelos/servicio.dart';
+import 'caja_de_aviso.dart' show TonoDeAviso;
 
 /// Un aviso de la ficha: **qué se dice, y con qué llave se encuentra**.
 ///
@@ -38,13 +39,41 @@ import '../modelos/servicio.dart';
 /// depender de su redacción, y para que el día que un texto se afine la prueba siga
 /// midiendo lo mismo.
 class AvisoDeLaFicha {
-  const AvisoDeLaFicha({required this.clave, required this.mensaje});
+  const AvisoDeLaFicha({
+    required this.clave,
+    required this.mensaje,
+    this.tono = TonoDeAviso.cuidado,
+  });
 
   /// `sin_condicion_que_cobre`, `vencido_con_personal` o `condiciones_programadas`.
   final String clave;
 
   final String mensaje;
+
+  /// Ámbar si pide una decisión; azul si sólo informa.
+  final TonoDeAviso tono;
 }
+
+/// Cuántos avisos se ven de entrada; el resto queda detrás de «Ver todo» (C7-4, pantallas
+/// aprobadas el 15-dic-2026).
+const avisosALaVista = 2;
+
+/// **El orden de los avisos es fijo y va por consecuencia** (C7-4): primero lo que impide
+/// operar bien, luego lo que cuesta dinero, luego el papel y al final lo interno. Con sólo
+/// dos a la vista, el orden decide qué se lee.
+const _ordenPorConsecuencia = [
+  // Impide operar.
+  claveVencidoConPersonal,
+  // Cuesta dinero.
+  claveSinCondicionQueCobre,
+  claveMasGenteQuePlazas,
+  claveFaltanPlazas,
+  // Falta el papel.
+  claveSinContratoVigente,
+  // Interno.
+  claveSinTurnoConGente,
+  claveCondicionesProgramadas,
+];
 
 /// La llave del aviso de un servicio activo que **no cobra nada**.
 const claveSinCondicionQueCobre = 'sin_condicion_que_cobre';
@@ -330,6 +359,7 @@ List<AvisoDeLaFicha> avisosDeLaFichaDelServicio({
     avisos.add(
       AvisoDeLaFicha(
         clave: claveCondicionesProgramadas,
+        tono: TonoDeAviso.info,
         mensaje: cuando == null
             ? '$cuantas en este servicio.'
             : '$cuantas en este servicio; la próxima entra el '
@@ -417,5 +447,73 @@ List<AvisoDeLaFicha> avisosDeLaFichaDelServicio({
     }
   }
 
-  return avisos;
+  return avisos..sort(
+    (a, b) => _ordenPorConsecuencia
+        .indexOf(a.clave)
+        .compareTo(_ordenPorConsecuencia.indexOf(b.clave)),
+  );
+}
+
+/// **El contrato que la ficha enseña**: el vigente; si no hay, el que viene; si tampoco, el
+/// último que hubo. Nulo si este servicio nunca tuvo uno (un borrador todavía no cuenta).
+Contrato? contratoDeLaFicha(List<Contrato> contratos) {
+  Contrato? mejor(
+    Set<CondicionTemporalDeContrato> cuales,
+    DiaDeNegocio? Function(Contrato) fecha, {
+    required bool laMasLejana,
+  }) {
+    Contrato? elegido;
+
+    for (final c in contratos) {
+      if (!cuales.contains(c.condicionTemporal)) continue;
+
+      final suya = fecha(c);
+      final ganadora = elegido == null ? null : fecha(elegido);
+
+      if (elegido == null ||
+          (suya != null &&
+              (ganadora == null ||
+                  (laMasLejana
+                      ? suya.diasDesde(ganadora) > 0
+                      : suya.diasDesde(ganadora) < 0)))) {
+        elegido = c;
+      }
+    }
+
+    return elegido;
+  }
+
+  return mejor(
+        {CondicionTemporalDeContrato.vigente},
+        (c) => c.inicio,
+        laMasLejana: true,
+      ) ??
+      mejor(
+        {CondicionTemporalDeContrato.proxima},
+        (c) => c.inicio,
+        laMasLejana: false,
+      ) ??
+      mejor(
+        {CondicionTemporalDeContrato.vencida, CondicionTemporalDeContrato.terminada},
+        (c) => c.finEfectivo,
+        laMasLejana: true,
+      );
+}
+
+/// Cómo va ese contrato: «vigente hasta el 31/dic/2027», «venció el 30/nov/2026»…
+String comoVaElContrato(Contrato c) {
+  final fin = c.finEfectivo == null ? null : fechaDeNegocioCorta(c.finEfectivo!);
+  final inicio = c.inicio == null ? null : fechaDeNegocioCorta(c.inicio!);
+
+  return switch (c.condicionTemporal) {
+    CondicionTemporalDeContrato.vigente =>
+      fin == null ? 'vigente, sin fecha de término' : 'vigente hasta el $fin',
+    CondicionTemporalDeContrato.proxima =>
+      inicio == null ? 'todavía no empieza' : 'empieza el $inicio',
+    CondicionTemporalDeContrato.vencida => fin == null ? 'vencido' : 'venció el $fin',
+    CondicionTemporalDeContrato.terminada =>
+      fin == null ? 'terminado' : 'terminó el $fin',
+    CondicionTemporalDeContrato.borrador => 'en borrador',
+    null => 'sin vigencia conocida',
+  };
 }

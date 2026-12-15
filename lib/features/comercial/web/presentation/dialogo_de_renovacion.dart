@@ -253,7 +253,7 @@ class _DialogoDeRenovacionState extends State<_DialogoDeRenovacion>
       return 'No se puede renovar mientras alguna línea tenga una condición programada: '
           'una renovación vuelve a poner el precio de TODAS las líneas que cobran, y una '
           'línea no puede tener dos precios futuros a la vez.\n\n'
-          'Cancela la programada en la pestaña Comercial y vuelve aquí: '
+          'Cancela la programada en «Contrato y precios» y vuelve aquí: '
           '${_estorban.map((r) => r.linea.nombre).join(' · ')}.';
     }
 
@@ -265,7 +265,7 @@ class _DialogoDeRenovacionState extends State<_DialogoDeRenovacion>
           'cada línea en el periodo nuevo, y para eso hace falta el permiso de precios.\n\n'
           'El periodo nuevo NO hereda los precios: si nadie los pone, '
           '${widget.nombreDelServicio} quedaría operando sin nada que cobrar.\n\n'
-          '${widget.reactivando ? 'Pídelo a quien administre precios.' : 'Si sólo quieres mover la fecha, usa «Programar el término». Para renovar de verdad, pídelo a quien administre precios.'}';
+          '${widget.reactivando ? 'Pídelo a quien administre precios.' : 'Si sólo quieres mover la fecha, usa «Terminar o programar su término». Para renovar de verdad, pídelo a quien administre precios.'}';
     }
 
     return null;

@@ -214,9 +214,14 @@ void main() {
       //
       // **Uno: los precios nuevos de un cliente** —la fecha y un precio por línea de todos
       // sus servicios—. Lo que se pierde al salir sin guardar es la negociación entera.
+      //
+      // ## 25 → 26, el 15 de diciembre de 2026 (C7-4 · el término del servicio)
+      //
+      // **Uno: el cuadro de terminar o programar el término** —hoy o un día, y el motivo—.
+      // Reemplaza a dos caminos que vivían en el estatus y en un cuadro de fecha suelto.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(25),
+        lessThanOrEqualTo(26),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

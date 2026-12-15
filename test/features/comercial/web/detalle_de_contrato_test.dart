@@ -486,7 +486,11 @@ void main() {
       );
 
       expect(find.text('SRV-000001 · Sportium Satélite'), findsOneWidget);
-      expect(find.text('Cubierto desde el 1/ene/2027'), findsOneWidget);
+      // DESDE CUÁNDO CUBRE DE VERDAD (C7-4): lo que sea después, el vínculo o el inicio.
+      expect(
+        find.textContaining(RegExp(r'^Cubr(e|irá) desde el 1/ene/2027$')),
+        findsOneWidget,
+      );
 
       // LA HISTORIA SE CONSERVA: saber qué cubrió un contrato y hasta cuándo es justo lo que
       // se le pregunta después.

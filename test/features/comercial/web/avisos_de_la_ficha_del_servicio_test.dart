@@ -31,6 +31,8 @@ import 'package:riseg_one/features/comercial/web/modelos/cliente.dart';
 import 'package:riseg_one/features/comercial/web/modelos/contrato.dart';
 import 'package:riseg_one/features/comercial/web/modelos/servicio.dart';
 import 'package:riseg_one/features/comercial/web/presentation/avisos_de_la_ficha_del_servicio.dart';
+import 'package:riseg_one/features/comercial/web/presentation/caja_de_aviso.dart'
+    show TonoDeAviso;
 
 void main() {
   /// Unos indicadores a medida. **Por omisión no cobra nada y no se sabe de su gente**,
@@ -732,6 +734,68 @@ void main() {
         'Hay 2 condiciones programadas en este servicio; la próxima entra el '
         '5/ene/2027.',
       );
+    });
+
+    test('C7-4 · el contrato que enseña la ficha: vigente, si no próximo, si no el último', () {
+      final vencido = contrato(
+        condicion: CondicionTemporalDeContrato.vencida,
+        finEfectivo: const DiaDeNegocio(2026, 11, 30),
+      );
+      final terminado = contrato(
+        condicion: CondicionTemporalDeContrato.terminada,
+        finEfectivo: const DiaDeNegocio(2025, 6, 30),
+      );
+      final proximo = contrato(
+        condicion: CondicionTemporalDeContrato.proxima,
+        inicio: const DiaDeNegocio(2027, 1, 1),
+      );
+      final vigente = contrato(
+        condicion: CondicionTemporalDeContrato.vigente,
+        finEfectivo: const DiaDeNegocio(2027, 12, 31),
+      );
+      final borrador = contrato(condicion: CondicionTemporalDeContrato.borrador);
+
+      expect(contratoDeLaFicha([vencido, proximo, vigente]), same(vigente));
+      expect(contratoDeLaFicha([vencido, proximo]), same(proximo));
+      expect(contratoDeLaFicha([terminado, vencido]), same(vencido));
+      // Un borrador no cubre nada: se calla.
+      expect(contratoDeLaFicha([borrador]), isNull);
+
+      expect(comoVaElContrato(vigente), 'vigente hasta el 31/dic/2027');
+      expect(comoVaElContrato(proximo), 'empieza el 1/ene/2027');
+      expect(comoVaElContrato(vencido), 'venció el 30/nov/2026');
+    });
+
+    test('C7-4 · el orden es por consecuencia, y lo programado sólo informa', () {
+      final avisos = deUnServicio(
+        i: indicadores(
+          mensual: const [Monto(moneda: 'MXN', menores: 1770000)],
+          personal: 4,
+          plazas: 3,
+          turnos: const [],
+          programadas: 1,
+          proxima: const DiaDeNegocio(2027, 1, 1),
+        ),
+        contratos: (
+          algunoVigente: false,
+          huboAlgunoEnVigor: true,
+          sinContratoDesde: const DiaDeNegocio(2026, 12, 1),
+        ),
+      );
+
+      // Con sólo dos a la vista, el orden decide qué se lee: primero dinero, luego papel.
+      expect(clavesDe(avisos), [
+        claveMasGenteQuePlazas,
+        claveSinContratoVigente,
+        claveSinTurnoConGente,
+        claveCondicionesProgramadas,
+      ]);
+      expect([for (final a in avisos) a.tono], [
+        TonoDeAviso.cuidado,
+        TonoDeAviso.cuidado,
+        TonoDeAviso.cuidado,
+        TonoDeAviso.info,
+      ]);
     });
 
     test('una concuerda en singular, en las DOS palabras', () {

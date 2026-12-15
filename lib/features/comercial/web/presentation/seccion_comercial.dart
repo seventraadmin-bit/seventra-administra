@@ -14,6 +14,7 @@ import '../../../organizacion/web/modelos/puesto.dart';
 import '../../../organizacion/web/presentation/dialogo_de_puesto_rapido.dart';
 import '../datos/condiciones_repositorio_http.dart';
 import '../modelos/condicion_comercial.dart';
+import 'asistente_de_aumento.dart';
 import 'caja_de_aviso.dart';
 import 'dialogo_de_condicion.dart';
 import 'seccion_de_sueldo_de_referencia.dart';
@@ -45,9 +46,9 @@ import 'seccion_de_sueldo_de_referencia.dart';
 /// que deje de cobrar. Suenan igual y son opuestas en lo que importa, así que el menú las
 /// separa y cada una explica su efecto antes de hacerlo.
 ///
-/// ## 🚫 EL AUMENTO DE TARIFAS ES MANUAL, LÍNEA POR LÍNEA
+/// ## El aumento de tarifas se hace POR CLIENTE, desde «Cambiar precios» (C7-3 y C7-4)
 ///
-/// No hay subida masiva y **esta pantalla no sugiere ninguna fecha**. Cada cliente sube
+/// Abre el aumento del cliente, y **nada sugiere una fecha ni un porcentaje**. Cada cliente sube
 /// distinto según su negociación; que RISEG las suba en enero es **una costumbre de RISEG**,
 /// no una regla del producto, y un botón que la impusiera convertiría la costumbre en ley
 /// para todas las empresas.
@@ -65,12 +66,19 @@ class SeccionComercial extends StatefulWidget {
     required this.guardia,
     this.terminoDelServicio,
     this.alCambiarLoQueCobra,
+    this.clienteId,
+    this.nombreDelCliente,
     super.key,
   });
 
   final CondicionesRepositorioHttp repositorio;
   final String empresaId;
   final String servicioId;
+
+  /// El cliente dueño del servicio, para «Cambiar precios» (C7-4), que abre el aumento de
+  /// **todos** sus servicios. Sin ellos el botón no sale.
+  final String? clienteId;
+  final String? nombreDelCliente;
 
   /// El repositorio de **puestos**, para el selector de la condición.
   ///
@@ -141,6 +149,10 @@ class _SeccionComercialState extends State<SeccionComercial> {
   final Map<String, List<CondicionComercial>> _condiciones = {};
 
   final Set<String> _abiertas = {};
+
+  /// Las líneas con su detalle a la vista. La tabla dice lo que cobran; el detalle, el
+  /// horario, lo programado y el historial.
+  final Set<String> _desplegadas = {};
 
   /// ¿Está desplegada la sección «Retiradas (N)»? **Cerrada por omisión**, decisión del dueño
   /// del 19-nov-2026: están ahí y se sabe cuántas son, pero no compiten con las vivas.
@@ -292,24 +304,49 @@ class _SeccionComercialState extends State<SeccionComercial> {
     final activas = [for (final l in lineas) if (l.estaActiva) l];
     final retiradas = [for (final l in lineas) if (!l.estaActiva) l];
 
+    final puedeCambiarPrecios =
+        widget.puedeTocarPrecios &&
+        widget.clienteId != null &&
+        widget.nombreDelCliente != null &&
+        activas.isNotEmpty;
+
+    return RisegTarjeta(
+      titulo: 'Líneas y precios',
+      nota: puedeCambiarPrecios
+          ? 'Para cambiar precios se usa «Aumentar precios» del cliente, con todos sus '
+                'servicios juntos.'
+          : null,
+      alDerecha: Wrap(
+        spacing: AppSpacing.xs,
+        children: [
+          if (widget.puedeAdministrar)
+            RisegButton(
+              label: 'Nueva línea',
+              icon: Icons.add,
+              variant: RisegButtonVariant.secondary,
+              size: RisegButtonSize.compact,
+              onPressed: _guardando ? null : _nuevaLinea,
+            ),
+          if (puedeCambiarPrecios)
+            RisegButton(
+              label: 'Cambiar precios',
+              size: RisegButtonSize.compact,
+              onPressed: _guardando ? null : _cambiarPrecios,
+            ),
+        ],
+      ),
+      hijo: _contenido(lineas, activas, retiradas),
+    );
+  }
+
+  Widget _contenido(
+    List<LineaComercial> lineas,
+    List<LineaComercial> activas,
+    List<LineaComercial> retiradas,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        RisegSectionHeader(
-          title: 'Configuración comercial',
-          description: lineas.isEmpty
-              ? null
-              : 'Lo que este servicio cobra hoy, línea por línea.',
-          primaryAction: widget.puedeAdministrar
-              ? RisegButton(
-                  label: 'Nueva línea',
-                  icon: Icons.add,
-                  size: RisegButtonSize.compact,
-                  onPressed: _guardando ? null : _nuevaLinea,
-                )
-              : null,
-        ),
-        const SizedBox(height: AppSpacing.md),
         if (lineas.isEmpty)
           RisegEmptyState(
             icon: Icons.receipt_long_outlined,
@@ -323,11 +360,18 @@ class _SeccionComercialState extends State<SeccionComercial> {
                 : null,
           )
         else ...[
-          for (final linea in activas) ...[
-            _tarjeta(linea),
-            const SizedBox(height: AppSpacing.md),
+          if (activas.isNotEmpty) const _CabezaDeLaTabla(),
+          for (final linea in activas) _tarjeta(linea),
+          if (widget.puedeAdministrar || widget.puedeTocarPrecios) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'En los tres puntos de cada línea siguen las demás opciones: corregir, '
+              'cancelar lo programado, renombrar y dar de baja.',
+              style: AppTypography.caption.copyWith(color: context.colors.textMuted),
+            ),
           ],
           if (retiradas.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
             TextButton.icon(
               onPressed: () =>
                   setState(() => _retiradasAbiertas = !_retiradasAbiertas),
@@ -337,22 +381,49 @@ class _SeccionComercialState extends State<SeccionComercial> {
               label: Text('Retiradas (${retiradas.length})'),
             ),
             if (_retiradasAbiertas)
-              for (final linea in retiradas) ...[
-                const SizedBox(height: AppSpacing.sm),
-                _tarjeta(linea),
-              ],
+              for (final linea in retiradas) _tarjeta(linea),
           ],
         ],
       ],
     );
   }
 
-  /// La tarjeta de una línea, igual para las activas y para las retiradas.
+  /// «Cambiar precios» (C7-4): el aumento del cliente, con todos sus servicios juntos.
+  Future<void> _cambiarPrecios() async {
+    final cuantos = await abrirAsistenteDeAumento(
+      context,
+      condiciones: widget.repositorio,
+      empresaId: widget.empresaId,
+      clienteId: widget.clienteId!,
+      nombreDelCliente: widget.nombreDelCliente!,
+      guardia: widget.guardia,
+    );
+
+    if (cuantos == null || !mounted) return;
+
+    RisegFeedback.showSuccess(
+      context,
+      cuantos == 1
+          ? 'Se guardó el precio nuevo.'
+          : 'Se guardaron los $cuantos precios nuevos.',
+    );
+
+    widget.alCambiarLoQueCobra?.call();
+    await _cargar();
+  }
+
+  /// El renglón de una línea, igual para las activas y para las retiradas.
   ///
   /// Se saca a un método para que plegar las retiradas no duplique sus trece argumentos: dos
   /// copias de esta lista divergirían la primera vez que alguien añada un permiso.
-  Widget _tarjeta(LineaComercial linea) => _TarjetaDeLinea(
+  Widget _tarjeta(LineaComercial linea) => _RenglonDeLinea(
     linea: linea,
+    desplegada: _desplegadas.contains(linea.id),
+    alDesplegar: () => setState(() {
+      _desplegadas.contains(linea.id)
+          ? _desplegadas.remove(linea.id)
+          : _desplegadas.add(linea.id);
+    }),
     condiciones: _condiciones[linea.id],
     modalidades: _modalidades,
     puestos: _puestos,
@@ -1090,10 +1161,97 @@ class _Rechazo implements Exception {
   final Failure fallo;
 }
 
-/// Una línea con su condición vigente, su programada y su menú.
-class _TarjetaDeLinea extends StatelessWidget {
-  const _TarjetaDeLinea({
+/// Las siete columnas de «Líneas y precios»: la cabeza y los renglones pasan por aquí, así que
+/// no se pueden desalinear.
+class _Columnas extends StatelessWidget {
+  const _Columnas({
     required this.linea,
+    required this.plazas,
+    required this.precio,
+    required this.iva,
+    required this.alMes,
+    required this.cobra,
+    required this.menu,
+  });
+
+  final Widget linea;
+  final Widget plazas;
+  final Widget precio;
+  final Widget iva;
+  final Widget alMes;
+  final Widget cobra;
+  final Widget menu;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget celda(int flex, Widget hijo, {bool derecha = false}) => Expanded(
+      flex: flex,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+        child: Align(
+          alignment: derecha ? Alignment.centerRight : Alignment.centerLeft,
+          // UNA CIFRA NUNCA SE PARTE EN DOS RENGLONES: en una ventana angosta se encoge.
+          // «$15,00» arriba y «0.00» abajo se lee como otro precio.
+          child: derecha ? FittedBox(fit: BoxFit.scaleDown, child: hijo) : hijo,
+        ),
+      ),
+    );
+
+    return Row(
+      children: [
+        celda(7, linea),
+        celda(2, plazas, derecha: true),
+        celda(3, precio, derecha: true),
+        celda(3, iva),
+        celda(3, alMes, derecha: true),
+        celda(5, cobra),
+        // EL ANCHO DEL «⋮» ES FIJO: un renglón sin opciones no mueve las columnas.
+        SizedBox(width: 48, child: menu),
+      ],
+    );
+  }
+}
+
+class _CabezaDeLaTabla extends StatelessWidget {
+  const _CabezaDeLaTabla();
+
+  @override
+  Widget build(BuildContext context) {
+    final estilo = AppTypography.caption.copyWith(color: context.colors.textMuted);
+
+    return Container(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.colors.borderSubtle)),
+      ),
+      child: _Columnas(
+        linea: Text('LÍNEA', style: estilo),
+        plazas: Text('PLAZAS', style: estilo),
+        precio: Text('PRECIO', style: estilo),
+        iva: Text('IVA', style: estilo),
+        alMes: Text('AL MES', style: estilo),
+        cobra: Text('COBRA', style: estilo),
+        menu: const SizedBox.shrink(),
+      ),
+    );
+  }
+}
+
+/// `$15,000.00`, y con su moneda sólo cuando no son pesos: en la tabla, repetir «MXN» en cada
+/// celda no dice nada.
+String _cifra(int menores, String moneda) {
+  final texto = _precio(menores, moneda);
+
+  return moneda == 'MXN' ? texto.substring(0, texto.length - 4) : texto;
+}
+
+/// Una línea en la tabla, con su menú, y **su detalle al pulsarla**: el horario, lo
+/// programado y el historial.
+class _RenglonDeLinea extends StatelessWidget {
+  const _RenglonDeLinea({
+    required this.linea,
+    required this.desplegada,
+    required this.alDesplegar,
     required this.condiciones,
     required this.modalidades,
     required this.puestos,
@@ -1108,6 +1266,8 @@ class _TarjetaDeLinea extends StatelessWidget {
   });
 
   final LineaComercial linea;
+  final bool desplegada;
+  final VoidCallback alDesplegar;
 
   /// Nulo mientras no se ha leído el historial; vacío cuando la línea no cobra nada.
   /// **Son dos cosas distintas** y la tarjeta las dice distinto.
@@ -1160,6 +1320,83 @@ class _TarjetaDeLinea extends StatelessWidget {
     return 'Retirada · ya no cobra';
   }
 
+  /// `Guardia · 12×12 · por persona`. Un catálogo que no se pudo leer **se calla aquí**: el
+  /// detalle dice por qué.
+  String? _resumen(CondicionComercial? c) {
+    if (c == null) return null;
+
+    final puesto = puestos.filas.where((p) => p.id == c.puestoId).firstOrNull?.nombre;
+    final turno = modalidades.filas
+        .where((m) => m.id == c.modalidadId)
+        .firstOrNull
+        ?.nombre;
+
+    return [
+      if (puesto != null) puesto,
+      if (turno != null) turno,
+      c.modo.esPorPersona ? 'por ${c.tipo.porQue}' : 'total mensual',
+    ].join(' · ');
+  }
+
+  /// El nombre con su resumen. **Pulsarlo abre y cierra el detalle.**
+  Widget _nombreYResumen(BuildContext context, CondicionComercial? deHoy) => InkWell(
+    key: Key('detalle_de_linea_${linea.id}'),
+    onTap: alDesplegar,
+    child: Row(
+      children: [
+        Icon(
+          desplegada ? Icons.expand_less : Icons.expand_more,
+          size: 18,
+          color: context.colors.textMuted,
+          semanticLabel: desplegada ? 'Ocultar el detalle' : 'Ver el detalle',
+        ),
+        const SizedBox(width: AppSpacing.xs),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(linea.nombre, style: AppTypography.bodyStrong),
+              if (_resumen(deHoy) case final r?)
+                Text(
+                  r,
+                  style: AppTypography.caption.copyWith(
+                    color: context.colors.textMuted,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// Hasta cuándo cobra, **y si ya tiene un cambio programado**: un precio que va a cambiar no
+  /// puede quedarse escondido en el detalle.
+  Widget _hastaCuandoCobra(
+    BuildContext context,
+    CondicionComercial? deHoy,
+    CondicionComercial? programada,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        linea.esperaContrato
+            ? 'Al activar su contrato'
+            : deHoy == null
+            // SIN HISTORIAL LEÍDO NO SE AFIRMA QUE NO COBRA.
+            ? (condiciones == null ? '—' : 'Hoy no cobra')
+            : deHoy.termino == null
+            ? 'Sin fecha de término'
+            : 'Hasta el ${_dia(deHoy.termino)}',
+      ),
+      if (programada != null)
+        Text(
+          'Cambia el ${_dia(programada.inicio)}',
+          style: AppTypography.caption.copyWith(color: context.colors.textMuted),
+        ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final vigente = _con(TemporalidadDeCondicion.vigente);
@@ -1169,17 +1406,52 @@ class _TarjetaDeLinea extends StatelessWidget {
         if (c.estado == TemporalidadDeCondicion.historica) c,
     ];
 
-    return RisegCard(
+    // MIENTRAS NO LLEGA SU HISTORIAL, la vigente que ya trajo el listado.
+    final deHoy = condiciones == null ? linea.vigente : vigente;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.colors.borderSubtle)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _Columnas(
+            linea: _nombreYResumen(context, deHoy),
+            plazas: Text(deHoy == null ? '—' : '${deHoy.plazas}'),
+            precio: Text(switch (deHoy?.precioUnitarioMenores) {
+              final p? => _cifra(p, deHoy!.moneda),
+              null => '—',
+            }),
+            iva: Text(
+              deHoy == null ? '—' : deHoy.tratamientoDeIva?.nombre ?? deHoy.iva,
+            ),
+            alMes: Text(
+              deHoy == null ? '—' : _cifra(deHoy.importeMenores, deHoy.moneda),
+              style: AppTypography.bodyStrong,
+            ),
+            cobra: _hastaCuandoCobra(context, deHoy, programada),
+            menu: _Menu(
+              linea: linea,
+              tieneVigente: vigente != null,
+              vigenteTieneTermino: vigente?.termino != null,
+              tieneProgramada: programada != null,
+              esLaUnica: (condiciones?.length ?? 0) == 1,
+              puedeAdministrar: puedeAdministrar,
+              puedeTocarPrecios: puedeTocarPrecios,
+              puedeVerSueldos: puedeVerSueldos,
+              ocupado: ocupado,
+              alActuar: alActuar,
+            ),
+          ),
           Row(
             children: [
+              const SizedBox(width: AppSpacing.xs),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(linea.nombre, style: AppTypography.bodyStrong),
                     // LA X DE ESTA LÍNEA, CONTRA LAS PLAZAS DE SU CONDICIÓN VIGENTE (C5,
                     // fila 4). 🔑 **Es lo que hace visible el número del AVISO DE CUPO**: el
                     // servidor ya lo contaba, pero sólo **al escribir** una condición, así
@@ -1195,15 +1467,17 @@ class _TarjetaDeLinea extends StatelessWidget {
                       plazas: vigente?.plazas,
                       esDePersonal: linea.tipo.esPersonal,
                     ) case final cobertura?) ...[
-                      const SizedBox(height: AppSpacing.xxs),
-                      // LA CIFRA SE QUEDA NEUTRA, SIEMPRE. Antes se teñía de ámbar cuando
-                      // el cupo estaba rebasado: `caption` coloreado, o sea **texto chico
-                      // de color**, que es otra manera de no verse ([D-104]).
-                      Text(
-                        'Asignados: ${cobertura.texto}',
-                        key: Key('cobertura_de_linea_${linea.id}'),
-                        style: AppTypography.caption,
-                      ),
+                      // LA CIFRA SE QUEDA NEUTRA, SIEMPRE, y va en el detalle. Antes se teñía
+                      // de ámbar cuando el cupo estaba rebasado: `caption` coloreado, o sea
+                      // **texto chico de color**, que es otra manera de no verse ([D-104]).
+                      if (desplegada) ...[
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          'Asignados: ${cobertura.texto}',
+                          key: Key('cobertura_de_linea_${linea.id}'),
+                          style: AppTypography.caption,
+                        ),
+                      ],
                       // Y LO QUE SIGNIFICA ALGO VA EN LA CAJA, la misma de la ficha.
                       //
                       // 🚫 **Y CON EL MISMO TEXTO QUE LA FICHA, sin «No se movió a
@@ -1250,37 +1524,19 @@ class _TarjetaDeLinea extends StatelessWidget {
                   ],
                 ),
               ),
-              if (!linea.estaActiva)
-                const Padding(
-                  padding: EdgeInsets.only(right: AppSpacing.sm),
-                  child: RisegStatusBadge(
-                    label: 'Retirada',
-                    tone: RisegStatusTone.neutral,
-                  ),
-                ),
-              _Menu(
-                linea: linea,
-                tieneVigente: vigente != null,
-                vigenteTieneTermino: vigente?.termino != null,
-                tieneProgramada: programada != null,
-                esLaUnica: (condiciones?.length ?? 0) == 1,
-                puedeAdministrar: puedeAdministrar,
-                puedeTocarPrecios: puedeTocarPrecios,
-                puedeVerSueldos: puedeVerSueldos,
-                ocupado: ocupado,
-                alActuar: alActuar,
-              ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          if (condiciones == null)
-            const Text('Leyendo sus condiciones…', style: AppTypography.caption)
-          else if (condiciones!.isEmpty)
+          // UNA LÍNEA SIN CONDICIÓN LO DICE SIN TENER QUE ABRIRLA: no cobra nada.
+          if (condiciones != null && condiciones!.isEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
             _SinCondiciones(
               puedeTocarPrecios: puedeTocarPrecios && linea.estaActiva,
               alPonerPrecio: () => alActuar(_AccionDeLinea.primeraCondicion),
-            )
-          else ...[
+            ),
+          ] else if (desplegada && condiciones == null)
+            const Text('Leyendo sus condiciones…', style: AppTypography.caption)
+          else if (desplegada) ...[
+            const SizedBox(height: AppSpacing.sm),
             if (vigente != null)
               // 🚫 **LA VIGENTE DICE HASTA CUÁNDO COBRA CUANDO TIENE FECHA** (dueño,
               // 25-nov-2026, en la prueba de cierre de C3). Antes decía siempre «Cobra hoy»,

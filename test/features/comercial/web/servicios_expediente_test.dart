@@ -379,7 +379,7 @@ void main() {
     return pedidas;
   }
 
-  /// Abre una pestaña del expediente: **General · Domicilio · Vínculos**.
+  /// Abre una pestaña: **Operación · Contrato y precios · Datos generales** (C7-4).
   ///
   /// ⚠️ **ES NUEVO CON EL ESTILO B, elegido por el dueño el 11 de noviembre de 2026**, y
   /// cambia cómo se escribe una prueba de esta pantalla: antes todo estaba apilado en una
@@ -445,9 +445,8 @@ void main() {
       expect(find.text('Sportium Satélite'), findsOneWidget);
       expect(find.text('Activo'), findsOneWidget);
 
-      // El folio sale dos veces a propósito: bajo el título, que es donde se busca, y
-      // como dato de la pestaña General, que es donde se copia.
-      expect(find.text('SRV-000001'), findsNWidgets(2));
+      // El folio y su cliente van bajo el título; solo, para copiarlo, en «Datos generales».
+      expect(find.text('SRV-000001 · Sportium'), findsOneWidget);
 
       // LA CONDICIÓN TEMPORAL VIAJA COMO `inforce` —sin guion bajo, por decisión del
       // dueño— y la pantalla es el ÚNICO sitio donde se traduce.
@@ -713,7 +712,7 @@ void main() {
       );
 
       // LOS VÍNCULOS VIVEN EN SU PESTAÑA: sin abrirla no hay nada montado que mirar.
-      await tester.tap(find.text('Vínculos'));
+      await tester.tap(find.text('Datos generales'));
       await tester.pumpAndSettle();
 
       expect(
@@ -731,7 +730,7 @@ void main() {
       // que seguir saliendo.
       await montar(tester, capacidades: soloLeer);
 
-      await tester.tap(find.text('Vínculos'));
+      await tester.tap(find.text('Datos generales'));
       await tester.pumpAndSettle();
 
       expect(find.text('La empresa todavía no tiene sucursales.'), findsOneWidget);
@@ -1169,8 +1168,8 @@ void main() {
       expect(find.text('Sin condiciones vigentes'), findsOneWidget);
       expect(lecturasDeIndicadores, 1);
 
-      // Se abre la pestaña Comercial, que es quien avisa hacia arriba cuando guarda.
-      await tester.tap(find.text('Comercial'));
+      // Se abre «Contrato y precios», que es quien avisa hacia arriba cuando guarda.
+      await tester.tap(find.text('Contrato y precios'));
       await tester.pumpAndSettle();
 
       // ⚠️ **SE DISPARA EL AVISO, no el diálogo entero:** que guardar una condición llame a
@@ -1192,11 +1191,11 @@ void main() {
     });
 
     testWidgets('la pestaña MARCADA es la que se está viendo', (tester) async {
-      // 🚫 **LO DESTAPÓ UNA CAPTURA DEL ESTILO B.** El contenido cambiaba a Vínculos y el
-      // subrayado se quedaba en «General»: quien mira la pantalla no sabe dónde está, y
-      // es peor que no tener pestañas — parecen rotas.
+      // 🚫 **LO DESTAPÓ UNA CAPTURA DEL ESTILO B.** El contenido cambiaba y el subrayado se
+      // quedaba en la primera: quien mira la pantalla no sabe dónde está, y es peor que no
+      // tener pestañas — parecen rotas.
       await montar(tester);
-      await abrirPestana(tester, 'Vínculos');
+      await abrirPestana(tester, 'Datos generales');
 
       final barra = tester.widget<TabBar>(find.byType(TabBar));
 
@@ -1225,7 +1224,8 @@ void main() {
 
       expect(find.text('Terminado'), findsOneWidget);
       expect(find.text('Vigente'), findsNothing);
-      expect(find.text('Terminó el 31/dic/2026'), findsOneWidget);
+      // En su insignia y en la tarjeta «Término», con las mismas palabras.
+      expect(find.text('Terminó el 31/dic/2026'), findsNWidgets(2));
     });
 
     testWidgets('un terminado SIN fecha de término no enseña insignia temporal', (
@@ -1285,7 +1285,7 @@ void main() {
 
       // EL SUPERVISOR VIVE EN «VÍNCULOS» desde el estilo B, así que hay que abrirla: lo
       // que no está en la pestaña puesta no está en el árbol.
-      await abrirPestana(tester, 'Vínculos');
+      await abrirPestana(tester, 'Operación');
 
       expect(find.text('Sin supervisor asignado'), findsOneWidget);
     });
@@ -1327,15 +1327,15 @@ void main() {
       // aviso del servidor, que contesta el primero que falta y para.
       final pedidas = await montar(tester, editando: true);
 
-      await abrirPestana(tester, 'Domicilio');
+      await abrirPestana(tester, 'Operación');
       await escribir(tester, 'Estado', '');
       await escribir(tester, 'Código postal', '');
       await tester.pumpAndSettle();
 
-      // SE VUELVE A «GENERAL» A PROPÓSITO, para medir la pieza que el estilo B obligó a
-      // añadir: guardar desde otra pestaña tiene que **abrir la del error**, o el aviso
-      // se pintaría donde nadie está mirando y «Guardar» parecería no hacer nada.
-      await abrirPestana(tester, 'General');
+      // SE VUELVE A «DATOS GENERALES» A PROPÓSITO, para medir la pieza que el estilo B
+      // obligó a añadir: guardar desde otra pestaña tiene que **abrir la del error**, o el
+      // aviso se pintaría donde nadie está mirando y «Guardar» parecería no hacer nada.
+      await abrirPestana(tester, 'Datos generales');
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
 
@@ -1397,7 +1397,7 @@ void main() {
       );
 
       await escribir(tester, 'Nombre del servicio', 'Otro nombre');
-      await abrirPestana(tester, 'Domicilio');
+      await abrirPestana(tester, 'Operación');
       await escribir(tester, 'Colonia', 'Otra colonia');
       await tester.pumpAndSettle();
 
@@ -1455,7 +1455,7 @@ void main() {
 
     testWidgets('se ve con su nombre y su número', (tester) async {
       await montar(tester, servicioActual: conSupervisor);
-      await abrirPestana(tester, 'Vínculos');
+      await abrirPestana(tester, 'Operación');
 
       // EL NOMBRE Y EL NÚMERO EN UNA LÍNEA, con `·`: son un solo dato —quién es— y en
       // dos renglones el número parecía otro campo.
@@ -1473,7 +1473,7 @@ void main() {
         servicioActual: conSupervisor,
         puedeElegirSupervisor: false,
       );
-      await abrirPestana(tester, 'Vínculos');
+      await abrirPestana(tester, 'Operación');
 
       expect(
         find.text('Juan Pérez García · empleado 1024'),
@@ -1510,7 +1510,7 @@ void main() {
             : null,
       );
 
-      await abrirPestana(tester, 'Vínculos');
+      await abrirPestana(tester, 'Operación');
 
       expect(find.text('Baja'), findsOneWidget);
       expect(find.textContaining('ya no está activa'), findsOneWidget);
@@ -1556,7 +1556,7 @@ void main() {
         },
       );
 
-      await abrirPestana(tester, 'Vínculos');
+      await abrirPestana(tester, 'Operación');
 
       // ⚠️ **AQUÍ `find.text('Asignar')` YA ES ÚNICO**, y antes no lo era: las tres filas
       // de asignaciones estrenan botón sólo cuando hay de dónde elegir, y en esta ficha
@@ -1621,14 +1621,20 @@ void main() {
       expect(find.text('Reactivar'), findsOneWidget);
     });
 
-    testWidgets('en un ACTIVO se ofrecen suspender y terminar', (tester) async {
+    testWidgets('en un ACTIVO se ofrece suspender; terminar tiene su propia puerta', (
+      tester,
+    ) async {
       await montar(tester);
 
       await tester.tap(find.text('Cambiar estatus'));
       await tester.pumpAndSettle();
 
       expect(find.text('Suspendido'), findsOneWidget);
-      expect(find.text('Terminado'), findsOneWidget);
+
+      // C7-4: terminar y programar el término son un solo cuadro, en Operación. Aquí se dice
+      // dónde está.
+      expect(find.text('Terminado'), findsNothing);
+      expect(find.textContaining('Para terminarlo, usa'), findsOneWidget);
 
       // EL ACTUAL NO SE OFRECE: cambiarlo a lo que ya es no es un cambio.
       //
@@ -1650,8 +1656,135 @@ void main() {
       await montar(tester);
 
       expect(find.text('Sin fecha de término'), findsOneWidget);
-      expect(find.text('Programar'), findsOneWidget);
-      expect(find.text('Retirar'), findsNothing);
+      expect(find.text('Terminar o programar su término'), findsOneWidget);
+      expect(find.text('Renovar / extender'), findsNothing);
+    });
+
+    testWidgets('«Ya terminó» pide motivo y fecha, y manda el cambio de estatus', (
+      tester,
+    ) async {
+      final pedidas = await montar(
+        tester,
+        responder: (p) => p.metodo == 'POST' && p.url.path.endsWith('/status')
+            ? http.Response(
+                jsonEncode(
+                  ficha(
+                    estatus: 'terminated',
+                    condicion: 'expired',
+                    termino: '2026-11-10',
+                  ),
+                ),
+                200,
+              )
+            : null,
+      );
+
+      await tester.tap(find.text('Terminar o programar su término'));
+      await tester.pumpAndSettle();
+
+      // NADA VIENE ELEGIDO: guardar así sólo pide que se elija.
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Elige una de las dos.'), findsOneWidget);
+
+      await tester.tap(find.text('Ya terminó'));
+      await tester.pumpAndSettle();
+
+      final campo = tester.widget<RisegDateField>(find.byType(RisegDateField));
+
+      expect(campo.value, isNull);
+      expect(campo.lastDate, hoy.comoFechaLocal);
+
+      campo.onChanged(DateTime(2026, 11, 10));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+
+      // SIN MOTIVO NO VIAJA.
+      expect(find.textContaining('Falta el motivo'), findsOneWidget);
+      expect(pedidas.where((p) => p.metodo == 'POST'), isEmpty);
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('termino-del-servicio-motivo')),
+          matching: find.byType(TextField),
+        ),
+        'El cliente canceló',
+      );
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+
+      final enviada = pedidas.singleWhere((p) => p.metodo == 'POST');
+
+      expect(jsonDecode(enviada.cuerpo), {
+        'status': 'terminated',
+        'reason': 'El cliente canceló',
+        'endedOn': '2026-11-10',
+      });
+      expect(find.text('El servicio quedó terminado.'), findsOneWidget);
+      expect(avisosReleidos, 1);
+    });
+
+    testWidgets('«Va a terminar»: el rechazo se lee DENTRO del cuadro y no se cierra', (
+      tester,
+    ) async {
+      final pedidas = await montar(
+        tester,
+        responder: (p) => p.metodo == 'POST' && p.url.path.endsWith('/schedule-end')
+            ? http.Response.bytes(
+                utf8.encode(
+                  jsonEncode({
+                    'code': 'vida_del_servicio_incompatible',
+                    'message':
+                        'No se guardó: hay una línea que cobra después del 30/jun/2027.\n\n'
+                        'Guardias intramuros\n'
+                        '• La condición vigente cobra hasta el 31/dic/2027.\n\n'
+                        'Cierra o cancela esas condiciones y vuelve a intentarlo.',
+                  }),
+                ),
+                409,
+                headers: const {'content-type': 'application/json; charset=utf-8'},
+              )
+            : null,
+      );
+
+      await tester.tap(find.text('Terminar o programar su término'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Va a terminar'));
+      await tester.pumpAndSettle();
+
+      final campo = tester.widget<RisegDateField>(find.byType(RisegDateField));
+
+      expect(campo.firstDate, hoy.comoFechaLocal);
+      campo.onChanged(DateTime(2027, 6, 30));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+
+      expect(
+        jsonDecode(pedidas.singleWhere((p) => p.metodo == 'POST').cuerpo),
+        {'endedOn': '2027-06-30'},
+      );
+
+      // CADA LÍNEA EN SU RENGLÓN, y el cuadro sigue abierto con la fecha puesta.
+      final rechazo = find.byKey(const Key('termino-del-servicio-rechazo'));
+
+      for (final renglon in [
+        'No se guardó: hay una línea que cobra después del 30/jun/2027.',
+        'Guardias intramuros',
+        '• La condición vigente cobra hasta el 31/dic/2027.',
+      ]) {
+        expect(
+          find.descendant(of: rechazo, matching: find.text(renglon)),
+          findsOneWidget,
+        );
+      }
+
+      expect(
+        tester.widget<RisegDateField>(find.byType(RisegDateField)).value,
+        DateTime(2027, 6, 30),
+      );
+      expect(avisosReleidos, 0);
     });
 
     testWidgets('«Renovar / extender» quita la fecha con un DELETE', (
@@ -2142,14 +2275,14 @@ void main() {
       // ⚠️ **UNA SOLA REGLA, LA MISMA QUE EL SERVIDOR.** `POST …/renew` exige `manage` Y
       // `pricing.manage` porque reprograma el precio de cada línea, así que ofrecer
       // «Renovar» sin el segundo sería ofrecer un 403. Lo que sí se puede es mover la
-      // fecha, y eso es «Programar».
+      // fecha, y eso es «Terminar o programar su término».
       await montar(
         tester,
         servicioActual: ficha(termino: '2027-03-31'),
       );
 
       expect(find.text('Renovar / extender'), findsNothing);
-      expect(find.text('Programar'), findsOneWidget);
+      expect(find.text('Terminar o programar su término'), findsOneWidget);
 
       // Y SE DICE POR QUÉ, en lugar de esconder el botón sin explicación.
       expect(
@@ -2170,7 +2303,9 @@ void main() {
         servicioActual: ficha(termino: '2027-03-31'),
       );
 
-      await tester.tap(find.text('Programar'));
+      await tester.tap(find.text('Terminar o programar su término'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Va a terminar'));
       await tester.pumpAndSettle();
 
       final campo = tester.widget<RisegDateField>(find.byType(RisegDateField));
@@ -2178,7 +2313,7 @@ void main() {
       expect(campo.lastDate, DateTime(2027, 3, 31));
 
       expect(
-        find.textContaining('no más allá del término que ya tiene'),
+        find.textContaining('No más allá del 31/mar/2027'),
         findsOneWidget,
       );
     });
@@ -2196,9 +2331,211 @@ void main() {
         ),
       );
 
-      expect(find.text('Programar'), findsNothing);
-      expect(find.text('Retirar'), findsNothing);
+      expect(find.text('Terminar o programar su término'), findsNothing);
+      expect(find.text('Renovar / extender'), findsNothing);
       expect(find.textContaining('reactívalo'), findsOneWidget);
+    });
+  });
+
+  // =========================================================================
+  // C7-4 · LA FICHA ENFOCADA EN LA OPERACIÓN
+  // =========================================================================
+  group('C7-4 · la ficha enfocada en la operación', () {
+    const modalidad = '0193f0a0-0000-7000-8000-0000000000d1';
+
+    http.Response? conUnaLinea(_Pedida p) {
+      if (p.url.path.endsWith('/shift-modalities')) {
+        return http.Response(
+          jsonEncode([
+            {
+              'id': modalidad,
+              'code': '12X12',
+              'name': '12x12',
+              'description': null,
+              'requiresPeriod': true,
+              'scheduleStyle': 'hora_de_cambio',
+              'shiftMinutes': 720,
+              'status': 'activa',
+            },
+          ]),
+          200,
+        );
+      }
+
+      if (p.metodo == 'GET' && p.url.path.endsWith('/commercial-lines')) {
+        return http.Response(
+          jsonEncode([
+            {
+              'id': '0193f0bb-0000-7000-8000-0000000000e1',
+              'serviceId': servicio,
+              'name': 'Guardia de día',
+              'kind': 'personal',
+              'status': 'active',
+              'updatedAt': '2026-01-10T18:00:00Z',
+              'currentTerm': {
+                'id': '0193f0bb-0000-7000-8000-0000000000f1',
+                'commercialLineId': '0193f0bb-0000-7000-8000-0000000000e1',
+                'temporality': 'current',
+                'startsOn': '2026-01-01',
+                'endsOn': null,
+                'kind': 'personal',
+                'shiftModalityId': modalidad,
+                'shiftPeriod': 'diurno',
+                'shiftChangeMinute': 420,
+                'headcount': 2,
+                'pricingMode': 'por_persona',
+                'unitPriceMinor': 1500000,
+                'monthlyAmountMinor': 3000000,
+                'currency': 'MXN',
+                'taxTreatment': 'mas_iva',
+                'version': 0,
+                'schedules': const <Object?>[],
+                'updatedAt': '2026-01-10T18:00:00Z',
+              },
+            },
+          ]),
+          200,
+        );
+      }
+
+      return null;
+    }
+
+    testWidgets('abre en Operación con los puestos contratados, y sin dinero', (
+      tester,
+    ) async {
+      final pedidas = await montar(tester, responder: conUnaLinea);
+
+      // La dirección en dos renglones; la ciudad se calla si se llama igual que el municipio.
+      expect(
+        find.text('Circuito Centro Comercial 40, Col. Ciudad Satélite'),
+        findsOneWidget,
+      );
+      expect(find.text('Naucalpan, Estado de México · C.P. 53100'), findsOneWidget);
+
+      expect(find.text('Guardia de día'), findsOneWidget);
+      expect(find.text('12x12 · Diurno'), findsOneWidget);
+      expect(find.text('07:00 a 19:00'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('puestos-contratados')),
+          matching: find.textContaining(r'$'),
+        ),
+        findsNothing,
+      );
+
+      // 🚫 NI UNA PETICIÓN POR LÍNEA al abrir (decisión del dueño del 30-nov-2026).
+      expect(pedidas.where((p) => p.url.path.contains('/terms')), isEmpty);
+    });
+
+    testWidgets('sin poder leer las líneas lo dice, y no afirma que no haya puestos', (
+      tester,
+    ) async {
+      await montar(
+        tester,
+        responder: (p) => p.url.path.endsWith('/commercial-lines')
+            ? http.Response('{}', 500)
+            : null,
+      );
+
+      expect(find.textContaining('No se pudieron leer los puestos'), findsOneWidget);
+      expect(find.text('Hoy no tiene puestos contratados.'), findsNothing);
+    });
+
+    testWidgets('más de dos avisos: se ven dos y el resto a un clic', (tester) async {
+      await montar(
+        tester,
+        responder: (p) {
+          if (p.url.path.endsWith('/indicators')) {
+            return http.Response(
+              jsonEncode({
+                ...indicadores,
+                'assignedStaff': 4,
+                'contractedStaff': 3,
+                'shiftModalities': const <String>[],
+                'scheduledTerms': 1,
+                'nextScheduledOn': '2027-01-01',
+              }),
+              200,
+            );
+          }
+
+          return null;
+        },
+      );
+
+      final avisos = find.byWidgetPredicate(
+        (w) => '${w.key}'.contains('aviso_de_la_ficha_'),
+      );
+
+      expect(avisos, findsNWidgets(2));
+      expect(
+        find.byKey(const Key('aviso_de_la_ficha_mas_gente_que_plazas')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Ver todo (1 aviso más)'));
+      await tester.pumpAndSettle();
+      expect(avisos, findsNWidgets(3));
+
+      await tester.tap(find.text('Ver menos'));
+      await tester.pumpAndSettle();
+      expect(avisos, findsNWidgets(2));
+    });
+
+    testWidgets('«Contrato y precios» dice su contrato y hasta cuándo, y lo abre', (
+      tester,
+    ) async {
+      await montar(
+        tester,
+        puedeTocarPrecios: true,
+        responder: (p) => p.url.path.endsWith('/contracts')
+            ? http.Response(
+                jsonEncode([
+                  {
+                    'id': '0193f0a0-0000-7000-8000-00000000c101',
+                    'clientId': sportium,
+                    'code': 'CTR-000012',
+                    'title': 'Contrato 2026',
+                    'status': 'active',
+                    'temporalCondition': 'in_force',
+                    'startsOn': '2026-01-01',
+                    'endsOn': '2027-12-31',
+                    'effectiveEndDate': '2027-12-31',
+                    'updatedAt': '2026-01-01T00:00:00Z',
+                  },
+                ]),
+                200,
+              )
+            : conUnaLinea(p),
+      );
+      await abrirPestana(tester, 'Contrato y precios');
+
+      expect(
+        find.text(
+          'Contrato: CTR-000012 · vigente hasta el 31/dic/2027',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Se renueva desde el contrato, no desde aquí.'), findsOneWidget);
+      expect(find.text('Cambiar precios'), findsOneWidget);
+
+      await tester.tap(find.text('Ver contrato'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Contrato 2026'), findsWidgets);
+    });
+
+    testWidgets('sin contrato lo dice, y sin permiso de precios no ofrece cambiarlos', (
+      tester,
+    ) async {
+      await montar(tester, responder: conUnaLinea);
+      await abrirPestana(tester, 'Contrato y precios');
+
+      expect(find.text('Este servicio no tiene contrato.'), findsOneWidget);
+      expect(find.text('Ver contrato'), findsNothing);
+      expect(find.text('Cambiar precios'), findsNothing);
     });
   });
 
@@ -2305,7 +2642,7 @@ void main() {
       // Un selector vacío parece un error del producto y no la consecuencia de que el
       // cliente todavía no tenga contactos.
       await montar(tester);
-      await abrirPestana(tester, 'Vínculos');
+      await abrirPestana(tester, 'Datos generales');
 
       expect(
         find.text('Este cliente todavía no tiene contactos.'),
@@ -2350,7 +2687,7 @@ void main() {
         },
       );
 
-      await abrirPestana(tester, 'Vínculos');
+      await abrirPestana(tester, 'Datos generales');
 
       // LA ETIQUETA YA NO VA EN VERSALES: el estilo B pinta el dato como lista de
       // definición —etiqueta a la izquierda, valor a la derecha— y la etiqueta se escribe

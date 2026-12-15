@@ -263,6 +263,10 @@ void main() {
             'La fila de la línea tiene que traer cuánta gente trabaja hoy en ella: '
             'es el mismo número que el aviso de cupo, y sin él la tarjeta no lo dice.',
       );
+
+      // C7-4 · SU CONDICIÓN VIGENTE, que es de donde sale «Puestos contratados».
+      expect(linea.vigente, isNotNull);
+      expect(linea.vigente!.plazas, isPositive);
     });
 
     test('el supervisor de un servicio', () {

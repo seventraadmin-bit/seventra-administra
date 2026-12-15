@@ -152,3 +152,63 @@ class DomicilioEnTexto extends StatelessWidget {
     );
   }
 }
+
+/// El domicilio **como se escribe en un sobre**: dos renglones, y las referencias si las hay
+/// (C7-4, pantalla aprobada el 15-dic-2026). Para consultar de un vistazo dónde se opera.
+///
+/// La ciudad sólo se dice cuando no es el mismo nombre que el municipio. **Un obligatorio
+/// que falte se calla aquí**: se ve al editar, que es donde se puede arreglar.
+class DomicilioEnDosRenglones extends StatelessWidget {
+  const DomicilioEnDosRenglones({required this.direccion, super.key});
+
+  /// El domicilio cargado, o nulo si no hay.
+  final Direccion? direccion;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = direccion;
+
+    if (d == null) return const Text('Sin domicilio registrado');
+
+    String? limpio(String? t) => (t ?? '').trim().isEmpty ? null : t!.trim();
+
+    final interior = limpio(d.numeroInterior);
+    final colonia = limpio(d.colonia);
+    final codigoPostal = limpio(d.codigoPostal);
+    final ciudad = limpio(d.ciudad);
+    final municipio = limpio(d.municipio);
+    final referencias = limpio(d.referencias);
+
+    final calle = [
+      limpio(d.calle),
+      limpio(d.numeroExterior),
+      if (interior != null) 'int. $interior',
+    ].nonNulls.join(' ');
+
+    final primero = [
+      if (calle.isNotEmpty) calle,
+      if (colonia != null) 'Col. $colonia',
+    ].join(', ');
+
+    final lugar = [
+      if (ciudad != municipio) ciudad,
+      municipio,
+      limpio(d.estado),
+      limpio(d.pais),
+    ].nonNulls.join(', ');
+
+    final segundo = [
+      if (lugar.isNotEmpty) lugar,
+      if (codigoPostal != null) 'C.P. $codigoPostal',
+    ].join(' · ');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (primero.isNotEmpty) Text(primero),
+        if (segundo.isNotEmpty) Text(segundo),
+        if (referencias != null) Text('Referencias: $referencias'),
+      ],
+    );
+  }
+}

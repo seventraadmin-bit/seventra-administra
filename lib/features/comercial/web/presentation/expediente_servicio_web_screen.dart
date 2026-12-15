@@ -30,14 +30,18 @@ import '../datos/condiciones_repositorio_http.dart';
 import '../datos/contratos_repositorio_http.dart';
 import '../datos/servicios_repositorio_http.dart';
 import '../modelos/cliente.dart';
+import '../modelos/condicion_comercial.dart';
 import '../modelos/contacto.dart';
 import '../modelos/contrato.dart';
 import '../modelos/entidad_fiscal.dart';
 import '../modelos/servicio.dart';
 import 'avisos_de_la_ficha_del_servicio.dart';
 import 'caja_de_aviso.dart';
+import 'detalle_de_contrato.dart';
 import 'dialogo_de_renovacion.dart';
+import 'dialogo_del_termino_del_servicio.dart';
 import 'insignia_temporal.dart';
+import 'puestos_contratados.dart';
 import 'renglones_de_renovacion.dart';
 import 'seccion_comercial.dart';
 import 'tabla_del_importe.dart';
@@ -133,11 +137,12 @@ class ExpedienteServicioWebScreen extends StatefulWidget {
   /// vínculo ofrecen.
   final ClientesRepositorioHttp clientes;
 
-  /// Los **contratos**, sólo para una pregunta: **¿este servicio opera sin papel vigente?**
-  /// (decisiones **2.5** y **(b)** del dueño, 2-dic-2026).
+  /// Los **contratos**, para dos cosas: el aviso de operar sin papel vigente (decisiones
+  /// **2.5** y **(b)** del dueño, 2-dic-2026) y **enseñar** el contrato en «Contrato y
+  /// precios» (C7-4).
   ///
-  /// 🚫 **La ficha del servicio NO administra contratos** —se capturan y se renuevan desde el
-  /// cliente, porque un contrato siempre es de alguien—: de aquí sólo sale **un aviso**.
+  /// 🚫 **La ficha del servicio NO administra contratos**: se capturan y se renuevan desde el
+  /// cliente, porque un contrato siempre es de alguien. Aquí sólo se ven.
   final ContratosRepositorioHttp contratos;
 
   /// Las sucursales **propias**, para el vínculo administrativo.
@@ -258,6 +263,17 @@ class _ExpedienteServicioWebScreenState
   /// ⚠️ **Nulo es «no se pudieron leer»**, y entonces el aviso del papel **calla**.
   ContratosDelServicio? _contratosDelServicio;
 
+  /// Los mismos contratos, enteros, para enseñar uno. Nulo es «no se pudieron leer».
+  List<Contrato>? _contratos;
+
+  /// Las líneas con su condición vigente, para «Puestos contratados». Nulo es «no se
+  /// pudieron leer».
+  List<LineaComercial>? _lineas;
+  Leido<ModalidadDeTurno> _modalidades = const Leido.datos([]);
+
+  /// Si se pidió ver todos los avisos y no sólo los primeros.
+  bool _todosLosAvisos = false;
+
   /// **El cliente dueño del servicio**, sólo para la identidad de la cabecera.
   ///
   /// ## Por qué se pide, si la ficha del servicio no lo trae
@@ -317,13 +333,18 @@ class _ExpedienteServicioWebScreenState
 
   String? _tipoId;
 
-  /// La pestaña abierta: **General · Domicilio · Vínculos**.
+  static const _pestanaOperacion = 0;
+  static const _pestanaPrecios = 1;
+  static const _pestanaDatos = 2;
+
+  /// La pestaña abierta: **Operación · Contrato y precios · Datos generales** (C7-4). Se
+  /// abre en Operación; editando, en Datos generales, que es donde está el nombre.
   ///
   /// ⚠️ **SE MUEVE SOLA CUANDO UN ERROR CAE EN OTRA PESTAÑA**, y sin eso el estilo B
   /// habría estrenado un fallo propio: guardar con la colonia vacía señalaría un campo
   /// **que no está a la vista**, y la pantalla parecería no hacer nada. Lo hace
   /// [_pestanaDeLosErrores].
-  int _pestana = 0;
+  late int _pestana = widget.editando ? _pestanaDatos : _pestanaOperacion;
 
   /// Lo que falta por capturar, **por clave del servidor**, para señalarlo en su cuadro.
   ///
@@ -383,7 +404,12 @@ class _ExpedienteServicioWebScreenState
     // direcciones son la misma ruta con otro `<id>`, así que go_router reutiliza este
     // `State`. Sin esto, el expediente seguiría enseñando el servicio anterior con la URL
     // del nuevo.
-    if (anterior.servicioId != widget.servicioId) _cargar();
+    if (anterior.servicioId != widget.servicioId) {
+      _todosLosAvisos = false;
+      _cargar();
+    }
+
+    if (!anterior.editando && widget.editando) _pestana = _pestanaDatos;
 
     // SALIR DE LA EDICIÓN SIN GUARDAR DEVUELVE LO CARGADO. La pregunta la hizo ya el
     // `onExit` de la ruta; si llegó aquí, es que se eligió salir.
@@ -466,13 +492,20 @@ class _ExpedienteServicioWebScreenState
         empresaId: widget.empresaId,
         servicioId: widget.servicioId,
       ),
+      // LO CONTRATADO, para «Puestos contratados»: el listado de líneas ya trae la vigente de
+      // cada una, así que son dos peticiones fijas y no una por línea.
+      widget.condiciones.lineas(
+        empresaId: widget.empresaId,
+        servicioId: widget.servicioId,
+      ),
+      widget.condiciones.modalidades(widget.empresaId),
       // EL SUPERVISOR SE PIDE SÓLO SI LA FICHA DICE QUE HAY UNO: su ruta responde 404
       // cuando no, y pedirlo igual sería pagar una consulta para que conteste «no hay»
       // algo que la ficha ya dijo.
       //
       // ⚠️ **VA AL FINAL, Y LO DE ARRIBA ANTES, POR LOS ÍNDICES:** lo que sigue se lee
       // por posición, y el supervisor es el único que puede no estar. Una lectura nueva
-      // metida DESPUÉS de él dejaría `resto[8]` apuntando a otra cosa según si hay
+      // metida DESPUÉS de él dejaría su índice apuntando a otra cosa según si hay
       // supervisor o no — y eso no lo ve el compilador.
       if (ficha.supervisorEmpleadoId != null)
         widget.repositorio.supervisor(
@@ -522,14 +555,22 @@ class _ExpedienteServicioWebScreenState
       // 🚫 **UN FALLO DEJA EL AVISO CALLADO, no afirmando que no hay papel:** la función de
       // avisos recibe **nulo** y no dice nada, que es lo mismo que hace con los indicadores
       // caídos.
-      _contratosDelServicio = resto[8].when<ContratosDelServicio?>(
-        ok: (v) => contratosDelServicio(v as List<Contrato>),
+      _contratos = resto[8].when<List<Contrato>?>(
+        ok: (v) => v as List<Contrato>,
         failure: (_) => null,
       );
-      // ⚠️ EL ÍNDICE SUBIÓ A 9 PORQUE LA LECTURA DE CONTRATOS SE METIÓ ANTES, que es lo que
-      // el comentario de arriba pedía: el único que puede faltar se queda **al final**.
-      _supervisor = resto.length > 9
-          ? resto[9].when<SupervisorDelServicio?>(
+      _contratosDelServicio = switch (_contratos) {
+        final c? => contratosDelServicio(c),
+        null => null,
+      };
+      _lineas = resto[9].when<List<LineaComercial>?>(
+        ok: (v) => v as List<LineaComercial>,
+        failure: (_) => null,
+      );
+      _modalidades = leido(resto[10] as Result<List<ModalidadDeTurno>>);
+      // ⚠️ EL SUPERVISOR ES EL ÚNICO QUE PUEDE FALTAR, así que se queda **al final**.
+      _supervisor = resto.length > 11
+          ? resto[11].when<SupervisorDelServicio?>(
               ok: (v) => v as SupervisorDelServicio?,
               failure: (_) => null,
             )
@@ -679,10 +720,9 @@ class _ExpedienteServicioWebScreenState
         const SizedBox(height: AppSpacing.md),
         RisegTabs(
           tabs: const [
-            RisegTabItem(label: 'General'),
-            RisegTabItem(label: 'Domicilio'),
-            RisegTabItem(label: 'Vínculos'),
-            RisegTabItem(label: 'Comercial'),
+            RisegTabItem(label: 'Operación'),
+            RisegTabItem(label: 'Contrato y precios'),
+            RisegTabItem(label: 'Datos generales'),
           ],
           selectedIndex: _pestana,
           onChanged: (i) => setState(() => _pestana = i),
@@ -690,17 +730,11 @@ class _ExpedienteServicioWebScreenState
         const SizedBox(height: AppSpacing.md),
         Expanded(
           child: SingleChildScrollView(
-            // ⚠️ CADA PESTAÑA CON SU NÚMERO Y EL COMODÍN EN LA ÚLTIMA. Al añadir
-            // «Comercial» el `_ =>` apuntaba a Vínculos, así que la pestaña nueva habría
-            // enseñado los vínculos **sin que nada fallara**. Es la misma trampa que un
-            // `switch` con comodín sobre una lista cerrada, y el arreglo es nombrar los
-            // índices: si mañana entra una quinta, lo que se ve es el comodín y no un
-            // contenido ajeno.
+            // CADA PESTAÑA CON SU NOMBRE, para que una nueva no enseñe un contenido ajeno.
             child: switch (_pestana) {
-              0 => _pestanaGeneral(s),
-              1 => _pestanaDomicilio(),
-              2 => _pestanaVinculos(s),
-              _ => _pestanaComercial(),
+              _pestanaOperacion => _contenidoDeOperacion(s),
+              _pestanaPrecios => _contenidoDePrecios(s),
+              _ => _contenidoDeDatos(s),
             },
           ),
         ),
@@ -730,13 +764,29 @@ class _ExpedienteServicioWebScreenState
 
     if (avisos.isEmpty) return const [];
 
+    // DOS A LA VISTA Y EL RESTO A UN CLIC (C7-4): con cuatro cajas apiladas no se leía
+    // ninguna, y las pestañas quedaban fuera de la pantalla.
+    final ocultos = avisos.length - avisosALaVista;
+    final visibles = _todosLosAvisos ? avisos : avisos.take(avisosALaVista);
+
     return [
       const SizedBox(height: AppSpacing.md),
-      for (final a in avisos)
+      for (final a in visibles)
         Padding(
           key: Key('aviso_de_la_ficha_${a.clave}'),
           padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-          child: CajaDeAviso(mensaje: a.mensaje),
+          child: CajaDeAviso(mensaje: a.mensaje, tono: a.tono),
+        ),
+      if (ocultos > 0)
+        TextButton.icon(
+          key: const Key('ver_todos_los_avisos'),
+          onPressed: () => setState(() => _todosLosAvisos = !_todosLosAvisos),
+          icon: Icon(_todosLosAvisos ? Icons.expand_less : Icons.expand_more),
+          label: Text(
+            _todosLosAvisos
+                ? 'Ver menos'
+                : 'Ver todo ($ocultos ${ocultos == 1 ? 'aviso' : 'avisos'} más)',
+          ),
         ),
     ];
   }
@@ -755,7 +805,10 @@ class _ExpedienteServicioWebScreenState
 
     return RisegExpedienteHeader(
       titulo: s.nombre,
-      subtitulo: s.codigo,
+      subtitulo: switch (_cliente) {
+        final c? => '${s.codigo} · ${c.nombreComercial}',
+        null => s.codigo,
+      },
       // 🚫 **ES LA IDENTIDAD DEL CLIENTE, NO LA DEL SERVICIO.** Aquí había
       // `RisegIniciales(id: s.id, nombre: s.nombre, lado: 40)`, y el dueño lo vio en el
       // ensayo: salía un cuadrito con `PA` —las iniciales de «PRUEBA AAAA»— del tamaño de
@@ -888,14 +941,134 @@ class _ExpedienteServicioWebScreenState
   /// pestaña, guardar con la colonia vacía señalaría un campo que **no está a la vista**,
   /// y la pantalla parecería no hacer nada al pulsar «Guardar».
   int _pestanaDeLosErrores(Map<String, String> faltantes) =>
-      faltantes.keys.any((k) => k.startsWith('address.')) ? 1 : 0;
+      faltantes.keys.any((k) => k.startsWith('address.'))
+      ? _pestanaOperacion
+      : _pestanaDatos;
 
   // =========================================================================
   // Las tres pestañas
   // =========================================================================
 
-  /// **General:** lo que se corrige, lo que sólo se lee, y el término.
-  Widget _pestanaGeneral(Servicio s) {
+  /// **Operación:** qué se contrató, dónde se presta, quién responde y hasta cuándo.
+  Widget _contenidoDeOperacion(Servicio s) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      PuestosContratados(lineas: _lineas, modalidades: _modalidades),
+      const SizedBox(height: AppSpacing.md),
+      LayoutBuilder(
+        builder: (context, caja) {
+          // EDITANDO O EN ESTRECHO VAN UNA DEBAJO DE OTRA: los diez campos de la dirección
+          // no caben en media pantalla.
+          if (widget.editando || caja.maxWidth < AppBreakpoints.compact) {
+            return Column(
+              children: [
+                _tarjetaDeLaDireccion(),
+                const SizedBox(height: AppSpacing.md),
+                _tarjetaDelSupervisor(),
+              ],
+            );
+          }
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _tarjetaDeLaDireccion()),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(child: _tarjetaDelSupervisor()),
+            ],
+          );
+        },
+      ),
+      const SizedBox(height: AppSpacing.md),
+      _tarjetaDelTermino(s),
+    ],
+  );
+
+  /// **Contrato y precios:** el papel que lo cubre y lo que cobra cada línea.
+  Widget _contenidoDePrecios(Servicio s) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _tarjetaDelContrato(s),
+      const SizedBox(height: AppSpacing.md),
+      _seccionDeLineas(s),
+    ],
+  );
+
+  Widget _tarjetaDelContrato(Servicio s) {
+    final colors = context.colors;
+    final contratos = _contratos;
+    final contrato = contratos == null ? null : contratoDeLaFicha(contratos);
+
+    return RisegTarjeta(
+      titulo: 'Contrato',
+      alDerecha: contrato == null
+          ? null
+          : RisegButton(
+              label: 'Ver contrato',
+              variant: RisegButtonVariant.secondary,
+              size: RisegButtonSize.compact,
+              onPressed: () => _verContrato(s, contrato),
+            ),
+      hijo: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (contrato != null)
+            Text.rich(
+              key: const Key('contrato_del_servicio'),
+              TextSpan(
+                children: [
+                  const TextSpan(text: 'Contrato: '),
+                  TextSpan(
+                    text: contrato.codigo,
+                    style: AppTypography.bodyStrong,
+                  ),
+                  TextSpan(text: ' · ${comoVaElContrato(contrato)}'),
+                ],
+              ),
+              style: AppTypography.body,
+            )
+          else
+            Text(
+              contratos == null
+                  ? 'No se pudo leer su contrato. Recarga la página para intentarlo otra vez.'
+                  : 'Este servicio no tiene contrato.',
+              style: AppTypography.body,
+            ),
+          if (contratos != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              contrato == null
+                  ? 'Se captura desde el cliente, en sus contratos.'
+                  : 'Se renueva desde el contrato, no desde aquí.',
+              style: AppTypography.caption.copyWith(color: colors.textMuted),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Abre el contrato **para leerlo**: se administra desde el cliente.
+  Future<void> _verContrato(Servicio s, Contrato contrato) => abrirDetalleDeContrato(
+    context,
+    repositorio: widget.contratos,
+    empresaId: widget.empresaId,
+    contrato: contrato,
+    hoy: widget.hoy(),
+    guardia: widget.guardia,
+    serviciosDelCliente: [
+      (
+        id: s.id,
+        codigo: s.codigo,
+        nombre: s.nombre,
+        activo: s.estado == EstatusDeServicio.activo,
+        termino: s.termino,
+      ),
+    ],
+  );
+
+  /// **Datos generales:** lo que se corrige, lo que sólo se lee y las asignaciones.
+  Widget _contenidoDeDatos(Servicio s) {
     final editando = widget.editando;
     final puedeEscribir = editando && !_guardando;
 
@@ -905,7 +1078,10 @@ class _ExpedienteServicioWebScreenState
         RisegTarjeta(
           // LA LETRA CHICA, UNA VEZ POR SECCIÓN Y NO POR CAMPO: era el cuarto problema
           // del dueño. Y dice la consecuencia para quien captura, no el por qué interno.
-          nota: 'El cliente queda fijo: no se puede cambiar.',
+          nota: editando
+              ? 'El cliente queda fijo: no se puede cambiar. La dirección se corrige en '
+                    '«Operación».'
+              : 'El cliente queda fijo: no se puede cambiar.',
           hijo: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -997,7 +1173,8 @@ class _ExpedienteServicioWebScreenState
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        _tarjetaDelTermino(s),
+        // SE GUARDAN AL MOMENTO, cada una por su ruta, así que se ofrecen igual en consulta.
+        _tarjetaDeLosVinculos(s),
       ],
     );
   }
@@ -1022,11 +1199,14 @@ class _ExpedienteServicioWebScreenState
   /// estado de la pestaña: sin ella, abrir otro servicio enseñaría durante un instante las
   /// líneas del anterior — y «durante un instante» es suficiente para que alguien lea un
   /// precio que no es de ese cliente.
-  Widget _pestanaComercial() => SeccionComercial(
+  Widget _seccionDeLineas(Servicio s) => SeccionComercial(
     key: ValueKey('comercial-${widget.servicioId}'),
     repositorio: widget.condiciones,
     empresaId: widget.empresaId,
     servicioId: widget.servicioId,
+    // PARA «CAMBIAR PRECIOS», que abre el aumento del cliente con todos sus servicios.
+    clienteId: s.clienteId,
+    nombreDelCliente: _cliente?.nombreComercial,
     puestos: widget.puestos,
     areas: widget.areas,
     puedeAdministrar: widget.capacidades.puedeModificar,
@@ -1043,19 +1223,29 @@ class _ExpedienteServicioWebScreenState
     alCambiarLoQueCobra: _relerLosIndicadores,
   );
 
-  /// Vuelve a leer **sólo los indicadores** del servicio.
+  /// Vuelve a leer **los indicadores y lo contratado**, que es lo que mueve un precio.
   ///
   /// ⚠️ **No recarga el expediente entero**, y es deliberado: lo que cambió es lo que se
   /// cobra, y una recarga completa pediría otra vez el cliente, su logotipo, el domicilio y
   /// las tres listas de los selectores — y además haría parpadear la pestaña que la persona
   /// está mirando.
   Future<void> _relerLosIndicadores() async {
-    final indicadores = await widget.repositorio.indicadores(
-      empresaId: widget.empresaId,
-      servicioId: widget.servicioId,
-    );
+    final (indicadores, lineas) = await (
+      widget.repositorio.indicadores(
+        empresaId: widget.empresaId,
+        servicioId: widget.servicioId,
+      ),
+      widget.condiciones.lineas(
+        empresaId: widget.empresaId,
+        servicioId: widget.servicioId,
+      ),
+    ).wait;
 
     if (!mounted) return;
+
+    // «PUESTOS CONTRATADOS» SE LEE DE AQUÍ: sin esto, volver a Operación después de agregar
+    // una línea enseñaría la lista de antes.
+    lineas.when(ok: (l) => setState(() => _lineas = l), failure: (_) {});
 
     indicadores.when(
       ok: (i) => setState(() => _indicadores = i),
@@ -1066,9 +1256,9 @@ class _ExpedienteServicioWebScreenState
     );
   }
 
-  /// **Domicilio operativo:** en consulta como texto, en edición los diez campos.
-  Widget _pestanaDomicilio() => RisegTarjeta(
-    titulo: 'Domicilio operativo',
+  /// **Dirección:** en consulta como texto, en edición los diez campos.
+  Widget _tarjetaDeLaDireccion() => RisegTarjeta(
+    titulo: 'Dirección',
     // 🚫 **NINGÚN NÚMERO DE MIGRACIÓN EN LA PANTALLA.** Esto decía «desde la 0059 no
     // existe un servicio sin domicilio operativo», y el dueño lo leyó en el ensayo: a
     // quien captura no le dice nada, y lo vigila `textos_sin_jerga_interna_test.dart`.
@@ -1085,27 +1275,10 @@ class _ExpedienteServicioWebScreenState
             focos: _focos,
             descripcion: '',
           )
-        : DomicilioEnTexto(direccion: _domicilioCargado),
+        : DomicilioEnDosRenglones(direccion: _domicilioCargado),
   );
 
-  /// **Vínculos:** el supervisor y las tres asignaciones.
-  ///
-  /// ⚠️ **ESTAS CUATRO FILAS SE GUARDAN AL MOMENTO**, cada una por su ruta, así que no
-  /// pasan por el «Guardar» del expediente y **se ofrecen igual en consulta**: esconder
-  /// sus botones en modo consulta obligaría a entrar a editar para algo que no se edita.
-  Widget _pestanaVinculos(Servicio s) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      _tarjetaDelSupervisor(),
-      const SizedBox(height: AppSpacing.md),
-      _tarjetaDeLosVinculos(s),
-    ],
-  );
-
-  /// El término programado, con sus dos botones.
-  ///
-  /// Vive en **General** y no en una pestaña propia: una fecha no es un asunto, y una
-  /// pestaña con un solo renglón es una pestaña que nadie abre.
+  /// El término, con **una sola puerta** para terminar y para programar (C7-4).
   Widget _tarjetaDelTermino(Servicio s) {
     final termino = s.termino;
     final terminado = s.estado?.esFinalizado ?? false;
@@ -1126,39 +1299,34 @@ class _ExpedienteServicioWebScreenState
           // ya pasó, así que aquí no se ofrece cambiarla.
           ? 'El servicio ya terminó. Para volver a operarlo, reactívalo desde '
                 '«Cambiar estatus».'
-          : termino != null && !widget.puedeTocarPrecios
+          : termino != null && puedeCambiar && !widget.puedeTocarPrecios
           // SE DICE POR QUÉ NO SE OFRECE RENOVAR, en vez de enseñar un botón que falla o
           // esconderlo sin explicación.
           ? 'Cuándo deja de operar. Renovar vuelve a poner el precio de cada línea, así '
                 'que pide permiso de precios: sin él sólo se puede mover la fecha.'
-          : 'Cuándo deja de operar. Para registrar un término que YA ocurrió se usa '
-                '«Cambiar estatus».',
-      hijo: RisegDatoEnLinea(
-        etiqueta: 'Fecha de término',
-        valor: termino == null ? null : 'Termina el ${fechaDeNegocioCorta(termino)}',
-        vacioDice: 'Sin fecha de término',
-        alFinal: !puedeCambiar || terminado
-            ? null
-            // ⚠️ **UN SOLO BOTÓN CUANDO YA HAY TÉRMINO**, pedido por el dueño el 11 de
-            // noviembre de 2026: «cambia la fecha o la quita **en un paso**». Antes eran
-            // dos —«Cambiar» y «Retirar»— y el caso real es uno: el contrato se renovó, y
-            // lo que se sabe es la fecha nueva o que ya no hay.
-            : RisegButton(
-                // SIN PERMISO DE PRECIOS, LO QUE SE OFRECE ES MOVER LA FECHA: el botón
-                // cambia de nombre y de acción en lugar de desaparecer, porque lo que esa
-                // persona sí puede hacer existe y tiene nombre propio.
-                label: termino == null || !puedeRenovar
-                    ? 'Programar'
-                    : 'Renovar / extender',
+          : null,
+      hijo: _DatoConBotones(
+        texto: termino == null
+            ? 'Sin fecha de término'
+            : '${terminado ? 'Terminó' : 'Termina'} el ${fechaDeNegocioCorta(termino)}',
+        botones: [
+          if (puedeCambiar && !terminado) ...[
+            if (termino != null && puedeRenovar)
+              RisegButton(
+                label: 'Renovar / extender',
                 variant: RisegButtonVariant.secondary,
                 size: RisegButtonSize.compact,
-                icon: termino == null || !puedeRenovar
-                    ? null
-                    : Icons.event_repeat_outlined,
-                onPressed: termino == null || !puedeRenovar
-                    ? _programarTermino
-                    : _renovarOExtender,
+                icon: Icons.event_repeat_outlined,
+                onPressed: _renovarOExtender,
               ),
+            RisegButton(
+              label: 'Terminar o programar su término',
+              variant: RisegButtonVariant.secondary,
+              size: RisegButtonSize.compact,
+              onPressed: _terminarOProgramar,
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -1186,16 +1354,11 @@ class _ExpedienteServicioWebScreenState
       hijo: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          RisegDatoEnLinea(
-            etiqueta: 'Supervisor',
-            valor: s == null
-                ? null
+          _DatoConBotones(
+            texto: s == null
+                ? 'Sin supervisor asignado'
                 : '${s.nombreCompleto} · empleado ${s.numeroDeEmpleado}',
-            vacioDice: 'Sin supervisor asignado',
-            alFinal: Wrap(
-              spacing: AppSpacing.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
+            botones: [
                 // ⚠️ **LA INSIGNIA «BAJA», que es la razón de que esta ruta devuelva
                 // `isActive`.** Un supervisor que deja de estar activo NO se desvincula
                 // solo —decisión del dueño—, así que la ficha tiene que poder decir que
@@ -1221,8 +1384,7 @@ class _ExpedienteServicioWebScreenState
                     size: RisegButtonSize.compact,
                     onPressed: _quitarSupervisor,
                   ),
-              ],
-            ),
+            ],
           ),
           if (s != null && !s.estaActivo) ...[
             const SizedBox(height: AppSpacing.xs),
@@ -1516,24 +1678,12 @@ class _ExpedienteServicioWebScreenState
 
     if (elegido == null || !mounted) return;
 
-    // ⚠️ **TERMINAR EXIGE DECIDIR LA FECHA**, y reactivar un terminado también: el
-    // servidor responde `fecha_de_termino_requerida` si no llega. Se pregunta aquí en
-    // lugar de dejar que el guardado falle.
-    DiaDeNegocio? termino;
+    // ⚠️ **REACTIVAR UN TERMINADO EXIGE DECIDIR SU FECHA**: el servidor responde
+    // `fecha_de_termino_requerida` si no llega. Terminar ya no pasa por aquí (C7-4): tiene su
+    // propio cuadro, en Operación.
     var retirar = false;
 
-    if (elegido == EstatusDeServicio.terminado) {
-      final elegida = await _pedirLaFechaDeTermino(
-        titulo: 'Terminar el servicio',
-        ayuda:
-            'Desde cuándo deja de operar. Puede ser hoy o una fecha pasada: lo que '
-            'no se admite es programar un término en el futuro desde aquí.',
-        propuesta: DiaDeNegocio.hoy().comoFechaLocal,
-      );
-
-      if (elegida == null || !mounted) return;
-      termino = DiaDeNegocio.deFechaLocal(elegida);
-    } else if (s.estado?.esFinalizado ?? false) {
+    if (s.estado?.esFinalizado ?? false) {
       // 🚫 **REACTIVAR UN TERMINADO QUE COBRABA ES RENOVARLO** (decisión del dueño,
       // 14-nov-2026), y el servidor lo impone: por aquí responde 409 `renovacion_requerida`.
       // Si no se reprograma el precio de cada línea, el servicio vuelve a operar con sus
@@ -1582,10 +1732,6 @@ class _ExpedienteServicioWebScreenState
       cancelarLabel: 'Cancelar',
       errorMotivoRequerido:
           'Falta el motivo. Queda en la bitácora con el estatus anterior y el nuevo.',
-      advertencia: elegido == EstatusDeServicio.terminado
-          ? 'Un servicio terminado no se puede suspender después. Para volver a '
-                'operarlo hay que reactivarlo.'
-          : null,
     );
 
     if (motivo == null || !mounted) return;
@@ -1597,7 +1743,6 @@ class _ExpedienteServicioWebScreenState
       servicioId: s.id,
       estatus: elegido,
       motivo: motivo,
-      termino: termino,
       retirarTermino: retirar,
     );
 
@@ -1846,7 +1991,9 @@ class _ExpedienteServicioWebScreenState
     );
   }
 
-  Future<void> _programarTermino() async {
+  /// **Terminar o programar su término**, en un solo cuadro (C7-4). La respuesta elige la
+  /// ruta: «Ya terminó» cambia el estatus con su motivo; «Va a terminar» sólo pone la fecha.
+  Future<void> _terminarOProgramar() async {
     final s = _servicio;
     if (s == null) return;
 
@@ -1857,62 +2004,54 @@ class _ExpedienteServicioWebScreenState
     // nuevo con todas sus líneas muertas en la fecha vieja. Alargar es **renovar**.
     final soloAcortar = s.termino != null && !widget.puedeTocarPrecios;
 
-    final elegida = await _pedirLaFechaDeTermino(
-      titulo: 'Programar el término',
-      // ⚠️ LA REGLA, DICHA ANTES DE QUE EL SERVIDOR LA APLIQUE: una fecha pasada se
-      // rechaza SIEMPRE aquí, esté el servicio activo o suspendido. Para registrar un
-      // término que ya ocurrió está «Terminar», con su fecha.
-      ayuda: soloAcortar
-          ? 'Hoy o después, y no más allá del término que ya tiene: alargarlo dejaría a '
-                'sus líneas sin cobrar, y para eso hace falta permiso de precios.'
-          : 'Hoy o después. Para registrar un término que YA ocurrió, usa «Terminar» '
-                'con su fecha: programar es comprometerse a futuro.',
-      propuesta: s.termino?.comoFechaLocal ?? DiaDeNegocio.hoy().comoFechaLocal,
-      desde: DiaDeNegocio.hoy().comoFechaLocal,
-      hasta: soloAcortar ? s.termino!.comoFechaLocal : null,
+    Servicio? actualizado;
+    var yaTermino = false;
+
+    final guardado = await mostrarTerminoDelServicio(
+      context,
+      servicio: '${s.codigo} · ${s.nombre}',
+      hoy: widget.hoy(),
+      inicio: s.inicio,
+      tope: soloAcortar ? s.termino : null,
+      guardia: widget.guardia,
+      alGuardar: (decidido) async {
+        yaTermino = decidido.yaTermino;
+
+        final resultado = decidido.yaTermino
+            ? await widget.repositorio.cambiarEstado(
+                empresaId: widget.empresaId,
+                servicioId: s.id,
+                estatus: EstatusDeServicio.terminado,
+                motivo: decidido.motivo!,
+                termino: decidido.fecha,
+              )
+            : await widget.repositorio.programarTermino(
+                empresaId: widget.empresaId,
+                servicioId: s.id,
+                termino: decidido.fecha,
+              );
+
+        return resultado.when<Failure?>(
+          ok: (servicio) {
+            actualizado = servicio;
+
+            return null;
+          },
+          failure: (f) => f,
+        );
+      },
     );
 
-    if (elegida == null || !mounted) return;
+    final nuevo = actualizado;
+    if (!guardado || nuevo == null || !mounted) return;
 
-    setState(() => _guardando = true);
+    _seMovioElTermino(nuevo);
 
-    final resultado = await widget.repositorio.programarTermino(
-      empresaId: widget.empresaId,
-      servicioId: s.id,
-      termino: DiaDeNegocio.deFechaLocal(elegida),
-    );
-
-    if (!mounted) return;
-
-    resultado.when(
-      ok: (actualizado) {
-        _seMovioElTermino(actualizado);
-
-        RisegFeedback.showSuccess(context, 'Se programó el término.');
-      },
-      failure: (f) {
-        setState(() => _guardando = false);
-        mostrarRechazoDelServidor(context, f);
-      },
+    RisegFeedback.showSuccess(
+      context,
+      yaTermino ? 'El servicio quedó terminado.' : 'Se programó el término.',
     );
   }
-
-  Future<DateTime?> _pedirLaFechaDeTermino({
-    required String titulo,
-    required String ayuda,
-    required DateTime propuesta,
-    DateTime? desde,
-    DateTime? hasta,
-  }) => showDialog<DateTime>(
-    context: context,
-    builder: (_) => _DialogoDeFecha(
-      titulo: titulo,
-      ayuda: ayuda,
-      propuesta: propuesta,
-      desde: desde,
-      hasta: hasta,
-    ),
-  );
 
   // =========================================================================
   // El supervisor
@@ -2228,6 +2367,36 @@ class _Volver extends StatelessWidget {
   }
 }
 
+/// Un dato con sus botones a la derecha, que **bajan de renglón** si no caben: en media
+/// pantalla el nombre del supervisor y dos botones no siempre entran juntos.
+class _DatoConBotones extends StatelessWidget {
+  const _DatoConBotones({required this.texto, required this.botones});
+
+  final String texto;
+  final List<Widget> botones;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpacing.md,
+      runSpacing: AppSpacing.sm,
+      children: [
+        Text(texto, style: AppTypography.body),
+        if (botones.isNotEmpty)
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: botones,
+          ),
+      ],
+    ),
+  );
+}
+
 /// Una fila de vínculo: qué está asignado y los dos botones.
 ///
 /// ⚠️ **NO LLEVA SU PROPIA LETRA CHICA**, y es una de las cuatro cosas que el dueño pidió
@@ -2335,7 +2504,12 @@ class _DialogoDeEstatus extends StatelessWidget {
             // 🚫 **TERMINADO → SUSPENDIDO ESTÁ PROHIBIDO** y el servidor responde 409.
             // La celda prohibida no se ofrece: un botón que siempre falla es peor que
             // su ausencia, y aquí además confundiría «suspender» con «reactivar».
-            if (e != actual && !(terminado && e == EstatusDeServicio.suspendido))
+            //
+            // Y **TERMINADO YA NO ESTÁ AQUÍ** (C7-4): terminar vive en Operación, junto a
+            // programar el término, para que no haya dos caminos a lo mismo.
+            if (e != actual &&
+                e != EstatusDeServicio.terminado &&
+                !(terminado && e == EstatusDeServicio.suspendido))
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(
@@ -2354,13 +2528,17 @@ class _DialogoDeEstatus extends StatelessWidget {
                     EstatusDeServicio.activo => 'Vuelve a operar.',
                     EstatusDeServicio.suspendido =>
                       'Deja de operar temporalmente. Se puede reactivar.',
-                    EstatusDeServicio.terminado =>
-                      'Deja de operar. Pide la fecha desde cuándo.',
+                    EstatusDeServicio.terminado => '',
                   },
                   style: AppTypography.caption.copyWith(color: colors.textMuted),
                 ),
                 onTap: () => Navigator.of(context).pop(e),
               ),
+          if (!terminado)
+            Text(
+              'Para terminarlo, usa «Terminar o programar su término» en Operación.',
+              style: AppTypography.caption.copyWith(color: colors.textMuted),
+            ),
         ],
       ),
       actions: [
@@ -2368,76 +2546,6 @@ class _DialogoDeEstatus extends StatelessWidget {
           label: 'Cancelar',
           variant: RisegButtonVariant.secondary,
           onPressed: () => Navigator.of(context).pop(),
-        ),
-      ],
-    );
-  }
-}
-
-class _DialogoDeFecha extends StatefulWidget {
-  const _DialogoDeFecha({
-    required this.titulo,
-    required this.ayuda,
-    required this.propuesta,
-    this.desde,
-    this.hasta,
-  });
-
-  final String titulo;
-  final String ayuda;
-  final DateTime propuesta;
-
-  /// La primera fecha admitida. **Programar un término no acepta el pasado**, y el
-  /// selector lo impone en lugar de dejar que el servidor conteste 422.
-  final DateTime? desde;
-
-  /// La última admitida. 🚫 **Sin permiso de precios, un término no se puede ALARGAR**:
-  /// alargarlo dejaría a las líneas del servicio sin cobrar en el periodo nuevo, y eso se
-  /// hace renovando. El selector lo impone en lugar de dejar que el servidor conteste 409.
-  final DateTime? hasta;
-
-  @override
-  State<_DialogoDeFecha> createState() => _DialogoDeFechaState();
-}
-
-class _DialogoDeFechaState extends State<_DialogoDeFecha> {
-  late DateTime? _fecha = widget.propuesta;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return AlertDialog(
-      backgroundColor: colors.surfaceSunken,
-      title: Text(widget.titulo, style: AppTypography.heading2),
-      content: SizedBox(
-        width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            RisegDateField(
-              label: 'Fecha',
-              value: _fecha,
-              firstDate: widget.desde,
-              lastDate: widget.hasta,
-              helperText: widget.ayuda,
-              onChanged: (v) => setState(() => _fecha = v),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        RisegButton(
-          label: 'Cancelar',
-          variant: RisegButtonVariant.secondary,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        RisegButton(
-          label: 'Confirmar',
-          onPressed: _fecha == null
-              ? null
-              : () => Navigator.of(context).pop(_fecha),
         ),
       ],
     );
