@@ -209,9 +209,14 @@ void main() {
       // **Uno: el contrato nuevo en cuatro pasos** —papel, servicios, líneas con su precio y
       // resumen—. El panel del contrato se queda: por él siguen la corrección, la renovación
       // y el alta de quien no puede tocar precios.
+      //
+      // ## 24 → 25, el 15 de diciembre de 2026 (C7-3 · el aumento de precios)
+      //
+      // **Uno: los precios nuevos de un cliente** —la fecha y un precio por línea de todos
+      // sus servicios—. Lo que se pierde al salir sin guardar es la negociación entera.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(24),
+        lessThanOrEqualTo(25),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '
