@@ -26,6 +26,7 @@ import 'features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'features/comercial/web/datos/condiciones_repositorio_http.dart';
 import 'features/comercial/web/datos/servicios_repositorio_http.dart';
 import 'features/finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart';
+import 'features/finanzas/web/datos/pagos_repositorio_http.dart';
 import 'features/finanzas/web/datos/documentos_repositorio_http.dart';
 import 'features/personal/web/datos/empleados_repositorio_http.dart';
 import 'features/organizacion/web/datos/areas_repositorio_http.dart';
@@ -189,6 +190,8 @@ void main() {
         repositorioDeDocumentos: DocumentosRepositorioHttp(vigilado),
         // Cobranza F4 — las cuentas por cobrar.
         repositorioDeCuentasPorCobrar: CuentasPorCobrarRepositorioHttp(vigilado),
+        // Cobranza F5 — los pagos de los clientes.
+        repositorioDePagos: PagosRepositorioHttp(vigilado),
         repositorioDeCuentas: CuentasBancariasRepositorioHttp(vigilado),
         // E2 — la administración de empresas de la Organization, que es otro plano
         // que los expedientes: otra puerta y otras rutas.

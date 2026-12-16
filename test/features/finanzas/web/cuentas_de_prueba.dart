@@ -75,6 +75,8 @@ http.Response respuestaDeCuentas(
   http.Request p, {
   Map<String, dynamic>? cuenta,
   List<String> monedas = const ['MXN'],
+  List<Map<String, dynamic>> pagos = const [],
+  List<Map<String, dynamic>> sinAplicar = const [],
 }) {
   final ruta = p.url.path;
   final c = cuenta ?? cuentaPorCobrarEnJson();
@@ -149,7 +151,13 @@ http.Response respuestaDeCuentas(
   }
 
   if (p.method == 'GET') {
-    return enJson({'receivable': c, 'clientOpen': 1, 'clientOverdue': 1});
+    return enJson({
+      'receivable': c,
+      'clientOpen': 1,
+      'clientOverdue': 1,
+      'payments': pagos,
+      'clientUnapplied': sinAplicar,
+    });
   }
 
   // Un acto contesta cómo quedó.

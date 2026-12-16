@@ -205,9 +205,18 @@ class AuditoriaLegible {
       ('billing_configuration', 'notes_edited') =>
         'Cambió las observaciones de cómo se cobra ${_elServicio(nombre)}',
 
+      // UN PAGO (Cobranza F5). Los mismos verbos se asientan en el pago y en cada cuenta: en la
+      // cuenta bastan los generales.
+      ('payment', 'payment_applied') => 'Aplicó dinero ${_delPago(nombre)}',
+      ('payment', 'payment_removed') => 'Quitó de una cuenta el dinero ${_delPago(nombre)}',
+      ('payment', 'attached') => 'Subió el comprobante ${_delPago(nombre)}',
+      ('payment', 'replaced') => 'Reemplazó el comprobante ${_delPago(nombre)}',
+
       _ => null,
     };
   }
+
+  static String _delPago(String? nombre) => nombre == null ? 'de un pago' : 'del pago $nombre';
 
   /// «Guardó la contraseña del portal Facturación», o «…de un portal» cuando el registro
   /// no trae el nombre —los eventos de C4 lo traen, los de antes del 26-nov-2026 no—.
@@ -835,6 +844,18 @@ class AuditoriaLegible {
     // Cobranza F4.
     'promised_on': 'Prometió pagar el',
     'days_released': 'Se va a sacar otra factura',
+
+    // Cobranza F5.
+    'inflow_code': 'Ingreso',
+    'received_minor': 'Importe recibido',
+    'applied_minor': 'Aplicado',
+    'received_on': 'Se recibió el',
+    'payment_form': 'Cómo pagó',
+    'bank_account': 'Entró a',
+    'payment_reference': 'Referencia',
+    'application_count': 'Cuentas que cubre (cuántas)',
+    'applied_to': 'Qué cuentas cubre',
+    'payment_code': 'Pago',
   };
 
   /// Los verbos. Vocabulario **cerrado y corto** —los de `AuditAction`—, así que
@@ -915,6 +936,10 @@ class AuditoriaLegible {
     'promise_set': 'Anotó una promesa de pago en',
     'promise_removed': 'Quitó la promesa de pago de',
     'days_released': 'Liberó los días de',
+
+    // Cobranza F5, sobre una cuenta por cobrar.
+    'payment_applied': 'Aplicó un pago a',
+    'payment_removed': 'Quitó un pago de',
   };
 
   static const Map<String, String> _roles = {
@@ -960,6 +985,7 @@ class AuditoriaLegible {
     'billing_document.pdf': 'Factura o recibo en PDF',
     'billing_document.xml': 'Factura en XML',
     'billing_document.support': 'Otro soporte',
+    'payment.receipt': 'Comprobante de pago',
   };
 
   /// Vocabularios de valor que **sólo dependen de la clave**, no de la entidad.
@@ -997,6 +1023,13 @@ class AuditoriaLegible {
       'pue': 'PUE · En una sola exhibición',
       'ppd': 'PPD · En parcialidades o diferido',
       'no_aplica': 'No aplica',
+    },
+    'payment_form': {
+      'transferencia': 'Transferencia',
+      'efectivo': 'Efectivo',
+      'cheque': 'Cheque',
+      'tarjeta': 'Tarjeta',
+      'otro': 'Otra forma',
     },
   };
 
@@ -1247,6 +1280,7 @@ class _ObjetoDeAuditoria {
     ),
     'billing_document': _ObjetoDeAuditoria('el documento', 'un documento'),
     'receivable': _ObjetoDeAuditoria('la cuenta por cobrar', 'una cuenta por cobrar'),
+    'payment': _ObjetoDeAuditoria('el pago', 'un pago'),
   };
 
   /// Una entidad que todavía no tiene frase. **Se nombra legible, nunca con su código

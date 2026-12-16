@@ -49,6 +49,7 @@ import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/features/comercial/web/datos/clientes_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/cobro_repositorio_http.dart';
 import 'package:riseg_one/features/finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart';
+import 'package:riseg_one/features/finanzas/web/datos/pagos_repositorio_http.dart';
 import 'package:riseg_one/features/finanzas/web/datos/documentos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/condiciones_repositorio_http.dart';
@@ -505,6 +506,7 @@ void main() {
               repositorioDeCobro: CobroRepositorioHttp(autenticado),
               repositorioDeDocumentos: DocumentosRepositorioHttp(autenticado),
               repositorioDeCuentasPorCobrar: CuentasPorCobrarRepositorioHttp(autenticado),
+              repositorioDePagos: PagosRepositorioHttp(autenticado),
               repositorioDeCuentas: CuentasBancariasRepositorioHttp(autenticado),
               repositorioDeCondiciones: CondicionesRepositorioHttp(autenticado),
               repositorioDeEmpresas: EmpresasRepositorioHttp(autenticado),

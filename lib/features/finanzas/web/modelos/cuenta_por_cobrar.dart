@@ -3,6 +3,7 @@ library;
 
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../comercial/web/modelos/cobro.dart';
+import 'pago.dart';
 
 DiaDeNegocio _dia(Object? json) => DiaDeNegocio.deTexto(json as String)!;
 
@@ -164,12 +165,22 @@ class DetalleDeCuenta {
     required this.cuenta,
     required this.delCliente,
     required this.vencidasDelCliente,
+    required this.pagos,
+    required this.sinAplicarDelCliente,
   });
 
   factory DetalleDeCuenta.deJson(Map<String, dynamic> json) => DetalleDeCuenta(
     cuenta: CuentaPorCobrar.deJson(json['receivable'] as Map<String, dynamic>),
     delCliente: json['clientOpen'] as int,
     vencidasDelCliente: json['clientOverdue'] as int,
+    pagos: [
+      for (final p in json['payments'] as List)
+        PagoDeLaCuenta.deJson(p as Map<String, dynamic>),
+    ],
+    sinAplicarDelCliente: [
+      for (final d in json['clientUnapplied'] as List)
+        DineroSinAplicar.deJson(d as Map<String, dynamic>),
+    ],
   );
 
   final CuentaPorCobrar cuenta;
@@ -177,6 +188,12 @@ class DetalleDeCuenta {
   /// Cuántas le faltan por pagar a ese cliente, contando ésta.
   final int delCliente;
   final int vencidasDelCliente;
+
+  /// Los que la cubren hoy, el último primero.
+  final List<PagoDeLaCuenta> pagos;
+
+  /// Dinero de ese cliente, en esta moneda, que ya entró y podría cubrirla. **Se ofrece.**
+  final List<DineroSinAplicar> sinAplicarDelCliente;
 }
 
 class PaginaDeCuentas {

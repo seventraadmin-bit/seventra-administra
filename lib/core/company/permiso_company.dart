@@ -166,6 +166,22 @@ class PermisoCompany {
   /// Dejar de cobrarla. No tiene regreso.
   static const String cuentaPorCobrarCancelar = 'cuenta_por_cobrar.cancelar';
 
+  // --- Los pagos (Cobranza F5) --------------------------------------------
+  //
+  // También de `collections`. Consultarlos es [finanzasVer], y ninguno de los cuatro trae a otro.
+
+  /// Registrar un pago, aplicar lo que sobró y subir su comprobante.
+  static const String pagosRegistrar = 'pagos.registrar';
+
+  /// Corregir uno ya registrado y reemplazar su comprobante.
+  static const String pagosCorregir = 'pagos.corregir';
+
+  /// Quitarlo de una de sus cuentas: ella vuelve a deber.
+  static const String pagosCancelarAplicacion = 'pagos.cancelar_aplicacion';
+
+  /// Cancelarlo. No tiene regreso.
+  static const String pagosCancelar = 'pagos.cancelar';
+
   // --- Core (sin módulo) -------------------------------------------------
   //
   // ⚠️ AQUÍ FALTABAN CINCO, y el hueco costó un agujero de lectura. Este espejo
@@ -232,6 +248,10 @@ class PermisoCompany {
     cuentaPorCobrarCorregir,
     cuentaPorCobrarReprogramarCobro,
     cuentaPorCobrarCancelar,
+    pagosRegistrar,
+    pagosCorregir,
+    pagosCancelarAplicacion,
+    pagosCancelar,
     organizacionVer,
     organizacionCrear,
     organizacionModificar,

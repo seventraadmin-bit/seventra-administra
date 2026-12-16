@@ -242,9 +242,14 @@ void main() {
       //
       // **Uno que son tres**: la promesa, la corrección y la cancelación de una cuenta
       // comparten base —el motivo, lo que falta y salir sin guardar— y viven en un archivo.
+      //
+      // ## 33 → 34, el 16 de diciembre de 2026 (F5 · pagos)
+      //
+      // **Otro que son varios**: registrar, corregir, aplicar lo que sobró y cancelar un pago
+      // comparten base y viven en un archivo.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(33),
+        lessThanOrEqualTo(34),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

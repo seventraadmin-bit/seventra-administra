@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/archivos/elegir_archivo.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
+import '../../../comercial/web/presentation/caja_de_aviso.dart';
 import '../datos/cuentas_por_cobrar_repositorio_http.dart';
+import '../datos/pagos_repositorio_http.dart';
 import '../modelos/cuenta_por_cobrar.dart';
+import '../modelos/pago.dart';
 import 'archivos_e_historial.dart';
 import 'dialogos_de_cuenta.dart';
+import 'dialogos_de_pago.dart';
 import 'piezas_de_documento.dart';
 
 class InsigniaDeCuenta extends StatelessWidget {
@@ -29,12 +34,15 @@ class InsigniaDeCuenta extends StatelessWidget {
   );
 }
 
-/// **UNA CUENTA POR COBRAR** (f4-2): cuánto te deben, desde cuándo y qué te prometieron.
+/// **UNA CUENTA POR COBRAR** (f4-2, f5-6): cuánto te deben, desde cuándo, qué te prometieron y
+/// qué te han pagado.
 class CuentaPorCobrarWebScreen extends StatefulWidget {
   const CuentaPorCobrarWebScreen({
     required this.repositorio,
+    required this.pagos,
     required this.empresaId,
     required this.cuentaId,
+    required this.puedeRegistrarPagos,
     required this.puedePrometer,
     required this.puedeCorregir,
     required this.puedeCancelar,
@@ -43,14 +51,18 @@ class CuentaPorCobrarWebScreen extends StatefulWidget {
     required this.alConocerElNombre,
     required this.alAbrirDocumento,
     required this.alAbrirCliente,
+    required this.alAbrirPago,
+    this.elegir = elegirArchivo,
     super.key,
   });
 
   final CuentasPorCobrarRepositorioHttp repositorio;
+  final PagosRepositorioHttp pagos;
   final String empresaId;
   final String cuentaId;
 
-  /// Tres permisos distintos: ninguno trae a otro.
+  /// Cuatro permisos distintos: ninguno trae a otro.
+  final bool puedeRegistrarPagos;
   final bool puedePrometer;
   final bool puedeCorregir;
   final bool puedeCancelar;
@@ -64,6 +76,9 @@ class CuentaPorCobrarWebScreen extends StatefulWidget {
   /// Nulos si no puede consultar Comercial.
   final ValueChanged<String>? alAbrirDocumento;
   final ValueChanged<String>? alAbrirCliente;
+
+  final ValueChanged<String> alAbrirPago;
+  final SelectorDeArchivo elegir;
 
   @override
   State<CuentaPorCobrarWebScreen> createState() => _CuentaPorCobrarWebScreenState();
@@ -131,6 +146,48 @@ class _CuentaPorCobrarWebScreenState extends State<CuentaPorCobrarWebScreen> {
     await _cargar();
   }
 
+  DondeSePaga get _dondeSePaga => (
+    repositorio: widget.pagos,
+    empresaId: widget.empresaId,
+    guardia: widget.guardia,
+  );
+
+  Future<void> _registrarPago() async {
+    final c = _detalle!.cuenta;
+    final guardado = await mostrarRegistrarPago(
+      context,
+      donde: _dondeSePaga,
+      elegir: widget.elegir,
+      cliente: (id: c.clienteId, nombre: c.cliente),
+      cuentaId: c.id,
+    );
+
+    if (!mounted) return;
+
+    if (guardado?.aviso case final a?) {
+      RisegFeedback.showError(context, a);
+    } else if (guardado != null) {
+      RisegFeedback.showSuccess(context, '${guardado.detalle.pago.folio} quedó registrado.');
+    }
+    await _cargar();
+  }
+
+  Future<void> _usarLoQueSobro(DineroSinAplicar dinero) async {
+    final c = _detalle!.cuenta;
+    final hecho = await mostrarAplicarLoQueSobra(
+      context,
+      donde: _dondeSePaga,
+      dinero: dinero,
+      cliente: (id: c.clienteId, nombre: c.cliente),
+      cuentaId: c.id,
+    );
+
+    if (!mounted) return;
+    if (hecho != null) RisegFeedback.showSuccess(context, 'El dinero quedó aplicado.');
+
+    await _cargar();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: context.colors.surfaceSunken,
@@ -169,45 +226,104 @@ class _CuentaPorCobrarWebScreenState extends State<CuentaPorCobrarWebScreen> {
             ),
           ),
           _franja(c),
-          LayoutBuilder(
-            builder: (context, caja) {
-              final izquierda = Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: AppSpacing.md,
-                children: [
-                  _datos(c),
-                  HistorialDeLoQuePaso(
-                    key: const Key('cuenta-historial'),
-                    titulo: 'Qué ha pasado con esta cuenta',
-                    leer: () => widget.repositorio.historial(
-                      empresaId: widget.empresaId,
-                      cuentaId: c.id,
-                    ),
-                    vuelta: (c.id, c.version),
-                  ),
+          if (c.seCobra && widget.puedeRegistrarPagos)
+            for (final dinero in d.sinAplicarDelCliente) _yaTieneDinero(c, dinero),
+          EnDosColumnas(
+            principal: [
+              _datos(c),
+              if (d.pagos.isNotEmpty) _susPagos(d),
+              HistorialDeLoQuePaso(
+                key: const Key('cuenta-historial'),
+                titulo: 'Qué ha pasado con esta cuenta',
+                leer: () => widget.repositorio.historial(
+                  empresaId: widget.empresaId,
+                  cuentaId: c.id,
+                ),
+                vuelta: (c.id, c.version),
+              ),
+            ],
+            resumen: [
+              RecuadroDeCuentas(
+                key: const Key('cuenta-lo-que-falta'),
+                titulo: 'Lo que falta',
+                renglones: [
+                  ('Importe emitido', importeEnPantalla(c.originalMenores, c.moneda)),
+                  ('Pagado', importeEnPantalla(c.pagadoMenores, c.moneda)),
                 ],
-              );
-              final derecha = Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: AppSpacing.md,
-                children: [_loQueFalta(c), _esteCliente(d)],
-              );
+                // CANCELADA, YA NO FALTA NADA: su saldo se conserva, y no se le está cobrando a
+                // nadie.
+                total: (
+                  c.cancelada ? 'Ya no se cobra' : 'Falta',
+                  importeEnPantalla(c.saldoMenores, c.moneda),
+                ),
+              ),
+              _esteCliente(d),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 
-              return caja.maxWidth < 980
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: AppSpacing.md,
-                      children: [derecha, izquierda],
-                    )
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: AppSpacing.md,
-                      children: [
-                        Expanded(flex: 7, child: izquierda),
-                        Expanded(flex: 3, child: derecha),
-                      ],
-                    );
-            },
+  /// Lo que sobró de otro pago. **Se ofrece, y lo decide la persona.**
+  Widget _yaTieneDinero(CuentaPorCobrar c, DineroSinAplicar dinero) => Row(
+    key: Key('cuenta-ya-tiene-${dinero.pagoId}'),
+    spacing: AppSpacing.md,
+    children: [
+      Expanded(
+        child: CajaDeAviso(
+          tono: TonoDeAviso.info,
+          mensaje:
+              '${c.cliente} tiene ${importeEnPantalla(dinero.menores, dinero.moneda)} sin aplicar '
+              'de ${dinero.folio}, recibido el ${fechaDeNegocioCorta(dinero.recibido)}.',
+        ),
+      ),
+      RisegButton(
+        key: Key('cuenta-usar-${dinero.pagoId}'),
+        label: 'Usarlos aquí',
+        variant: RisegButtonVariant.secondary,
+        onPressed: () => _usarLoQueSobro(dinero),
+      ),
+    ],
+  );
+
+  Widget _susPagos(DetalleDeCuenta d) {
+    final colors = context.colors;
+
+    return RisegTarjeta(
+      key: const Key('cuenta-pagos'),
+      titulo: 'Pagos de esta cuenta',
+      hijo: RisegTableBase<PagoDeLaCuenta>(
+        rows: d.pagos,
+        hoverColor: colors.accentSoftBg,
+        onRowTap: (p) => widget.alAbrirPago(p.pagoId),
+        columns: [
+          RisegColumn(
+            label: 'PAGO',
+            width: 160,
+            cellBuilder: (p) => Text(
+              p.folio,
+              style: AppTypography.bodyStrong.copyWith(color: colors.accentText),
+            ),
+          ),
+          RisegColumn(
+            label: 'SE RECIBIÓ',
+            cellBuilder: (p) => Text(
+              '${fechaDeNegocioCorta(p.recibido)} · ${p.forma.nombre}',
+              style: AppTypography.body,
+            ),
+          ),
+          RisegColumn(
+            label: 'SE LE APLICÓ',
+            width: 150,
+            alignment: TextAlign.right,
+            cellBuilder: (p) => Text(
+              importeEnPantalla(p.menores, d.cuenta.moneda),
+              textAlign: TextAlign.right,
+              style: AppTypography.bodyStrong.copyWith(
+                fontFeatures: AppTypography.dataFeatures,
+              ),
+            ),
           ),
         ],
       ),
@@ -239,9 +355,9 @@ class _CuentaPorCobrarWebScreenState extends State<CuentaPorCobrarWebScreen> {
       key: const Key('cuenta-franja'),
       titulo: titulo,
       detalle: detalle,
-      llaveDelBoton: const Key('cuenta-promesa'),
-      boton: c.prometida == null ? 'Anotar una promesa' : 'Cambiar la promesa',
-      alPulsar: c.seCobra && widget.puedePrometer ? () => _hacer(ActoDeCuenta.promesa) : null,
+      llaveDelBoton: const Key('cuenta-registrar-pago'),
+      boton: 'Registrar un pago',
+      alPulsar: c.seCobra && widget.puedeRegistrarPagos ? _registrarPago : null,
     );
   }
 
@@ -266,6 +382,15 @@ class _CuentaPorCobrarWebScreenState extends State<CuentaPorCobrarWebScreen> {
 
   Widget _datos(CuentaPorCobrar c) {
     final acciones = [
+      if (widget.puedePrometer && c.seCobra)
+        RisegMenuAction(
+          key: const Key('cuenta-promesa'),
+          label: c.prometida == null
+              ? 'Anotar una promesa de pago'
+              : 'Cambiar la promesa de pago',
+          icon: Icons.event_outlined,
+          onTap: () => _hacer(ActoDeCuenta.promesa),
+        ),
       if (widget.puedeCorregir && !c.cancelada)
         RisegMenuAction(
           key: const Key('cuenta-corregir'),
@@ -310,82 +435,16 @@ class _CuentaPorCobrarWebScreenState extends State<CuentaPorCobrarWebScreen> {
         ('Observaciones', Text(o, textAlign: TextAlign.right, style: AppTypography.body)),
     ];
 
-    return RisegTarjeta(
-      hijo: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: AppSpacing.md,
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: AppSpacing.sm,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      '${c.cliente} · ${c.nombresDeServicios}',
-                      style: AppTypography.heading2,
-                    ),
-                    InsigniaDeCuenta(c),
-                  ],
-                ),
-              ),
-              if (acciones.isNotEmpty)
-                RisegActionsMenu(
-                  menuKey: const Key('cuenta-mas'),
-                  tooltip: 'Más',
-                  actions: acciones,
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          for (final (i, (que, valor)) in renglones.indexed) ...[
-            if (i > 0) const Divider(height: 1),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Row(
-                spacing: AppSpacing.md,
-                children: [
-                  Text(que, style: AppTypography.body),
-                  Expanded(child: Align(alignment: Alignment.centerRight, child: valor)),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
+    return TarjetaDeDatos(
+      titulo: '${c.cliente} · ${c.nombresDeServicios}',
+      insignia: InsigniaDeCuenta(c),
+      acciones: acciones,
+      llaveDelMenu: const Key('cuenta-mas'),
+      renglones: renglones,
     );
   }
 
-  static Widget _fuerte(String texto) =>
-      Text(texto, textAlign: TextAlign.right, style: AppTypography.bodyStrong);
-
-  Widget _loQueFalta(CuentaPorCobrar c) => Container(
-    key: const Key('cuenta-lo-que-falta'),
-    padding: const EdgeInsets.all(AppSpacing.lg),
-    decoration: BoxDecoration(
-      color: context.colors.surface,
-      borderRadius: AppRadius.lgRadius,
-      border: Border.all(color: context.colors.accent.withValues(alpha: 0.45)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text('Lo que falta', style: AppTypography.heading3),
-        const SizedBox(height: AppSpacing.xs),
-        RenglonDeCuenta('Importe emitido', importeEnPantalla(c.originalMenores, c.moneda)),
-        RenglonDeCuenta('Pagado', importeEnPantalla(c.pagadoMenores, c.moneda)),
-        const Divider(),
-        // CANCELADA, YA NO FALTA NADA: su saldo se conserva, y no se le está cobrando a nadie.
-        RenglonDeCuenta(
-          c.cancelada ? 'Ya no se cobra' : 'Falta',
-          importeEnPantalla(c.saldoMenores, c.moneda),
-          total: true,
-        ),
-      ],
-    ),
-  );
+  static Widget _fuerte(String texto) => TarjetaDeDatos.fuerte(texto);
 
   Widget _esteCliente(DetalleDeCuenta d) => RisegTarjeta(
     titulo: 'Este cliente',

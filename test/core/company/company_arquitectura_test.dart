@@ -196,6 +196,9 @@ void main() {
         // F4 — las cuentas por cobrar. Igual que los de arriba.
         'lib/features/finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart',
 
+        // F5 — los pagos. Igual que los de arriba.
+        'lib/features/finanzas/web/datos/pagos_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. Igual que los dos de
         // arriba: **recibe** el `empresaId` y lo compone con `CompanyRuta`. No resuelve
         // ninguna empresa, no lee la preferencia recordada, no pide `GET /companies` y

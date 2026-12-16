@@ -215,27 +215,12 @@ class _CuentasPorCobrarWebScreenState extends State<CuentasPorCobrarWebScreen> {
   }
 
   Widget _cifras(Cartera? c) {
-    final colors = context.colors;
-
-    Widget cifra(String etiqueta, MontoDeCartera? monto, {bool alerta = false}) => RisegCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(etiqueta, style: AppTypography.label.copyWith(color: colors.textMuted)),
-          const SizedBox(height: AppSpacing.xxs),
-          Text(
-            importeEnPantalla(monto?.menores, c?.moneda),
-            style: AppTypography.heading1.copyWith(
-              color: alerta && (monto?.menores ?? 0) > 0 ? colors.error : null,
-              fontFeatures: AppTypography.dataFeatures,
-            ),
-          ),
-          Text(
-            monto == null ? ' ' : _cuantas(monto.cuantas),
-            style: AppTypography.caption.copyWith(color: colors.textMuted),
-          ),
-        ],
-      ),
+    Widget cifra(String etiqueta, MontoDeCartera? monto, {bool alerta = false}) => CifraDeDinero(
+      etiqueta,
+      menores: monto?.menores,
+      moneda: c?.moneda,
+      nota: monto == null ? null : _cuantas(monto.cuantas),
+      alerta: alerta,
     );
 
     return RisegKpiGrid(

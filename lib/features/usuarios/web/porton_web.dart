@@ -45,12 +45,17 @@ import '../../comercial/web/presentation/modalidades_de_turno_web_screen.dart';
 import '../../comercial/web/presentation/tipos_de_servicio_web_screen.dart';
 import '../../finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart';
 import '../../finanzas/web/datos/documentos_repositorio_http.dart';
+import '../../finanzas/web/datos/pagos_repositorio_http.dart';
 import '../../finanzas/web/modelos/cuenta_por_cobrar.dart';
 import '../../finanzas/web/modelos/documento_por_emitir.dart';
+import '../../finanzas/web/modelos/pago.dart';
 import '../../finanzas/web/presentation/agenda_web_screen.dart';
 import '../../finanzas/web/presentation/cuenta_por_cobrar_web_screen.dart';
 import '../../finanzas/web/presentation/cuentas_por_cobrar_web_screen.dart';
 import '../../finanzas/web/presentation/documento_web_screen.dart';
+import '../../finanzas/web/presentation/pago_web_screen.dart';
+import '../../finanzas/web/presentation/pagos_web_screen.dart';
+import '../../finanzas/web/presentation/piezas_de_documento.dart' show importeEnPantalla;
 import '../../personal/web/datos/empleados_repositorio_http.dart';
 import '../../organizacion/web/datos/areas_repositorio_http.dart';
 import '../../organizacion/web/datos/cuentas_bancarias_repositorio_http.dart';
@@ -134,6 +139,7 @@ class PortonWeb extends StatefulWidget {
     required this.repositorioDeCobro,
     required this.repositorioDeDocumentos,
     required this.repositorioDeCuentasPorCobrar,
+    required this.repositorioDePagos,
     required this.repositorioDeCuentas,
     required this.repositorioDeEmpresas,
     required this.repositorioDeExpedientes,
@@ -191,6 +197,9 @@ class PortonWeb extends StatefulWidget {
 
   /// Cobranza F4 — quién debe, cuánto y desde cuándo.
   final CuentasPorCobrarRepositorioHttp repositorioDeCuentasPorCobrar;
+
+  /// Cobranza F5 — qué dinero entró y qué cuentas cubrió.
+  final PagosRepositorioHttp repositorioDePagos;
 
   /// Cobranza F1 — las cuentas donde le depositan a la empresa. Es de Organización.
   final CuentasBancariasRepositorioHttp repositorioDeCuentas;
@@ -255,6 +264,9 @@ class _PortonWebState extends State<PortonWeb> {
 
   /// Lo mismo, para volver de una cuenta por cobrar.
   ({String empresaId, VistaDeCuentas vista})? _ultimasCuentas;
+
+  /// Y para volver de un pago.
+  ({String empresaId, VistaDePagos vista})? _ultimosPagos;
 
   /// **Cuándo tiene que volver a preguntar la campana de avisos.**
   ///
@@ -1368,6 +1380,25 @@ class _PortonWebState extends State<PortonWeb> {
               ),
               cuantosDocumentosFaltan: () => _cuantosFaltan(clienteId: idDeDentro),
               alVerDocumentos: () => _verPendientes(clienteId: idDeDentro),
+              // D-95 — lo que debe y lo que ha pagado, sólo a quien consulta Finanzas.
+              susCuentas:
+                  apartados.puedeVerCuentasPorCobrar(contexto.effectivePermissions)
+                  ? (
+                      cuantoDebe: () => _cuantoDebe(contexto.companyId, idDeDentro),
+                      alVerCuentas: () => context.go(
+                        _enFinanzas(
+                          'cuentas-por-cobrar',
+                          VistaDeCuentas(clienteId: idDeDentro).enDireccion,
+                        ),
+                      ),
+                      alVerPagos: () => context.go(
+                        _enFinanzas(
+                          'pagos',
+                          VistaDePagos(mes: null, clienteId: idDeDentro).enDireccion,
+                        ),
+                      ),
+                    )
+                  : null,
               alAbrirServicio: (servicioId) => context.go(
                 '${rutas.direccionDe(apartado.ruta, 'servicios')}/$servicioId',
               ),
@@ -1558,6 +1589,8 @@ class _PortonWebState extends State<PortonWeb> {
       ),
       // COBRANZA F4 — las cuentas por cobrar, y `…/cuentas-por-cobrar/<id>` una.
       'cuentas-por-cobrar' => _cuentasPorCobrar(deLaPestana, idDeDentro, contexto),
+      // COBRANZA F5 — los pagos, y `…/pagos/<id>` uno.
+      'pagos' => _pagos(deLaPestana, idDeDentro, contexto),
       'usuarios' => UsuariosWebScreen(
         repositorio: widget.repositorioDeUsuarios,
         empresaId: contexto.companyId,
@@ -1632,8 +1665,11 @@ class _PortonWebState extends State<PortonWeb> {
 
     return CuentaPorCobrarWebScreen(
       repositorio: widget.repositorioDeCuentasPorCobrar,
+      pagos: widget.repositorioDePagos,
       empresaId: contexto.companyId,
       cuentaId: cuentaId,
+      puedeRegistrarPagos: apartados.puedeRegistrarPagos(permisos),
+      alAbrirPago: (id) => context.go(_enFinanzas('pagos/$id')),
       puedePrometer: apartados.puedeAnotarPromesas(permisos),
       puedeCorregir: apartados.puedeCorregirCuentasPorCobrar(permisos),
       puedeCancelar: apartados.puedeCancelarCuentasPorCobrar(permisos),
@@ -1656,6 +1692,76 @@ class _PortonWebState extends State<PortonWeb> {
               '${rutas.direccionDe(apartados.apartadoComercial.ruta, 'clientes')}/$id',
             )
           : null,
+    );
+  }
+
+  Widget _pagos(String deLaPestana, String? pagoId, CompanyContext contexto) {
+    final permisos = contexto.effectivePermissions;
+
+    if (pagoId == null) {
+      final vista = VistaDePagos.deDireccion(
+        GoRouterState.of(context).uri.queryParameters,
+        hoy: DiaDeNegocio.hoy(),
+      );
+
+      _ultimosPagos = (empresaId: contexto.companyId, vista: vista);
+
+      return PagosWebScreen(
+        repositorio: widget.repositorioDePagos,
+        cuentas: widget.repositorioDeCuentasPorCobrar,
+        clientes: apartados.puedeVerComercial(permisos) ? widget.repositorioDeClientes : null,
+        empresaId: contexto.companyId,
+        vista: vista,
+        puedeRegistrar: apartados.puedeRegistrarPagos(permisos),
+        guardia: widget.guardia,
+        alCambiarVista: (v) => context.go(_enFinanzas('pagos', v.enDireccion)),
+        alAbrirPago: (id) => context.go('$deLaPestana/$id'),
+      );
+    }
+
+    return PagoWebScreen(
+      repositorio: widget.repositorioDePagos,
+      empresaId: contexto.companyId,
+      pagoId: pagoId,
+      puedeRegistrar: apartados.puedeRegistrarPagos(permisos),
+      puedeCorregir: apartados.puedeCorregirPagos(permisos),
+      puedeQuitar: apartados.puedeQuitarPagosDeUnaCuenta(permisos),
+      puedeCancelar: apartados.puedeCancelarPagos(permisos),
+      guardia: widget.guardia,
+      alVolver: () => context.go(
+        switch (_ultimosPagos) {
+          (:final empresaId, :final vista) when empresaId == contexto.companyId =>
+            _enFinanzas('pagos', vista.enDireccion),
+          _ => deLaPestana,
+        },
+      ),
+      alConocerElNombre: _conocerElNombre,
+      alAbrirCuenta: (id) => context.go(_enFinanzas('cuentas-por-cobrar/$id')),
+    );
+  }
+
+  String _enFinanzas(String donde, [Map<String, String>? filtros]) => Uri(
+    path: rutas.direccionDe(apartados.apartadoFinanzas.ruta, donde),
+    queryParameters: filtros,
+  ).toString();
+
+  /// «$33,930.00», y una por moneda si debe en varias. Nulo es que no se pudo leer.
+  Future<String?> _cuantoDebe(String empresaId, String clienteId) async {
+    final cartera = await widget.repositorioDeCuentasPorCobrar.cartera(
+      empresaId: empresaId,
+      clienteId: clienteId,
+    );
+
+    return cartera.when(
+      ok: (monedas) {
+        final debe = [
+          for (final c in monedas)
+            if (c.total.menores > 0) importeEnPantalla(c.total.menores, c.moneda),
+        ];
+
+        return debe.isEmpty ? 'Nada' : debe.join(' · ');
+      },
+      failure: (_) => null,
     );
   }
 

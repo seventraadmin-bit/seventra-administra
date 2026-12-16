@@ -673,6 +673,9 @@ void main() {
         // F4 — las cuentas por cobrar. Lo mismo.
         'lib/features/finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart',
 
+        // F5 — los pagos. Lo mismo.
+        'lib/features/finanzas/web/datos/pagos_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. **Recibe** el cliente
         // autenticado por constructor y no resuelve ninguna identidad. Una sola lectura,
         // con los verbos de siempre.

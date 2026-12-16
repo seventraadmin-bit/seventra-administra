@@ -121,8 +121,12 @@ class ExpedienteClienteWebScreen extends StatefulWidget {
     this.alMoverLosContratos,
     this.cuantosDocumentosFaltan,
     this.alVerDocumentos,
+    this.susCuentas,
     super.key,
   });
+
+  /// D-95 · Nulo si no puede consultar Finanzas.
+  final CuentasDeUnCliente? susCuentas;
 
   /// D-94 · Cuántas facturas y recibos suyos faltan por sacar, y abrirlos en la agenda.
   /// Llegan hechos desde el portón: esta ficha no conoce Finanzas.
@@ -254,6 +258,9 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
   List<EntidadFiscal> _entidades = const [];
   Uint8List? _logotipo;
   int? _documentosPendientes;
+
+  /// «$33,930.00». Nulo mientras no se sepa.
+  String? _debe;
 
   Failure? _fallo;
   bool _cargando = true;
@@ -451,6 +458,7 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
     // Y no bloquean la ficha: llegan cuando llegan, y mientras tanto su tarjeta espera.
     unawaited(_cargarSusServicios(id));
     unawaited(_contarSusDocumentos(id));
+    unawaited(_leerCuantoDebe(id));
 
     // LA RESPUESTA DE OTRO CLIENTE SE DESCARTA: entre que se pidió y que llegó, la
     // dirección puede haber cambiado a otro id.
@@ -492,6 +500,14 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
     if (!mounted || widget.clienteId != id) return;
 
     setState(() => _documentosPendientes = cuantos);
+  }
+
+  Future<void> _leerCuantoDebe(String id) async {
+    final debe = await widget.susCuentas?.cuantoDebe();
+
+    if (!mounted || widget.clienteId != id) return;
+
+    setState(() => _debe = debe);
   }
 
   /// Pone lo cargado en el formulario. **Un solo sitio**, para que cargar, guardar y
@@ -894,6 +910,8 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
           _documentosPendientes,
           widget.editando ? null : widget.alVerDocumentos,
         ),
+        if (widget.susCuentas case final suyas?)
+          cifraDeSusCuentas(suyas, debe: _debe, editando: widget.editando),
       ],
     );
   }

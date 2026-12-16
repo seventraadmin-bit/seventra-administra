@@ -280,6 +280,14 @@ const List<ApartadoDeAdministra> apartados = [
         icono: Icons.request_quote_outlined,
         permiso: PermisoCompany.finanzasVer,
       ),
+      // COBRANZA F5 — el dinero que entró y qué cuentas cubrió.
+      PestanaDeApartado(
+        id: 'pagos',
+        nombre: 'Pagos',
+        mudada: true,
+        icono: Icons.payments_outlined,
+        permiso: PermisoCompany.finanzasVer,
+      ),
     ],
   ),
 
@@ -525,7 +533,20 @@ bool puedeCorregirLaAgenda(Set<String> permisos) =>
 bool puedeVerComercial(Set<String> permisos) =>
     permisos.contains(PermisoCompany.clientsServicesRead);
 
-/// ¿Puede consultar las cuentas por cobrar? (Cobranza F4)
+/// Los cuatro actos de un pago (Cobranza F5), **cada uno con su permiso**: ninguno trae a otro.
+bool puedeRegistrarPagos(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.pagosRegistrar);
+
+bool puedeCorregirPagos(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.pagosCorregir);
+
+bool puedeQuitarPagosDeUnaCuenta(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.pagosCancelarAplicacion);
+
+bool puedeCancelarPagos(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.pagosCancelar);
+
+/// ¿Puede consultar las cuentas por cobrar y los pagos? (Cobranza F4 y F5)
 bool puedeVerCuentasPorCobrar(Set<String> permisos) =>
     permisos.contains(PermisoCompany.finanzasVer);
 

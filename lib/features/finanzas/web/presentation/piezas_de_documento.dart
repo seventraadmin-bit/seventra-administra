@@ -145,6 +145,179 @@ class RenglonDeCuenta extends StatelessWidget {
   );
 }
 
+/// Una cifra grande de arriba: «POR COBRAR · $158,920.50 · 4 cuentas».
+class CifraDeDinero extends StatelessWidget {
+  const CifraDeDinero(
+    this.etiqueta, {
+    required this.menores,
+    required this.moneda,
+    required this.nota,
+    this.alerta = false,
+    super.key,
+  });
+
+  final String etiqueta;
+
+  /// Nulos mientras no se lean.
+  final int? menores;
+  final String? moneda;
+  final String? nota;
+
+  /// En rojo, si hay algo.
+  final bool alerta;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return RisegCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(etiqueta, style: AppTypography.label.copyWith(color: colors.textMuted)),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            importeEnPantalla(menores, moneda),
+            style: AppTypography.heading1.copyWith(
+              color: alerta && (menores ?? 0) > 0 ? colors.error : null,
+              fontFeatures: AppTypography.dataFeatures,
+            ),
+          ),
+          Text(
+            nota ?? ' ',
+            style: AppTypography.caption.copyWith(color: colors.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Los datos de una cuenta o de un pago: de quién es, en qué va, «Más», y un renglón por dato.
+class TarjetaDeDatos extends StatelessWidget {
+  const TarjetaDeDatos({
+    required this.titulo,
+    required this.insignia,
+    required this.renglones,
+    required this.acciones,
+    required this.llaveDelMenu,
+    super.key,
+  });
+
+  final String titulo;
+  final Widget insignia;
+  final List<(String, Widget)> renglones;
+
+  /// Vacías si no puede hacer ninguna: entonces no hay menú.
+  final List<RisegMenuAction> acciones;
+  final Key llaveDelMenu;
+
+  static Widget fuerte(String texto) =>
+      Text(texto, textAlign: TextAlign.right, style: AppTypography.bodyStrong);
+
+  @override
+  Widget build(BuildContext context) => RisegTarjeta(
+    hijo: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpacing.md,
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: AppSpacing.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [Text(titulo, style: AppTypography.heading2), insignia],
+              ),
+            ),
+            if (acciones.isNotEmpty)
+              RisegActionsMenu(menuKey: llaveDelMenu, tooltip: 'Más', actions: acciones),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        for (final (i, (que, valor)) in renglones.indexed) ...[
+          if (i > 0) const Divider(height: 1),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Row(
+              spacing: AppSpacing.md,
+              children: [
+                Text(que, style: AppTypography.body),
+                Expanded(child: Align(alignment: Alignment.centerRight, child: valor)),
+              ],
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// El recuadro de las cuentas claras: «Lo que falta», «El dinero». [total] va al final.
+class RecuadroDeCuentas extends StatelessWidget {
+  const RecuadroDeCuentas({
+    required this.titulo,
+    required this.renglones,
+    required this.total,
+    super.key,
+  });
+
+  final String titulo;
+  final List<(String, String)> renglones;
+  final (String, String) total;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(AppSpacing.lg),
+    decoration: BoxDecoration(
+      color: context.colors.surface,
+      borderRadius: AppRadius.lgRadius,
+      border: Border.all(color: context.colors.accent.withValues(alpha: 0.45)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(titulo, style: AppTypography.heading3),
+        const SizedBox(height: AppSpacing.xs),
+        for (final (que, cuanto) in renglones) RenglonDeCuenta(que, cuanto),
+        const Divider(),
+        RenglonDeCuenta(total.$1, total.$2, total: true),
+      ],
+    ),
+  );
+}
+
+/// Lo principal y, a su derecha, el resumen; si no caben, el resumen va primero.
+class EnDosColumnas extends StatelessWidget {
+  const EnDosColumnas({required this.principal, required this.resumen, super.key});
+
+  final List<Widget> principal;
+  final List<Widget> resumen;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, caja) {
+      Widget columna(List<Widget> hijos) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.md,
+        children: hijos,
+      );
+
+      return caja.maxWidth < 980
+          ? columna([...resumen, ...principal])
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpacing.md,
+              children: [
+                Expanded(flex: 7, child: columna(principal)),
+                Expanded(flex: 3, child: columna(resumen)),
+              ],
+            );
+    },
+  );
+}
+
 /// «Por cobrar: ~~$33,930.00~~ → **$33,640.00**». Con [separados], los importes a la derecha.
 class AntesYDespues extends StatelessWidget {
   const AntesYDespues(

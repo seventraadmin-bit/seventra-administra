@@ -715,8 +715,52 @@ void main() {
         'has_notes',
         'promised_on',
         'days_released',
+        // Cobranza F5: lo que se asienta en la cuenta al moverle un pago.
+        'issued_folio',
+        'payment_code',
+        'applied_minor',
+      ],
+
+      // Cobranza F5.
+      'payment': [
+        'code',
+        'commercial_name',
+        'inflow_code',
+        'received_minor',
+        'applied_minor',
+        'currency',
+        'received_on',
+        'payment_form',
+        'bank_account',
+        'payment_reference',
+        'has_notes',
+        'application_count',
+        'applied_to',
+        'purpose',
+        'original_file_name',
       ],
     };
+
+    test('un pago dice lo mismo desde él y desde la cuenta que cubre', () {
+      String titulo(String entidad, String accion) => pelado.titulo(
+        evento(
+          entidad: entidad,
+          accion: accion,
+          antes: '{"code":"X-1","commercial_name":"Torre Norte"}',
+          despues: '{"code":"X-1","commercial_name":"Torre Norte","applied_minor":100}',
+        ),
+      );
+
+      expect(
+        titulo('receivable', 'payment_applied'),
+        contains('Aplicó un pago a la cuenta por cobrar X-1 · Torre Norte'),
+      );
+      expect(
+        titulo('payment', 'payment_removed'),
+        contains('Quitó de una cuenta el dinero del pago X-1 · Torre Norte'),
+      );
+      expect(titulo('payment', 'attached'), contains('Subió el comprobante del pago'));
+    });
 
     test('lo que se le hace a un documento se lee en español y en pesos', () {
       final ajuste = evento(
@@ -1083,6 +1127,9 @@ void main() {
       'promise_set',
       'promise_removed',
       'days_released',
+      // Cobranza F5.
+      'payment_applied',
+      'payment_removed',
     ];
 
     /// **Todos** los tipos de `AuditEntityType`, en el mismo orden que el servidor.
@@ -1144,6 +1191,8 @@ void main() {
       'billing_configuration',
       'company_bank_account',
       'billing_document',
+      'receivable',
+      'payment',
     ];
 
     /// **Todos** los códigos que el servidor escribe en `status`, de los ocho

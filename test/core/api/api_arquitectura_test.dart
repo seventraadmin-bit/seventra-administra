@@ -178,6 +178,9 @@ void main() {
       // F4 — LAS CUENTAS POR COBRAR: quién debe, y los tres actos sobre una.
       'lib/features/finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart',
 
+      // F5 — LOS PAGOS: registrar, repartir, corregir y cancelar, con su comprobante.
+      'lib/features/finanzas/web/datos/pagos_repositorio_http.dart',
+
       // Cómo se lee lo que contestan las dos de arriba. No pide nada: sólo lo interpreta.
       'lib/features/finanzas/web/datos/leer_respuesta.dart',
 

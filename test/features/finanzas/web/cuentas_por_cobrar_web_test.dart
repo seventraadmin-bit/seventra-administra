@@ -13,6 +13,7 @@ import 'package:riseg_one/core/design_system/design_system_web.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/features/comercial/web/datos/clientes_repositorio_http.dart';
 import 'package:riseg_one/features/finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart';
+import 'package:riseg_one/features/finanzas/web/datos/pagos_repositorio_http.dart';
 import 'package:riseg_one/features/finanzas/web/modelos/cuenta_por_cobrar.dart';
 import 'package:riseg_one/features/finanzas/web/presentation/cuenta_por_cobrar_web_screen.dart';
 import 'package:riseg_one/features/finanzas/web/presentation/cuentas_por_cobrar_web_screen.dart';
@@ -20,6 +21,7 @@ import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 
 import '../../comercial/web/cobro_de_prueba.dart';
 import 'cuentas_de_prueba.dart';
+import 'pagos_de_prueba.dart';
 
 void main() {
   final pedidos = <http.Request>[];
@@ -81,6 +83,9 @@ void main() {
   Future<void> abrirCuenta(
     WidgetTester tester, {
     Map<String, dynamic>? cuenta,
+    List<Map<String, dynamic>> pagos = const [],
+    List<Map<String, dynamic>> sinAplicar = const [],
+    bool puedeRegistrarPagos = true,
     bool puedePrometer = true,
     bool puedeCorregir = true,
     bool puedeCancelar = true,
@@ -89,13 +94,19 @@ void main() {
   }) async {
     final api = await apiDePrueba((p) {
       pedidos.add(p);
-      return responde?.call(p) ?? respuestaDeCuentas(p, cuenta: cuenta);
+      return responde?.call(p) ??
+          (p.url.path.contains('/payments')
+              ? respuestaDePagos(p)
+              : respuestaDeCuentas(p, cuenta: cuenta, pagos: pagos, sinAplicar: sinAplicar));
     });
 
     await montar(
       tester,
       CuentaPorCobrarWebScreen(
         repositorio: CuentasPorCobrarRepositorioHttp(api),
+        pagos: PagosRepositorioHttp(api),
+        puedeRegistrarPagos: puedeRegistrarPagos,
+        alAbrirPago: abiertas.add,
         empresaId: empresaDePrueba,
         cuentaId: 'x2',
         puedePrometer: puedePrometer,
@@ -244,7 +255,7 @@ void main() {
         find.text('Residencial Los Encinos prometió pagar el 30/ene/2027'),
         findsOneWidget,
       );
-      expect(find.text('Cambiar la promesa'), findsOneWidget);
+      expect(find.byKey(const Key('cuenta-pagos')), findsNothing);
       expect(find.text('1 cuenta por cobrar, vencida'), findsOneWidget);
       expect(find.text('Se anotó una promesa de pago'), findsOneWidget);
 
@@ -262,16 +273,20 @@ void main() {
     testWidgets('cada acto se ofrece sólo con su permiso', (tester) async {
       await abrirCuenta(
         tester,
+        sinAplicar: [dineroEnJson()],
+        puedeRegistrarPagos: false,
         puedePrometer: false,
         puedeCancelar: false,
         veComercial: false,
       );
 
-      expect(find.byKey(const Key('cuenta-promesa')), findsNothing);
+      expect(find.byKey(const Key('cuenta-registrar-pago')), findsNothing);
+      expect(find.byKey(const Key('cuenta-usar-p9')), findsNothing);
       expect(find.byKey(const Key('cuenta-documento')), findsNothing);
       expect(find.byKey(const Key('cuenta-cliente')), findsNothing);
 
       await tocar(tester, 'cuenta-mas');
+      expect(find.byKey(const Key('cuenta-promesa')), findsNothing);
       expect(find.byKey(const Key('cuenta-corregir')), findsOneWidget);
       expect(find.byKey(const Key('cuenta-cancelar')), findsNothing);
     });
@@ -287,17 +302,82 @@ void main() {
       );
 
       expect(find.textContaining('Se va a sacar otra factura'), findsOneWidget);
-      expect(find.byKey(const Key('cuenta-promesa')), findsNothing);
+      expect(find.byKey(const Key('cuenta-registrar-pago')), findsNothing);
       expect(find.byKey(const Key('cuenta-mas')), findsNothing);
     });
   });
 
+  group('sus pagos', () {
+    testWidgets('salen con lo que le aplicó cada uno, y se abren', (tester) async {
+      await abrirCuenta(
+        tester,
+        cuenta: cuentaPorCobrarEnJson(parcial: true, pagado: 1000000),
+        pagos: [
+          {
+            'applicationId': 'a7',
+            'paymentId': 'p7',
+            'code': 'PAG-000007',
+            'receivedOn': '2026-12-10',
+            'form': 'cheque',
+            'amountMinor': 1000000,
+          },
+        ],
+      );
+
+      expect(find.text('10/dic/2026 · Cheque'), findsOneWidget);
+
+      await tester.tap(find.text('PAG-000007'));
+      expect(abiertas, ['p7']);
+    });
+
+    testWidgets('registrar uno desde aquí ya trae su cliente y su cuenta marcada', (
+      tester,
+    ) async {
+      await abrirCuenta(tester);
+      await tocar(tester, 'cuenta-registrar-pago');
+
+      expect(find.byKey(const Key('reparto-importe-x2')), findsOneWidget);
+      expect(find.byKey(const Key('reparto-importe-x5')), findsNothing);
+
+      // SIN TOCAR NADA no hay qué perder: se sale sin preguntar.
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pago-guardar')), findsNothing);
+    });
+
+    testWidgets('lo que sobró de otro pago se ofrece, y nunca se aplica solo', (tester) async {
+      await abrirCuenta(tester, sinAplicar: [dineroEnJson()]);
+
+      expect(
+        find.textContaining(r'tiene $5,000.00 sin aplicar de PAG-000009'),
+        findsOneWidget,
+      );
+      expect(pedidos.any((p) => p.method == 'POST'), isFalse);
+
+      await tocar(tester, 'cuenta-usar-p9');
+      await tocar(tester, 'pago-guardar');
+
+      expect(pedidos.lastWhere((p) => p.method == 'POST').url.path, endsWith('/p9/apply'));
+      expect(cuerpo('/apply'), {
+        'expectedVersion': 2,
+        'applications': [
+          {'receivableId': 'x2', 'amountMinor': 500000},
+        ],
+      });
+    });
+  });
+
   group('la promesa de pago', () {
+    Future<void> abrirPromesa(WidgetTester tester) async {
+      await tocar(tester, 'cuenta-mas');
+      await tocar(tester, 'cuenta-promesa');
+    }
+
     testWidgets('no se guarda sin fecha ni sin lo que dijo', (tester) async {
       final manana = DateTime.now().add(const Duration(days: 2));
 
       await abrirCuenta(tester);
-      await tocar(tester, 'cuenta-promesa');
+      await abrirPromesa(tester);
 
       expect(find.textContaining('sigue vencida desde el 15/ene/2027'), findsOneWidget);
       expect(find.byKey(const Key('cuenta-quitar-promesa')), findsNothing);
@@ -322,7 +402,7 @@ void main() {
 
     testWidgets('quitarla pide por qué', (tester) async {
       await abrirCuenta(tester, cuenta: cuentaPorCobrarEnJson(prometida: '2027-01-30'));
-      await tocar(tester, 'cuenta-promesa');
+      await abrirPromesa(tester);
       await tocar(tester, 'cuenta-quitar-promesa');
       await tester.enterText(find.byType(EditableText).last, 'Se anotó en otra');
       await tester.tap(find.text('Quitar la promesa').last);
@@ -347,7 +427,7 @@ void main() {
               }, 409)
             : null,
       );
-      await tocar(tester, 'cuenta-promesa');
+      await abrirPromesa(tester);
       await tocar(tester, 'cuenta-guardar');
 
       expect(find.byKey(const Key('documento-aviso')), findsOneWidget);

@@ -44,6 +44,7 @@ import 'package:riseg_one/features/comercial/web/datos/condiciones_repositorio_h
 import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/modelos/cliente.dart';
+import 'package:riseg_one/features/comercial/web/presentation/cifra_de_documentos.dart';
 import 'package:riseg_one/features/comercial/web/presentation/expediente_cliente_web_screen.dart';
 import 'package:riseg_one/features/comercial/web/presentation/tabla_del_importe.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
@@ -369,6 +370,8 @@ void main() {
     int? personalAsignado,
     /// C7-3 · si esta persona puede poner precios.
     bool puedeTocarPrecios = false,
+    /// D-95 · nulo no consulta Finanzas.
+    CuentasDeUnCliente? susCuentas,
   }) async {
     ventanaAlta(tester);
 
@@ -430,6 +433,7 @@ void main() {
                 : null,
             alAbrirServicio: abiertos.add,
             alVerSusServicios: () => abiertos.add('todos'),
+            susCuentas: susCuentas,
             hoy: () => hoy,
             // C4 · LAS TRES BANDERAS DE PORTALES, aparte de `capacidades` porque son
             // códigos protegidos e independientes del `manage` general. Se pasan las tres
@@ -537,6 +541,32 @@ void main() {
 
   // =========================================================================
   group('la ficha', () {
+    testWidgets('D-95 · dice cuánto debe y lleva a sus cuentas y a sus pagos', (tester) async {
+      final abierto = <String>[];
+
+      await montar(
+        tester,
+        susCuentas: (
+          cuantoDebe: () async => r'$33,930.00',
+          alVerCuentas: () => abierto.add('cuentas'),
+          alVerPagos: () => abierto.add('pagos'),
+        ),
+      );
+
+      expect(find.text(r'$33,930.00'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('cliente-ver-cuentas')));
+      await tester.tap(find.byKey(const Key('cliente-ver-pagos')));
+      expect(abierto, ['cuentas', 'pagos']);
+    });
+
+    testWidgets('D-95 · sin permiso de Finanzas no se menciona lo que debe', (tester) async {
+      await montar(tester);
+
+      expect(find.text('Por cobrar'), findsNothing);
+      expect(find.byKey(const Key('cliente-ver-cuentas')), findsNothing);
+    });
+
     testWidgets('dice el nombre, el folio y el estatus', (tester) async {
       await montar(tester);
 

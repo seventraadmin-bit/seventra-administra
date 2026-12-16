@@ -333,6 +333,27 @@ void main() {
       }
     });
 
+    test('Pagos se consulta con el de Finanzas, y sus cuatro actos van cada uno con el suyo', () {
+      final finanzas = apartados.firstWhere((a) => a.nombre == 'Finanzas');
+      final pagos = finanzas.pestanas.firstWhere((p) => p.id == 'pagos');
+
+      expect(pagos.mudada, isTrue);
+      expect(pagos.permiso, PermisoCompany.finanzasVer);
+
+      final actos = {
+        PermisoCompany.pagosRegistrar: puedeRegistrarPagos,
+        PermisoCompany.pagosCorregir: puedeCorregirPagos,
+        PermisoCompany.pagosCancelarAplicacion: puedeQuitarPagosDeUnaCuenta,
+        PermisoCompany.pagosCancelar: puedeCancelarPagos,
+      };
+
+      for (final suyo in actos.keys) {
+        for (final MapEntry(key: permiso, value: puede) in actos.entries) {
+          expect(puede({suyo}), permiso == suyo, reason: '$suyo → $permiso');
+        }
+      }
+    });
+
     test('Configuración lleva Usuarios y Auditoría, con sus exigencias', () {
       final config = apartados.firstWhere((a) => a.nombre == 'Configuración');
 

@@ -69,6 +69,12 @@ void main() {
         'cuenta_por_cobrar.reprogramar_cobro',
         'cuenta_por_cobrar.cancelar',
 
+        // F5 · LOS PAGOS: los cuatro actos, cada uno por separado.
+        'pagos.registrar',
+        'pagos.corregir',
+        'pagos.cancelar_aplicacion',
+        'pagos.cancelar',
+
         'organizacion.ver',
         'organizacion.crear',
         'organizacion.modificar',
@@ -303,6 +309,10 @@ void main() {
         'cuenta_por_cobrar.corregir',
         'cuenta_por_cobrar.reprogramar_cobro',
         'cuenta_por_cobrar.cancelar',
+        'pagos.registrar',
+        'pagos.corregir',
+        'pagos.cancelar_aplicacion',
+        'pagos.cancelar',
       };
       expect(deModulo, containsAll(sinPrefijo));
 
