@@ -97,6 +97,24 @@ abstract final class AppColors {
     Color(0xFFD23C3C),
   ];
 
+  /// Cinco pasos del mismo azul, para comparar tramos de menos a más. En claro se oscurecen
+  /// y en oscuro se aclaran: el último es siempre el que más resalta.
+  static const azulesEnEscalaLight = <Color>[
+    Color(0xFF9DB3DE),
+    Color(0xFF5B8ACB),
+    accent500,
+    Color(0xFF1A4278),
+    Color(0xFF0B2140),
+  ];
+
+  static const azulesEnEscalaDark = <Color>[
+    Color(0xFF3A5F94),
+    Color(0xFF5A84BE),
+    accentTextDark,
+    Color(0xFFB5D0F0),
+    Color(0xFFE0EDFB),
+  ];
+
   // --- Paleta categórica de gráficas ---
   //
   // Existe porque los tokens semánticos NO sirven para distinguir

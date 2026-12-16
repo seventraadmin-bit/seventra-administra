@@ -47,7 +47,13 @@ void main() {
       // es lo que de verdad protege.
       expect(
         menu,
-        containsAll(['Organización', 'Comercial', 'Finanzas', 'Configuración']),
+        containsAll([
+          'Organización',
+          'Comercial',
+          'Finanzas',
+          'Reportes',
+          'Configuración',
+        ]),
       );
 
       // Y NINGUNO DE LOS SIN MUDAR, nombrados para que la prueba diga qué se está
@@ -57,7 +63,6 @@ void main() {
         'Personal',
         'Compras e inventario',
         'Activos',
-        'Reportes',
       ]) {
         expect(
           menu,

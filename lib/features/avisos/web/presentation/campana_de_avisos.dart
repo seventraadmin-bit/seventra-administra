@@ -65,9 +65,13 @@ class GrupoDeAvisos {
     required this.nombre,
     required this.leer,
     required this.verTodos,
+    this.textoDeVerTodos = 'Ver todos',
   });
 
   final String nombre;
+
+  /// «Ver todas» si lo que se lista es femenino: las cuentas.
+  final String textoDeVerTodos;
 
   /// Lee las filas **ahora**. Se llama al abrir la campana y al montarla.
   ///
@@ -411,7 +415,7 @@ class _Panel extends StatelessWidget {
                 // se lee para saber qué hace, y dos textos para el mismo botón obligan a
                 // leerlo cada vez para decidir si es el mismo.
                 child: Text(
-                  'Ver todos',
+                  g.textoDeVerTodos,
                   style: AppTypography.caption.copyWith(color: colors.accent),
                 ),
               ),

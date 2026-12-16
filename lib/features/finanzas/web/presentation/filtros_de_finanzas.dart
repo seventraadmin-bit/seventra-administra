@@ -109,10 +109,15 @@ class FiltroDeMes extends StatelessWidget {
     required this.etiqueta,
     required this.mes,
     required this.alElegir,
+    this.conTodos = true,
     super.key,
   });
 
   final String etiqueta;
+
+  /// Si se puede elegir «Todos los meses».
+  final bool conTodos;
+
   final DiaDeNegocio? mes;
   final ValueChanged<DiaDeNegocio?> alElegir;
 
@@ -134,7 +139,7 @@ class FiltroDeMes extends StatelessWidget {
     label: etiqueta,
     value: mes,
     items: [
-      const RisegSelectItem(value: null, label: 'Todos los meses'),
+      if (conTodos) const RisegSelectItem(value: null, label: 'Todos los meses'),
       for (final m in _meses)
         RisegSelectItem(value: m, label: '${conMayuscula(mesCompleto(m))} ${m.anio}'),
     ],

@@ -75,6 +75,9 @@ void main() {
         'pagos.cancelar_aplicacion',
         'pagos.cancelar',
 
+        // F7 · LOS REPORTES, que piden además el de lo que enseñan.
+        'reportes.ver',
+
         'organizacion.ver',
         'organizacion.crear',
         'organizacion.modificar',
@@ -133,6 +136,7 @@ void main() {
 
     test('los CORE no pertenecen a ningún módulo', () {
       expect(PermisoCompany.core, {
+        'reportes.ver',
         'organizacion.ver',
         'organizacion.crear',
         'organizacion.modificar',

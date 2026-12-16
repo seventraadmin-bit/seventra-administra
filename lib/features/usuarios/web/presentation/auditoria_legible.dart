@@ -216,9 +216,17 @@ class AuditoriaLegible {
       ('payment', 'complement_registered') => 'Registró el complemento ${_delPago(nombre)}',
       ('payment', 'complement_cancelled') => 'Canceló el complemento ${_delPago(nombre)}',
 
+      // UN DÍA FESTIVO (Cobranza F7) se quita y se vuelve a poner: no se activa.
+      ('holiday', 'created') => 'Agregó ${_elFestivo(nombre)}',
+      ('holiday', 'disabled') => 'Quitó ${_elFestivo(nombre)}',
+      ('holiday', 'enabled') => 'Volvió a poner ${_elFestivo(nombre)}',
+
       _ => null,
     };
   }
+
+  static String _elFestivo(String? nombre) =>
+      nombre == null ? 'un día festivo' : 'el día festivo $nombre';
 
   static String _delPago(String? nombre) => nombre == null ? 'de un pago' : 'del pago $nombre';
 
@@ -869,6 +877,9 @@ class AuditoriaLegible {
     'complement_amount_minor': 'Importe del complemento',
     'stamped_on': 'Se timbró el',
     'invoice_count': 'Facturas que cubre (cuántas)',
+
+    // Cobranza F7.
+    'holiday_when': 'Cuándo es',
   };
 
   /// Los verbos. Vocabulario **cerrado y corto** —los de `AuditAction`—, así que
@@ -1304,6 +1315,7 @@ class _ObjetoDeAuditoria {
       'el complemento de pago',
       'un complemento de pago',
     ),
+    'holiday': _ObjetoDeAuditoria('el día festivo', 'un día festivo'),
   };
 
   /// Una entidad que todavía no tiene frase. **Se nombra legible, nunca con su código

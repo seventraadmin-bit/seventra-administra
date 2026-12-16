@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../theme_context.dart';
+import '../tokens/app_spacing.dart';
+import '../tokens/app_typography.dart';
 
 /// Una acción dentro de [RisegActionsMenu].
 @immutable
@@ -31,10 +33,13 @@ class RisegMenuAction {
 /// de tabla angostas, para consolidar todas las acciones de la fila
 /// cuando no hay espacio para íconos sueltos.
 class RisegActionsMenu extends StatelessWidget {
-  const RisegActionsMenu({required this.actions, this.tooltip, this.menuKey, super.key});
+  const RisegActionsMenu({required this.actions, this.tooltip, this.texto, this.menuKey, super.key});
 
   final List<RisegMenuAction> actions;
   final String? tooltip;
+
+  /// Con él, el botón dice «Más ▾» en vez de los tres puntos.
+  final String? texto;
 
   /// `Key` del `PopupMenuButton` en sí (no de sus items) — cada acción
   /// ya lleva la suya propia vía `RisegMenuAction.key`.
@@ -47,7 +52,7 @@ class RisegActionsMenu extends StatelessWidget {
     return PopupMenuButton<VoidCallback>(
       key: menuKey,
       tooltip: tooltip,
-      icon: const Icon(Icons.more_vert),
+      icon: texto == null ? const Icon(Icons.more_vert) : null,
       // Diferida al siguiente frame — bug real encontrado en
       // producción (Agenda > Mirabilia > Eliminar físicamente):
       // `showMenu()` (el mecanismo interno de `PopupMenuButton`)
@@ -83,6 +88,19 @@ class RisegActionsMenu extends StatelessWidget {
             ),
           ),
       ],
+      child: switch (texto) {
+        null => null,
+        final t => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: AppSpacing.xxs),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(t, style: AppTypography.bodyStrong.copyWith(color: colors.accentText)),
+              Icon(Icons.arrow_drop_down, size: 20, color: colors.accentText),
+            ],
+          ),
+        ),
+      },
     );
   }
 }

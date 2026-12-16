@@ -202,6 +202,10 @@ void main() {
         // F6 — los complementos de pago. Igual que los de arriba.
         'lib/features/finanzas/web/datos/complementos_repositorio_http.dart',
 
+        // F7 — los reportes y los días festivos. Igual que los de arriba.
+        'lib/features/finanzas/web/datos/reportes_repositorio_http.dart',
+        'lib/features/finanzas/web/datos/festivos_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. Igual que los dos de
         // arriba: **recibe** el `empresaId` y lo compone con `CompanyRuta`. No resuelve
         // ninguna empresa, no lee la preferencia recordada, no pide `GET /companies` y

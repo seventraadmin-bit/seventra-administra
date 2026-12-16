@@ -357,10 +357,33 @@ void main() {
       }
     });
 
-    test('Configuración lleva Usuarios y Auditoría, con sus exigencias', () {
+    test('un reporte pide los DOS permisos, y su rótulo se pinta aunque vaya solo', () {
+      final reportes = apartados.firstWhere((a) => a.nombre == 'Reportes');
+
+      List<String> suyas(Set<String> permisos) => [
+        for (final p in pestanasPara(reportes, esMaestro: false, permisos: permisos)) p.id,
+      ];
+
+      expect(suyas({PermisoCompany.reportesVer}), isEmpty);
+      expect(suyas({PermisoCompany.finanzasVer}), isEmpty);
+      expect(suyas({PermisoCompany.reportesVer, PermisoCompany.finanzasVer}), ['finanzas']);
+
+      expect(reportes.pintaRotulos(reportes.pestanas), isTrue);
+      expect(reportes.pintaRotulos(const []), isFalse);
+
+      // LOS DEMÁS NO: una sola pestaña sigue sin pintarse.
+      final config = apartados.firstWhere((a) => a.nombre == 'Configuración');
+      expect(config.pintaRotulos([config.pestanas.first]), isFalse);
+    });
+
+    test('Configuración lleva Usuarios, Auditoría y Días festivos, con sus exigencias', () {
       final config = apartados.firstWhere((a) => a.nombre == 'Configuración');
 
-      expect(config.pestanas.map((p) => p.nombre), ['Usuarios', 'Auditoría']);
+      expect(config.pestanas.map((p) => p.nombre), ['Usuarios', 'Auditoría', 'Días festivos']);
+      expect(
+        config.pestanas.firstWhere((p) => p.id == 'festivos').permiso,
+        PermisoCompany.clientsServicesRead,
+      );
 
       final usuarios = config.pestanas.firstWhere((p) => p.id == 'usuarios');
       final auditoria = config.pestanas.firstWhere((p) => p.id == 'auditoria');
@@ -392,7 +415,7 @@ void main() {
       // no aparece — el peor fallo posible, porque parece una decisión.
       for (final a in apartados) {
         for (final p in a.pestanas) {
-          if (p.permiso case final codigo?) {
+          for (final codigo in [p.permiso, p.ademas].nonNulls) {
             expect(
               PermisoCompany.todos,
               contains(codigo),

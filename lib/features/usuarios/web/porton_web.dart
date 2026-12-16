@@ -46,20 +46,25 @@ import '../../comercial/web/presentation/tipos_de_servicio_web_screen.dart';
 import '../../finanzas/web/datos/complementos_repositorio_http.dart';
 import '../../finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart';
 import '../../finanzas/web/datos/documentos_repositorio_http.dart';
+import '../../finanzas/web/datos/festivos_repositorio_http.dart';
 import '../../finanzas/web/datos/pagos_repositorio_http.dart';
+import '../../finanzas/web/datos/reportes_repositorio_http.dart';
 import '../../finanzas/web/modelos/complemento.dart';
 import '../../finanzas/web/modelos/cuenta_por_cobrar.dart';
 import '../../finanzas/web/modelos/documento_por_emitir.dart';
 import '../../finanzas/web/modelos/pago.dart';
+import '../../finanzas/web/modelos/reporte_de_cobranza.dart';
 import '../../finanzas/web/presentation/agenda_web_screen.dart';
 import '../../finanzas/web/presentation/complemento_web_screen.dart';
 import '../../finanzas/web/presentation/complementos_web_screen.dart';
 import '../../finanzas/web/presentation/cuenta_por_cobrar_web_screen.dart';
 import '../../finanzas/web/presentation/cuentas_por_cobrar_web_screen.dart';
 import '../../finanzas/web/presentation/documento_web_screen.dart';
+import '../../finanzas/web/presentation/festivos_web_screen.dart';
 import '../../finanzas/web/presentation/pago_web_screen.dart';
 import '../../finanzas/web/presentation/pagos_web_screen.dart';
 import '../../finanzas/web/presentation/piezas_de_documento.dart' show importeEnPantalla;
+import '../../finanzas/web/presentation/reportes_web_screen.dart';
 import '../../personal/web/datos/empleados_repositorio_http.dart';
 import '../../organizacion/web/datos/areas_repositorio_http.dart';
 import '../../organizacion/web/datos/cuentas_bancarias_repositorio_http.dart';
@@ -145,6 +150,8 @@ class PortonWeb extends StatefulWidget {
     required this.repositorioDeCuentasPorCobrar,
     required this.repositorioDePagos,
     required this.repositorioDeComplementos,
+    required this.repositorioDeReportes,
+    required this.repositorioDeFestivos,
     required this.repositorioDeCuentas,
     required this.repositorioDeEmpresas,
     required this.repositorioDeExpedientes,
@@ -154,8 +161,13 @@ class PortonWeb extends StatefulWidget {
     required this.repositorioDeUsuarios,
     required this.repositorioDeEmpleados,
     required this.modoDeTema,
+    this.relecturaDeAvisos,
     super.key,
   });
+
+  /// Con qué se le dice a la campana que vuelva a preguntar. El arranque lo comparte con el
+  /// cliente HTTP, que es quien sabe que algo se guardó. Sin él, el portón usa uno suyo.
+  final RelecturaDeAvisos? relecturaDeAvisos;
 
   /// **Claro, oscuro o el del sistema.** Lo elige la persona en la barra superior, y el
   /// `MaterialApp` lo escucha: el portón sólo lo deja llegar a la barra.
@@ -208,6 +220,12 @@ class PortonWeb extends StatefulWidget {
 
   /// Cobranza F6 — qué pagos faltan de complementar y cuáles ya están.
   final ComplementosRepositorioHttp repositorioDeComplementos;
+
+  /// Cobranza F7 — la cobranza del mes y la cartera a hoy.
+  final ReportesRepositorioHttp repositorioDeReportes;
+
+  /// Cobranza F7 — los días festivos, en Configuración.
+  final FestivosRepositorioHttp repositorioDeFestivos;
 
   /// Cobranza F1 — las cuentas donde le depositan a la empresa. Es de Organización.
   final CuentasBancariasRepositorioHttp repositorioDeCuentas;
@@ -284,7 +302,8 @@ class _PortonWebState extends State<PortonWeb> {
   /// Uno por sesión, y vive aquí porque los dos motivos se conocen desde aquí: **cambiar
   /// de pantalla** —que es la dirección, y la dirección la lee el portón— y **una acción
   /// que mueve lo que se avisa**, que llega por el callback de la pantalla que la hizo.
-  final RelecturaDeAvisos _relecturaDeAvisos = RelecturaDeAvisos();
+  late final RelecturaDeAvisos _relecturaDeAvisos =
+      widget.relecturaDeAvisos ?? RelecturaDeAvisos();
 
   /// La última dirección con la que se mandó preguntar, para no repetir.
   ///
@@ -465,7 +484,7 @@ class _PortonWebState extends State<PortonWeb> {
   @override
   void dispose() {
     _soltarElAviso();
-    _relecturaDeAvisos.dispose();
+    if (widget.relecturaDeAvisos == null) _relecturaDeAvisos.dispose();
     _ciclo.dispose();
     widget.gestorDeSesion.estadoObservable.removeListener(_alCambiarLaSesion);
     widget.gestorDeCompany.estadoObservable.removeListener(_repintar);
@@ -794,22 +813,142 @@ class _PortonWebState extends State<PortonWeb> {
   /// lee `effectivePermissions`, y la campana pinta lo que le den. Dos sitios decidiendo
   /// quién ve qué es cómo uno de los dos se queda viejo.
   ///
-  /// Los contratos van primero: es lo que tiene fecha de no retorno. Los dos grupos son del
-  /// mismo permiso; uno nuevo se añade aquí, con el suyo, sin tocar la campana.
+  /// Los contratos van primero: es lo que tiene fecha de no retorno. Uno nuevo se añade aquí,
+  /// con su permiso, sin tocar la campana.
   List<GrupoDeAvisos> _gruposDeAvisos(CompanyContext contexto) {
-    // ⚠️ **EL PERMISO SE PREGUNTA POR LA MISMA PUERTA QUE LAS PANTALLAS**
-    // —`CapacidadesDeModulo.deClientes`—, y no nombrando `PermisoCompany` aquí. Dos
-    // razones, y la segunda es un candado: una, el día que «ver Clientes y servicios»
-    // deje de ser un permiso suelto, cambia en un sitio y la campana lo hereda; dos,
-    // `autorizacion_arquitectura_test` prohíbe que una *feature* consuma los símbolos de
-    // la autorización remota —el portón ya habla de `empresaId` por las pantallas, y
-    // mezclar los dos mundos en un archivo es justo lo que ese guardia impide—.
-    final puedeVerComercial = apartados.CapacidadesDeModulo.deClientes(
-      contexto.effectivePermissions,
-    ).puedeVer;
+    // ⚠️ **EL PERMISO SE PREGUNTA POR LA MISMA PUERTA QUE LAS PANTALLAS**, y no nombrando
+    // `PermisoCompany` aquí. Dos razones, y la segunda es un candado: una, el día que «ver
+    // Clientes y servicios» deje de ser un permiso suelto, cambia en un sitio y la campana
+    // lo hereda; dos, `autorizacion_arquitectura_test` prohíbe que una *feature* consuma los
+    // símbolos de la autorización remota —el portón ya habla de `empresaId` por las
+    // pantallas, y mezclar los dos mundos en un archivo es justo lo que ese guardia impide—.
+    final permisos = contexto.effectivePermissions;
 
-    if (!puedeVerComercial) return const [];
+    return [
+      if (apartados.puedeVerComercial(permisos)) ...[
+        ..._avisosDeComercial(contexto),
+        _documentosPorEmitir(contexto),
+      ],
+      if (apartados.puedeVerCuentasPorCobrar(permisos)) ...[
+        _cuentasPorVencer(contexto),
+        _complementosPendientes(contexto),
+      ],
+    ];
+  }
 
+  /// Los que ya toca sacar, de hoy o atrasados. Vienen por fecha, así que los primeros son
+  /// los que más urgen.
+  GrupoDeAvisos _documentosPorEmitir(CompanyContext contexto) {
+    final hoy = DiaDeNegocio.hoy();
+    final vista = VistaDeAgenda(
+      mes: DiaDeNegocio(hoy.anio, hoy.mes, 1),
+      deCualquierMes: true,
+    );
+
+    return GrupoDeAvisos(
+      nombre: 'Documentos por emitir',
+      leer: () async {
+        final pagina = await widget.repositorioDeDocumentos.listar(
+          empresaId: contexto.companyId,
+          vista: vista,
+        );
+
+        return pagina.when(
+          ok: (p) => [
+            for (final d
+                in p.documentos.where((d) => (d.faltan ?? 1) <= 0).take(maximoPorGrupo + 1))
+              FilaDeAviso(
+                titulo: d.cliente,
+                detalle: [
+                  switch (d.faltan!) {
+                    0 => 'Toca emitirlo hoy',
+                    -1 => 'Tocaba emitirlo ayer',
+                    final n => 'Tocaba emitirlo hace ${-n} días',
+                  },
+                  d.folio,
+                  if (d.totalMenores case final t?) importeEnPantalla(t, d.moneda),
+                ].join(' · '),
+                urgencia: RisegStatusTone.warning,
+                alAbrir: () => context.go(_enFinanzas('agenda/${d.id}')),
+              ),
+          ],
+          failure: (_) => const <FilaDeAviso>[],
+        );
+      },
+      verTodos: () => context.go(_direccionDeLaAgenda(vista)),
+    );
+  }
+
+  /// Las vencidas y las que vencen en una semana.
+  GrupoDeAvisos _cuentasPorVencer(CompanyContext contexto) => GrupoDeAvisos(
+    nombre: 'Cuentas por cobrar',
+    textoDeVerTodos: 'Ver todas',
+    leer: () async {
+      final pagina = await widget.repositorioDeCuentasPorCobrar.listar(
+        empresaId: contexto.companyId,
+        vista: const VistaDeCuentas(),
+      );
+
+      return pagina.when(
+        ok: (p) => [
+          for (final c in p.cuentas.where((c) => (c.faltan ?? 8) <= 7).take(maximoPorGrupo + 1))
+            FilaDeAviso(
+              titulo: c.cliente,
+              detalle: [
+                switch (c.faltan!) {
+                  0 => 'Vence hoy',
+                  1 => 'Vence mañana',
+                  -1 => 'Venció ayer',
+                  < 0 && final n => 'Venció hace ${-n} días',
+                  final n => 'Vence en $n días',
+                },
+                c.folio,
+                'faltan ${importeEnPantalla(c.saldoMenores, c.moneda)}',
+              ].join(' · '),
+              urgencia: c.faltan! < 0 ? RisegStatusTone.error : RisegStatusTone.warning,
+              alAbrir: () => context.go(_enFinanzas('cuentas-por-cobrar/${c.id}')),
+            ),
+        ],
+        failure: (_) => const <FilaDeAviso>[],
+      );
+    },
+    verTodos: () => context.go(
+      _enFinanzas('cuentas-por-cobrar', const VistaDeCuentas().enDireccion),
+    ),
+  );
+
+  GrupoDeAvisos _complementosPendientes(CompanyContext contexto) {
+    final hoy = DiaDeNegocio.hoy();
+    final vista = VistaDeComplementos(mes: DiaDeNegocio(hoy.anio, hoy.mes, 1));
+
+    return GrupoDeAvisos(
+      nombre: 'Complementos pendientes',
+      leer: () async {
+        final pagina = await widget.repositorioDeComplementos.pendientes(
+          empresaId: contexto.companyId,
+          vista: vista,
+        );
+
+        return pagina.when(
+          ok: (p) => [
+            for (final pago in p.filas.take(maximoPorGrupo + 1))
+              FilaDeAviso(
+                titulo: pago.cliente,
+                detalle:
+                    '${pago.folio} · se recibió el ${fechaDeNegocioCorta(pago.recibido)} · '
+                    '${importeEnPantalla(pago.menores, pago.moneda)}',
+                urgencia: RisegStatusTone.info,
+                alAbrir: () => context.go(_enFinanzas('pagos/${pago.pagoId}')),
+              ),
+          ],
+          failure: (_) => const <FilaDeAviso>[],
+        );
+      },
+      verTodos: () => context.go(_enFinanzas('complementos', vista.enDireccion)),
+    );
+  }
+
+  List<GrupoDeAvisos> _avisosDeComercial(CompanyContext contexto) {
     // 🚫 **LA RUTA SALE DEL APARTADO, NO DE UN LITERAL, y es la falla del 13 de
     // noviembre de 2026.** Aquí decía `direccionDe('comercial', 'servicios')` —sin la
     // barra— y componía `comercial/servicios/…`, que es una dirección **relativa**: no
@@ -1006,7 +1145,7 @@ class _PortonWebState extends State<PortonWeb> {
       logotipos: _logotipos,
       // EL RASTRO DICE LAS DOS COSAS: «Configuración › Usuarios». Con sólo el
       // apartado, dos pestañas distintas se leían igual.
-      pestana: activo.pestanas.length > 1 ? pestanaActiva?.nombre : null,
+      pestana: activo.apartado.pintaRotulos(activo.pestanas) ? pestanaActiva?.nombre : null,
       // EL TERCER SEGMENTO, cuando se abrió algo dentro de la pestaña: «Organización ›
       // Sucursales › Tipos de sucursal».
       //
@@ -1087,9 +1226,10 @@ class _PortonWebState extends State<PortonWeb> {
           )
         : _pantallaDe(apartado, elegida, ubicacion, contexto);
 
-    // UNA SOLA PESTAÑA NO SE PINTA. Un rótulo que no lleva a ninguna parte ocupa
-    // espacio y no dice nada; cuando aparezca la segunda, la barra aparece sola.
-    if (pestanas.length == 1) return pantalla;
+    // UNA SOLA PESTAÑA NO SE PINTA, salvo que el apartado lo pida. Un rótulo que no lleva a
+    // ninguna parte ocupa espacio y no dice nada; cuando aparezca la segunda, la barra
+    // aparece sola.
+    if (!apartado.pintaRotulos(pestanas)) return pantalla;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1623,6 +1763,14 @@ class _PortonWebState extends State<PortonWeb> {
         repositorio: widget.repositorioDeUsuarios,
         empresaId: contexto.companyId,
       ),
+      // COBRANZA F7 — los días festivos, y los reportes de Finanzas.
+      'festivos' => FestivosWebScreen(
+        repositorio: widget.repositorioDeFestivos,
+        empresaId: contexto.companyId,
+        puedeCorregir: apartados.puedeCorregirCobro(contexto.effectivePermissions),
+        guardia: widget.guardia,
+      ),
+      'finanzas' => _reportes(deLaPestana, contexto),
       // UNA PESTAÑA MARCADA COMO MUDADA SIN PANTALLA ES UN ERROR DE PROGRAMACIÓN, no un
       // estado del sistema: alguien puso `mudada: true` y olvidó el `case`. Se dice
       // así, en vez de caer en el aviso amable y parecer una decisión.
@@ -1799,6 +1947,31 @@ class _PortonWebState extends State<PortonWeb> {
       alAbrirPago: (id) => context.go(_enFinanzas('pagos/$id')),
       alAbrirCuenta: (id) => context.go(_enFinanzas('cuentas-por-cobrar/$id')),
       alAbrirComplemento: (id) => context.go('$deLaPestana/$id'),
+    );
+  }
+
+  Widget _reportes(String deLaPestana, CompanyContext contexto) {
+    final veComercial = apartados.puedeVerComercial(contexto.effectivePermissions);
+
+    return ReportesWebScreen(
+      repositorio: widget.repositorioDeReportes,
+      cuentas: widget.repositorioDeCuentasPorCobrar,
+      clientes: veComercial ? widget.repositorioDeClientes : null,
+      empresaId: contexto.companyId,
+      vista: VistaDeReporte.deDireccion(
+        GoRouterState.of(context).uri.queryParameters,
+        hoy: DiaDeNegocio.hoy(),
+      ),
+      alCambiarVista: (v) => context.go(
+        Uri(path: deLaPestana, queryParameters: v.enDireccion).toString(),
+      ),
+      alAbrirCuenta: (id) => context.go(_enFinanzas('cuentas-por-cobrar/$id')),
+      alVerCuentasDe: (clienteId) => context.go(
+        _enFinanzas('cuentas-por-cobrar', VistaDeCuentas(clienteId: clienteId).enDireccion),
+      ),
+      alVerLaAgenda: veComercial
+          ? (mes) => context.go(_direccionDeLaAgenda(VistaDeAgenda(mes: mes)))
+          : null,
     );
   }
 

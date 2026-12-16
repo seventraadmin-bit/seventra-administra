@@ -52,6 +52,8 @@ import 'package:riseg_one/features/finanzas/web/datos/cuentas_por_cobrar_reposit
 import 'package:riseg_one/features/finanzas/web/datos/complementos_repositorio_http.dart';
 import 'package:riseg_one/features/finanzas/web/datos/pagos_repositorio_http.dart';
 import 'package:riseg_one/features/finanzas/web/datos/documentos_repositorio_http.dart';
+import 'package:riseg_one/features/finanzas/web/datos/festivos_repositorio_http.dart';
+import 'package:riseg_one/features/finanzas/web/datos/reportes_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/condiciones_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
@@ -509,6 +511,8 @@ void main() {
               repositorioDeCuentasPorCobrar: CuentasPorCobrarRepositorioHttp(autenticado),
               repositorioDePagos: PagosRepositorioHttp(autenticado),
               repositorioDeComplementos: ComplementosRepositorioHttp(autenticado),
+              repositorioDeReportes: ReportesRepositorioHttp(autenticado),
+              repositorioDeFestivos: FestivosRepositorioHttp(autenticado),
               repositorioDeCuentas: CuentasBancariasRepositorioHttp(autenticado),
               repositorioDeCondiciones: CondicionesRepositorioHttp(autenticado),
               repositorioDeEmpresas: EmpresasRepositorioHttp(autenticado),

@@ -212,6 +212,12 @@ class PaginaDeCuentas {
 
 typedef MontoDeCartera = ({int cuantas, int menores});
 
+MontoDeCartera montoDeJson(Object? json) {
+  final m = json as Map<String, dynamic>;
+
+  return (cuantas: m['count'] as int, menores: m['amountMinor'] as int);
+}
+
 /// Lo que falta por cobrar **en una moneda**, partido por cuándo vence y por cuánto lleva
 /// vencido. Dos monedas no se suman.
 class Cartera {
@@ -225,11 +231,7 @@ class Cartera {
   });
 
   factory Cartera.deJson(Map<String, dynamic> json) {
-    MontoDeCartera monto(String cual) {
-      final m = json[cual] as Map<String, dynamic>;
-
-      return (cuantas: m['count'] as int, menores: m['amountMinor'] as int);
-    }
+    MontoDeCartera monto(String cual) => montoDeJson(json[cual]);
 
     return Cartera(
       moneda: json['currency'] as String,

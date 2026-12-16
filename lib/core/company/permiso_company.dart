@@ -193,9 +193,9 @@ class PermisoCompany {
   //
   // Los diez core de la tabla son: los cuatro de `organizacion.*`, los tres de
   // `company.settings.read|manage` y `company.audit.read`, los tres de
-  // `usuarios.*` y `reportes.ver`. Los de `usuarios.*` y `reportes.ver` todavía
-  // no gobiernan nada y por eso no están aquí: este espejo lista lo que la WEB
-  // usa, y añadir un código que nadie lee invitaría a gatear con él.
+  // `usuarios.*` y `reportes.ver`. Los de `usuarios.*` todavía no gobiernan nada y
+  // por eso no están aquí: este espejo lista lo que la WEB usa, y añadir un código
+  // que nadie lee invitaría a gatear con él. `reportes.ver` entró con Cobranza F7.
 
   /// Consultar la **estructura**: áreas, puestos, sucursales y tipos.
   ///
@@ -223,6 +223,10 @@ class PermisoCompany {
 
   /// Consultar la auditoría de la empresa. Core.
   static const String companyAuditRead = 'company.audit.read';
+
+  /// Entrar a Reportes. Core, y **no basta por sí solo**: cada reporte pide además el
+  /// permiso de lo que enseña.
+  static const String reportesVer = 'reportes.ver';
 
   /// Los que la web usa, para pruebas y para recorrer el catálogo. **No es una
   /// concesión**: enumerar los códigos que existen no dice que alguien los posea.
@@ -259,6 +263,7 @@ class PermisoCompany {
     companySettingsRead,
     companySettingsManage,
     companyAuditRead,
+    reportesVer,
   };
 
   /// Los **protegidos**, que el Maestro no hereda por su rol.
@@ -294,6 +299,7 @@ class PermisoCompany {
     companySettingsRead,
     companySettingsManage,
     companyAuditRead,
+    reportesVer,
   };
 
   /// Las cuatro **parejas Consultar → escritura** del panel de permisos.

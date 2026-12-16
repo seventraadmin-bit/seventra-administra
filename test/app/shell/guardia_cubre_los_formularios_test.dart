@@ -252,9 +252,13 @@ void main() {
       //
       // **Otro que son varios**: registrar, corregir y cancelar un complemento viven en un
       // archivo. Lo común con los cuadros de un pago salió a `cuadro_que_guarda.dart`.
+      //
+      // ## 35 → 36, el 16 de diciembre de 2026 (F7 · días festivos)
+      //
+      // **Otro que son varios**: agregar, corregir y quitar un día festivo.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(35),
+        lessThanOrEqualTo(36),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

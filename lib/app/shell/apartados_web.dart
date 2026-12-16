@@ -50,6 +50,7 @@ class PestanaDeApartado {
     required this.mudada,
     this.icono,
     this.permiso,
+    this.ademas,
     this.soloMaestro = false,
   });
 
@@ -77,6 +78,10 @@ class PestanaDeApartado {
   /// esto sólo evita enseñar una puerta que va a responder 403.
   final String? permiso;
 
+  /// Otro permiso que **también** hace falta, junto con [permiso]: un reporte pide el de
+  /// Reportes y el de lo que enseña.
+  final String? ademas;
+
   /// ¿Sólo para el Maestro de la empresa? El rol no es un permiso, así que va aparte.
   final bool soloMaestro;
 }
@@ -90,6 +95,7 @@ class ApartadoDeAdministra {
     required this.icono,
     required this.modulos,
     required this.pestanas,
+    this.pintaUnaSola = false,
   });
 
   /// La ruta, igual que en el escritorio —`/organizacion`, `/configuracion`—. Es
@@ -116,6 +122,14 @@ class ApartadoDeAdministra {
   /// ⚠️ **AL REVÉS NO SE CUMPLE:** un apartado sin mudar PUEDE tener pestañas declaradas.
   /// No se ve hasta que estrene su primera pestaña mudada, y eso lo decide [mudado].
   final List<PestanaDeApartado> pestanas;
+
+  /// Enseña el rótulo de su pestaña **aunque sea la única**. Reportes: sin él, nada diría de
+  /// qué es el reporte que se está viendo.
+  final bool pintaUnaSola;
+
+  /// Si se pintan los rótulos de [suyas], las que le tocan a esta persona.
+  bool pintaRotulos(List<PestanaDeApartado> suyas) =>
+      suyas.length > 1 || (pintaUnaSola && suyas.isNotEmpty);
 
   /// ¿Hay algo que abrir aquí? Basta **una** pestaña mudada.
   bool get mudado => pestanas.any((p) => p.mudada);
@@ -330,7 +344,19 @@ const List<ApartadoDeAdministra> apartados = [
     nombre: 'Reportes',
     icono: Icons.bar_chart_outlined,
     modulos: {},
-    pestanas: [],
+    pintaUnaSola: true,
+    pestanas: [
+      // COBRANZA F7 — la cobranza del mes y la cartera a hoy. Las demás de RISEG One llegan
+      // con su módulo.
+      PestanaDeApartado(
+        id: 'finanzas',
+        nombre: 'Finanzas',
+        mudada: true,
+        icono: Icons.query_stats_outlined,
+        permiso: PermisoCompany.reportesVer,
+        ademas: PermisoCompany.finanzasVer,
+      ),
+    ],
   ),
 
   // --- MUDADO EN PARTE ---------------------------------------------------
@@ -357,6 +383,15 @@ const List<ApartadoDeAdministra> apartados = [
         mudada: true,
         icono: Icons.history,
         permiso: PermisoCompany.companyAuditRead,
+      ),
+      // COBRANZA F7 — con ellos se cuentan los días hábiles de la agenda, y por eso los ve
+      // quien ve la agenda.
+      PestanaDeApartado(
+        id: 'festivos',
+        nombre: 'Días festivos',
+        mudada: true,
+        icono: Icons.event_busy_outlined,
+        permiso: PermisoCompany.clientsServicesRead,
       ),
     ],
   ),
@@ -462,7 +497,7 @@ List<PestanaDeApartado> pestanasPara(
 }) => [
   for (final p in apartado.pestanas)
     if (!p.soloMaestro || esMaestro)
-      if (p.permiso == null || permisos.contains(p.permiso)) p,
+      if ([p.permiso, p.ademas].nonNulls.every(permisos.contains)) p,
 ];
 
 /// ¿Puede esta persona **editar** la configuración de la empresa?
@@ -524,7 +559,8 @@ bool puedeCapturarCobro(Set<String> permisos) =>
     permisos.contains(PermisoCompany.configuracionCobroCrear);
 
 /// ¿Se le puede ofrecer **mover un cobro ya puesto**: corregirlo, cambiarlo desde una fecha,
-/// cancelar ese cambio o dejar de cobrar? Ninguno de los dos permisos trae al otro.
+/// cancelar ese cambio o dejar de cobrar? Y los días festivos, con los que se cuentan sus días
+/// hábiles. Ninguno de los dos permisos trae al otro.
 bool puedeCorregirCobro(Set<String> permisos) =>
     permisos.contains(PermisoCompany.configuracionCobroCorregir);
 

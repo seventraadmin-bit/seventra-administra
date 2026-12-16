@@ -679,6 +679,10 @@ void main() {
         // F6 — los complementos de pago. Lo mismo.
         'lib/features/finanzas/web/datos/complementos_repositorio_http.dart',
 
+        // F7 — los reportes y los días festivos. Lo mismo.
+        'lib/features/finanzas/web/datos/reportes_repositorio_http.dart',
+        'lib/features/finanzas/web/datos/festivos_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. **Recibe** el cliente
         // autenticado por constructor y no resuelve ninguna identidad. Una sola lectura,
         // con los verbos de siempre.

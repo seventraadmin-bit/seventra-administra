@@ -167,6 +167,30 @@ class CifraDeDinero extends StatelessWidget {
   final bool alerta;
 
   @override
+  Widget build(BuildContext context) => CifraGrande(
+    etiqueta,
+    valor: importeEnPantalla(menores, moneda),
+    nota: nota,
+    alerta: alerta && (menores ?? 0) > 0,
+  );
+}
+
+/// La misma, cuando no es dinero: «62.4 %», «11 días».
+class CifraGrande extends StatelessWidget {
+  const CifraGrande(
+    this.etiqueta, {
+    required this.valor,
+    required this.nota,
+    this.alerta = false,
+    super.key,
+  });
+
+  final String etiqueta;
+  final String valor;
+  final String? nota;
+  final bool alerta;
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.colors;
 
@@ -177,9 +201,9 @@ class CifraDeDinero extends StatelessWidget {
           Text(etiqueta, style: AppTypography.label.copyWith(color: colors.textMuted)),
           const SizedBox(height: AppSpacing.xxs),
           Text(
-            importeEnPantalla(menores, moneda),
+            valor,
             style: AppTypography.heading1.copyWith(
-              color: alerta && (menores ?? 0) > 0 ? colors.error : null,
+              color: alerta ? colors.error : null,
               fontFeatures: AppTypography.dataFeatures,
             ),
           ),
@@ -496,7 +520,10 @@ class CuadroDeDocumento extends StatelessWidget {
   });
 
   final String titulo;
-  final String subtitulo;
+
+  /// Nulo si el título ya lo dice todo.
+  final String? subtitulo;
+
   final Widget cuerpo;
   final List<Widget> botones;
 
@@ -528,10 +555,8 @@ class CuadroDeDocumento extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(titulo, style: AppTypography.heading2),
-              Text(
-                subtitulo,
-                style: AppTypography.caption.copyWith(color: colors.textMuted),
-              ),
+              if (subtitulo case final s?)
+                Text(s, style: AppTypography.caption.copyWith(color: colors.textMuted)),
               const Divider(height: AppSpacing.xl),
               Flexible(
                 child: SingleChildScrollView(

@@ -758,7 +758,26 @@ void main() {
         'purpose',
         'original_file_name',
       ],
+
+      // Cobranza F7.
+      'holiday': ['name', 'holiday_when'],
     };
+
+    test('un día festivo se agrega, se quita y se vuelve a poner', () {
+      String titulo(String accion) => pelado.titulo(
+        evento(
+          entidad: 'holiday',
+          accion: accion,
+          antes: null,
+          despues: '{"name":"Navidad","holiday_when":"25 de diciembre"}',
+        ),
+      );
+
+      expect(titulo('created'), contains('Agregó el día festivo Navidad'));
+      expect(titulo('corrected'), contains('Corrigió el día festivo Navidad'));
+      expect(titulo('disabled'), contains('Quitó el día festivo Navidad'));
+      expect(titulo('enabled'), contains('Volvió a poner el día festivo Navidad'));
+    });
 
     test('un complemento se nombra por su folio, y en el pago se dice de cuál es', () {
       expect(
@@ -1241,6 +1260,7 @@ void main() {
       'receivable',
       'payment',
       'payment_complement',
+      'holiday',
     ];
 
     /// **Todos** los códigos que el servidor escribe en `status`, de los ocho
