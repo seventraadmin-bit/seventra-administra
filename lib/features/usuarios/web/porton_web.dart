@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/shell/rutas_web.dart' as rutas;
 import '../../../core/auth/gestor_de_sesion.dart';
 import '../../../core/auth/sesion_remota.dart';
+import '../../../core/branding/marca_producto.dart';
 import '../../../core/company/company_remota.dart';
 import '../../../core/company/gestor_de_company.dart';
 // D-56 · EL AVISO DE `beforeunload` SÓLO EXISTE EN EL NAVEGADOR, y esta aplicación
@@ -55,6 +56,7 @@ import '../../organizacion/web/presentation/primera_empresa_screen.dart';
 import '../../organizacion/web/presentation/puestos_web_screen.dart';
 import '../../organizacion/web/presentation/sucursales_web_screen.dart';
 
+import '../presentation/auth/widgets/auth_identity_panel.dart';
 import 'datos/usuarios_repositorio_http.dart';
 import 'login_web_screen.dart';
 import 'marca_seventra.dart';
@@ -1556,20 +1558,22 @@ class _PortonWebState extends State<PortonWeb> {
           ),
 
           _SinAutoridad() => _Mensaje(
-            titulo: 'Todavía no tienes ninguna empresa',
+            // SIRVE PARA DOS CASOS y tiene que ser verdad en los dos: a quien nadie ha
+            // invitado todavía, y a quien le acaban de quitar el acceso.
+            titulo: 'No tienes acceso a ninguna empresa',
             cuerpo:
-                'Tu cuenta está lista, pero nadie te ha dado acceso a una empresa. '
-                'Pídelo a quien administra la tuya.',
+                'Tu cuenta sigue lista. Para entrar, pide a quien administra tu empresa '
+                'que te invite.',
             alCerrarSesion: _cerrarSesion,
           ),
 
           // UN BACHE DE RED NO DICE «no puedes». Mismo mensaje, más la salida que sí
           // arregla un fallo de red: volver a preguntar.
           _NoSePudoPreguntar() => _Mensaje(
-            titulo: 'Todavía no tienes ninguna empresa',
+            titulo: 'No tienes acceso a ninguna empresa',
             cuerpo:
-                'Tu cuenta está lista, pero nadie te ha dado acceso a una empresa. '
-                'Pídelo a quien administra la tuya.\n\n'
+                'Tu cuenta sigue lista. Para entrar, pide a quien administra tu empresa '
+                'que te invite.\n\n'
                 'Tampoco se pudo comprobar si tú puedes crear una: si acabas de '
                 'contratar, vuelve a intentarlo.',
             accion: 'Volver a intentar',
@@ -1711,8 +1715,9 @@ class _Mensaje extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: MarcaSeventra.fondo,
-    body: Center(
+    // El mismo azul que el inicio de sesión: se llega aquí justo después de él.
+    body: FondoAzulSeventra(
+      child: Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
         child: ConstrainedBox(
@@ -1720,7 +1725,9 @@ class _Mensaje extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Center(child: LogotipoSeventra(alto: 28)),
+              const Center(
+                child: LogotipoProducto(ancho: 220, sobreFondoOscuro: true),
+              ),
               const SizedBox(height: 28),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -1759,7 +1766,7 @@ class _Mensaje extends StatelessWidget {
                         child: FilledButton(
                           onPressed: alPulsar,
                           style: FilledButton.styleFrom(
-                            backgroundColor: MarcaSeventra.verde,
+                            backgroundColor: context.colors.accent,
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -1776,15 +1783,14 @@ class _Mensaje extends StatelessWidget {
               Center(
                 child: TextButton(
                   onPressed: alCerrarSesion,
-                  style: TextButton.styleFrom(
-                    foregroundColor: MarcaSeventra.suave,
-                  ),
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
                   child: const Text('Cerrar sesión'),
                 ),
               ),
             ],
           ),
         ),
+      ),
       ),
     ),
   );

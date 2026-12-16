@@ -574,7 +574,7 @@ void main() {
       );
 
       expect(find.text('Crea tu primera empresa'), findsOneWidget);
-      expect(find.text('Todavía no tienes ninguna empresa'), findsNothing);
+      expect(find.text('No tienes acceso a ninguna empresa'), findsNothing);
 
       // Y EL SALUDO SALE DE LA SESIÓN, con el nombre que mandó el servidor.
       expect(find.text('Hola, Usuario de prueba'), findsOneWidget);
@@ -613,7 +613,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Todavía no tienes ninguna empresa'), findsOneWidget);
+      expect(find.text('No tienes acceso a ninguna empresa'), findsOneWidget);
       expect(find.text('Crea tu primera empresa'), findsNothing);
       expect(find.text('Volver a intentar'), findsNothing);
     });
@@ -631,7 +631,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Todavía no tienes ninguna empresa'), findsOneWidget);
+      expect(find.text('No tienes acceso a ninguna empresa'), findsOneWidget);
       expect(find.text('Crea tu primera empresa'), findsNothing);
     });
 
@@ -646,7 +646,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Todavía no tienes ninguna empresa'), findsOneWidget);
+      expect(find.text('No tienes acceso a ninguna empresa'), findsOneWidget);
       expect(find.text('Crea tu primera empresa'), findsNothing);
     });
 
@@ -667,7 +667,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Todavía no tienes ninguna empresa'), findsOneWidget);
+      expect(find.text('No tienes acceso a ninguna empresa'), findsOneWidget);
       expect(find.text('Volver a intentar'), findsOneWidget);
       expect(find.text('Crea tu primera empresa'), findsNothing);
     });
@@ -864,7 +864,7 @@ void main() {
       }
 
       // La segunda cuenta no administra nada: le toca el mensaje de siempre.
-      expect(find.text('Todavía no tienes ninguna empresa'), findsOneWidget);
+      expect(find.text('No tienes acceso a ninguna empresa'), findsOneWidget);
 
       // Y AHORA CONTESTA LA LECTURA DE LA PRIMERA, tarde, con una organización donde
       // aquella persona SÍ era Owner. Si se publicara, la segunda cuenta vería el
@@ -881,7 +881,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 10));
       }
 
-      expect(find.text('Todavía no tienes ninguna empresa'), findsOneWidget);
+      expect(find.text('No tienes acceso a ninguna empresa'), findsOneWidget);
       expect(find.text('Crea tu primera empresa'), findsNothing);
       expect(find.text('Cliente de Prueba'), findsNothing);
     });
