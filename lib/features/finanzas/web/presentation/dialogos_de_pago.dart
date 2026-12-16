@@ -101,6 +101,13 @@ mixin _CuadroDePago<W extends StatefulWidget> on State<W>, DeclaraSuTrabajoSinGu
   bool conFaltas = false;
   String? rechazo;
 
+  /// Lo capturado **ya quedó**. El cuadro sigue montado mientras se cierra, y quien lo abrió ya
+  /// puede estar navegando: sin esto, el router preguntaría «¿Salir sin guardar?».
+  bool yaQuedo = false;
+
+  final _lugarDelMotivo = GlobalKey();
+  bool _faltaElMotivo = false;
+
   DondeSePaga get donde;
 
   bool get listo;
@@ -116,16 +123,29 @@ mixin _CuadroDePago<W extends StatefulWidget> on State<W>, DeclaraSuTrabajoSinGu
       rechazo = null;
     });
 
-    if (!listo) return;
+    if (!listo) return _enseniarElMotivo();
 
     setState(() => guardando = true);
     await mandar();
   }
 
+  /// El motivo va al final: en una ventana baja su aviso quedaba escondido y el botón parecía
+  /// no hacer nada.
+  void _enseniarElMotivo() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (_lugarDelMotivo.currentContext case final c? when _faltaElMotivo) {
+      risegLlevarLaVistaA(c, alineacion: 1);
+    }
+  });
+
   void seRechazo(Failure f) => setState(() {
     guardando = false;
     rechazo = MensajesHumanos.deMutacion(f);
   });
+
+  void cerrarCon(Object resultado) {
+    yaQuedo = true;
+    Navigator.of(context).pop(resultado);
+  }
 
   Future<void> _salir() async {
     final salir = await seSaleDelCuadro(context, hayCambios: hayCambiosSinGuardar);
@@ -166,16 +186,22 @@ mixin _CuadroDePago<W extends StatefulWidget> on State<W>, DeclaraSuTrabajoSinGu
     ],
   );
 
-  Widget campoDelMotivo(String etiqueta, TextEditingController motivo, {String? ayuda}) =>
-      RisegTextField(
+  Widget campoDelMotivo(String etiqueta, TextEditingController motivo, {String? ayuda}) {
+    _faltaElMotivo = conFaltas && motivo.text.trim().isEmpty;
+
+    return KeyedSubtree(
+      key: _lugarDelMotivo,
+      child: RisegTextField(
         key: const Key('pago-motivo'),
         label: etiqueta,
         controller: motivo,
-        errorText: conFaltas && motivo.text.trim().isEmpty ? 'Escribe por qué.' : null,
+        errorText: _faltaElMotivo ? 'Escribe por qué.' : null,
         helperText: ayuda,
         inputFormatters: [LengthLimitingTextInputFormatter(motivoMaximo)],
         onChanged: (_) => setState(() {}),
-      );
+      ),
+    );
+  }
 }
 
 /// Lo que debe el cliente se lee al abrir el cuadro, y de ahí sale el reparto.
@@ -329,7 +355,7 @@ class _CapturaState extends State<_Captura>
   String get queSePierde => _corrige ? 'la corrección del pago' : 'el pago que estabas registrando';
 
   @override
-  bool get hayCambiosSinGuardar => _escrito != _alAbrir;
+  bool get hayCambiosSinGuardar => !yaQuedo && _escrito != _alAbrir;
 
   @override
   void initState() {
@@ -491,7 +517,7 @@ class _CapturaState extends State<_Captura>
       ok: (d) async {
         final guardado = await _guardarComprobante(d);
 
-        if (mounted) Navigator.of(context).pop(guardado);
+        if (mounted) cerrarCon(guardado);
       },
     );
   }
@@ -825,7 +851,8 @@ class _AplicarState extends State<_Aplicar>
   String get queSePierde => 'a qué cuentas ibas a aplicar el dinero';
 
   @override
-  bool get hayCambiosSinGuardar => '${reparto?.porCuenta ?? const {}}' != '$_alAbrir';
+  bool get hayCambiosSinGuardar =>
+      !yaQuedo && '${reparto?.porCuenta ?? const {}}' != '$_alAbrir';
 
   @override
   void initState() {
@@ -873,7 +900,7 @@ class _AplicarState extends State<_Aplicar>
 
     if (!mounted) return;
 
-    hecho.when(ok: (d) => Navigator.of(context).pop(d), failure: seRechazo);
+    hecho.when(ok: cerrarCon, failure: seRechazo);
   }
 
   @override
@@ -942,7 +969,7 @@ class _CancelarState extends State<_Cancelar>
   String get queSePierde => 'la cancelación del pago';
 
   @override
-  bool get hayCambiosSinGuardar => _motivo.text.isNotEmpty;
+  bool get hayCambiosSinGuardar => !yaQuedo && _motivo.text.isNotEmpty;
 
   @override
   bool get listo => _motivo.text.trim().isNotEmpty;
@@ -963,7 +990,7 @@ class _CancelarState extends State<_Cancelar>
 
     if (!mounted) return;
 
-    hecho.when(ok: (d) => Navigator.of(context).pop(d), failure: seRechazo);
+    hecho.when(ok: cerrarCon, failure: seRechazo);
   }
 
   @override

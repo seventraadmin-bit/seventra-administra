@@ -82,6 +82,8 @@ void main() {
       return responde?.call(p) ?? respuestaDePagos(p, loQueDebe: loQueDebe);
     });
 
+    final guardia = GuardiaDeSalida();
+
     await montar(
       tester,
       StatefulBuilder(
@@ -92,9 +94,14 @@ void main() {
           empresaId: empresaDePrueba,
           vista: vista,
           puedeRegistrar: puedeRegistrar,
-          guardia: GuardiaDeSalida(),
+          guardia: guardia,
           alCambiarVista: (v) => cambiar(() => vista = v),
-          alAbrirPago: abiertos.add,
+          alAbrirPago: (id) {
+            // El cuadro todavía se está cerrando: si aún declarara trabajo, el router
+            // preguntaría «¿Salir sin guardar?» por un pago que ya quedó.
+            expect(guardia.hayCambiosSinGuardar, isFalse);
+            abiertos.add(id);
+          },
           elegir: unArchivo,
         ),
       ),
@@ -537,6 +544,21 @@ void main() {
         {'receivableId': 'x2', 'amountMinor': 3393000},
         {'receivableId': 'x5', 'amountMinor': 1107000},
       ]);
+    });
+
+    testWidgets('en una ventana baja, el motivo que falta se trae a la vista', (tester) async {
+      await abrirPago(tester);
+      tester.view.physicalSize = Size(1280 * tester.view.devicePixelRatio, 560 * tester.view.devicePixelRatio);
+      await tester.pumpAndSettle();
+      await tocar(tester, 'pago-mas');
+      await tocar(tester, 'pago-corregir');
+
+      expect(find.byKey(const Key('pago-motivo')).hitTestable(), findsNothing);
+
+      await tocar(tester, 'pago-guardar');
+
+      expect(find.byKey(const Key('pago-motivo')).hitTestable(), findsOneWidget);
+      expect(find.text('Escribe por qué.').hitTestable(), findsOneWidget);
     });
 
     testWidgets('cancelar dice qué cuentas vuelven a deber y pide por qué', (tester) async {
