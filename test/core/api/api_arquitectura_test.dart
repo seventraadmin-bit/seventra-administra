@@ -172,6 +172,9 @@ void main() {
       'lib/features/comercial/web/datos/cobro_repositorio_http.dart',
       'lib/features/organizacion/web/datos/cuentas_bancarias_repositorio_http.dart',
 
+      // F2 — LA AGENDA: las facturas y los recibos que hay que sacar, y lo que se les mueve.
+      'lib/features/finanzas/web/datos/documentos_repositorio_http.dart',
+
       // C2 — LOS EMPLEADOS, **y es el más pequeño de la lista a propósito**: tiene UNA
       // lectura. Personal no está mudado a la web; lo único que C2 necesita de Personal
       // es nombrar a un empleado activo para el supervisor de un servicio.

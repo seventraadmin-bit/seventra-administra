@@ -43,6 +43,10 @@ import '../../comercial/web/presentation/que_pasa_con_el_contrato.dart';
 import '../../comercial/web/presentation/servicios_web_screen.dart';
 import '../../comercial/web/presentation/modalidades_de_turno_web_screen.dart';
 import '../../comercial/web/presentation/tipos_de_servicio_web_screen.dart';
+import '../../finanzas/web/datos/documentos_repositorio_http.dart';
+import '../../finanzas/web/modelos/documento_por_emitir.dart';
+import '../../finanzas/web/presentation/agenda_web_screen.dart';
+import '../../finanzas/web/presentation/documento_web_screen.dart';
 import '../../personal/web/datos/empleados_repositorio_http.dart';
 import '../../organizacion/web/datos/areas_repositorio_http.dart';
 import '../../organizacion/web/datos/cuentas_bancarias_repositorio_http.dart';
@@ -124,6 +128,7 @@ class PortonWeb extends StatefulWidget {
     required this.repositorioDeContratos,
     required this.repositorioDeCondiciones,
     required this.repositorioDeCobro,
+    required this.repositorioDeDocumentos,
     required this.repositorioDeCuentas,
     required this.repositorioDeEmpresas,
     required this.repositorioDeExpedientes,
@@ -175,6 +180,9 @@ class PortonWeb extends StatefulWidget {
 
   /// Cobranza F1 — cómo se cobra cada servicio.
   final CobroRepositorioHttp repositorioDeCobro;
+
+  /// Cobranza F2 — la agenda: las facturas y los recibos que hay que sacar.
+  final DocumentosRepositorioHttp repositorioDeDocumentos;
 
   /// Cobranza F1 — las cuentas donde le depositan a la empresa. Es de Organización.
   final CuentasBancariasRepositorioHttp repositorioDeCuentas;
@@ -232,6 +240,10 @@ class _PortonWebState extends State<PortonWeb> {
   /// Se guarda la **dirección completa** y no el id de la pestaña, porque así también
   /// se vuelve a lo que estuviera abierto dentro de ella.
   final Map<String, String> _ultimaDireccionPorApartado = {};
+
+  /// Lo último que se vio en la agenda —mes y filtros—, para que **volver de un documento**
+  /// deje donde se estaba. Con su empresa: los filtros de una no sirven en otra.
+  ({String empresaId, VistaDeAgenda vista})? _ultimaAgenda;
 
   /// **Cuándo tiene que volver a preguntar la campana de avisos.**
   ///
@@ -1345,6 +1357,8 @@ class _PortonWebState extends State<PortonWeb> {
               puedeCapturarCobro: apartados.puedeCapturarCobro(
                 contexto.effectivePermissions,
               ),
+              cuantosDocumentosFaltan: () => _cuantosFaltan(clienteId: idDeDentro),
+              alVerDocumentos: () => _verPendientes(clienteId: idDeDentro),
               alAbrirServicio: (servicioId) => context.go(
                 '${rutas.direccionDe(apartado.ruta, 'servicios')}/$servicioId',
               ),
@@ -1499,8 +1513,30 @@ class _PortonWebState extends State<PortonWeb> {
                 // TERMINAR, RENOVAR O PROGRAMAR EL TÉRMINO CAMBIAN LO QUE LA CAMPANA
                 // CUENTA, y pasan sin salir de esta pantalla: nadie más se enteraría.
                 alMoverElTermino: _relecturaDeAvisos.vuelveAPreguntar,
+                cuantosDocumentosFaltan: () => _cuantosFaltan(servicioId: idDeDentro),
+                alVerDocumentos: () => _verPendientes(servicioId: idDeDentro),
               ),
       },
+      // COBRANZA F2 — la agenda, y `…/agenda/<id>` el documento. El mes y los filtros viajan
+      // en la dirección: así el enlace de «los pendientes de este cliente» se puede pegar.
+      'agenda' when idDeDentro == null => _agenda(deLaPestana, contexto),
+      'agenda' => DocumentoWebScreen(
+        repositorio: widget.repositorioDeDocumentos,
+        empresaId: contexto.companyId,
+        documentoId: idDeDentro!,
+        puedeCorregir: apartados.puedeCorregirLaAgenda(
+          contexto.effectivePermissions,
+        ),
+        guardia: widget.guardia,
+        alVolver: () => context.go(
+          switch (_ultimaAgenda) {
+            (:final empresaId, :final vista) when empresaId == contexto.companyId =>
+              _direccionDeLaAgenda(vista),
+            _ => deLaPestana,
+          },
+        ),
+        alConocerElNombre: _conocerElNombre,
+      ),
       'usuarios' => UsuariosWebScreen(
         repositorio: widget.repositorioDeUsuarios,
         empresaId: contexto.companyId,
@@ -1525,6 +1561,64 @@ class _PortonWebState extends State<PortonWeb> {
       // así, en vez de caer en el aviso amable y parecer una decisión.
       _ => _FaltaConectar(pestana: pestana),
     };
+  }
+
+  Widget _agenda(String deLaPestana, CompanyContext contexto) {
+    final vista = VistaDeAgenda.deDireccion(
+      GoRouterState.of(context).uri.queryParameters,
+      hoy: DiaDeNegocio.hoy(),
+    );
+
+    _ultimaAgenda = (empresaId: contexto.companyId, vista: vista);
+
+    return AgendaWebScreen(
+      repositorio: widget.repositorioDeDocumentos,
+      clientes: widget.repositorioDeClientes,
+      empresaId: contexto.companyId,
+      vista: vista,
+      puedeCrear: apartados.puedeCrearEnLaAgenda(contexto.effectivePermissions),
+      guardia: widget.guardia,
+      alCambiarVista: (v) => context.go(_direccionDeLaAgenda(v)),
+      alAbrirDocumento: (id) => context.go('$deLaPestana/$id'),
+      alAbrirServicio: (id) => context.go(
+        '${rutas.direccionDe(apartados.apartadoComercial.ruta, 'servicios')}/$id',
+      ),
+    );
+  }
+
+  String _direccionDeLaAgenda(VistaDeAgenda vista) => Uri(
+    path: rutas.direccionDe(apartados.apartadoFinanzas.ruta, 'agenda'),
+    queryParameters: vista.enDireccion,
+  ).toString();
+
+  /// Los que le faltan a un cliente o a un servicio, desde su expediente (D-94).
+  void _verPendientes({String? clienteId, String? servicioId}) {
+    final hoy = DiaDeNegocio.hoy();
+
+    context.go(
+      _direccionDeLaAgenda(
+        VistaDeAgenda(
+          mes: DiaDeNegocio(hoy.anio, hoy.mes, 1),
+          deCualquierMes: true,
+          clienteId: clienteId,
+          servicioId: servicioId,
+        ),
+      ),
+    );
+  }
+
+  /// Nulo es «no se pudo contar», y entonces el expediente calla.
+  Future<int?> _cuantosFaltan({String? clienteId, String? servicioId}) async {
+    final empresa = widget.gestorDeCompany.estado;
+    if (empresa is! CompanyActiva) return null;
+
+    final cuantos = await widget.repositorioDeDocumentos.pendientes(
+      empresaId: empresa.contexto.companyId,
+      clienteId: clienteId,
+      servicioId: servicioId,
+    );
+
+    return cuantos.when(ok: (n) => n, failure: (_) => null);
   }
 
   Future<void> _reintentarEmpresa() async {

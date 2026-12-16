@@ -667,6 +667,9 @@ void main() {
         'lib/features/comercial/web/datos/cobro_repositorio_http.dart',
         'lib/features/organizacion/web/datos/cuentas_bancarias_repositorio_http.dart',
 
+        // F2 — la agenda de facturas y recibos. Lo mismo.
+        'lib/features/finanzas/web/datos/documentos_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. **Recibe** el cliente
         // autenticado por constructor y no resuelve ninguna identidad. Una sola lectura,
         // con los verbos de siempre.

@@ -140,6 +140,16 @@ class PermisoCompany {
   /// ese cambio y dejar de cobrar.
   static const String configuracionCobroCorregir = 'configuracion_cobro.corregir';
 
+  // --- La agenda de documentos (Cobranza F2) ------------------------------
+  //
+  // También de `clients_services`, por la 0022. Consultarla es [clientsServicesRead].
+
+  /// Crear los documentos del mes, o uno a mano.
+  static const String agendaComercialCrear = 'agenda_comercial.crear';
+
+  /// Mover uno que ya existe: estado, fechas, faltas, ajuste y volver a calcularlo.
+  static const String agendaComercialCorregir = 'agenda_comercial.corregir';
+
   // --- Core (sin módulo) -------------------------------------------------
   //
   // ⚠️ AQUÍ FALTABAN CINCO, y el hueco costó un agujero de lectura. Este espejo
@@ -200,6 +210,8 @@ class PermisoCompany {
     clientsServicesPortalsReveal,
     configuracionCobroCrear,
     configuracionCobroCorregir,
+    agendaComercialCrear,
+    agendaComercialCorregir,
     organizacionVer,
     organizacionCrear,
     organizacionModificar,

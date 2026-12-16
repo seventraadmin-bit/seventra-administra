@@ -190,6 +190,9 @@ void main() {
         'lib/features/comercial/web/datos/cobro_repositorio_http.dart',
         'lib/features/organizacion/web/datos/cuentas_bancarias_repositorio_http.dart',
 
+        // F2 — la agenda de facturas y recibos. Igual que los de arriba.
+        'lib/features/finanzas/web/datos/documentos_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. Igual que los dos de
         // arriba: **recibe** el `empresaId` y lo compone con `CompanyRuta`. No resuelve
         // ninguna empresa, no lee la preferencia recordada, no pide `GET /companies` y

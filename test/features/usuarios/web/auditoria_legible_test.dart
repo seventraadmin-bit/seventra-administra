@@ -679,7 +679,50 @@ void main() {
         'status',
         'deposit_details_changed',
       ],
+
+      // Cobranza F2.
+      'billing_document': [
+        'code',
+        'commercial_name',
+        'status',
+        'document_type',
+        'payment_method',
+        'cfdi_use_code',
+        'period_starts_on',
+        'period_ends_on',
+        'issue_on',
+        'payment_on',
+        'service_count',
+        'expected_total_minor',
+        'stage_name',
+        'stage_date',
+        'line_name',
+        'absent_on',
+        'people',
+        'missed_minutes',
+        'discount_minor',
+        'adjustment_minor',
+      ],
     };
+
+    test('lo que se le hace a un documento se lee en español y en pesos', () {
+      final ajuste = evento(
+        entidad: 'billing_document',
+        accion: 'adjusted',
+        antes: '{"code":"FAC-000003","commercial_name":"Torre Norte"}',
+        despues:
+            '{"code":"FAC-000003","commercial_name":"Torre Norte","adjustment_minor":-150000}',
+      );
+
+      expect(
+        pelado.titulo(ajuste),
+        contains('Ajustó el importe del documento FAC-000003 · Torre Norte'),
+      );
+
+      final renglon = pelado.campos(ajuste).single;
+      expect(renglon.etiqueta, 'Ajuste');
+      expect(renglon.despues?.texto, r'−$1,500.00');
+    });
 
     test('dejar de cobrar un servicio dice cuál, y no que se cerró temporalmente', () {
       expect(
@@ -1016,6 +1059,12 @@ void main() {
       // Cobranza F1.
       'term_scheduled',
       'notes_edited',
+      // Cobranza F2.
+      'date_changed',
+      'absence_added',
+      'absence_removed',
+      'adjusted',
+      'recalculated',
     ];
 
     /// **Todos** los tipos de `AuditEntityType`, en el mismo orden que el servidor.
@@ -1076,6 +1125,7 @@ void main() {
       'contract_amendment_document',
       'billing_configuration',
       'company_bank_account',
+      'billing_document',
     ];
 
     /// **Todos** los códigos que el servidor escribe en `status`, de los ocho
@@ -1103,6 +1153,11 @@ void main() {
       'vigente',
       'sustituido',
       'desvinculado',
+      // Documento de la agenda.
+      'pendiente',
+      'en_preparacion',
+      'no_requerido',
+      'cancelado',
     ];
 
     test('cada ACCIÓN del catálogo se dice en español', () {

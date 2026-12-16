@@ -45,13 +45,15 @@ void main() {
       // fija a una lista exacta». Lo que se afirma ahora es que **esté lo mudado**, y la
       // propiedad —ningún apartado sin pantalla llega al menú— se comprueba abajo, que
       // es lo que de verdad protege.
-      expect(menu, containsAll(['Organización', 'Comercial', 'Configuración']));
+      expect(
+        menu,
+        containsAll(['Organización', 'Comercial', 'Finanzas', 'Configuración']),
+      );
 
       // Y NINGUNO DE LOS SIN MUDAR, nombrados para que la prueba diga qué se está
       // afirmando en vez de sólo contar.
       for (final sinMudar in [
         'Dashboard',
-        'Finanzas',
         'Personal',
         'Compras e inventario',
         'Activos',

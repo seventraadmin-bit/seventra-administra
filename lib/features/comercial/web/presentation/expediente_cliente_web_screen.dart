@@ -33,6 +33,7 @@ import '../modelos/entidad_fiscal.dart';
 import '../modelos/servicio.dart';
 import 'asistente_de_aumento.dart';
 import 'aviso_de_terminar_cliente.dart';
+import 'cifra_de_documentos.dart';
 import 'insignia_temporal.dart';
 import 'seccion_de_contactos.dart';
 import 'seccion_de_contratos.dart';
@@ -118,8 +119,15 @@ class ExpedienteClienteWebScreen extends StatefulWidget {
     this.puedeCapturarCobro = false,
     this.abrirEnContratos = false,
     this.alMoverLosContratos,
+    this.cuantosDocumentosFaltan,
+    this.alVerDocumentos,
     super.key,
   });
+
+  /// D-94 · Cuántas facturas y recibos suyos faltan por sacar, y abrirlos en la agenda.
+  /// Llegan hechos desde el portón: esta ficha no conoce Finanzas.
+  final Future<int?> Function()? cuantosDocumentosFaltan;
+  final VoidCallback? alVerDocumentos;
 
   /// Si se llega a **la pestaña Contratos** y no a General: `?pestana=contratos`, que es como
   /// entra quien pulsa un contrato en la campana o en «Contratos por atender».
@@ -245,6 +253,7 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
   Direccion? _domicilioCargado;
   List<EntidadFiscal> _entidades = const [];
   Uint8List? _logotipo;
+  int? _documentosPendientes;
 
   Failure? _fallo;
   bool _cargando = true;
@@ -442,6 +451,7 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
     // pantalla sin él —una prueba que mide otra cosa— no tiene por qué fabricarlo.
     // Y no bloquean la ficha: llegan cuando llegan, y mientras tanto su tarjeta espera.
     unawaited(_cargarSusServicios(id));
+    unawaited(_contarSusDocumentos(id));
 
     // LA RESPUESTA DE OTRO CLIENTE SE DESCARTA: entre que se pidió y que llegó, la
     // dirección puede haber cambiado a otro id.
@@ -475,6 +485,14 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
         widget.alConocerElNombre(c.id, '${c.codigo} ${c.nombreComercial}');
       },
     );
+  }
+
+  Future<void> _contarSusDocumentos(String id) async {
+    final cuantos = await widget.cuantosDocumentosFaltan?.call();
+
+    if (!mounted || widget.clienteId != id) return;
+
+    setState(() => _documentosPendientes = cuantos);
   }
 
   /// Pone lo cargado en el formulario. **Un solo sitio**, para que cargar, guardar y
@@ -873,6 +891,10 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
               nota: 'Líneas dadas de baja que todavía cobran hasta esa fecha.',
             ),
         ],
+        ...cifraDeDocumentos(
+          _documentosPendientes,
+          widget.editando ? null : widget.alVerDocumentos,
+        ),
       ],
     );
   }

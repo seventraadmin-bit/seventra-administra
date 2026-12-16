@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -38,6 +39,7 @@ import '../modelos/contrato.dart';
 import '../modelos/servicio.dart';
 import 'avisos_de_la_ficha_del_servicio.dart';
 import 'caja_de_aviso.dart';
+import 'cifra_de_documentos.dart';
 import 'detalle_de_contrato.dart';
 import 'dialogo_de_renovacion.dart';
 import 'dialogo_del_termino_del_servicio.dart';
@@ -124,6 +126,8 @@ class ExpedienteServicioWebScreen extends StatefulWidget {
     required this.alVolver,
     required this.alConocerElNombre,
     required this.alMoverElTermino,
+    this.cuantosDocumentosFaltan,
+    this.alVerDocumentos,
     this.hoy = DiaDeNegocio.hoy,
     super.key,
   });
@@ -251,6 +255,10 @@ class ExpedienteServicioWebScreen extends StatefulWidget {
   /// nombre.
   final VoidCallback alMoverElTermino;
 
+  /// D-94 · Cuántas facturas y recibos suyos faltan por sacar, y abrirlos en la agenda.
+  final Future<int?> Function()? cuantosDocumentosFaltan;
+  final VoidCallback? alVerDocumentos;
+
   @override
   State<ExpedienteServicioWebScreen> createState() =>
       _ExpedienteServicioWebScreenState();
@@ -266,6 +274,7 @@ class _ExpedienteServicioWebScreenState
   /// **Es la base de la comparación de cambios**, no una copia de cortesía.
   Servicio? _servicio;
   IndicadoresDeServicio? _indicadores;
+  int? _documentosPendientes;
   Direccion? _domicilioCargado;
   SupervisorDelServicio? _supervisor;
 
@@ -434,6 +443,14 @@ class _ExpedienteServicioWebScreenState
   // Cargar
   // =========================================================================
 
+  Future<void> _contarSusDocumentos(String id) async {
+    final cuantos = await widget.cuantosDocumentosFaltan?.call();
+
+    if (!mounted || widget.servicioId != id) return;
+
+    setState(() => _documentosPendientes = cuantos);
+  }
+
   /// Las lecturas de la ficha, **en paralelo**.
   ///
   /// ⚠️ **SÓLO EL SERVICIO PUEDE IMPEDIR PINTAR.** Si fallan los indicadores, los tipos o
@@ -466,6 +483,9 @@ class _ExpedienteServicioWebScreenState
 
     // EL NOMBRE PARA EL RASTRO, en cuanto se conoce y de los datos.
     widget.alConocerElNombre(ficha.id, ficha.nombre);
+
+    // APARTE Y SIN ESPERARLA: llega cuando llega, y la ficha no depende de ella.
+    unawaited(_contarSusDocumentos(ficha.id));
 
     final resto = await Future.wait([
       widget.repositorio.indicadores(
@@ -948,6 +968,10 @@ class _ExpedienteServicioWebScreenState
             // dice es cuánto duró.
             nota: terminado ? 'Hasta su término.' : null,
           ),
+        ...cifraDeDocumentos(
+          _documentosPendientes,
+          widget.editando ? null : widget.alVerDocumentos,
+        ),
       ],
     );
   }

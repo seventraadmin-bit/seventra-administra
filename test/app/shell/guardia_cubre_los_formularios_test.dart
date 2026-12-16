@@ -226,9 +226,14 @@ void main() {
       //    **uno solo** para la ficha, el alta y el contrato;
       //  · **su historial**, por las observaciones y por el día en que se deja de cobrar;
       //  · **la cuenta bancaria de la empresa**: se teclea una CLABE de 18 dígitos.
+      //
+      // ## 29 → 31, el 15 de diciembre de 2026 (F2 · la agenda)
+      //
+      //  · **la falta**, que se captura varias seguidas;
+      //  · **el ajuste** de un documento, con su importe y su motivo.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(29),
+        lessThanOrEqualTo(31),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

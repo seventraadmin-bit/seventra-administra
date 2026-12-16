@@ -59,6 +59,10 @@ void main() {
         'configuracion_cobro.crear',
         'configuracion_cobro.corregir',
 
+        // F2 · LA AGENDA: crear documentos y mover uno que ya existe, también por separado.
+        'agenda_comercial.crear',
+        'agenda_comercial.corregir',
+
         'organizacion.ver',
         'organizacion.crear',
         'organizacion.modificar',
@@ -282,11 +286,13 @@ void main() {
     test('los permisos de módulo llevan el prefijo de su módulo', () {
       final deModulo = PermisoCompany.todos.difference(PermisoCompany.core);
 
-      // F1 · DOS QUE NO LO LLEVAN, y van nombrados: la 0022 los sembró en
+      // CUATRO QUE NO LO LLEVAN, y van nombrados: la 0022 los sembró en
       // `clients_services` con otro prefijo.
       const deClientesSinPrefijo = {
         'configuracion_cobro.crear',
         'configuracion_cobro.corregir',
+        'agenda_comercial.crear',
+        'agenda_comercial.corregir',
       };
       expect(deModulo, containsAll(deClientesSinPrefijo));
 

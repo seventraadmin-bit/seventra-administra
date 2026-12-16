@@ -295,24 +295,18 @@ void main() {
       expect(eventuales.permiso, PermisoCompany.clientsServicesRead);
     });
 
-    test('la Agenda está en Finanzas, sin pantalla y SIN permiso inventado', () {
+    test('la Agenda está en Finanzas y pide el permiso que piden sus rutas', () {
       final finanzas = apartados.firstWhere((a) => a.nombre == 'Finanzas');
       final agenda = finanzas.pestanas.firstWhere((p) => p.id == 'agenda');
 
       expect(agenda.nombre, 'Agenda');
-      expect(agenda.mudada, isFalse);
+      expect(agenda.mudada, isTrue);
+      expect(finanzas.mudado, isTrue);
 
-      // SIN PERMISO, y es lo que esta afirmación protege: `collections` todavía no
-      // tiene ni un permiso sembrado, así que `collections.read` sería un código que
-      // el servidor no conoce. La pestaña no aparecería nunca y parecería una
-      // decisión. Cuando 5D.11 lo siembre, esta línea lo nombra.
-      expect(agenda.permiso, isNull);
+      // EL DE COMERCIAL, NO UNO INVENTADO: `collections` todavía no tiene ni un permiso
+      // sembrado, así que `collections.read` sería un código que el servidor no conoce.
+      expect(agenda.permiso, PermisoCompany.clientsServicesRead);
       expect(modulosSinPermisos, contains(ModuloCompany.collections));
-
-      // Y DECLARARLA NO LA ENSEÑA: Finanzas sigue sin ninguna pestaña mudada, así que
-      // el apartado no aparece. Sin esto, la prueba de arriba podría leerse como que
-      // la Agenda ya se ve.
-      expect(finanzas.mudado, isFalse);
     });
 
     test('Configuración lleva Usuarios y Auditoría, con sus exigencias', () {

@@ -68,11 +68,20 @@ class RisegDateField extends StatelessWidget {
 
   Future<void> _abrirSelector(BuildContext context) async {
     final ahora = DateTime.now();
+    final primera = firstDate ?? DateTime(1900);
+    final ultima = lastDate ?? DateTime(ahora.year + 50);
+    final propuesta = value ?? ahora;
+
     final seleccionada = await showDatePicker(
       context: context,
-      initialDate: value ?? ahora,
-      firstDate: firstDate ?? DateTime(1900),
-      lastDate: lastDate ?? DateTime(ahora.year + 50),
+      // EL CALENDARIO NO ABRE si se le propone un día fuera de su rango.
+      initialDate: propuesta.isBefore(primera)
+          ? primera
+          : propuesta.isAfter(ultima)
+          ? ultima
+          : propuesta,
+      firstDate: primera,
+      lastDate: ultima,
     );
     if (seleccionada != null) onChanged(seleccionada);
   }

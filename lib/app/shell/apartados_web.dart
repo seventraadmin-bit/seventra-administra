@@ -113,11 +113,8 @@ class ApartadoDeAdministra {
   /// Sus pestañas, en orden. **Vacío significa que el apartado no está mudado**: lo
   /// que no tiene ni una pantalla no tiene pestañas que enseñar.
   ///
-  /// ⚠️ **AL REVÉS NO SE CUMPLE, y la diferencia se estrenó con la Agenda:** un
-  /// apartado sin mudar PUEDE tener pestañas declaradas. Finanzas lista su Agenda sin
-  /// tener ninguna pantalla, porque la decisión de dónde vive esa pestaña ya está
-  /// tomada y el sitio donde se escribe es éste. No se ve hasta que el apartado
-  /// estrene su primera pestaña mudada, y eso lo decide [mudado], no esta lista.
+  /// ⚠️ **AL REVÉS NO SE CUMPLE:** un apartado sin mudar PUEDE tener pestañas declaradas.
+  /// No se ve hasta que estrene su primera pestaña mudada, y eso lo decide [mudado].
   final List<PestanaDeApartado> pestanas;
 
   /// ¿Hay algo que abrir aquí? Basta **una** pestaña mudada.
@@ -262,27 +259,17 @@ const List<ApartadoDeAdministra> apartados = [
     icono: Icons.account_balance_outlined,
     modulos: {ModuloCompany.finance, ModuloCompany.collections},
     pestanas: [
-      // LA AGENDA, DONDE VIVIRÁ. El escritorio la cuelga del menú de Comercial y la
-      // abre con `comercial.ver`, pero lo que decide la etapa es de qué depende para
-      // existir: prorrateo, IVA, importe esperado y documento emitido son 5D.11
-      // —inventario 03 §2—, así que va con Cobranza, en M10.
+      // COBRANZA F2 — las facturas y los recibos que hay que sacar. El escritorio la
+      // cuelga de Comercial; aquí es la primera pestaña de Finanzas, que reúne Cobranza.
       //
-      // ⚠️ **HOY NO SE VE, y conviene saberlo antes de buscarla en pantalla:** un
-      // apartado aparece sólo si tiene alguna pestaña MUDADA, y Finanzas no tiene
-      // ninguna. Esta línea es el registro de dónde va a salir el día que Finanzas
-      // estrene su primera pantalla, no un cambio visible.
-      //
-      // SIN PERMISO, Y NO ES UNA OMISIÓN: el módulo `collections` **todavía no tiene
-      // ni un permiso sembrado** —está en `modulosSinPermisos`— y escribir
-      // `collections.read` por simetría sería inventar un código que el servidor no
-      // conoce. Mientras no exista, basta tener acceso a la Company y el módulo
-      // contratado, que es lo que ya filtra el apartado. 5D.11 lo siembra y entonces
-      // esta línea lo nombra.
+      // PIDE EL DE COMERCIAL porque sus rutas lo piden: sale de los servicios y de cómo
+      // se cobran. El módulo `collections` todavía no tiene permisos sembrados.
       PestanaDeApartado(
         id: 'agenda',
         nombre: 'Agenda',
-        mudada: false,
+        mudada: true,
         icono: Icons.receipt_long_outlined,
+        permiso: PermisoCompany.clientsServicesRead,
       ),
     ],
   ),
@@ -362,6 +349,12 @@ const List<ApartadoDeAdministra> apartados = [
 /// dueño, y una errata de una letra deja de ser invisible.
 final ApartadoDeAdministra apartadoComercial = apartados.firstWhere(
   (a) => a.ruta == '/comercial',
+);
+
+/// **El apartado Finanzas**, por lo mismo que [apartadoComercial]: desde un cliente y desde un
+/// servicio se abre su agenda.
+final ApartadoDeAdministra apartadoFinanzas = apartados.firstWhere(
+  (a) => a.ruta == '/finanzas',
 );
 
 /// Qué hacer con un apartado para una persona concreta.
@@ -509,6 +502,14 @@ bool puedeCapturarCobro(Set<String> permisos) =>
 /// cancelar ese cambio o dejar de cobrar? Ninguno de los dos permisos trae al otro.
 bool puedeCorregirCobro(Set<String> permisos) =>
     permisos.contains(PermisoCompany.configuracionCobroCorregir);
+
+/// ¿Se le puede ofrecer **crear documentos** en la agenda, los del mes o uno a mano?
+bool puedeCrearEnLaAgenda(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.agendaComercialCrear);
+
+/// ¿Se le puede ofrecer **mover un documento que ya existe**? Ninguno de los dos trae al otro.
+bool puedeCorregirLaAgenda(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.agendaComercialCorregir);
 
 /// ¿Se le puede enseñar el **sueldo de referencia** de una línea comercial?
 ///

@@ -111,34 +111,41 @@ Future<void> _copiar(BuildContext context, String texto, String aviso) async {
 /// **«Datos para facturar»**: lo que pide el portal de factura, junto y listo para copiar
 /// (decisión del dueño, 15-dic-2026). La razón social se dice aquí y en ningún otro lugar.
 class DatosParaFacturar extends StatelessWidget {
-  const DatosParaFacturar({required this.vigencia, super.key});
+  const DatosParaFacturar({
+    required this.razonSocial,
+    required this.factura,
+    required this.metodo,
+    super.key,
+  });
 
-  final VigenciaDeCobro vigencia;
+  final ReferenciaConNombre? razonSocial;
+  final DatosDeFactura? factura;
+  final MetodoDePago metodo;
 
   /// Etiqueta, valor y su nombre. **Nulo es que falta.**
   List<(String, String?, String?)> get _datos {
-    final f = vigencia.factura;
+    final f = factura;
 
     return [
-      ('Razón social', vigencia.razonSocial?.nombre, _archivada),
+      ('Razón social', razonSocial?.nombre, _archivada),
       ('RFC', f?.rfc, null),
       ('Código postal', f?.codigoPostal, null),
       ('Régimen fiscal', f?.regimen?.codigo, f?.regimen?.nombre),
       ('Uso de CFDI', f?.uso?.codigo, f?.uso?.nombre),
       (
         'Método de pago',
-        vigencia.metodo.codigo.toUpperCase(),
-        vigencia.metodo == MetodoDePago.ppd
+        metodo.codigo.toUpperCase(),
+        metodo == MetodoDePago.ppd
             ? 'Pago en parcialidades o diferido'
             : 'Pago en una sola exhibición',
       ),
       // CON PPD LA FORMA DE PAGO NO SE ELIGE: el SAT sólo admite la 99.
-      if (vigencia.metodo == MetodoDePago.ppd) ('Forma de pago', '99', 'Por definir'),
+      if (metodo == MetodoDePago.ppd) ('Forma de pago', '99', 'Por definir'),
     ];
   }
 
   String? get _archivada =>
-      (vigencia.razonSocial?.archivada ?? false) ? 'Está archivada en el cliente' : null;
+      (razonSocial?.archivada ?? false) ? 'Está archivada en el cliente' : null;
 
   String get _todo => [
     for (final (etiqueta, valor, nombre) in _datos)

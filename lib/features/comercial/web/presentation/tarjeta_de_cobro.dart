@@ -309,7 +309,7 @@ class _TarjetaDeCobroState extends State<TarjetaDeCobro> {
       ),
       const SizedBox(height: AppSpacing.md),
       if (v.documento == DocumentoDeCobro.factura) ...[
-        DatosParaFacturar(vigencia: v),
+        DatosParaFacturar(razonSocial: v.razonSocial, factura: v.factura, metodo: v.metodo),
         const SizedBox(height: AppSpacing.md),
       ],
       RisegFieldGrid(

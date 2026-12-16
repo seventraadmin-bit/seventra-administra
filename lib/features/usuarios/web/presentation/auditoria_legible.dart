@@ -1,5 +1,6 @@
 ﻿import 'dart:convert';
 
+import '../../../../core/dinero/dinero_en_pantalla.dart';
 import '../modelos/evento_de_auditoria.dart';
 
 /// **La auditoría dicha en español, para alguien que no programa.**
@@ -473,6 +474,11 @@ class AuditoriaLegible {
     }
 
     if (valor is String) return ValorLegible.texto(valor);
+    // EL DINERO LLEGA EN CENTAVOS: sin esto, $34,800.00 se leía «3480000».
+    if (valor is int && clave.endsWith('_minor')) {
+      final pesos = dineroEnPantalla(valor.abs(), '').trim();
+      return ValorLegible.texto(valor < 0 ? '−$pesos' : pesos);
+    }
     if (valor is num) return ValorLegible.texto(valor.toString());
 
     // UNA LISTA O UN OBJETO ANIDADO NO SE VUELCA. Se dice cuántos hay, que es lo
@@ -735,8 +741,7 @@ class AuditoriaLegible {
     'tax_treatment': 'Tratamiento de IVA',
     'currency': 'Moneda',
 
-    // EL DINERO LLEGA EN ENTEROS MENORES y la etiqueta no lo dice: quien lee la bitácora
-    // ve una cifra, y explicarle los centavos no es su trabajo.
+    // EL DINERO LLEGA EN CENTAVOS y `_valor` lo escribe en pesos.
     'unit_price_minor': 'Precio unitario',
     'monthly_amount_minor': 'Importe mensual',
     'monthly_total_minor': 'Total mensual',
@@ -799,6 +804,22 @@ class AuditoriaLegible {
 
     // Dice QUE cambió el número, nunca cuál: la bitácora no guarda cuentas.
     'deposit_details_changed': 'Cambió la CLABE o el número de cuenta',
+
+    // --- Cobranza F2: la agenda de facturas y recibos ---------------------
+    'period_starts_on': 'Cobra desde',
+    'period_ends_on': 'Cobra hasta',
+    'issue_on': 'Se emite el',
+    'payment_on': 'Se espera el pago el',
+    'service_count': 'Servicios (cuántos)',
+    'expected_total_minor': 'Total esperado',
+    'stage_name': 'Qué fecha',
+    'stage_date': 'Fecha',
+    'line_name': 'Puesto o concepto',
+    'absent_on': 'Día de la falta',
+    'people': 'Personas',
+    'missed_minutes': 'Minutos que faltaron',
+    'discount_minor': 'Descuento',
+    'adjustment_minor': 'Ajuste',
   };
 
   /// Los verbos. Vocabulario **cerrado y corto** —los de `AuditAction`—, así que
@@ -866,6 +887,13 @@ class AuditoriaLegible {
     // Cobranza F1. También son el respaldo: el cobro tiene sus frases propias.
     'term_scheduled': 'Programó un cambio en',
     'notes_edited': 'Cambió las observaciones de',
+
+    // Cobranza F2, sobre un documento de la agenda.
+    'date_changed': 'Cambió una fecha de',
+    'absence_added': 'Capturó una falta en',
+    'absence_removed': 'Quitó una falta de',
+    'adjusted': 'Ajustó el importe de',
+    'recalculated': 'Volvió a calcular',
   };
 
   static const Map<String, String> _roles = {
@@ -1193,6 +1221,7 @@ class _ObjetoDeAuditoria {
       'la cuenta bancaria',
       'una cuenta bancaria',
     ),
+    'billing_document': _ObjetoDeAuditoria('el documento', 'un documento'),
   };
 
   /// Una entidad que todavía no tiene frase. **Se nombra legible, nunca con su código
@@ -1290,6 +1319,12 @@ class ValorLegible {
 
     // Una línea comercial retirada.
     'retired': 'Retirada',
+
+    // Un documento de la agenda.
+    'pendiente': 'Pendiente',
+    'en_preparacion': 'En preparación',
+    'no_requerido': 'No se requiere',
+    'cancelado': 'Cancelado',
 
     // El vínculo de un archivo o de un servicio con su contrato. 🚫 «Sustituido» y
     // «Desvinculado» NO son lo mismo y la traza tiene que distinguirlos: al primero lo
