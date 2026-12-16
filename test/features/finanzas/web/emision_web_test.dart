@@ -189,7 +189,14 @@ void main() {
     });
 
     testWidgets('el recibo no pide XML ni folio fiscal, y se puede ver antes', (tester) async {
-      await abrir(tester, cambios: {'documentType': 'recibo_de_pago', 'paymentMethod': 'no_aplica'});
+      await abrir(
+        tester,
+        cambios: {
+          'documentType': 'recibo_de_pago',
+          'paymentMethod': 'no_aplica',
+          'totals': {...cuentaEnJson(faltas: 5729), 'taxMinor': 0},
+        },
+      );
       await tocar(tester, 'documento-recibo');
 
       expect(abiertos.single.tipo, 'application/pdf');
@@ -199,6 +206,8 @@ void main() {
       expect(find.byKey(const Key('emision-folio')), findsOneWidget);
       expect(find.byKey(const Key('emision-subir-xml')), findsNothing);
       expect(find.byKey(const Key('emision-fiscal')), findsNothing);
+      // SIN IVA no se dice «con IVA».
+      expect(find.text('Total del recibo'), findsOneWidget);
     });
   });
 

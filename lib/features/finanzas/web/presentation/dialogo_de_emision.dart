@@ -327,7 +327,7 @@ class _EmisionState extends State<_Emision> with DeclaraSuTrabajoSinGuardar<_Emi
     );
     final importe = RisegTextField(
       key: const Key('emision-importe'),
-      label: 'Total $delDocumento, con IVA',
+      label: 'Total $delDocumento${(_d.cuenta.ivaMenores ?? 0) == 0 ? '' : ', con IVA'}',
       controller: _importe,
       errorText: faltas['importe'],
       keyboardType: const TextInputType.numberWithOptions(decimal: true),

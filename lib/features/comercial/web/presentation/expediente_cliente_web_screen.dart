@@ -117,7 +117,7 @@ class ExpedienteClienteWebScreen extends StatefulWidget {
     this.puedeTocarPrecios = false,
     this.repositorioDeCobro,
     this.puedeCapturarCobro = false,
-    this.abrirEnContratos = false,
+    this.abrirEn,
     this.alMoverLosContratos,
     this.cuantosDocumentosFaltan,
     this.alVerDocumentos,
@@ -129,9 +129,9 @@ class ExpedienteClienteWebScreen extends StatefulWidget {
   final Future<int?> Function()? cuantosDocumentosFaltan;
   final VoidCallback? alVerDocumentos;
 
-  /// Si se llega a **la pestaña Contratos** y no a General: `?pestana=contratos`, que es como
-  /// entra quien pulsa un contrato en la campana o en «Contratos por atender».
-  final bool abrirEnContratos;
+  /// El `?pestana=` de la dirección, si no se llega a General: `contratos`, desde la campana o
+  /// «Contratos por atender»; `razones-sociales`, desde una factura a la que le faltan datos.
+  final String? abrirEn;
 
   /// Cualquier cambio a sus contratos, **para que la campana vuelva a preguntar**: renovar o
   /// terminar pasa sin salir de esta pantalla, así que nadie más se enteraría.
@@ -328,9 +328,9 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
   /// La pestaña abierta: **General · Domicilio · Contactos · Razones sociales**.
   ///
   /// Se mueve sola cuando un error cae en otra: ver [_pestanaDeLosErrores].
-  late int _pestana = widget.abrirEnContratos ? _pestanaDeContratos : 0;
+  late int _pestana = _pestanas[widget.abrirEn] ?? 0;
 
-  static const _pestanaDeContratos = 4;
+  static const _pestanas = {'razones-sociales': 3, 'contratos': 4};
 
   /// Los nodos de foco, en el orden de la pantalla.
   final _focos = RisegFocosDeFormulario(const [
@@ -381,10 +381,9 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
 
     // Y LLEGAR DESDE LA CAMPANA ESTANDO YA EN UN CLIENTE, por lo mismo: el `State` se
     // reutiliza y `initState` no vuelve a correr.
-    if (widget.abrirEnContratos &&
-        (!anterior.abrirEnContratos ||
-            anterior.clienteId != widget.clienteId)) {
-      _pestana = _pestanaDeContratos;
+    if (_pestanas[widget.abrirEn] case final pestana?
+        when anterior.abrirEn != widget.abrirEn || anterior.clienteId != widget.clienteId) {
+      _pestana = pestana;
     }
 
     // SALIR DE LA EDICIÓN SIN GUARDAR DEVUELVE LO CARGADO. La pregunta la hizo ya el

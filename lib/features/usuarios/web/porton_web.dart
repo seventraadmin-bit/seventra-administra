@@ -1308,9 +1308,7 @@ class _PortonWebState extends State<PortonWeb> {
           : ExpedienteClienteWebScreen(
               repositorio: widget.repositorioDeClientes,
               contratos: widget.repositorioDeContratos,
-              abrirEnContratos:
-                  GoRouterState.of(context).uri.queryParameters['pestana'] ==
-                  'contratos',
+              abrirEn: GoRouterState.of(context).uri.queryParameters['pestana'],
               alMoverLosContratos: _relecturaDeAvisos.vuelveAPreguntar,
               empresaId: contexto.companyId,
               clienteId: idDeDentro,
@@ -1529,7 +1527,8 @@ class _PortonWebState extends State<PortonWeb> {
         ),
         esAdministrador: contexto.isMaestro,
         alAbrirCliente: (id) => context.go(
-          '${rutas.direccionDe(apartados.apartadoComercial.ruta, 'clientes')}/$id',
+          '${rutas.direccionDe(apartados.apartadoComercial.ruta, 'clientes')}/$id'
+          '?pestana=razones-sociales',
         ),
         guardia: widget.guardia,
         alVolver: () => context.go(
