@@ -307,12 +307,12 @@ Dos cosas, y ninguna es código del cliente:
    ahí. **Eso es el comportamiento correcto**, no un fallo: hace falta sembrar
    Organization, Company y acceso antes de poder ver Áreas.
 
-### ⏳(D-28, D-29, D-30) Tres pendientes, con su límite
+### ⏳(D-28, D-30) Dos pendientes, con su límite — D-29 cerró el 15-dic-2026
 
 | Pendiente | Límite | Por qué ése |
 |---|---|---|
 | **Identidad unificada** (misma tipografía, paleta y logo en correos, Console, Administra y luego Opera) | **antes de vender** —el portón del piloto es ahora [CP-31], 2-dic-2026— | hoy el verde `#1E7F45` es lo único común; la tipografía ya difiere —los correos usan `Archivo`, el Design System `Segoe UI`—. Un cliente que ve tres estéticas no ve una plataforma |
-| **Registro y «olvidé mi contraseña» en la web** | sin fecha, decisión comercial | el backend ya tiene las dos, con correo real y token de un solo uso; `AuthApi.solicitarRestablecimiento` existe. Lo que no está decidido es **quién puede crear cuentas** en algo que se vende por suscripción |
+| ✅ **Registro y «olvidé mi contraseña» en la web** | **CERRADO el 15-dic-2026 en E5** | **Decisión del dueño: las cuentas se crean sólo por invitación**, así que no hay pantalla de registro; «olvidé mi contraseña» ya está en el inicio de sesión. **Lo que decía:** el backend ya tiene las dos, con correo real y token de un solo uso; `AuthApi.solicitarRestablecimiento` existe. Lo que no está decidido es **quién puede crear cuentas** en algo que se vende por suscripción |
 | **Cookie `HttpOnly` para el token de refresco** | **el portón de producción de [CP-31]**, no antes | 🚫 **la razón de aquí estaba caduca, corregida el 2-dic-2026:** decía «el piloto ya trae datos reales de RISEG», y **el piloto arranca VACÍO** desde [CP-29]. El motivo correcto es **antes de que haya usuarios reales**, con lo que ellos capturen: nombres, sueldos e INE. Un token robado del almacenamiento del navegador abre una sesión con todo eso detrás, y los permisos protegidos no defienden de una sesión legítima robada. Está escrito en `almacen_sesion_remota_web.dart` |
 
 **Lo que la pestaña del navegador trae hoy**, y entra en el pendiente de identidad:
@@ -414,7 +414,7 @@ memoria. La lista también está en **[CP-31]**, que es la condición de arranqu
 | **1** | **C6 · Contratos** | cierra **M4**. Lleva **[CP-17]**, **[CP-23]** y la mitad contractual de **[D-83]** |
 | **2** | **M4-B** · el grupo de contratos de la campana | **necesita C6**; es **[CP-18]** — 60, 30 y 15 días y el día que vence |
 | ~~3~~ | ~~5D.10F · Prospectos y cotizaciones~~ | 🚫 **FUERA DEL PLAN desde el 15-dic-2026, por decisión del dueño:** queda como **propuesta para después del piloto**. Ver «Prospectos y cotizaciones salen del plan», abajo. Los demás conservan su número |
-| **4** | **E5 · Usuarios y accesos** | **[CP-26]** y **[CP-30]**. 🔑 **Es lo que se paga solo:** las rondas de C4 y C5 necesitaron un segundo usuario con permisos distintos y **hubo que crearlo por HTTP**. Toda ronda futura lo necesita |
+| **4** | ✅ **E5 · Usuarios y accesos** | **CERRADA el 15-dic-2026** con la ronda del dueño: `seventra-backend/docs/cierre-e5.md`. **[CP-26]** y **[CP-30]**. 🔑 **Es lo que se paga solo:** las rondas de C4 y C5 necesitaron un segundo usuario con permisos distintos y **hubo que crearlo por HTTP**. Toda ronda futura lo necesita |
 | **5** | **F1 → F7 · Cobranza** (5D.11) | la propuesta aprobada el 25-nov dice «después de C4, C5 y C6». ⚠️ **Y no necesita nada de M5 a M9**: trae sus propias piezas financieras —el **catálogo de cuentas bancarias** en F1 y el **Ingreso automático** en F5— |
 | **6** | **M5 · Personal: leer** | |
 | **7** | **M6 · Personal: escribir** | la **pantalla de asignar personal**, los **tiempos extra**, y **[D-26]**, la migración que quedaba de M1 |
@@ -953,7 +953,9 @@ dirección es la que va a quedar escrita en todos los correos.
 leyendo «Ya puedes iniciar sesión con tu correo y tu contraseña» y **sin ningún enlace
 que seguir** — es correcto y es incómodo, y conviene que conste.
 
-### ⏳(D-29) «¿Olvidaste tu contraseña?» en la web — REQUISITO de **E5 · Usuarios y accesos**
+### ✅ (D-29) «¿Olvidaste tu contraseña?» en la web — CERRADA el 15-dic-2026 en **E5 · Usuarios y accesos**
+
+> Entregada en la web `76af3d6`. Lo de abajo es como estaba antes.
 
 Junto con **2B**, y por la misma razón: sin esto, una persona que olvide su contraseña
 **no tiene ninguna salida** salvo pedírselo a quien administra, que tampoco puede
