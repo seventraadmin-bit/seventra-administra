@@ -99,6 +99,8 @@ void main() {
         empresaId: empresaDePrueba,
         documentoId: 'd1',
         puedeCorregir: puedeCorregir,
+        esAdministrador: false,
+        alAbrirCliente: (_) {},
         guardia: GuardiaDeSalida(),
         alVolver: () {},
         alConocerElNombre: (_, _) {},

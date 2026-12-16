@@ -1527,6 +1527,10 @@ class _PortonWebState extends State<PortonWeb> {
         puedeCorregir: apartados.puedeCorregirLaAgenda(
           contexto.effectivePermissions,
         ),
+        esAdministrador: contexto.isMaestro,
+        alAbrirCliente: (id) => context.go(
+          '${rutas.direccionDe(apartados.apartadoComercial.ruta, 'clientes')}/$id',
+        ),
         guardia: widget.guardia,
         alVolver: () => context.go(
           switch (_ultimaAgenda) {

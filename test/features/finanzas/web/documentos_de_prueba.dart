@@ -109,6 +109,7 @@ Map<String, dynamic> documentoEnJson({Map<String, Object?> cambios = const {}}) 
   'outdated': false,
   'documentType': 'cfdi',
   'paymentMethod': 'ppd',
+  'clientId': 'c1',
   'clientName': 'Plaza Ejemplo',
   'fiscalEntity': {'id': 'r1', 'name': 'Empresa de ejemplo', 'archived': false},
   'clientPortal': null,
@@ -157,6 +158,61 @@ Map<String, dynamic> documentoEnJson({Map<String, Object?> cambios = const {}}) 
     'postalCode': '50000',
   },
   ...cambios,
+};
+
+const folioFiscalDePrueba = '3F2B8C10-7A41-4D52-9E08-1C6A5B7D9E23';
+
+/// El documento de [documentoEnJson] ya emitido, por lo mismo que se esperaba.
+Map<String, Object?> yaEmitido({String estado = 'emitido', int importe = 3473354}) => {
+  'status': estado,
+  'issue': {
+    'folio': 'A-1042',
+    'uuid': folioFiscalDePrueba,
+    'issuedOn': '2026-12-10',
+    'amountMinor': importe,
+    'notes': null,
+  },
+  'sent': estado == 'enviado'
+      ? {
+          'sentOn': '2026-12-11',
+          'notes': null,
+          'emails': ['pagos@ejemplo.mx'],
+        }
+      : null,
+  'receivable': {
+    'id': 'x1',
+    'currency': 'MXN',
+    'originalMinor': importe,
+    'balanceMinor': importe,
+    'dueOn': '2027-01-15',
+  },
+};
+
+Map<String, dynamic> archivoEnJson({
+  String id = 'a1',
+  String clase = 'pdf',
+  String nombre = 'A-1042.pdf',
+  String tipo = 'application/pdf',
+  bool vigente = true,
+}) => {
+  'id': id,
+  'category': clase,
+  'isCurrent': vigente,
+  'replacesId': null,
+  'fileName': nombre,
+  'contentType': tipo,
+  'sizeBytes': 186000,
+  'linkedBy': 'Lucía Ramos',
+  'linkedAt': '2026-12-10T16:42:00Z',
+};
+
+Map<String, dynamic> facturaLeidaEnJson({List<String> avisos = const []}) => {
+  'folio': 'A-1042',
+  'uuid': folioFiscalDePrueba,
+  'issuedOn': '2026-12-10',
+  'amountMinor': 3473354,
+  'currency': 'MXN',
+  'warnings': avisos,
 };
 
 Map<String, dynamic> porCrearEnJson({
@@ -233,6 +289,26 @@ http.Response respuestaDeAgenda(
   final ruta = p.url.path;
   final d = documento ?? documentoEnJson();
 
+  if (ruta.endsWith('/history')) {
+    return enJson([
+      {
+        'occurredAt': '2026-12-10T16:42:00Z',
+        'by': 'Lucía Ramos',
+        'title': 'Se registró la emisión',
+        'detail': r'A-1042 por $34,733.54',
+      },
+    ]);
+  }
+  if (ruta.endsWith('/read-xml')) return enJson(facturaLeidaEnJson());
+  if (ruta.endsWith('/files')) {
+    return enJson([
+      archivoEnJson(),
+      archivoEnJson(id: 'a0', nombre: 'mal.pdf', vigente: false),
+    ], p.method == 'POST' ? 201 : 200);
+  }
+  if (ruta.endsWith('/content') || ruta.endsWith('/receipt')) {
+    return http.Response.bytes([37, 80, 68, 70], 200);
+  }
   if (ruta.endsWith('/clients')) {
     return enJson({
       'items': [clienteEnJson('c1', 'Plaza Ejemplo'), clienteEnJson('c2', 'Torre Norte')],

@@ -1,16 +1,20 @@
 /// **La agenda de documentos** (Cobranza F2): el espejo de `billing/documents`.
 ///
-/// Un documento es una **factura o un recibo que hay que sacar**. Todavía no es la deuda ni
-/// el documento emitido. Los importes y los días **los calcula el servidor**.
+/// Un documento es una **factura o un recibo que hay que sacar**; lo que pasa al emitirlo vive
+/// en `emision.dart`. Los importes y los días **los calcula el servidor**.
 library;
 
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../comercial/web/modelos/cobro.dart';
 import '../../../comercial/web/modelos/condicion_comercial.dart';
+import 'emision.dart';
 
 enum EstadoDeDocumento {
   pendiente('pendiente', 'Pendiente'),
   enPreparacion('en_preparacion', 'En preparación'),
+  emitido('emitido', 'Emitido'),
+  enviado('enviado', 'Enviado'),
+  aceptado('procesado_aceptado', 'Aceptado'),
   noRequerido('no_requerido', 'No se requiere'),
   cancelado('cancelado', 'Cancelado');
 
@@ -24,6 +28,15 @@ enum EstadoDeDocumento {
 
   /// Si todavía se trabaja en él.
   bool get vivo => this == pendiente || this == enPreparacion;
+
+  /// Si ya salió. Desde aquí nace lo que se debe.
+  bool get yaSeEmitio => this == emitido || this == enviado || this == aceptado;
+
+  /// Una factura está «Emitida»; un recibo, «Emitido».
+  String nombreEn(DocumentoDeCobro documento) =>
+      documento == DocumentoDeCobro.factura && nombre.endsWith('o')
+      ? '${nombre.substring(0, nombre.length - 1)}a'
+      : nombre;
 }
 
 DiaDeNegocio _dia(Object? json) => DiaDeNegocio.deTexto(json as String)!;
@@ -72,6 +85,7 @@ class DocumentoEnLista {
     required this.faltan,
     required this.totalMenores,
     required this.moneda,
+    required this.emision,
   });
 
   factory DocumentoEnLista.deJson(Map<String, dynamic> json) => DocumentoEnLista(
@@ -87,7 +101,11 @@ class DocumentoEnLista {
     faltan: json['daysToIssue'] as int?,
     totalMenores: json['totalMinor'] as int?,
     moneda: json['currency'] as String?,
+    emision: EmisionDelDocumento.deJson(json['issue']),
   );
+
+  /// Nula mientras no se registre.
+  final EmisionDelDocumento? emision;
 
   final String id;
   final String folio;
@@ -532,6 +550,10 @@ class DocumentoPorEmitir {
     required this.cuenta,
     required this.correos,
     required this.factura,
+    required this.clienteId,
+    required this.emision,
+    required this.envio,
+    required this.porCobrar,
   });
 
   factory DocumentoPorEmitir.deJson(Map<String, dynamic> json) => DocumentoPorEmitir(
@@ -561,6 +583,10 @@ class DocumentoPorEmitir {
     cuenta: CuentaDelDocumento.deJson(json['totals'] as Map<String, dynamic>),
     correos: [for (final c in json['emails'] as List) c as String],
     factura: DatosDeFactura.deJson(json['invoice']),
+    clienteId: json['clientId'] as String,
+    emision: EmisionDelDocumento.deJson(json['issue']),
+    envio: EnvioDelDocumento.deJson(json['sent']),
+    porCobrar: PorCobrar.deJson(json['receivable']),
   );
 
   final String id;
@@ -591,8 +617,32 @@ class DocumentoPorEmitir {
   final CuentaDelDocumento cuenta;
   final List<String> correos;
   final DatosDeFactura? factura;
+  final String clienteId;
+
+  /// Nulas mientras no se registren. La cuenta nace con la emisión.
+  final EmisionDelDocumento? emision;
+  final EnvioDelDocumento? envio;
+  final PorCobrar? porCobrar;
+
+  bool get esFactura => documento == DocumentoDeCobro.factura;
+
+  /// «la factura» o «el recibo», para las frases.
+  String get cual => esFactura ? 'la factura' : 'el recibo';
 
   String get nombresDeServicios => servicios.map((s) => s.nombre).join(' · ');
+
+  /// El total esperado si el ajuste fuera [nuevo], para verlo antes de corregirlo. Nulo si no
+  /// habría un total: líneas con distinto IVA. **Al guardar manda el del servidor.**
+  int? totalConAjuste(int nuevo) {
+    final tratos = {for (final l in lineas) l.iva};
+    if (cuenta.moneda == null || tratos.length != 1) return null;
+
+    final subtotal = cuenta.lineasMenores - cuenta.faltasMenores + nuevo;
+
+    return tratos.single == TratamientoDeIva.masIva
+        ? subtotal + (subtotal * 16 / 100).round()
+        : subtotal;
+  }
 }
 
 /// **Qué se está viendo en la agenda.** Viaja en la dirección: el enlace se puede pegar y

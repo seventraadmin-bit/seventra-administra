@@ -180,11 +180,15 @@ class ApiClient {
   /// en `http_parser`, que aquí sólo está como transitiva— a cambio de una promesa que
   /// nadie verifica. El nombre del archivo **sí** viaja, porque el servidor lo guarda
   /// para mostrarlo y lo usa en el `Content-Disposition`.
+  ///
+  /// [otrosCampos] son los datos que van junto al archivo: de qué clase es, a cuál
+  /// reemplaza.
   Future<Result<ApiRespuesta>> postMultipart(
     String ruta, {
     required String campo,
     required String nombreDeArchivo,
     required Uint8List bytes,
+    Map<String, String> otrosCampos = const {},
     Map<String, String>? headers,
     Duration? timeout,
   }) => _enviar(
@@ -196,6 +200,7 @@ class ApiClient {
       campo: campo,
       nombre: nombreDeArchivo,
       bytes: bytes,
+      otrosCampos: otrosCampos,
     ),
   );
 
@@ -271,6 +276,7 @@ class ApiClient {
 
     if (multipart != null) {
       final conArchivo = http.MultipartRequest(metodo, uri)
+        ..fields.addAll(multipart.otrosCampos)
         ..files.add(
           http.MultipartFile.fromBytes(
             multipart.campo,
@@ -445,7 +451,10 @@ class _ArchivoASubir {
     required this.campo,
     required this.nombre,
     required this.bytes,
+    this.otrosCampos = const {},
   });
+
+  final Map<String, String> otrosCampos;
 
   /// El nombre del campo del formulario. El servidor del logotipo busca `file`.
   final String campo;

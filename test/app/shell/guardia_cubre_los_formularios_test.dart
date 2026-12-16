@@ -231,9 +231,15 @@ void main() {
       //
       //  · **la falta**, que se captura varias seguidas;
       //  · **el ajuste** de un documento, con su importe y su motivo.
+      //
+      // ## 31 → 32, el 16 de diciembre de 2026 (F3 · la emisión)
+      //
+      // **Uno: los datos de la emisión**, el mismo cuadro para registrarlos y corregirlos. El
+      // envío y el ajuste de lo emitido también participan del guardia, aunque su botón no diga
+      // «Guardar».
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(31),
+        lessThanOrEqualTo(32),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

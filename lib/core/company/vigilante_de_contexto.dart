@@ -212,6 +212,7 @@ class VigilanteDeContexto implements ApiClientAutenticado {
     required String campo,
     required String nombreDeArchivo,
     required Uint8List bytes,
+    Map<String, String> otrosCampos = const {},
     Map<String, String>? headers,
     Duration? timeout,
   }) => _vigilar(
@@ -220,6 +221,7 @@ class VigilanteDeContexto implements ApiClientAutenticado {
       campo: campo,
       nombreDeArchivo: nombreDeArchivo,
       bytes: bytes,
+      otrosCampos: otrosCampos,
       headers: headers,
       timeout: timeout,
     ),

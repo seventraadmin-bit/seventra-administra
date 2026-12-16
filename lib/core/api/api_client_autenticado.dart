@@ -148,6 +148,7 @@ class ApiClientAutenticado {
     required String campo,
     required String nombreDeArchivo,
     required Uint8List bytes,
+    Map<String, String> otrosCampos = const {},
     Map<String, String>? headers,
     Duration? timeout,
   }) => _conSesion(
@@ -157,6 +158,7 @@ class ApiClientAutenticado {
       campo: campo,
       nombreDeArchivo: nombreDeArchivo,
       bytes: bytes,
+      otrosCampos: otrosCampos,
       headers: h,
       timeout: timeout,
     ),

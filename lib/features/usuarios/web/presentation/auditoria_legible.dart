@@ -820,6 +820,17 @@ class AuditoriaLegible {
     'missed_minutes': 'Minutos que faltaron',
     'discount_minor': 'Descuento',
     'adjustment_minor': 'Ajuste',
+
+    // --- Cobranza F3: de la emisión en adelante ---------------------------
+    'adjustment_reason': 'Motivo del ajuste',
+    'issued_folio': 'Folio',
+    'issued_uuid': 'Folio fiscal',
+    'issued_on': 'Se emitió el',
+    'issued_amount_minor': 'Importe emitido',
+    'sent_on': 'Se envió el',
+    'original_minor': 'Importe por cobrar',
+    'balance_minor': 'Saldo pendiente',
+    'due_on': 'Vence el',
   };
 
   /// Los verbos. Vocabulario **cerrado y corto** —los de `AuditAction`—, así que
@@ -894,6 +905,7 @@ class AuditoriaLegible {
     'absence_removed': 'Quitó una falta de',
     'adjusted': 'Ajustó el importe de',
     'recalculated': 'Volvió a calcular',
+    'sent': 'Anotó el envío de',
   };
 
   static const Map<String, String> _roles = {
@@ -928,7 +940,7 @@ class AuditoriaLegible {
     },
   };
 
-  /// Para qué sirve un archivo. **Los seis códigos de `purpose`.**
+  /// Para qué sirve un archivo: los códigos de `purpose`.
   static const Map<String, String> _propositosDeArchivo = {
     'company.logo': 'Logotipo de la empresa',
     'client.logo': 'Logotipo del cliente',
@@ -936,6 +948,9 @@ class AuditoriaLegible {
     'fiscal_entity.document': 'Documento de la entidad fiscal',
     'contract.document': 'Documento del contrato',
     'contract_amendment.document': 'Documento del convenio',
+    'billing_document.pdf': 'Factura o recibo en PDF',
+    'billing_document.xml': 'Factura en XML',
+    'billing_document.support': 'Otro soporte',
   };
 
   /// Vocabularios de valor que **sólo dependen de la clave**, no de la entidad.
@@ -1222,6 +1237,7 @@ class _ObjetoDeAuditoria {
       'una cuenta bancaria',
     ),
     'billing_document': _ObjetoDeAuditoria('el documento', 'un documento'),
+    'receivable': _ObjetoDeAuditoria('la cuenta por cobrar', 'una cuenta por cobrar'),
   };
 
   /// Una entidad que todavía no tiene frase. **Se nombra legible, nunca con su código

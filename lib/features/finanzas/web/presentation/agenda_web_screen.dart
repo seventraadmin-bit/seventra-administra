@@ -553,7 +553,7 @@ class _AgendaWebScreenState extends State<AgendaWebScreen> {
       width: 140,
       cellBuilder: (d) => DosRenglones(
         d.folio,
-        d.documento.corto,
+        [d.documento.corto, d.emision?.folio].nonNulls.join(' '),
         estilo: AppTypography.bodyStrong,
         colorDeArriba: colors.accentText,
       ),
@@ -589,9 +589,12 @@ class _AgendaWebScreenState extends State<AgendaWebScreen> {
           0 => 'Hoy',
           final int n when n == -1 => 'Atrasado 1 día',
           final int n when n < 0 => 'Atrasado ${-n} días',
-          _ => null,
+          _ => switch (d.emision?.fecha) {
+            final f? => 'Salió el ${fechaDeNegocioCorta(f)}',
+            null => null,
+          },
         },
-        colorDeAbajo: colors.warning,
+        colorDeAbajo: d.emision == null ? colors.warning : null,
       ),
     ),
     RisegColumn(
@@ -609,7 +612,7 @@ class _AgendaWebScreenState extends State<AgendaWebScreen> {
       width: 150,
       cellBuilder: (d) => Align(
         alignment: Alignment.centerLeft,
-        child: InsigniaDeDocumento(d.estado),
+        child: InsigniaDeDocumento(d.estado, d.documento),
       ),
     ),
   ];

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/archivos/abrir_archivo.dart';
+import '../../../../core/archivos/elegir_archivo.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
@@ -11,14 +13,21 @@ import '../../../comercial/web/presentation/caja_de_aviso.dart';
 import '../../../comercial/web/presentation/datos_para_facturar.dart';
 import '../datos/documentos_repositorio_http.dart';
 import '../modelos/documento_por_emitir.dart';
+import 'archivos_e_historial.dart';
 import 'cuenta_de_la_falta.dart';
+import 'datos_que_faltan.dart';
 import 'dialogo_de_ajuste.dart';
+import 'dialogo_de_ajuste_emitido.dart';
+import 'dialogo_de_emision.dart';
+import 'dialogo_de_envio.dart';
 import 'dialogo_de_falta.dart';
 import 'dialogo_de_fecha.dart';
 import 'dialogo_de_recalculo.dart';
+import 'documento_emitido.dart';
 import 'piezas_de_documento.dart';
 
-/// **UN DOCUMENTO DE LA AGENDA** (f2-3): cuándo se emite, qué se cobra y cuánto se espera.
+/// **UN DOCUMENTO DE LA AGENDA** (f2-3): cuándo se emite, qué se cobra y cuánto se espera. Ya
+/// emitido (f3-3): qué factura es, a quién se envió y cuánto se debe por ella.
 ///
 /// Todo acto contesta el documento como quedó, así que la pantalla **pinta lo que el servidor
 /// guardó** y no lo que se tecleó.
@@ -28,9 +37,13 @@ class DocumentoWebScreen extends StatefulWidget {
     required this.empresaId,
     required this.documentoId,
     required this.puedeCorregir,
+    required this.esAdministrador,
     required this.guardia,
     required this.alVolver,
     required this.alConocerElNombre,
+    required this.alAbrirCliente,
+    this.elegir = elegirArchivo,
+    this.abrir = abrirArchivo,
     super.key,
   });
 
@@ -38,8 +51,18 @@ class DocumentoWebScreen extends StatefulWidget {
   final String empresaId;
   final String documentoId;
   final bool puedeCorregir;
+
+  /// Para corregir el ajuste de uno ya emitido, que es sólo suyo.
+  final bool esAdministrador;
+
   final GuardiaDeSalida guardia;
   final VoidCallback alVolver;
+
+  /// A completar los datos fiscales que faltan.
+  final ValueChanged<String> alAbrirCliente;
+
+  final SelectorDeArchivo elegir;
+  final AbridorDeArchivo abrir;
 
   /// Su folio, para el rastro.
   final void Function(String id, String nombre) alConocerElNombre;
@@ -52,6 +75,10 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
   DocumentoPorEmitir? _documento;
   Failure? _fallo;
   bool _trabajando = false;
+
+  /// Cuántos archivos se han subido aquí: el documento no cambia de versión, y el historial sí
+  /// crece.
+  int _subidos = 0;
 
   @override
   void initState() {
@@ -227,6 +254,110 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
     'El documento se volvió a calcular.',
   );
 
+  // --- De la emisión en adelante --------------------------------------------
+
+  Future<void> _emitir() async {
+    final d = _documento!;
+
+    // SE DICE ANTES DE CAPTURAR: enterarse al guardar sería haber escrito todo en balde.
+    if (d.esFactura && datosQueExigeElSat(d).any((x) => x.$2 == null)) {
+      final completar = await mostrarDatosQueFaltan(context, d);
+
+      if (completar && mounted) widget.alAbrirCliente(d.clienteId);
+      return;
+    }
+
+    await _abrirEmision(d.esFactura ? 'La factura quedó registrada.' : 'El recibo quedó registrado.');
+  }
+
+  Future<void> _abrirEmision(String hecho) async {
+    final guardada = await mostrarEmision(
+      context,
+      repositorio: widget.repositorio,
+      empresaId: widget.empresaId,
+      documento: _documento!,
+      guardia: widget.guardia,
+      elegir: widget.elegir,
+    );
+
+    if (guardada == null || !mounted) return;
+
+    _poner(guardada.documento);
+
+    if (guardada.aviso case final a?) {
+      RisegFeedback.showError(context, a);
+    } else {
+      RisegFeedback.showSuccess(context, hecho);
+    }
+  }
+
+  void _enviar() => _ponerLoQueDevuelva(
+    mostrarEnvio(
+      context,
+      repositorio: widget.repositorio,
+      empresaId: widget.empresaId,
+      documento: _documento!,
+      guardia: widget.guardia,
+    ),
+    'El envío quedó anotado.',
+  );
+
+  Future<void> _aceptar() async {
+    final d = _documento!;
+    final si = await RisegDialog.showConfirmation(
+      context: context,
+      title: '¿El cliente ya aceptó ${d.cual}?',
+      message:
+          '${d.envio == null ? 'No has anotado el envío, y después ya no se podrá. ' : ''}'
+          'Desde aquí ya no se corrigen los datos de la emisión ni del envío.',
+      confirmLabel: 'Sí, ya ${d.esFactura ? 'la' : 'lo'} aceptó',
+      cancelLabel: 'Todavía no',
+    );
+
+    if (si != true || !mounted) return;
+
+    await _hacer(
+      (d) => widget.repositorio.aceptar(widget.empresaId, d),
+      'Quedó anotado que el cliente ${d.esFactura ? 'la' : 'lo'} aceptó.',
+    );
+  }
+
+  Future<void> _quitarElEnvio() => _conMotivo(
+    titulo: '¿Quitar el envío?',
+    advertencia:
+        'Se borran la fecha y los correos, para anotarlo bien. Quedan en el historial. Lo '
+        'emitido y lo que se debe no cambian.',
+    confirmar: 'Quitar el envío',
+    acto: (d, motivo) =>
+        widget.repositorio.regresarAEmitido(widget.empresaId, d, motivo: motivo),
+    hecho: 'El envío se quitó.',
+  );
+
+  void _corregirAjuste() => _ponerLoQueDevuelva(
+    mostrarAjusteEmitido(
+      context,
+      repositorio: widget.repositorio,
+      empresaId: widget.empresaId,
+      documento: _documento!,
+      guardia: widget.guardia,
+    ),
+    'El ajuste quedó corregido.',
+  );
+
+  Future<void> _verRecibo() async {
+    setState(() => _trabajando = true);
+
+    final bajado = await widget.repositorio.bajarRecibo(widget.empresaId, _documento!);
+
+    if (!mounted) return;
+
+    setState(() => _trabajando = false);
+    bajado.when(
+      ok: widget.abrir,
+      failure: (f) => RisegFeedback.showError(context, MensajesHumanos.deMutacion(f)),
+    );
+  }
+
   // =========================================================================
   // Pantalla
   // =========================================================================
@@ -254,6 +385,24 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
 
   Widget _contenido(DocumentoPorEmitir d) {
     final editable = widget.puedeCorregir && d.estado.vivo;
+    final emitido = d.estado.yaSeEmitio;
+    final puede = widget.puedeCorregir && !_trabajando;
+
+    final archivos = ArchivosDeUnDocumento(
+      repositorio: widget.repositorio,
+      empresaId: widget.empresaId,
+      documento: d,
+      puedeCambiar: widget.puedeCorregir && (d.estado.vivo || emitido),
+      elegir: widget.elegir,
+      abrir: widget.abrir,
+      alCambiar: () => setState(() => _subidos++),
+    );
+    final historial = HistorialDeUnDocumento(
+      repositorio: widget.repositorio,
+      empresaId: widget.empresaId,
+      documentoId: d.id,
+      vuelta: (d.version, _subidos),
+    );
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -269,8 +418,14 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
               label: const Text('Agenda'),
             ),
           ),
-          if (d.motivoDelEstado case final m? when !d.estado.vivo)
-            CajaDeAviso(tono: TonoDeAviso.info, mensaje: '${d.estado.nombre}: $m'),
+          if (emitido)
+            FranjaDeEmitido(
+              documento: d,
+              alEnviar: puede ? _enviar : null,
+              alAceptar: puede ? _aceptar : null,
+            ),
+          if (d.motivoDelEstado case final m? when !d.estado.vivo && !emitido)
+            CajaDeAviso(tono: TonoDeAviso.info, mensaje: '${d.estado.nombreEn(d.documento)}: $m'),
           if (d.desactualizado && d.estado.vivo)
             CajaDeAviso(
               mensaje:
@@ -284,17 +439,27 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: AppSpacing.md,
                 children: [
+                  // YA EMITIDO, lo que se busca es el archivo y qué ha pasado.
+                  if (emitido) ...[archivos, historial],
                   _queSeCobra(d),
                   _faltas(d, editable: editable),
-                  if (d.documento == DocumentoDeCobro.factura)
+                  if (d.esFactura)
                     DatosParaFacturar(
                       razonSocial: d.razonSocial,
                       factura: d.factura,
                       metodo: d.metodo,
                     ),
+                  if (!emitido) ...[archivos, historial],
                 ],
               );
-              final derecha = _total(d, editable: editable);
+              final derecha = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppSpacing.md,
+                children: [
+                  if (emitido) ...[ImporteEmitido(d), TarjetaPorCobrar(d)],
+                  _total(d, editable: editable),
+                ],
+              );
 
               return caja.maxWidth < 980
                   ? Column(
@@ -342,7 +507,7 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
                           '${d.cliente} · ${d.nombresDeServicios}',
                           style: AppTypography.heading2,
                         ),
-                        InsigniaDeDocumento(d.estado),
+                        InsigniaDeDocumento(d.estado, d.documento),
                       ],
                     ),
                     const SizedBox(height: 2),
@@ -360,29 +525,44 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
                     ),
                   ],
                 ),
-                if (editable)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: AppSpacing.xs,
-                    children: [
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (!d.esFactura && (d.estado.vivo || d.estado.yaSeEmitio))
+                      RisegButton(
+                        key: const Key('documento-recibo'),
+                        label: d.estado.vivo ? 'Ver el recibo previo' : 'Ver el recibo',
+                        variant: RisegButtonVariant.secondary,
+                        onPressed: _trabajando ? null : _verRecibo,
+                      ),
+                    if (editable) ...[
                       RisegButton(
                         key: const Key('documento-recalcular'),
                         label: 'Volver a calcular',
                         variant: RisegButtonVariant.secondary,
                         onPressed: _trabajando ? null : _recalcular,
                       ),
+                      RisegButton(
+                        key: const Key('documento-emitir'),
+                        label: 'Registrar la emisión',
+                        onPressed: _trabajando ? null : _emitir,
+                      ),
+                    ],
+                    if (_acciones(d) case final acciones when acciones.isNotEmpty)
                       RisegActionsMenu(
                         menuKey: const Key('documento-mas'),
                         tooltip: 'Más',
-                        actions: _trabajando ? const [] : _mas(d),
+                        actions: _trabajando ? const [] : acciones,
                       ),
-                    ],
-                  ),
+                  ],
+                ),
               ],
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          _fechas(d),
+          PasosDelDocumento(d.estado.yaSeEmitio ? pasosDeEmitido(d) : _fechas(d)),
           if (editable) ...[
             const SizedBox(height: AppSpacing.xs),
             TextButton(
@@ -395,6 +575,40 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
       ),
     );
   }
+
+  List<RisegMenuAction> _acciones(DocumentoPorEmitir d) => [
+    if (widget.puedeCorregir) ...[
+      if (d.estado.vivo) ..._mas(d),
+      if (d.estado == EstadoDeDocumento.emitido || d.estado == EstadoDeDocumento.enviado)
+        RisegMenuAction(
+          key: const Key('documento-corregir-emision'),
+          label: 'Corregir los datos de la emisión',
+          icon: Icons.edit_outlined,
+          onTap: () => _abrirEmision('La emisión quedó corregida.'),
+        ),
+      if (d.estado == EstadoDeDocumento.emitido)
+        RisegMenuAction(
+          key: const Key('documento-aceptar'),
+          label: 'El cliente ya ${d.esFactura ? 'la' : 'lo'} aceptó',
+          icon: Icons.task_alt,
+          onTap: _aceptar,
+        ),
+      if (d.estado == EstadoDeDocumento.enviado)
+        RisegMenuAction(
+          key: const Key('documento-quitar-envio'),
+          label: 'Quitar el envío',
+          icon: Icons.undo,
+          onTap: _quitarElEnvio,
+        ),
+      if (d.estado.yaSeEmitio && widget.esAdministrador)
+        RisegMenuAction(
+          key: const Key('documento-corregir-ajuste'),
+          label: 'Corregir el ajuste',
+          icon: Icons.tune,
+          onTap: _corregirAjuste,
+        ),
+    ],
+  ];
 
   List<RisegMenuAction> _mas(DocumentoPorEmitir d) => [
     if (d.estado == EstadoDeDocumento.pendiente)
@@ -432,42 +646,11 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
     ),
   ];
 
-  Widget _fechas(DocumentoPorEmitir d) => LayoutBuilder(
-    builder: (context, caja) {
-      final flecha = Icon(
-        caja.maxWidth < 220.0 * d.fechas.length ? Icons.arrow_downward : Icons.arrow_forward,
-        size: 18,
-        color: context.colors.accent,
-      );
+  List<PasoDelDocumento> _fechas(DocumentoPorEmitir d) => [
+    for (final f in d.fechas) _fecha(d, f),
+  ];
 
-      return caja.maxWidth < 220.0 * d.fechas.length
-          ? Column(
-              spacing: AppSpacing.xs,
-              children: [
-                for (final (i, f) in d.fechas.indexed) ...[
-                  if (i > 0) flecha,
-                  _fecha(d, f),
-                ],
-              ],
-            )
-          : IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: AppSpacing.xs,
-                children: [
-                  for (final (i, f) in d.fechas.indexed) ...[
-                    if (i > 0) Center(child: flecha),
-                    Expanded(child: _fecha(d, f)),
-                  ],
-                ],
-              ),
-            );
-    },
-  );
-
-  Widget _fecha(DocumentoPorEmitir d, FechaDelDocumento f) {
-    final colors = context.colors;
-    final muda = AppTypography.caption.copyWith(color: colors.textMuted);
+  PasoDelDocumento _fecha(DocumentoPorEmitir d, FechaDelDocumento f) {
     final conCual = d.fechas.where((o) => o.lugar == f.cambiadaCon).firstOrNull;
 
     final nota = switch (f) {
@@ -479,27 +662,12 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
       _ => fechaConDiaDeLaSemana(f.fecha!).split(' ').first,
     };
 
-    return Tooltip(
-      message: f.motivo == null ? '' : 'Motivo: ${f.motivo}',
-      child: RecuadroAzul(
-        hijo: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              f.etiqueta.toUpperCase(),
-              style: AppTypography.label.copyWith(color: colors.textMuted),
-            ),
-            Text(
-              f.fecha == null ? 'Sin fecha' : fechaDeNegocioCorta(f.fecha!),
-              style: AppTypography.heading3,
-            ),
-            Text(nota, style: muda),
-            // UN FESTIVO O UN DOMINGO AVISAN, y no mueven la fecha.
-            if (f.aviso case final a? when a != nota)
-              Text('Cae en: $a', style: muda.copyWith(color: colors.warning)),
-          ],
-        ),
-      ),
+    return (
+      etiqueta: f.etiqueta,
+      valor: f.fecha == null ? 'Sin fecha' : fechaDeNegocioCorta(f.fecha!),
+      nota: nota,
+      aviso: f.aviso,
+      motivo: f.motivo,
     );
   }
 

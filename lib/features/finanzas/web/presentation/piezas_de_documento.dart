@@ -6,6 +6,7 @@ import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/dinero/dinero_en_pantalla.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
+import '../../../comercial/web/modelos/cobro.dart';
 import '../modelos/documento_por_emitir.dart';
 
 /// `$34,800.00`, `−$318.75` si resta, y «—» sin importe. **El peso no se nombra**; otra
@@ -60,20 +61,210 @@ String conMayuscula(String texto) =>
   );
 }
 
+/// De qué documento se habla, bajo el título de cada cuadro.
+String subtituloDe(DocumentoPorEmitir d) =>
+    '${d.folio} · ${d.cliente} · ${d.nombresDeServicios} · ${d.documento.corto.toLowerCase()}';
+
 class InsigniaDeDocumento extends StatelessWidget {
-  const InsigniaDeDocumento(this.estado, {super.key});
+  const InsigniaDeDocumento(this.estado, this.documento, {super.key});
 
   final EstadoDeDocumento estado;
+  final DocumentoDeCobro documento;
 
   @override
   Widget build(BuildContext context) => RisegStatusBadge(
-    label: estado.nombre,
+    label: estado.nombreEn(documento),
     tone: switch (estado) {
       EstadoDeDocumento.pendiente => RisegStatusTone.warning,
-      EstadoDeDocumento.enPreparacion => RisegStatusTone.info,
+      EstadoDeDocumento.enPreparacion ||
+      EstadoDeDocumento.emitido ||
+      EstadoDeDocumento.enviado => RisegStatusTone.info,
+      EstadoDeDocumento.aceptado => RisegStatusTone.success,
       EstadoDeDocumento.noRequerido || EstadoDeDocumento.cancelado => RisegStatusTone.neutral,
     },
   );
+}
+
+/// El recuadro verde de «lo emitido es lo que se esperaba».
+class Coincide extends StatelessWidget {
+  const Coincide(this.mensaje, {super.key});
+
+  final String mensaje;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: colors.successBg,
+        borderRadius: AppRadius.smRadius,
+        border: Border.all(color: colors.success.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppSpacing.xs,
+        children: [
+          Icon(Icons.check, size: 18, color: colors.success),
+          Expanded(
+            child: Text(mensaje, style: AppTypography.caption.copyWith(color: colors.success)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// «Esperado ······ $33,930.00».
+class RenglonDeCuenta extends StatelessWidget {
+  const RenglonDeCuenta(this.que, this.cuanto, {this.color, this.total = false, super.key});
+
+  final String que;
+  final String cuanto;
+  final Color? color;
+  final bool total;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
+    child: Row(
+      children: [
+        Expanded(child: Text(que, style: total ? AppTypography.heading3 : AppTypography.body)),
+        Text(
+          cuanto,
+          style: (total ? AppTypography.heading2 : AppTypography.body).copyWith(
+            color: color,
+            fontFeatures: AppTypography.dataFeatures,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// «Por cobrar: ~~$33,930.00~~ → **$33,640.00**». Con [separados], los importes a la derecha.
+class AntesYDespues extends StatelessWidget {
+  const AntesYDespues(
+    this.que, {
+    required this.antes,
+    required this.despues,
+    this.separados = false,
+    super.key,
+  });
+
+  final String que;
+  final String antes;
+  final String despues;
+  final bool separados;
+
+  @override
+  Widget build(BuildContext context) {
+    final rotulo = Text(que, style: AppTypography.body);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
+      child: Row(
+        spacing: AppSpacing.xs,
+        children: [
+          if (separados) Expanded(child: rotulo) else rotulo,
+          if (antes != despues) ...[
+            Text(
+              antes,
+              style: AppTypography.body.copyWith(
+                color: context.colors.textMuted,
+                decoration: TextDecoration.lineThrough,
+                fontFeatures: AppTypography.dataFeatures,
+              ),
+            ),
+            const Text('→'),
+          ],
+          Text(
+            despues,
+            style: AppTypography.bodyStrong.copyWith(fontFeatures: AppTypography.dataFeatures),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Un paso del documento: cuándo se emite, cuándo se envió, cuándo se espera el pago.
+typedef PasoDelDocumento = ({
+  String etiqueta,
+  String valor,
+  String? nota,
+
+  /// Un festivo o un domingo. **Avisa, y no mueve la fecha.**
+  String? aviso,
+  String? motivo,
+});
+
+/// Los pasos en fila con flechas, o uno debajo del otro si no caben.
+class PasosDelDocumento extends StatelessWidget {
+  const PasosDelDocumento(this.pasos, {super.key});
+
+  final List<PasoDelDocumento> pasos;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, caja) {
+      final apilados = caja.maxWidth < 220.0 * pasos.length;
+      final flecha = Icon(
+        apilados ? Icons.arrow_downward : Icons.arrow_forward,
+        size: 18,
+        color: context.colors.accent,
+      );
+
+      return apilados
+          ? Column(
+              spacing: AppSpacing.xs,
+              children: [
+                for (final (i, p) in pasos.indexed) ...[
+                  if (i > 0) flecha,
+                  _paso(context, p),
+                ],
+              ],
+            )
+          : IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppSpacing.xs,
+                children: [
+                  for (final (i, p) in pasos.indexed) ...[
+                    if (i > 0) Center(child: flecha),
+                    Expanded(child: _paso(context, p)),
+                  ],
+                ],
+              ),
+            );
+    },
+  );
+
+  Widget _paso(BuildContext context, PasoDelDocumento p) {
+    final colors = context.colors;
+    final muda = AppTypography.caption.copyWith(color: colors.textMuted);
+
+    return Tooltip(
+      message: p.motivo == null ? '' : 'Motivo: ${p.motivo}',
+      child: RecuadroAzul(
+        hijo: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              p.etiqueta.toUpperCase(),
+              style: AppTypography.label.copyWith(color: colors.textMuted),
+            ),
+            Text(p.valor, style: AppTypography.heading3),
+            if (p.nota case final n?) Text(n, style: muda),
+            if (p.aviso case final a? when a != p.nota)
+              Text('Cae en: $a', style: muda.copyWith(color: colors.warning)),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Un dato con su explicación debajo, en gris. La celda más común de la agenda.
@@ -205,6 +396,17 @@ class CuadroDeDocumento extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Un botón junto a un campo: baja lo que ocupa la etiqueta del campo.
+class AlturaDelCampo extends StatelessWidget {
+  const AlturaDelCampo(this.boton, {super.key});
+
+  final Widget boton;
+
+  @override
+  Widget build(BuildContext context) =>
+      Padding(padding: const EdgeInsets.only(top: 20), child: boton);
 }
 
 /// Los campos en una fila del mismo ancho, o uno debajo del otro si no caben.

@@ -2,11 +2,14 @@ import '../../../../core/api/api_client_autenticado.dart';
 import '../../../../core/api/api_error_parser.dart';
 import '../../../../core/api/api_respuesta.dart';
 import '../../../../core/api/lectura_del_contrato.dart';
+import '../../../../core/archivos/abrir_archivo.dart';
+import '../../../../core/archivos/elegir_archivo.dart';
 import '../../../../core/company/company_ruta.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../modelos/documento_por_emitir.dart';
+import '../modelos/emision.dart';
 
 /// Una falta como se manda. Sin [horas] ni [minutos] es el día completo.
 class FaltaEnviada {
@@ -337,6 +340,171 @@ class DocumentosRepositorioHttp {
 
   Future<Result<DocumentoPorEmitir>> recalcular(String empresaId, DocumentoPorEmitir d) =>
       _acto(empresaId, d, 'recalculate');
+
+  // =========================================================================
+  // De la emisión en adelante (F3)
+  // =========================================================================
+
+  Future<Result<DocumentoPorEmitir>> emitir(
+    String empresaId,
+    DocumentoPorEmitir d, {
+    required String folio,
+    required String? folioFiscal,
+    required DiaDeNegocio fecha,
+    required int importeMenores,
+    required String? observaciones,
+    required DiaDeNegocio sePaga,
+  }) => _acto(empresaId, d, 'issue', {
+    'folio': folio,
+    'uuid': folioFiscal,
+    'issuedOn': fecha.enTexto,
+    'amountMinor': importeMenores,
+    'notes': observaciones,
+    'paymentOn': sePaga.enTexto,
+  });
+
+  /// Los nulos de [folioFiscal] y [observaciones] **los borran**: aquí siempre se manda todo.
+  Future<Result<DocumentoPorEmitir>> corregirEmision(
+    String empresaId,
+    DocumentoPorEmitir d, {
+    required String folio,
+    required String? folioFiscal,
+    required DiaDeNegocio fecha,
+    required int importeMenores,
+    required String? observaciones,
+    required String motivo,
+  }) => _acto(empresaId, d, 'issue/correct', {
+    'reason': motivo,
+    'folio': folio,
+    if (d.esFactura) 'uuid': folioFiscal,
+    'issuedOn': fecha.enTexto,
+    'amountMinor': importeMenores,
+    'notes': observaciones,
+  });
+
+  Future<Result<DocumentoPorEmitir>> enviar(
+    String empresaId,
+    DocumentoPorEmitir d, {
+    required DiaDeNegocio fecha,
+    required String? observaciones,
+    required List<String> correos,
+  }) => _acto(empresaId, d, 'send', {
+    'sentOn': fecha.enTexto,
+    'notes': observaciones,
+    'emails': correos,
+  });
+
+  Future<Result<DocumentoPorEmitir>> regresarAEmitido(
+    String empresaId,
+    DocumentoPorEmitir d, {
+    required String motivo,
+  }) => _acto(empresaId, d, 'back-to-issued', {'reason': motivo});
+
+  Future<Result<DocumentoPorEmitir>> aceptar(String empresaId, DocumentoPorEmitir d) =>
+      _acto(empresaId, d, 'accept');
+
+  /// Sólo el administrador. Mueve lo esperado; **ni lo emitido ni lo que se debe**.
+  Future<Result<DocumentoPorEmitir>> corregirAjuste(
+    String empresaId,
+    DocumentoPorEmitir d, {
+    required int importeMenores,
+    required String? motivoDelAjuste,
+    required String motivo,
+  }) => _acto(empresaId, d, 'adjustment/correct', {
+    'amountMinor': importeMenores,
+    'adjustmentReason': motivoDelAjuste,
+    'reason': motivo,
+  });
+
+  Future<Result<List<SucesoDelDocumento>>> historial({
+    required String empresaId,
+    required String documentoId,
+  }) async => _lista(
+    await _api.get(_ruta(empresaId, '/$documentoId/history')),
+    'lo que ha pasado con el documento',
+    SucesoDelDocumento.deJson,
+  );
+
+  /// Lee el XML para llenar la emisión. **No guarda nada**, ni el archivo.
+  Future<Result<FacturaLeida>> leerXml({
+    required String empresaId,
+    required String documentoId,
+    required ArchivoElegido archivo,
+  }) async => _uno(
+    await _api.postMultipart(
+      _ruta(empresaId, '/$documentoId/issue/read-xml'),
+      campo: 'file',
+      nombreDeArchivo: archivo.nombre,
+      bytes: archivo.bytes,
+    ),
+    'lo que dice la factura',
+    FacturaLeida.deJson,
+  );
+
+  /// También los reemplazados.
+  Future<Result<List<ArchivoDelDocumento>>> archivos({
+    required String empresaId,
+    required String documentoId,
+  }) async => _lista(
+    await _api.get(_ruta(empresaId, '/$documentoId/files')),
+    'los archivos',
+    ArchivoDelDocumento.deJson,
+  );
+
+  /// Contesta la lista como quedó. [reemplaza] es el que se sustituye.
+  Future<Result<List<ArchivoDelDocumento>>> subirArchivo({
+    required String empresaId,
+    required String documentoId,
+    required ClaseDeArchivo clase,
+    required ArchivoElegido archivo,
+    String? reemplaza,
+  }) async => _lista(
+    await _api.postMultipart(
+      _ruta(empresaId, '/$documentoId/files'),
+      campo: 'file',
+      nombreDeArchivo: archivo.nombre,
+      bytes: archivo.bytes,
+      otrosCampos: {
+        'category': clase.codigo,
+        if (reemplaza != null) 'replaces': reemplaza,
+      },
+    ),
+    'los archivos',
+    ArchivoDelDocumento.deJson,
+  );
+
+  Future<Result<ArchivoParaAbrir>> bajarArchivo({
+    required String empresaId,
+    required String documentoId,
+    required ArchivoDelDocumento archivo,
+  }) async => _bajado(
+    await _api.getBytes(_ruta(empresaId, '/$documentoId/files/${archivo.id}/content')),
+    nombre: archivo.nombre,
+    tipo: archivo.tipo ?? 'application/octet-stream',
+  );
+
+  /// El recibo en PDF. Sin emitir sale como «Previo».
+  Future<Result<ArchivoParaAbrir>> bajarRecibo(String empresaId, DocumentoPorEmitir d) async =>
+      _bajado(
+        await _api.getBytes(_ruta(empresaId, '/${d.id}/receipt')),
+        nombre: 'Recibo ${d.emision?.folio ?? d.folio}.pdf',
+        tipo: 'application/pdf',
+      );
+
+  static Result<ArchivoParaAbrir> _bajado(
+    Result<ApiRespuesta> respuesta, {
+    required String nombre,
+    required String tipo,
+  }) => respuesta.when(
+    failure: Result.failure,
+    ok: (r) => switch (r.bytes) {
+      _ when !r.esExitosa => Result.failure(ApiErrorParser.interpretar(r)),
+      final bytes? => Result.ok(ArchivoParaAbrir(nombre: nombre, tipo: tipo, bytes: bytes)),
+      null => const Result.failure(
+        ApiJsonInvalidoFailure('El servidor devolvió el archivo sin contenido.'),
+      ),
+    },
+  );
 
   // =========================================================================
   // Leer la respuesta
