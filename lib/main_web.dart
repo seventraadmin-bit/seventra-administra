@@ -21,11 +21,13 @@ import 'core/error/result.dart';
 import 'core/logging/app_logger.dart';
 import 'core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'features/comercial/web/datos/clientes_repositorio_http.dart';
+import 'features/comercial/web/datos/cobro_repositorio_http.dart';
 import 'features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'features/comercial/web/datos/condiciones_repositorio_http.dart';
 import 'features/comercial/web/datos/servicios_repositorio_http.dart';
 import 'features/personal/web/datos/empleados_repositorio_http.dart';
 import 'features/organizacion/web/datos/areas_repositorio_http.dart';
+import 'features/organizacion/web/datos/cuentas_bancarias_repositorio_http.dart';
 import 'features/organizacion/web/datos/empresas_repositorio_http.dart';
 import 'features/organizacion/web/datos/expedientes_repositorio_http.dart';
 import 'features/organizacion/web/datos/logotipo_repositorio_http.dart';
@@ -179,6 +181,9 @@ void main() {
         // C3 — las líneas comerciales, sus condiciones y el sueldo de referencia. Va
         // aparte de los clientes porque sus escrituras piden OTRO permiso.
         repositorioDeCondiciones: CondicionesRepositorioHttp(vigilado),
+        // Cobranza F1 — cómo se cobra cada servicio, y dónde depositan los clientes.
+        repositorioDeCobro: CobroRepositorioHttp(vigilado),
+        repositorioDeCuentas: CuentasBancariasRepositorioHttp(vigilado),
         // E2 — la administración de empresas de la Organization, que es otro plano
         // que los expedientes: otra puerta y otras rutas.
         repositorioDeEmpresas: EmpresasRepositorioHttp(vigilado),

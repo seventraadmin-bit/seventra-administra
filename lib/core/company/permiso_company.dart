@@ -129,6 +129,17 @@ class PermisoCompany {
   static const String clientsServicesPortalsReveal =
       'clients_services.portals.reveal';
 
+  // --- Cómo se cobra un servicio (Cobranza F1) ----------------------------
+  //
+  // Son del módulo `clients_services` aunque su código no empiece así: los sembró la 0022.
+
+  /// Configurar el cobro de un servicio que todavía no lo tiene, también al darlo de alta.
+  static const String configuracionCobroCrear = 'configuracion_cobro.crear';
+
+  /// Mover un cobro **que ya está puesto**: corregirlo, cambiarlo desde una fecha, cancelar
+  /// ese cambio y dejar de cobrar.
+  static const String configuracionCobroCorregir = 'configuracion_cobro.corregir';
+
   // --- Core (sin módulo) -------------------------------------------------
   //
   // ⚠️ AQUÍ FALTABAN CINCO, y el hueco costó un agujero de lectura. Este espejo
@@ -187,6 +198,8 @@ class PermisoCompany {
     clientsServicesPortalsRead,
     clientsServicesPortalsManage,
     clientsServicesPortalsReveal,
+    configuracionCobroCrear,
+    configuracionCobroCorregir,
     organizacionVer,
     organizacionCrear,
     organizacionModificar,

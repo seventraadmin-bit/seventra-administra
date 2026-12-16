@@ -26,6 +26,7 @@ import '../../../organizacion/web/datos/puestos_repositorio_http.dart';
 import '../../../organizacion/web/datos/sucursales_repositorio_http.dart';
 import '../../../organizacion/web/modelos/sucursal.dart';
 import '../datos/clientes_repositorio_http.dart';
+import '../datos/cobro_repositorio_http.dart';
 import '../datos/condiciones_repositorio_http.dart';
 import '../datos/contratos_repositorio_http.dart';
 import '../datos/servicios_repositorio_http.dart';
@@ -45,6 +46,7 @@ import 'puestos_contratados.dart';
 import 'renglones_de_renovacion.dart';
 import 'seccion_comercial.dart';
 import 'tabla_del_importe.dart';
+import 'tarjeta_de_cobro.dart';
 
 /// Dónde pinta la cabecera el par **«3 de 3»** —o las plazas solas—.
 ///
@@ -113,6 +115,9 @@ class ExpedienteServicioWebScreen extends StatefulWidget {
     required this.areas,
     required this.puedeTocarPrecios,
     required this.puedeVerSueldos,
+    required this.cobro,
+    required this.puedeCapturarCobro,
+    required this.puedeCorregirCobro,
     required this.guardia,
     required this.editando,
     required this.alIrADentro,
@@ -178,6 +183,11 @@ class ExpedienteServicioWebScreen extends StatefulWidget {
 
   /// Las líneas comerciales, sus condiciones y el sueldo de referencia (C3).
   final CondicionesRepositorioHttp condiciones;
+
+  /// Cómo se cobra este servicio (Cobranza F1), y sus dos permisos, resueltos en el shell.
+  final CobroRepositorioHttp cobro;
+  final bool puedeCapturarCobro;
+  final bool puedeCorregirCobro;
 
   /// El repositorio de **puestos**, para el selector de la condición.
   ///
@@ -991,6 +1001,23 @@ class _ExpedienteServicioWebScreenState
       _tarjetaDelContrato(s),
       const SizedBox(height: AppSpacing.md),
       _seccionDeLineas(s),
+      const SizedBox(height: AppSpacing.md),
+      TarjetaDeCobro(
+        repositorio: widget.cobro,
+        clientes: widget.clientes,
+        empresaId: widget.empresaId,
+        clienteId: s.clienteId,
+        servicioId: s.id,
+        subtitulo: [
+          s.codigo,
+          s.nombre,
+          if (_cliente case final c?) c.nombreComercial,
+        ].join(' · '),
+        guardia: widget.guardia,
+        hoy: widget.hoy(),
+        puedeCapturar: widget.puedeCapturarCobro,
+        puedeCorregir: widget.puedeCorregirCobro,
+      ),
     ],
   );
 

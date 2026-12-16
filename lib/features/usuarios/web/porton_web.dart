@@ -29,6 +29,7 @@ import '../../../core/fechas/fecha_en_pantalla.dart';
 import '../../avisos/web/presentation/campana_de_avisos.dart';
 import '../../../core/fechas/dia_de_negocio.dart';
 import '../../comercial/web/datos/clientes_repositorio_http.dart';
+import '../../comercial/web/datos/cobro_repositorio_http.dart';
 import '../../comercial/web/datos/condiciones_repositorio_http.dart';
 import '../../comercial/web/datos/contratos_repositorio_http.dart';
 import '../../comercial/web/presentation/insignia_temporal.dart';
@@ -44,6 +45,7 @@ import '../../comercial/web/presentation/modalidades_de_turno_web_screen.dart';
 import '../../comercial/web/presentation/tipos_de_servicio_web_screen.dart';
 import '../../personal/web/datos/empleados_repositorio_http.dart';
 import '../../organizacion/web/datos/areas_repositorio_http.dart';
+import '../../organizacion/web/datos/cuentas_bancarias_repositorio_http.dart';
 import '../../organizacion/web/datos/empresas_repositorio_http.dart';
 import '../../organizacion/web/datos/expedientes_repositorio_http.dart';
 import '../../organizacion/web/datos/logotipo_repositorio_http.dart';
@@ -51,6 +53,7 @@ import '../../organizacion/web/datos/puestos_repositorio_http.dart';
 import '../../organizacion/web/datos/sucursales_repositorio_http.dart';
 import '../../organizacion/web/modelos/organizacion_propia.dart';
 import '../../organizacion/web/presentation/areas_web_screen.dart';
+import '../../organizacion/web/presentation/cuentas_bancarias_web_screen.dart';
 import '../../organizacion/web/presentation/empresas_web_screen.dart';
 import '../../organizacion/web/presentation/primera_empresa_screen.dart';
 import '../../organizacion/web/presentation/puestos_web_screen.dart';
@@ -120,6 +123,8 @@ class PortonWeb extends StatefulWidget {
     required this.repositorioDeClientes,
     required this.repositorioDeContratos,
     required this.repositorioDeCondiciones,
+    required this.repositorioDeCobro,
+    required this.repositorioDeCuentas,
     required this.repositorioDeEmpresas,
     required this.repositorioDeExpedientes,
     required this.repositorioDePuestos,
@@ -167,6 +172,12 @@ class PortonWeb extends StatefulWidget {
   /// referencia. Es del mismo módulo que [repositorioDeClientes] y va aparte porque sus
   /// rutas piden **otro permiso**: `clients_services.pricing.manage`.
   final CondicionesRepositorioHttp repositorioDeCondiciones;
+
+  /// Cobranza F1 — cómo se cobra cada servicio.
+  final CobroRepositorioHttp repositorioDeCobro;
+
+  /// Cobranza F1 — las cuentas donde le depositan a la empresa. Es de Organización.
+  final CuentasBancariasRepositorioHttp repositorioDeCuentas;
 
   /// E2 — la administración de empresas de la Organization, y la lectura de **la
   /// autoridad propia** sobre ella. Es otro plano que los expedientes: otra puerta
@@ -1240,6 +1251,14 @@ class _PortonWebState extends State<PortonWeb> {
         // «atrás» devuelve a Puestos, donde esa persona estaba.
         alIrAAreas: () => context.go(rutas.direccionDe(apartado.ruta, 'areas')),
       ),
+      'cuentas' => CuentasBancariasWebScreen(
+        repositorio: widget.repositorioDeCuentas,
+        empresaId: contexto.companyId,
+        guardia: widget.guardia,
+        puedeEditar: apartados.puedeEditarLaConfiguracionDeLaEmpresa(
+          contexto.effectivePermissions,
+        ),
+      ),
       // C1 — LA PRIMERA PANTALLA DE UN MÓDULO CONTRATADO. El permiso vuelve a salir de
       // los efectivos que confirmó el servidor, que ya excluyen los de un módulo que la
       // empresa no tiene: aquí no se pregunta por `enabledModules`, porque sería una
@@ -1321,6 +1340,11 @@ class _PortonWebState extends State<PortonWeb> {
               puedeTocarPrecios: apartados.puedeTocarPrecios(
                 contexto.effectivePermissions,
               ),
+              // COBRANZA F1 — un servicio nuevo dentro del contrato dice cómo se cobra.
+              repositorioDeCobro: widget.repositorioDeCobro,
+              puedeCapturarCobro: apartados.puedeCapturarCobro(
+                contexto.effectivePermissions,
+              ),
               alAbrirServicio: (servicioId) => context.go(
                 '${rutas.direccionDe(apartado.ruta, 'servicios')}/$servicioId',
               ),
@@ -1349,6 +1373,10 @@ class _PortonWebState extends State<PortonWeb> {
           repositorio: widget.repositorioDeServicios,
           clientes: widget.repositorioDeClientes,
           empresaId: contexto.companyId,
+          cobro: widget.repositorioDeCobro,
+          puedeCapturarCobro: apartados.puedeCapturarCobro(
+            contexto.effectivePermissions,
+          ),
           // D-56 · ES EL CASO QUE LA REGLA PROTEGE: quince campos.
           guardia: widget.guardia,
           alTerminar: (creado) =>
@@ -1450,6 +1478,13 @@ class _PortonWebState extends State<PortonWeb> {
                   contexto.effectivePermissions,
                 ),
                 puedeVerSueldos: apartados.puedeVerSueldosDeReferencia(
+                  contexto.effectivePermissions,
+                ),
+                cobro: widget.repositorioDeCobro,
+                puedeCapturarCobro: apartados.puedeCapturarCobro(
+                  contexto.effectivePermissions,
+                ),
+                puedeCorregirCobro: apartados.puedeCorregirCobro(
                   contexto.effectivePermissions,
                 ),
                 guardia: widget.guardia,

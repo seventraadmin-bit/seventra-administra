@@ -23,6 +23,7 @@ import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../../../organizacion/web/datos/areas_repositorio_http.dart';
 import '../../../organizacion/web/datos/puestos_repositorio_http.dart';
 import '../datos/clientes_repositorio_http.dart';
+import '../datos/cobro_repositorio_http.dart';
 import '../datos/condiciones_repositorio_http.dart';
 import '../datos/contratos_repositorio_http.dart';
 import '../datos/servicios_repositorio_http.dart';
@@ -113,6 +114,8 @@ class ExpedienteClienteWebScreen extends StatefulWidget {
     this.repositorioDePuestos,
     this.repositorioDeAreas,
     this.puedeTocarPrecios = false,
+    this.repositorioDeCobro,
+    this.puedeCapturarCobro = false,
     this.abrirEnContratos = false,
     this.alMoverLosContratos,
     super.key,
@@ -147,6 +150,10 @@ class ExpedienteClienteWebScreen extends StatefulWidget {
   /// portales: es un permiso distinto de `manage` desde la migración 0062, y plegarlo dentro
   /// de [capacidades] ofrecería «Renovar» a quien no puede tocar precios.
   final bool puedeTocarPrecios;
+
+  /// Para decir **cómo se cobra** un servicio nuevo dentro de su contrato (Cobranza F1).
+  final CobroRepositorioHttp? repositorioDeCobro;
+  final bool puedeCapturarCobro;
 
   /// Abrir uno de sus servicios. Nulo cuando quien monta no sabe navegar ahí.
   final void Function(String servicioId)? alAbrirServicio;
@@ -701,6 +708,9 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
                   condiciones: widget.repositorioDeCondiciones,
                   puestos: widget.repositorioDePuestos,
                   areas: widget.repositorioDeAreas,
+                  clientes: widget.repositorio,
+                  cobro: widget.repositorioDeCobro,
+                  puedeCapturarCobro: widget.puedeCapturarCobro,
                   empresaId: widget.empresaId,
                   clienteId: widget.clienteId,
                   hoy: widget.hoy(),

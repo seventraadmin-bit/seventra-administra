@@ -52,6 +52,10 @@ class ApiErrorParser {
     'capacityBytes',
     'step',
     'piece',
+
+    // F1 · En qué campo y en qué paso del cobro está el problema, para pintarlo ahí.
+    'field',
+    'stage',
   };
 
   static ApiHttpFailure interpretar(ApiRespuesta respuesta) {

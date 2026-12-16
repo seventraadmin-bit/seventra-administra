@@ -8,6 +8,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../modelos/servicio.dart';
+import 'cobro_repositorio_http.dart' show CobroEnviado;
 
 /// Los servicios de una empresa, contra la API.
 ///
@@ -202,6 +203,7 @@ class ServiciosRepositorioHttp {
     required String tipoId,
     required DiaDeNegocio inicio,
     required Direccion domicilio,
+    required CobroEnviado cobro,
     String? observaciones,
   }) async => _uno(
     await _api.post(
@@ -212,6 +214,8 @@ class ServiciosRepositorioHttp {
         'startedOn': inicio.enTexto,
         'notes': observaciones,
         'address': domicilio.aJson(),
+        // COBRANZA F1 — un servicio no nace sin decir cómo se cobra.
+        'billing': cobro.aJson(),
       },
     ),
   );

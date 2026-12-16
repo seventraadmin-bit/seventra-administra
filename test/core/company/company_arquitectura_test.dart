@@ -185,6 +185,11 @@ void main() {
         // método y lo compone con `CompanyRuta`. No resuelve ninguna empresa.
         'lib/features/comercial/web/datos/contratos_repositorio_http.dart',
 
+        // F1 — cómo se cobra y las cuentas bancarias. Igual que los de arriba: **reciben**
+        // el `empresaId` en cada método y lo componen con `CompanyRuta`.
+        'lib/features/comercial/web/datos/cobro_repositorio_http.dart',
+        'lib/features/organizacion/web/datos/cuentas_bancarias_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. Igual que los dos de
         // arriba: **recibe** el `empresaId` y lo compone con `CompanyRuta`. No resuelve
         // ninguna empresa, no lee la preferencia recordada, no pide `GET /companies` y

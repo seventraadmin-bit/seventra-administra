@@ -12,7 +12,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/modelos/condicion_comercial.dart';
+import 'package:riseg_one/features/comercial/web/presentation/captura_del_cobro.dart';
 import 'package:riseg_one/features/comercial/web/presentation/captura_del_contrato.dart';
+
+import 'cobro_de_prueba.dart';
 
 void main() {
   const hoy = DiaDeNegocio(2026, 12, 11);
@@ -407,6 +410,11 @@ void main() {
     final tarde = nuevo(const DiaDeNegocio(2027, 2, 1));
     captura.servicios.add(tarde);
 
+    // 🚫 F1 · TODO SERVICIO NUEVO DICE CÓMO SE COBRA, tenga o no tenga líneas.
+    final cobro = CobroListo(captura: capturaCompleta(), resumen: 'Recibo');
+    expect(captura.faltaEnLasLineas(), ['Falta el cobro de 1 servicio: «Alberca».']);
+    tarde.cobro = cobro;
+
     // SIN LÍNEAS NO HAY NADA QUE COBRE ANTES DE TIEMPO.
     expect(captura.faltaEnLasLineas(), isEmpty);
 
@@ -423,7 +431,11 @@ void main() {
     // EL MISMO DÍA QUE EL CONTRATO, sí.
     captura.servicios
       ..clear()
-      ..add(nuevo(const DiaDeNegocio(2027, 1, 1))..lineas.addAll(tarde.lineas));
+      ..add(
+        nuevo(const DiaDeNegocio(2027, 1, 1))
+          ..cobro = cobro
+          ..lineas.addAll(tarde.lineas),
+      );
     expect(captura.faltaEnLasLineas(), isEmpty);
   });
 

@@ -24,6 +24,7 @@ import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../datos/condiciones_repositorio_http.dart';
 import '../datos/contratos_repositorio_http.dart';
 import '../modelos/condicion_comercial.dart';
+import 'captura_del_cobro.dart';
 
 /// Un día de la rejilla semanal, tal como se captura.
 class BloqueDelDia {
@@ -291,6 +292,12 @@ class CapturaDeServicio {
 
   final List<CapturaDeLinea> lineas = [];
 
+  /// **Cómo se cobra un servicio que nace aquí** (Cobranza F1). El que ya existe tiene el
+  /// suyo, y se cambia en su ficha.
+  CobroListo? cobro;
+
+  bool get faltaElCobro => nuevo != null && cobro == null;
+
   List<String> loQueFalta() => [
     for (final linea in lineas) ...linea.loQueFalta(),
   ];
@@ -300,7 +307,10 @@ class CapturaDeServicio {
 
     return servicioId != null
         ? ServicioDelAlta.existente(servicioId!, lineas: convertidas)
-        : ServicioDelAlta.nuevo(nuevo!, lineas: convertidas);
+        : ServicioDelAlta.nuevo(
+            nuevo!.conCobro(cobro?.captura.aEnviar()),
+            lineas: convertidas,
+          );
   }
 }
 
@@ -380,6 +390,11 @@ class CapturaDelContrato {
                     '${fechaDeNegocioCorta(empieza)}, después que el contrato, y sus líneas '
                     'nuevas cobrarían antes de que exista: cambia el primer día del contrato '
                     'en el paso 1, o quítale las líneas.',
+    if (servicios.where((s) => s.faltaElCobro).toList() case final sinCobro
+        when sinCobro.isNotEmpty)
+      'Falta el cobro de ${sinCobro.length} '
+          '${sinCobro.length == 1 ? 'servicio' : 'servicios'}: '
+          '${[for (final s in sinCobro) '«${s.etiqueta}»'].join(', ')}.',
   ];
 
   /// 🔑 **Lo que enciende «Guardar como borrador».**

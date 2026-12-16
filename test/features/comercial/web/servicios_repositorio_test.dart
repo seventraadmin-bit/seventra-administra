@@ -42,6 +42,8 @@ import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_htt
 import 'package:riseg_one/features/comercial/web/modelos/condicion_comercial.dart';
 import 'package:riseg_one/features/comercial/web/modelos/servicio.dart';
 
+import 'cobro_de_prueba.dart';
+
 class _Almacen implements AlmacenSesionRemota {
   CredencialRemota? guardada;
 
@@ -387,6 +389,7 @@ void main() {
         tipoId: '0193f0a0-0000-7000-8000-0000000000b1',
         inicio: DiaDeNegocio.deTexto('2026-03-01')!,
         domicilio: domicilio,
+        cobro: capturaCompleta(desde: DiaDeNegocio.deTexto('2026-03-01')).aEnviar(),
       );
 
       final cuerpo = jsonDecode(pedidas.single.cuerpo) as Map<String, dynamic>;
@@ -399,6 +402,10 @@ void main() {
       expect(cuerpo['name'], 'Torre Norte');
       expect(cuerpo['startedOn'], '2026-03-01');
       expect((cuerpo['address'] as Map)['municipality'], 'Naucalpan');
+
+      // Y CÓMO SE COBRA, también dentro (F1): un servicio no nace sin decirlo.
+      expect((cuerpo['billing'] as Map)['documentType'], 'recibo_de_pago');
+      expect((cuerpo['billing'] as Map)['startsOn'], '2026-03-01');
     });
 
     test('la corrección manda SÓLO lo que cambió, y el motivo siempre', () async {

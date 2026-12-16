@@ -222,7 +222,7 @@ void main() {
       }
     });
 
-    test('Organización lleva las cuatro del escritorio, en su orden', () {
+    test('Organización lleva las del escritorio en su orden, y las cuentas bancarias', () {
       // EL ORDEN ES EL DEL ESCRITORIO, y es lo que esta prueba fija: ahí Empresa va
       // primero aunque todavía no tenga pantalla. Reordenarlas «para que la mudada
       // quede al principio» rompería el parecido que la mudanza persigue.
@@ -233,6 +233,8 @@ void main() {
         'Sucursales',
         'Puestos',
         'Áreas',
+        // F1 · SÓLO DE LA WEB, y al final: es donde se cobra a los clientes.
+        'Cuentas bancarias',
       ]);
 
       // ⚠️ ACTUALIZADA AL MUDAR EMPRESA, y es la última vez que este renglón se mueve:
@@ -244,7 +246,7 @@ void main() {
       // más dejaría pasar que apareciera una quinta sin pantalla.
       expect(
         org.pestanas.where((p) => p.mudada).map((p) => p.id),
-        ['empresa', 'sucursales', 'puestos', 'areas'],
+        ['empresa', 'sucursales', 'puestos', 'areas', 'cuentas'],
       );
 
       expect(org.pestanas.where((p) => !p.mudada), isEmpty);
@@ -563,7 +565,7 @@ void main() {
   group('Las pestañas se muestran TODAS, mudadas o no', () {
     final organizacion = apartados.firstWhere((a) => a.nombre == 'Organización');
 
-    test('Organización enseña las cuatro, en el orden del escritorio', () {
+    test('Organización las enseña todas, en el orden del escritorio', () {
       // Mostrar sólo las dos que tienen pantalla haría pensar que el producto perdió
       // Empresa y Puestos. Aparecen, y al abrirlas se explica.
       //
@@ -580,7 +582,7 @@ void main() {
             PermisoCompany.companySettingsRead,
           },
         ).map((p) => p.nombre),
-        ['Empresa', 'Sucursales', 'Puestos', 'Áreas'],
+        ['Empresa', 'Sucursales', 'Puestos', 'Áreas', 'Cuentas bancarias'],
       );
     });
 

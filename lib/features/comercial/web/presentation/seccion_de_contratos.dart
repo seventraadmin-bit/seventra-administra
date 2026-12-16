@@ -8,6 +8,8 @@ import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../../../organizacion/web/datos/areas_repositorio_http.dart';
 import '../../../organizacion/web/datos/puestos_repositorio_http.dart';
+import '../datos/clientes_repositorio_http.dart';
+import '../datos/cobro_repositorio_http.dart';
 import '../datos/condiciones_repositorio_http.dart';
 import '../datos/contratos_repositorio_http.dart';
 import '../datos/servicios_repositorio_http.dart';
@@ -56,8 +58,11 @@ class SeccionDeContratos extends StatefulWidget {
     this.condiciones,
     this.puestos,
     this.areas,
+    this.clientes,
+    this.cobro,
     this.puedeAdministrar = false,
     this.puedeTocarPrecios = false,
+    this.puedeCapturarCobro = false,
     this.alCambiar,
     super.key,
   });
@@ -99,6 +104,14 @@ class SeccionDeContratos extends StatefulWidget {
   /// de dónde leerlos», y entonces el alta usa el panel, que no captura líneas.
   final PuestosRepositorioHttp? puestos;
   final AreasRepositorioHttp? areas;
+
+  /// Para decir **cómo se cobra** un servicio nuevo dentro del contrato (Cobranza F1). Nulos
+  /// es lo mismo que en [puestos]: sin ellos el alta usa el panel.
+  final ClientesRepositorioHttp? clientes;
+  final CobroRepositorioHttp? cobro;
+
+  /// Sin este permiso el asistente no ofrece agregar un servicio nuevo.
+  final bool puedeCapturarCobro;
 
   final String empresaId;
   final String clienteId;
@@ -291,6 +304,8 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
     final puestos = widget.puestos;
     final areas = widget.areas;
     final servicios = widget.servicios;
+    final clientes = widget.clientes;
+    final cobro = widget.cobro;
 
     // 🔑 **EL CONTRATO NUEVO SE CAPTURA EN EL ASISTENTE (C7-1), si se pueden tocar precios.**
     // Sin ese permiso el alta completa se rechaza entera, así que queda el panel: captura el
@@ -306,7 +321,9 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
         condiciones != null &&
         puestos != null &&
         areas != null &&
-        servicios != null;
+        servicios != null &&
+        clientes != null &&
+        cobro != null;
 
     final ContratoGuardado? guardado;
 
@@ -318,6 +335,9 @@ class _SeccionDeContratosState extends State<SeccionDeContratos> {
         puestos: puestos,
         areas: areas,
         servicios: servicios,
+        clientes: clientes,
+        cobro: cobro,
+        puedeCapturarCobro: widget.puedeCapturarCobro,
         empresaId: widget.empresaId,
         clienteId: widget.clienteId,
         guardia: widget.guardia,

@@ -53,6 +53,7 @@ class PasoDeLineas extends StatelessWidget {
     this.alReintentar,
     this.arriba,
     this.loQueYaCobra,
+    this.comoSeCobra,
     super.key,
   });
 
@@ -62,6 +63,9 @@ class PasoDeLineas extends StatelessWidget {
   /// **C7-2 · Sólo al renovar:** las líneas que el servicio ya cobraba, con qué pasa con
   /// cada una, antes de las nuevas. Nulo en el alta.
   final Widget Function(CapturaDeServicio servicio)? loQueYaCobra;
+
+  /// **Cobranza F1 · Sólo en un servicio nuevo:** cómo se cobra, debajo de sus líneas.
+  final Widget Function(CapturaDeServicio servicio)? comoSeCobra;
 
   final List<CapturaDeServicio> servicios;
   final Leido<Puesto> puestos;
@@ -150,7 +154,15 @@ class PasoDeLineas extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(servicio.etiqueta, style: AppTypography.bodyStrong),
+        Wrap(
+          spacing: AppSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(servicio.etiqueta, style: AppTypography.bodyStrong),
+            if (servicio.nuevo != null)
+              const RisegStatusBadge(label: 'Servicio nuevo', tone: RisegStatusTone.info),
+          ],
+        ),
         if (yaTiene != null && !yaTiene.sePudo)
           Text(
             'No se pudo revisar qué líneas tiene ya este servicio. Lo que añadas se cobra '
@@ -200,6 +212,10 @@ class PasoDeLineas extends StatelessWidget {
                 }
               : null,
         ),
+        if (comoSeCobra case final cobro? when servicio.nuevo != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          cobro(servicio),
+        ],
       ],
     );
   }

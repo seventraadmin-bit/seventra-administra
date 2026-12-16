@@ -45,10 +45,13 @@ import 'package:riseg_one/core/config/api_config.dart';
 import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/features/comercial/web/datos/clientes_repositorio_http.dart';
+import 'package:riseg_one/features/comercial/web/datos/cobro_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/modelos/servicio.dart';
 import 'package:riseg_one/features/comercial/web/presentation/alta_servicio_web_screen.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
+
+import 'cobro_de_prueba.dart';
 
 class _Almacen implements AlmacenSesionRemota {
   CredencialRemota? guardada;
@@ -163,6 +166,10 @@ void main() {
           );
         }
 
+        // LO QUE LEE EL CUADRO DEL COBRO (F1) no se apunta: estas pruebas cuentan lo que
+        // el alta manda, y su vista previa también es un POST.
+        if (respuestaDeCobro(p.url) case final cobro?) return cobro;
+
         final pedida = _Pedida(p.method, p.url, p.body);
         pedidas.add(pedida);
 
@@ -214,6 +221,7 @@ void main() {
     http.Response? Function(_Pedida pedida)? responder,
     bool conAtajoAClientes = true,
     bool conAtajoATipos = true,
+    bool puedeCapturarCobro = true,
   }) async {
     // UNA VENTANA ALTA, y hace falta: el botón de guardar cae fuera de los 600×800 por
     // omisión con quince campos, y un `tap` sobre algo que no se ve **no hace nada y no
@@ -239,6 +247,8 @@ void main() {
         home: AltaServicioWebScreen(
           repositorio: ServiciosRepositorioHttp(api),
           clientes: ClientesRepositorioHttp(api),
+          cobro: CobroRepositorioHttp(api),
+          puedeCapturarCobro: puedeCapturarCobro,
           empresaId: empresa,
           guardia: guardia,
           alTerminar: creados.add,
@@ -335,6 +345,47 @@ void main() {
     await escribir(tester, 'Código postal', '53100');
   }
 
+  /// Dice cómo se cobra, por su cuadro de verdad (F1). Va **después** de elegir el cliente.
+  Future<void> decirElCobro(WidgetTester tester) async {
+    await tester.tap(find.text('Configurar'));
+    await tester.pumpAndSettle();
+    await capturarElCobro(tester);
+  }
+
+  // =========================================================================
+  group('F1 · el servicio no nace sin decir cómo se cobra', () {
+    testWidgets('🚫 sin el cobro no viaja nada, y lo dice', (tester) async {
+      final (pedidas, _, _) = await montar(tester);
+
+      await escribir(tester, 'Nombre del servicio', 'Torre Norte');
+      await elegir(tester, 'Cliente', 'Sportium');
+      await elegir(tester, 'Tipo de servicio', 'Vigilancia intramuros');
+      await llenarDomicilio(tester);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Falta decir cómo se cobra.'), findsOneWidget);
+      expect(pedidas.where((p) => p.metodo == 'POST'), isEmpty);
+
+      // Y AL DECIRLO, el aviso se apaga y el alta sale.
+      await decirElCobro(tester);
+      expect(find.text('Falta decir cómo se cobra.'), findsNothing);
+
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(pedidas.where((p) => p.metodo == 'POST'), hasLength(1));
+    });
+
+    testWidgets('sin permiso para decirlo no se captura en balde', (tester) async {
+      await montar(tester, puedeCapturarCobro: false);
+
+      expect(find.text('Hace falta un permiso más'), findsOneWidget);
+      expect(find.text('Guardar'), findsNothing);
+    });
+  });
+
   // =========================================================================
   group('C2 · el alta es una sola petición con el domicilio dentro', () {
     testWidgets('guarda servicio y domicilio en UN POST', (tester) async {
@@ -347,7 +398,7 @@ void main() {
       await elegir(tester, 'Tipo de servicio', 'Vigilancia intramuros');
 
       await llenarDomicilio(tester);
-      await tester.pumpAndSettle();
+      await decirElCobro(tester);
 
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
@@ -363,6 +414,11 @@ void main() {
       expect(cuerpo['name'], 'Torre Norte');
       expect(cuerpo['serviceTypeId'], intramuros);
       expect((cuerpo['address'] as Map)['municipality'], 'Naucalpan');
+
+      // Y CÓMO SE COBRA TAMBIÉN VA DENTRO, desde el día en que empieza el servicio.
+      final cobro = cuerpo['billing'] as Map;
+      expect(cobro['documentType'], 'recibo_de_pago');
+      expect(cobro['startsOn'], cuerpo['startedOn']);
 
       // Y EL CLIENTE VA EN LA RUTA, no en el cuerpo: el servicio nace dentro de su
       // cliente y ése es su único padre posible.
@@ -601,7 +657,7 @@ void main() {
       await elegir(tester, 'Tipo de servicio', 'Vigilancia intramuros');
 
       await llenarDomicilio(tester);
-      await tester.pumpAndSettle();
+      await decirElCobro(tester);
 
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
@@ -642,7 +698,7 @@ void main() {
       await elegir(tester, 'Tipo de servicio', 'Vigilancia intramuros');
 
       await llenarDomicilio(tester);
-      await tester.pumpAndSettle();
+      await decirElCobro(tester);
 
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
@@ -735,6 +791,8 @@ void main() {
                       ? AltaServicioWebScreen(
                           repositorio: ServiciosRepositorioHttp(api),
                           clientes: ClientesRepositorioHttp(api),
+                          cobro: CobroRepositorioHttp(api),
+                          puedeCapturarCobro: true,
                           empresaId: empresa,
                           guardia: guardia,
                           alTerminar: (_) {},

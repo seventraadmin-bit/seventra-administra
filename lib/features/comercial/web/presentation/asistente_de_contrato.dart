@@ -16,14 +16,19 @@ import '../../../organizacion/web/datos/areas_repositorio_http.dart';
 import '../../../organizacion/web/datos/puestos_repositorio_http.dart';
 import '../../../organizacion/web/modelos/puesto.dart';
 import '../../../organizacion/web/presentation/dialogo_de_puesto_rapido.dart';
+import '../datos/clientes_repositorio_http.dart';
+import '../datos/cobro_repositorio_http.dart';
 import '../datos/condiciones_repositorio_http.dart';
 import '../datos/contratos_repositorio_http.dart';
 import '../datos/servicios_repositorio_http.dart';
 import '../modelos/condicion_comercial.dart';
 import '../modelos/contrato.dart';
 import 'caja_de_aviso.dart';
+import 'captura_del_cobro.dart';
 import 'captura_del_contrato.dart';
 import 'cobertura_del_asistente.dart';
+import 'cobro_de_servicio_nuevo.dart';
+import 'dialogo_de_cobro.dart';
 import 'dialogo_de_servicio_nuevo.dart';
 import 'lineas_del_asistente.dart';
 import 'panel_de_contrato.dart' show ContratoGuardado, ServicioParaCubrir;
@@ -41,6 +46,9 @@ Future<ContratoGuardado?> abrirAsistenteDeContrato(
   required PuestosRepositorioHttp puestos,
   required AreasRepositorioHttp areas,
   required ServiciosRepositorioHttp servicios,
+  required ClientesRepositorioHttp clientes,
+  required CobroRepositorioHttp cobro,
+  required bool puedeCapturarCobro,
   required String empresaId,
   required String clienteId,
   required GuardiaDeSalida guardia,
@@ -62,6 +70,9 @@ Future<ContratoGuardado?> abrirAsistenteDeContrato(
     puestos: puestos,
     areas: areas,
     servicios: servicios,
+    clientes: clientes,
+    cobro: cobro,
+    puedeCapturarCobro: puedeCapturarCobro,
     empresaId: empresaId,
     clienteId: clienteId,
     guardia: guardia,
@@ -87,6 +98,9 @@ class AsistenteDeContrato extends StatefulWidget {
     required this.puestos,
     required this.areas,
     required this.servicios,
+    required this.clientes,
+    required this.cobro,
+    required this.puedeCapturarCobro,
     required this.empresaId,
     required this.clienteId,
     required this.guardia,
@@ -118,6 +132,14 @@ class AsistenteDeContrato extends StatefulWidget {
 
   /// Para los tipos de servicio del **servicio nuevo** del paso 2.
   final ServiciosRepositorioHttp servicios;
+
+  /// Para decir **cómo se cobra** cada servicio nuevo (Cobranza F1): sus razones sociales,
+  /// contactos y portales son del cliente.
+  final ClientesRepositorioHttp clientes;
+  final CobroRepositorioHttp cobro;
+
+  /// Sin él no se ofrece agregar un servicio nuevo: no podría guardarse.
+  final bool puedeCapturarCobro;
   final String empresaId;
   final String clienteId;
   final GuardiaDeSalida guardia;
@@ -134,7 +156,12 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
     with
         DeclaraSuTrabajoSinGuardar<AsistenteDeContrato>,
         SeCierraAlCambiarLaDireccion<AsistenteDeContrato> {
-  static const _pasos = ['El contrato', 'Sus servicios', 'Líneas y precio', 'Resumen'];
+  static const _pasos = [
+    'El contrato',
+    'Sus servicios',
+    'Líneas, precio y cobro',
+    'Resumen',
+  ];
 
   /// A qué paso se vuelve por cada `step` del rechazo.
   static const _pasoDelRechazo = {
@@ -142,6 +169,7 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
     'servicio': 1,
     'cobertura': 1,
     'linea': 2,
+    'cobro': 2,
 
     // ACTIVAR SE PIDE EN EL RESUMEN, y lo que lo impide puede ser una fecha del paso 1 o un
     // servicio del 2: no se adivina cuál, se queda aquí y se dice.
@@ -595,6 +623,92 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
     // el aviso «ya tiene…» del alta.
     if (paso >= 1 && _esRenovacion) _cargarLoQueCobra();
     if (paso == 2 && !_esRenovacion) _cargarLoQueYaTiene();
+    if (paso == 2 && _nuevos.isNotEmpty) _cargarLosCobros();
+  }
+
+  // =========================================================================
+  // Cobranza F1 · Cómo se cobra cada servicio nuevo
+  // =========================================================================
+
+  /// Cómo se cobran hoy los servicios elegidos que ya existen, por su id: **para copiarlo**.
+  /// Nulo es «no tiene, o no se pudo leer»: entonces no se ofrece, y se configura a mano.
+  final _cobroDeLosQueYaExisten = <String, ModeloDeCobro?>{};
+
+  Future<void> _cargarLosCobros() async {
+    await Future.wait([
+      for (final s in _captura.servicios)
+        if (s.servicioId case final id? when !_cobroDeLosQueYaExisten.containsKey(id))
+          () async {
+            final leido = await widget.cobro.ver(
+              empresaId: widget.empresaId,
+              servicioId: id,
+            );
+
+            if (!mounted) return;
+
+            leido.when(
+              ok: (c) => setState(
+                () => _cobroDeLosQueYaExisten[id] = switch (c.actual) {
+                  final v? => ModeloDeCobro.deVigencia(s.etiqueta, v),
+                  null => null,
+                },
+              ),
+              failure: (_) {},
+            );
+          }(),
+    ]);
+  }
+
+  List<ModeloDeCobro> _modelosPara(CapturaDeServicio servicio) => [
+    for (final s in _captura.servicios)
+      if (!identical(s, servicio))
+        if (s.cobro case final cobro?)
+          ModeloDeCobro(nombre: s.etiqueta, cobro: cobro)
+        else if (_cobroDeLosQueYaExisten[s.servicioId] case final modelo?)
+          modelo,
+  ];
+
+  Widget _comoSeCobra(CapturaDeServicio servicio) => CajaDelCobro(
+    key: Key('asistente-cobro-${servicio.etiqueta}'),
+    cobro: servicio.cobro,
+    modelos: _modelosPara(servicio),
+    alConfigurar: _guardando
+        ? null
+        : () => _configurarElCobro(
+            servicio,
+            servicio.cobro?.captura ?? CapturaDeCobro(desde: servicio.nuevo!.inicio),
+          ),
+    alCopiar: (modelo) {
+      final copia = modelo.cobro.para(servicio.nuevo!.inicio);
+
+      if (modelo.revisar) {
+        _configurarElCobro(servicio, copia.captura);
+      } else {
+        setState(() => servicio.cobro = copia);
+      }
+    },
+  );
+
+  Future<void> _configurarElCobro(
+    CapturaDeServicio servicio,
+    CapturaDeCobro inicial,
+  ) async {
+    final listo = await mostrarDialogoDeCobro(
+      context,
+      cobro: widget.cobro,
+      clientes: widget.clientes,
+      empresaId: widget.empresaId,
+      clienteId: widget.clienteId,
+      subtitulo: '${servicio.etiqueta} · servicio nuevo',
+      inicial: inicial,
+      guardia: widget.guardia,
+      hoy: widget.hoy,
+      empiezaElServicio: servicio.nuevo!.inicio,
+    );
+
+    if (listo == null || !mounted) return;
+
+    setState(() => servicio.cobro = listo);
   }
 
   /// La pregunta de las cantidades grandes (dueño, 18-nov-2026), **con su total dentro**.
@@ -786,6 +900,7 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
                             )
                           : null,
                       loQueYaCobra: _esRenovacion ? _loQueYaCobra : null,
+                      comoSeCobra: _comoSeCobra,
                     ),
                     _ => _pasoDelResumen(),
                   },
@@ -1316,8 +1431,14 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
           label: 'Agregar un servicio nuevo',
           icon: Icons.add,
           variant: RisegButtonVariant.secondary,
-          onPressed: _agregarNuevo,
+          onPressed: widget.puedeCapturarCobro ? _agregarNuevo : null,
         ),
+        if (!widget.puedeCapturarCobro)
+          Text(
+            'Para agregar un servicio nuevo hay que decir cómo se cobra, y no tienes el '
+            'permiso «Configurar el cobro de un servicio».',
+            style: AppTypography.caption.copyWith(color: colors.textMuted),
+          ),
         const SizedBox(height: AppSpacing.md),
         Text(
           _esRenovacion
@@ -1445,6 +1566,7 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
       if (_nuevos.isNotEmpty)
         '${_nuevos.length == 1 ? 'Da de alta un servicio nuevo' : 'Da de alta ${_nuevos.length} servicios nuevos'}, '
             'con su domicilio: ${[for (final n in _nuevos) n.etiqueta].join('; ')}.',
+      ..._cobrosEnElResumen,
       if (_captura.cobraAlgo && inicio != null)
         'Se crean con su precio: $_cuantasLineas desde el ${fechaDeNegocioCorta(inicio)}, '
             '${_totalesEnPantalla.join(' y ')}.',
@@ -1531,6 +1653,7 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
       if (_nuevos.isNotEmpty)
         '${_nuevos.length == 1 ? 'Da de alta un servicio nuevo' : 'Da de alta ${_nuevos.length} servicios nuevos'}, '
             'con su domicilio: ${[for (final n in _nuevos) n.etiqueta].join('; ')}.',
+      ..._cobrosEnElResumen,
       for (final s in _noSeRenuevan)
         '${s.codigo} · ${s.nombre} no se renueva: sus precios dejan de cobrar '
             '${ultimo == null ? 'cuando termine el anterior' : 'el ${fechaDeNegocioCorta(ultimo)}'}.',
@@ -1583,6 +1706,11 @@ class _AsistenteDeContratoState extends State<AsistenteDeContrato>
       ],
     );
   }
+
+  List<String> get _cobrosEnElResumen => [
+    for (final n in _nuevos)
+      if (n.cobro case final cobro?) '«${n.etiqueta}» se cobra así: ${cobro.resumen}.',
+  ];
 
   /// Las líneas que ya cobraba un servicio, en el paso 3 de la renovación.
   Widget _loQueYaCobra(CapturaDeServicio servicio) => LineasQueYaCobra(

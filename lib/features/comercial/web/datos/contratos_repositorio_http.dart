@@ -14,6 +14,7 @@ import '../modelos/contrato.dart';
 import '../modelos/contrato_por_atender.dart';
 // 🔑 LA CONDICIÓN QUE SE MANDA ES LA MISMA, y por eso se importa en vez de copiarse: el alta
 // completa de un contrato escribe las mismas condiciones que el alta suelta de una línea.
+import 'cobro_repositorio_http.dart' show CobroEnviado;
 import 'condiciones_repositorio_http.dart' show CondicionEnviada;
 import 'servicios_repositorio_http.dart' show PrecioRenovado;
 
@@ -634,7 +635,23 @@ class NuevoServicioDelAlta {
     this.contactoId,
     this.entidadFiscalId,
     this.observaciones,
+    this.cobro,
   });
+
+  /// El mismo servicio, ya con cómo se cobra: se dice un paso después de agregarlo.
+  NuevoServicioDelAlta conCobro(CobroEnviado? cobro) => NuevoServicioDelAlta(
+    nombre: nombre,
+    tipoDeServicioId: tipoDeServicioId,
+    inicio: inicio,
+    domicilio: domicilio,
+    sucursalId: sucursalId,
+    contactoId: contactoId,
+    entidadFiscalId: entidadFiscalId,
+    observaciones: observaciones,
+    cobro: cobro,
+  );
+
+  final CobroEnviado? cobro;
 
   final String nombre;
   final String tipoDeServicioId;
@@ -658,6 +675,7 @@ class NuevoServicioDelAlta {
     'fiscalEntityId': entidadFiscalId,
     'notes': observaciones,
     'address': domicilio,
+    if (cobro case final c?) 'billing': c.aJson(),
   };
 }
 

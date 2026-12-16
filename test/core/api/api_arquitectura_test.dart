@@ -167,6 +167,11 @@ void main() {
       // que cubre en una sola petición.
       'lib/features/comercial/web/datos/contratos_repositorio_http.dart',
 
+      // F1 — CÓMO SE COBRA CADA SERVICIO, con su historial y sus fechas, y las CUENTAS
+      // BANCARIAS donde le depositan a la empresa.
+      'lib/features/comercial/web/datos/cobro_repositorio_http.dart',
+      'lib/features/organizacion/web/datos/cuentas_bancarias_repositorio_http.dart',
+
       // C2 — LOS EMPLEADOS, **y es el más pequeño de la lista a propósito**: tiene UNA
       // lectura. Personal no está mudado a la web; lo único que C2 necesita de Personal
       // es nombrar a un empleado activo para el supervisor de un servicio.

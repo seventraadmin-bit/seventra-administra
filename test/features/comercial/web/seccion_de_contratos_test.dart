@@ -28,6 +28,8 @@ import 'package:riseg_one/core/design_system/design_system_web.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
+import 'package:riseg_one/features/comercial/web/datos/clientes_repositorio_http.dart';
+import 'package:riseg_one/features/comercial/web/datos/cobro_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/condiciones_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
@@ -185,6 +187,9 @@ void main() {
               servicios: conAsistente ? ServiciosRepositorioHttp(api) : null,
               puestos: conAsistente ? PuestosRepositorioHttp(api) : null,
               areas: conAsistente ? AreasRepositorioHttp(api) : null,
+              clientes: conAsistente ? ClientesRepositorioHttp(api) : null,
+              cobro: conAsistente ? CobroRepositorioHttp(api) : null,
+              puedeCapturarCobro: conAsistente,
               alCambiar: alCambiar,
             ),
           ),

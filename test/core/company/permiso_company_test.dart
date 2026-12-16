@@ -54,6 +54,11 @@ void main() {
         'clients_services.portals.manage',
         'clients_services.portals.reveal',
 
+        // F1 · CÓMO SE COBRA CADA SERVICIO: ponerlo por primera vez y moverlo después son
+        // dos permisos en el servidor, y la pantalla ofrece botones distintos con cada uno.
+        'configuracion_cobro.crear',
+        'configuracion_cobro.corregir',
+
         'organizacion.ver',
         'organizacion.crear',
         'organizacion.modificar',
@@ -277,7 +282,15 @@ void main() {
     test('los permisos de módulo llevan el prefijo de su módulo', () {
       final deModulo = PermisoCompany.todos.difference(PermisoCompany.core);
 
-      for (final permiso in deModulo) {
+      // F1 · DOS QUE NO LO LLEVAN, y van nombrados: la 0022 los sembró en
+      // `clients_services` con otro prefijo.
+      const deClientesSinPrefijo = {
+        'configuracion_cobro.crear',
+        'configuracion_cobro.corregir',
+      };
+      expect(deModulo, containsAll(deClientesSinPrefijo));
+
+      for (final permiso in deModulo.difference(deClientesSinPrefijo)) {
         expect(
           ModuloCompany.todos.any((m) => permiso.startsWith('$m.')),
           isTrue,

@@ -662,6 +662,11 @@ void main() {
         // y no resuelve ninguna identidad, aunque renovar exija dos permisos.
         'lib/features/comercial/web/datos/contratos_repositorio_http.dart',
 
+        // F1 — cómo se cobra y las cuentas bancarias. Lo mismo: **reciben** el cliente
+        // autenticado por constructor y no resuelven ninguna identidad.
+        'lib/features/comercial/web/datos/cobro_repositorio_http.dart',
+        'lib/features/organizacion/web/datos/cuentas_bancarias_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. **Recibe** el cliente
         // autenticado por constructor y no resuelve ninguna identidad. Una sola lectura,
         // con los verbos de siempre.

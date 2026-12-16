@@ -46,6 +46,7 @@ import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/features/comercial/web/datos/clientes_repositorio_http.dart';
+import 'package:riseg_one/features/comercial/web/datos/cobro_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/condiciones_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/organizacion/web/datos/areas_repositorio_http.dart';
@@ -57,6 +58,8 @@ import 'package:riseg_one/features/comercial/web/presentation/seccion_comercial.
 import 'package:riseg_one/features/organizacion/web/datos/sucursales_repositorio_http.dart';
 import 'package:riseg_one/features/personal/web/datos/empleados_repositorio_http.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
+
+import 'cobro_de_prueba.dart';
 
 class _Almacen implements AlmacenSesionRemota {
   CredencialRemota? guardada;
@@ -210,6 +213,9 @@ void main() {
       return http.Response(jsonEncode(const []), 200);
     }
 
+    // F1 · CÓMO SE COBRA, sin decir todavía: lo mide `tarjeta_de_cobro_test.dart`.
+    if (ruta.endsWith('/billing-configuration')) return respuestaDeCobro(p.url)!;
+
     // LOS CONTRATOS QUE CUBREN EL SERVICIO, vacíos: de ellos sale **sólo** el aviso de
     // operar sin papel vigente, y sin contratos no hay nada que decir. El grupo que lo
     // mide los pone con `responder`.
@@ -346,6 +352,9 @@ void main() {
           sucursales: SucursalesRepositorioHttp(api),
           empleados: EmpleadosRepositorioHttp(api),
           contratos: ContratosRepositorioHttp(api),
+          cobro: CobroRepositorioHttp(api),
+          puedeCapturarCobro: false,
+          puedeCorregirCobro: false,
           empresaId: empresa,
           servicioId: servicio,
           capacidades: capacidades,
@@ -2779,6 +2788,9 @@ void main() {
         sucursales: SucursalesRepositorioHttp(api),
         empleados: EmpleadosRepositorioHttp(api),
         contratos: ContratosRepositorioHttp(api),
+        cobro: CobroRepositorioHttp(api),
+        puedeCapturarCobro: false,
+        puedeCorregirCobro: false,
         empresaId: empresa,
         servicioId: servicio,
         capacidades: todo,

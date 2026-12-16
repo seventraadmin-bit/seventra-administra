@@ -219,9 +219,16 @@ void main() {
       //
       // **Uno: el cuadro de terminar o programar el término** —hoy o un día, y el motivo—.
       // Reemplaza a dos caminos que vivían en el estatus y en un cuadro de fecha suelto.
+      //
+      // ## 26 → 29, el 15 de diciembre de 2026 (F1 · cómo se cobra cada servicio)
+      //
+      //  · **el cuadro del cobro** —documento, días, cuenta, correos y descuentos—, que es
+      //    **uno solo** para la ficha, el alta y el contrato;
+      //  · **su historial**, por las observaciones y por el día en que se deja de cobrar;
+      //  · **la cuenta bancaria de la empresa**: se teclea una CLABE de 18 dígitos.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(26),
+        lessThanOrEqualTo(29),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

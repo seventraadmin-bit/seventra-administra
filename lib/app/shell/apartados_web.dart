@@ -187,6 +187,15 @@ const List<ApartadoDeAdministra> apartados = [
         icono: Icons.account_tree_outlined,
         permiso: PermisoCompany.organizacionVer,
       ),
+      // COBRANZA F1 — dónde le depositan a la empresa. Es del EXPEDIENTE, como Empresa:
+      // el número de una cuenta no lo ve quien sólo consulta la lista de áreas.
+      PestanaDeApartado(
+        id: 'cuentas',
+        nombre: 'Cuentas bancarias',
+        mudada: true,
+        icono: Icons.account_balance_wallet_outlined,
+        permiso: PermisoCompany.companySettingsRead,
+      ),
     ],
   ),
 
@@ -488,6 +497,18 @@ bool puedeElegirUnSupervisor(Set<String> permisos) =>
 /// puede conocer el catálogo de permisos, y hay dos guardias que lo impiden.
 bool puedeTocarPrecios(Set<String> permisos) =>
     permisos.contains(PermisoCompany.clientsServicesPricingManage);
+
+/// ¿Se le puede ofrecer **decir cómo se cobra** un servicio que no lo tiene? (Cobranza F1)
+///
+/// Tampoco es `clients_services.manage`: quien da de alta un servicio **tiene que decir cómo
+/// se cobra**, así que el alta pide los dos.
+bool puedeCapturarCobro(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.configuracionCobroCrear);
+
+/// ¿Se le puede ofrecer **mover un cobro ya puesto**: corregirlo, cambiarlo desde una fecha,
+/// cancelar ese cambio o dejar de cobrar? Ninguno de los dos permisos trae al otro.
+bool puedeCorregirCobro(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.configuracionCobroCorregir);
 
 /// ¿Se le puede enseñar el **sueldo de referencia** de una línea comercial?
 ///

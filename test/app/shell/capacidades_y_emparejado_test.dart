@@ -118,6 +118,10 @@ void main() {
       expect(permisoDe('sucursales'), PermisoCompany.organizacionVer);
       expect(permisoDe('puestos'), PermisoCompany.organizacionVer);
       expect(permisoDe('areas'), PermisoCompany.organizacionVer);
+
+      // F1 · LAS CUENTAS BANCARIAS SON DEL EXPEDIENTE DE LA EMPRESA: es su dinero, no su
+      // organigrama.
+      expect(permisoDe('cuentas'), PermisoCompany.companySettingsRead);
     });
 
     test('con CERO permisos el apartado NO aparece', () {
@@ -145,16 +149,17 @@ void main() {
 
       expect(visibles, containsAll(['sucursales', 'puestos', 'areas']));
       expect(visibles, isNot(contains('empresa')));
+      expect(visibles, isNot(contains('cuentas')));
     });
 
-    test('con sólo «Consultar la empresa» aparece SÓLO Empresa', () {
+    test('con sólo «Consultar la empresa» aparecen Empresa y sus cuentas', () {
       final visibles = pestanasPara(
         organizacion,
         esMaestro: false,
         permisos: {PermisoCompany.companySettingsRead},
       ).map((p) => p.id);
 
-      expect(visibles, ['empresa']);
+      expect(visibles, ['empresa', 'cuentas']);
     });
   });
 

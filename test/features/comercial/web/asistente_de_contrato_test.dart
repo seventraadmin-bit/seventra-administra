@@ -25,6 +25,8 @@ import 'package:riseg_one/core/design_system/design_system_web.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
+import 'package:riseg_one/features/comercial/web/datos/clientes_repositorio_http.dart';
+import 'package:riseg_one/features/comercial/web/datos/cobro_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/condiciones_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
@@ -38,6 +40,8 @@ import 'package:riseg_one/features/comercial/web/presentation/panel_de_contrato.
 import 'package:riseg_one/features/organizacion/web/datos/areas_repositorio_http.dart';
 import 'package:riseg_one/features/organizacion/web/datos/puestos_repositorio_http.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
+
+import 'cobro_de_prueba.dart';
 
 class _Almacen implements AlmacenSesionRemota {
   CredencialRemota? guardada;
@@ -123,6 +127,8 @@ void main() {
     Map<String, dynamic>? renuevaA,
     Set<String> cubriaElAnterior = const {},
     Map<String, List<Map<String, dynamic>>> condicionesPorLinea = const {},
+    List<Map<String, dynamic>> cobroQueYaTiene = const [],
+    bool puedeCapturarCobro = true,
   }) async {
     enviadas = [];
     devuelto = null;
@@ -151,6 +157,12 @@ void main() {
             200,
           );
         }
+
+        // F1 · CÓMO SE COBRA: lo que lee el cuadro, y lo del servicio del que se copia.
+        if (ruta.endsWith('/billing-configuration')) {
+          return enJson(configuracionEnJson(cobroQueYaTiene));
+        }
+        if (respuestaDeCobro(p.url) case final cobro?) return cobro;
 
         if (ruta.endsWith('/shift-modalities')) {
           return http.Response(
@@ -279,6 +291,9 @@ void main() {
                 puestos: PuestosRepositorioHttp(api),
                 areas: AreasRepositorioHttp(api),
                 servicios: ServiciosRepositorioHttp(api),
+                clientes: ClientesRepositorioHttp(api),
+                cobro: CobroRepositorioHttp(api),
+                puedeCapturarCobro: puedeCapturarCobro,
                 empresaId: empresa,
                 clienteId: cliente,
                 guardia: GuardiaDeSalida(),
@@ -355,7 +370,7 @@ void main() {
 
     await pulsar(tester, 'Siguiente: sus servicios');
     await pulsar(tester, 'SRV-000014 · Deportivo');
-    await pulsar(tester, 'Siguiente: líneas y precio');
+    await pulsar(tester, 'Siguiente: líneas, precio y cobro');
   }
 
   /// Una línea de personal completa, entrando a las 21:00.
@@ -451,7 +466,7 @@ void main() {
     await pulsar(tester, 'Guardar y activar');
 
     expect(find.text('No se guardó nada'), findsOneWidget);
-    expect(find.textContaining('paso 3 · «Líneas y precio»'), findsOneWidget);
+    expect(find.textContaining('paso 3 · «Líneas, precio y cobro»'), findsOneWidget);
     expect(find.textContaining('en «Guardia de acceso»'), findsOneWidget);
     expect(find.text('Esa línea se cobra con un total mensual.'), findsOneWidget);
     expect(find.textContaining('servidor'), findsNothing);
@@ -594,7 +609,7 @@ void main() {
     expect(find.textContaining('ningún servicio elegido'), findsOneWidget);
 
     await pulsar(tester, 'SRV-000014 · Deportivo');
-    await pulsar(tester, 'Siguiente: líneas y precio');
+    await pulsar(tester, 'Siguiente: líneas, precio y cobro');
 
     expect(find.text('Guardia de acceso'), findsOneWidget);
     expect(encendido(tester, 'Siguiente: resumen'), isTrue);
@@ -621,7 +636,7 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'Papel sin cobertura');
     await tester.pumpAndSettle();
     await pulsar(tester, 'Siguiente: sus servicios');
-    await pulsar(tester, 'Siguiente: líneas y precio');
+    await pulsar(tester, 'Siguiente: líneas, precio y cobro');
     await pulsar(tester, 'Siguiente: resumen');
 
     expect(find.textContaining('no cubre ningún servicio'), findsOneWidget);
@@ -694,7 +709,7 @@ void main() {
     // EMPIEZA AL DÍA SIGUIENTE: consecutivos sí.
     await pulsar(tester, 'SRV-000014 · Deportivo');
     expect(find.textContaining('1 servicio elegido'), findsOneWidget);
-    expect(encendido(tester, 'Siguiente: líneas y precio'), isTrue);
+    expect(encendido(tester, 'Siguiente: líneas, precio y cobro'), isTrue);
   });
 
   testWidgets('🚫 el servicio que ya está en un contrato que se encima NO se ofrece', (
@@ -738,7 +753,7 @@ void main() {
     await fecha(tester, 'Primer día de vigencia', DateTime(2026, 12, 1));
     await pulsar(tester, 'Siguiente: sus servicios');
 
-    expect(encendido(tester, 'Siguiente: líneas y precio'), isFalse);
+    expect(encendido(tester, 'Siguiente: líneas, precio y cobro'), isFalse);
     expect(
       find.textContaining(
         '«SRV-000014 · Deportivo» ya está en CTR-000003 del 1/ene/2026 al 31/dic/2026',
@@ -748,21 +763,12 @@ void main() {
 
     // MARCADO SÍ SE PUEDE QUITAR, y entonces se sigue.
     await pulsar(tester, 'SRV-000014 · Deportivo');
-    expect(encendido(tester, 'Siguiente: líneas y precio'), isTrue);
+    expect(encendido(tester, 'Siguiente: líneas, precio y cobro'), isTrue);
   });
 
-  testWidgets('🔑 un servicio nuevo se captura aquí y viaja en la misma petición', (
-    tester,
-  ) async {
-    await abrir(tester);
-    await hastaElPaso2(tester);
+  /// Agrega «Alberca techada» desde el paso 2, con su domicilio.
+  Future<void> agregarLaAlberca(WidgetTester tester) async {
     await pulsar(tester, 'Agregar un servicio nuevo');
-
-    // SIN NOMBRE NI DOMICILIO NO SE AGREGA, y lo dice en su campo.
-    await tester.tap(find.byKey(clavesDeServicioNuevo.agregar));
-    await tester.pumpAndSettle();
-    expect(find.text('Falta el nombre del servicio.'), findsOneWidget);
-
     await escribir(tester, clavesDeServicioNuevo.nombre, 'Alberca techada');
 
     for (final (etiqueta, valor) in [
@@ -786,6 +792,26 @@ void main() {
 
     await tester.tap(find.byKey(clavesDeServicioNuevo.agregar));
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('sin nombre ni domicilio el servicio nuevo no se agrega, y lo dice', (
+    tester,
+  ) async {
+    await abrir(tester);
+    await hastaElPaso2(tester);
+    await pulsar(tester, 'Agregar un servicio nuevo');
+
+    await tester.tap(find.byKey(clavesDeServicioNuevo.agregar));
+    await tester.pumpAndSettle();
+    expect(find.text('Falta el nombre del servicio.'), findsOneWidget);
+  });
+
+  testWidgets('🔑 un servicio nuevo se captura aquí y viaja en la misma petición', (
+    tester,
+  ) async {
+    await abrir(tester);
+    await hastaElPaso2(tester);
+    await agregarLaAlberca(tester);
 
     expect(
       find.text('Alberca techada · se da de alta junto con el contrato'),
@@ -793,8 +819,17 @@ void main() {
     );
     expect(find.textContaining('1 servicio elegido'), findsOneWidget);
 
-    await pulsar(tester, 'Siguiente: líneas y precio');
+    await pulsar(tester, 'Siguiente: líneas, precio y cobro');
+
+    // 🚫 F1 · SIN DECIR CÓMO SE COBRA NO SE SALE DE AQUÍ.
+    expect(encendido(tester, 'Siguiente: resumen'), isFalse);
+    expect(find.textContaining('Falta el cobro de 1 servicio'), findsOneWidget);
+
+    await pulsar(tester, 'Configurar');
+    await capturarElCobro(tester);
+
     await pulsar(tester, 'Siguiente: resumen');
+    expect(find.textContaining('«Alberca techada» se cobra así:'), findsOneWidget);
 
     expect(
       find.textContaining('Da de alta un servicio nuevo, con su domicilio: Alberca techada.'),
@@ -813,6 +848,46 @@ void main() {
     // NACE EL PRIMER DÍA DEL CONTRATO.
     expect(nuevo['startedOn'], '2027-01-01');
     expect((nuevo['address'] as Map)['postalCode'], '53100');
+    // Y SE COBRA DESDE ESE MISMO DÍA.
+    final cobro = nuevo['billing'] as Map;
+    expect(cobro['documentType'], 'recibo_de_pago');
+    expect(cobro['startsOn'], '2027-01-01');
+  });
+
+  testWidgets('🔑 «Igual que…» copia el cobro del otro servicio, desde su propio inicio', (
+    tester,
+  ) async {
+    await abrir(tester, cobroQueYaTiene: [vigenciaEnJson()]);
+    await hastaElPaso2(tester);
+    await pulsar(tester, 'SRV-000014 · Deportivo');
+    await agregarLaAlberca(tester);
+    await pulsar(tester, 'Siguiente: líneas, precio y cobro');
+
+    await pulsar(tester, 'Igual que SRV-000014 · Deportivo');
+    expect(find.textContaining('Cómo se cobra: '), findsOneWidget);
+
+    await pulsar(tester, 'Siguiente: resumen');
+    await pulsar(tester, 'Guardar como borrador');
+
+    final nuevo = [
+      for (final s in (enviadas.single['services'] as List).cast<Map<String, dynamic>>())
+        if (s['new'] case final Map<String, dynamic> n) n,
+    ].single;
+    final cobro = nuevo['billing'] as Map;
+
+    // LO SUYO EMPIEZA CON ÉL y no el 1/ene/2026 del que se copió.
+    expect(cobro['startsOn'], '2027-01-01');
+    expect(cobro['periodStartDay'], 1);
+    expect(cobro['stages'] as List, hasLength(2));
+  });
+
+  testWidgets('sin permiso para el cobro no se ofrece agregar un servicio nuevo', (
+    tester,
+  ) async {
+    await abrir(tester, puedeCapturarCobro: false);
+    await hastaElPaso2(tester);
+
+    expect(encendido(tester, 'Agregar un servicio nuevo'), isFalse);
   });
 
   testWidgets('cancelar el servicio nuevo con algo escrito pregunta, y no agrega nada', (
@@ -978,7 +1053,7 @@ void main() {
     await abrirLaRenovacion(tester);
     await fecha(tester, 'Fecha de firma', DateTime(2026, 12, 15));
     await pulsar(tester, 'Siguiente: sus servicios');
-    await pulsar(tester, 'Siguiente: líneas y precio');
+    await pulsar(tester, 'Siguiente: líneas, precio y cobro');
 
     expect(find.text('¿Hubo ajuste de precio?'), findsOneWidget);
     await tester.tap(find.byKey(const Key('asistente-ajuste-si')));
@@ -1030,7 +1105,7 @@ void main() {
     await abrirLaRenovacion(tester);
     await fecha(tester, 'Fecha de firma', DateTime(2026, 12, 15));
     await pulsar(tester, 'Siguiente: sus servicios');
-    await pulsar(tester, 'Siguiente: líneas y precio');
+    await pulsar(tester, 'Siguiente: líneas, precio y cobro');
     await pulsar(tester, 'Siguiente: resumen');
 
     expect(encendido(tester, 'Guardar y activar'), isFalse);
@@ -1057,7 +1132,7 @@ void main() {
     );
     await fecha(tester, 'Fecha de firma', DateTime(2026, 12, 15));
     await pulsar(tester, 'Siguiente: sus servicios');
-    await pulsar(tester, 'Siguiente: líneas y precio');
+    await pulsar(tester, 'Siguiente: líneas, precio y cobro');
     await tester.tap(find.byKey(const Key('asistente-ajuste-no')));
     await tester.pumpAndSettle();
 

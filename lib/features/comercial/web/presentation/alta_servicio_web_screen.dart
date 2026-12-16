@@ -9,9 +9,13 @@ import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../datos/clientes_repositorio_http.dart';
+import '../datos/cobro_repositorio_http.dart';
 import '../datos/servicios_repositorio_http.dart';
 import '../modelos/cliente.dart';
 import '../modelos/servicio.dart';
+import 'captura_del_cobro.dart';
+import 'cobro_de_servicio_nuevo.dart';
+import 'dialogo_de_cobro.dart';
 
 /// El alta de un servicio — `/comercial/servicios/nuevo`.
 ///
@@ -43,6 +47,8 @@ class AltaServicioWebScreen extends StatefulWidget {
     required this.repositorio,
     required this.clientes,
     required this.empresaId,
+    required this.cobro,
+    required this.puedeCapturarCobro,
     required this.guardia,
     required this.alTerminar,
     required this.alCancelar,
@@ -58,6 +64,11 @@ class AltaServicioWebScreen extends StatefulWidget {
   final ClientesRepositorioHttp clientes;
 
   final String empresaId;
+
+  /// Cómo se cobra (Cobranza F1): **un servicio no nace sin decirlo**, así que quien no tenga
+  /// el permiso no lo puede dar de alta, y se le dice antes de capturar.
+  final CobroRepositorioHttp cobro;
+  final bool puedeCapturarCobro;
 
   /// Dónde se registra que hay trabajo sin guardar (D-56). **Esta pantalla SÍ lo usa**:
   /// es un formulario de quince campos, y es justo el caso que la regla protege.
@@ -129,6 +140,8 @@ class _AltaServicioWebScreenState extends State<AltaServicioWebScreen>
   /// no un instante.
   DateTime? _inicio;
 
+  CobroListo? _cobro;
+
   /// Las dos listas de los selectores. **Nulo es «todavía no llegaron»** y vacío es «no
   /// hay ninguno», que son dos cosas distintas y se dicen distinto.
   List<ClienteEnLista>? _clientesActivos;
@@ -163,6 +176,7 @@ class _AltaServicioWebScreenState extends State<AltaServicioWebScreen>
           _observaciones.text.trim().isNotEmpty ||
           _domicilio.hayAlgo ||
           _tipoId != null ||
+          _cobro != null ||
           _clienteId != widget.clienteIdInicial);
 
   @override
@@ -246,6 +260,93 @@ class _AltaServicioWebScreenState extends State<AltaServicioWebScreen>
   }
 
   // =========================================================================
+  // Cómo se cobra
+  // =========================================================================
+
+  /// 🚫 **Otro cliente, otro cobro:** la razón social, el portal y los correos son de él.
+  void _elegirCliente(String? id) => setState(() {
+    if (id != _clienteId) _cobro = null;
+    _clienteId = id;
+  });
+
+  /// Si el cobro empezaba con el servicio, **se mueve con él**; si alguien eligió otra fecha,
+  /// se respeta.
+  void _elegirInicio(DateTime nuevo) => setState(() {
+    final anterior = _inicio;
+    _inicio = nuevo;
+
+    final cobro = _cobro;
+    if (cobro == null || anterior == null) return;
+    if (cobro.captura.desde != DiaDeNegocio.deFechaLocal(anterior)) return;
+
+    _cobro = CobroListo(
+      captura: cobro.captura.copia(desde: DiaDeNegocio.deFechaLocal(nuevo)),
+      resumen: cobro.resumen,
+    );
+  });
+
+  Future<void> _configurarElCobro(String clienteId, DateTime inicio) async {
+    final empieza = DiaDeNegocio.deFechaLocal(inicio);
+    final nombre = _nombre.text.trim();
+
+    final listo = await mostrarDialogoDeCobro(
+      context,
+      cobro: widget.cobro,
+      clientes: widget.clientes,
+      empresaId: widget.empresaId,
+      clienteId: clienteId,
+      subtitulo: [
+        if (nombre.isNotEmpty) nombre,
+        if (_nombreDelCliente(_clientesActivos ?? const []) case final c?) c,
+        'servicio nuevo',
+      ].join(' · '),
+      inicial: _cobro?.captura ?? CapturaDeCobro(desde: empieza),
+      guardia: widget.guardia,
+      hoy: DiaDeNegocio.hoy(),
+      empiezaElServicio: empieza,
+    );
+
+    if (listo == null || !mounted) return;
+
+    setState(() {
+      _cobro = listo;
+      _faltantes = {..._faltantes}..remove('billing');
+    });
+  }
+
+  Widget _tarjetaDelCobro() {
+    final colors = context.colors;
+    final clienteId = _clienteId;
+    final inicio = _inicio;
+
+    return RisegTarjeta(
+      titulo: 'Cómo se cobra',
+      nota: 'Con esto el sistema sabe qué documento se entrega, cuándo y cuándo te pagan.',
+      hijo: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (clienteId == null || inicio == null)
+            Text(
+              'Elige primero el cliente y la fecha de inicio: la razón social, el portal y '
+              'los correos son de ese cliente.',
+              style: AppTypography.body.copyWith(color: colors.textMuted),
+            )
+          else
+            CajaDelCobro(
+              key: const Key('alta-cobro'),
+              cobro: _cobro,
+              alConfigurar: _guardando ? null : () => _configurarElCobro(clienteId, inicio),
+            ),
+          if (_faltantes['billing'] case final falta?) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(falta, style: AppTypography.caption.copyWith(color: colors.error)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // =========================================================================
   // Guardar
   // =========================================================================
 
@@ -274,11 +375,17 @@ class _AltaServicioWebScreenState extends State<AltaServicioWebScreen>
       // EL DOMICILIO ES OBLIGATORIO AQUÍ —un servicio es donde se presta—, así que un
       // domicilio en blanco no es «sin domicilio»: son seis campos que faltan.
       ..._domicilio.faltantesSiendoObligatorio,
+      if (_cobro == null) 'billing': 'Falta decir cómo se cobra.',
     };
 
     if (faltantes.isNotEmpty) {
       setState(() => _faltantes = faltantes);
       _focos.llevarLaVistaAlPrimerError(faltantes);
+
+      // ESTA TARJETA NO TIENE UN CAMPO QUE ENFOCAR: si es lo único que falta, se dice.
+      if (faltantes.keys.singleOrNull == 'billing') {
+        RisegFeedback.showError(context, 'Falta decir cómo se cobra el servicio.');
+      }
 
       return;
     }
@@ -304,6 +411,7 @@ class _AltaServicioWebScreenState extends State<AltaServicioWebScreen>
       // una fecha que no lo necesita y podría dejarla en el día anterior.
       inicio: DiaDeNegocio.deFechaLocal(inicio!),
       domicilio: domicilio,
+      cobro: _cobro!.captura.aEnviar(),
       observaciones: _observaciones.text.trim().isEmpty
           ? null
           : _observaciones.text.trim(),
@@ -369,6 +477,17 @@ class _AltaServicioWebScreenState extends State<AltaServicioWebScreen>
   Widget _cuerpo() {
     final clientes = _clientesActivos;
     final tipos = _tiposActivos;
+
+    if (!widget.puedeCapturarCobro) {
+      return RisegEmptyState(
+        icon: Icons.lock_outline,
+        title: 'Hace falta un permiso más',
+        message:
+            'Un servicio nuevo se guarda diciendo cómo se cobra, y no tienes el permiso '
+            '«Configurar el cobro de un servicio». Pídeselo a quien administra los usuarios.',
+        primaryAction: RisegButton(label: 'Volver', onPressed: widget.alCancelar),
+      );
+    }
 
     // TODAVÍA NO LLEGARON. Nulo y vacío se distinguen a propósito: con vacío ya se sabe
     // que no hay ninguno, y con nulo todavía no se sabe nada.
@@ -464,7 +583,7 @@ class _AltaServicioWebScreenState extends State<AltaServicioWebScreen>
                             label: c.cliente.nombreComercial,
                           ),
                       ],
-                      onChanged: (v) => setState(() => _clienteId = v),
+                      onChanged: _elegirCliente,
                     ),
                   ),
                   RisegCelda.media(
@@ -486,7 +605,7 @@ class _AltaServicioWebScreenState extends State<AltaServicioWebScreen>
                       value: _inicio,
                       enabled: !_guardando,
                       errorText: _faltantes['startedOn'],
-                      onChanged: (v) => setState(() => _inicio = v),
+                      onChanged: _elegirInicio,
                     ),
                   ),
                   RisegCelda.ancha(
@@ -516,6 +635,8 @@ class _AltaServicioWebScreenState extends State<AltaServicioWebScreen>
                 focos: _focos,
               ),
             ),
+            const SizedBox(height: AppSpacing.md),
+            _tarjetaDelCobro(),
           ],
         ),
         resumen: RisegPanelDeResumen(
@@ -530,6 +651,7 @@ class _AltaServicioWebScreenState extends State<AltaServicioWebScreen>
                   ? null
                   : fechaDeNegocioCorta(DiaDeNegocio.deFechaLocal(_inicio!)),
             ),
+            RisegCifra('Cómo se cobra', _cobro?.resumen),
           ],
           acciones: [
             RisegButton(
