@@ -59,7 +59,7 @@ import '../../organizacion/web/presentation/primera_empresa_screen.dart';
 import '../../organizacion/web/presentation/puestos_web_screen.dart';
 import '../../organizacion/web/presentation/sucursales_web_screen.dart';
 
-import '../presentation/auth/widgets/auth_identity_panel.dart';
+import '../../../core/branding/fondo_azul_seventra.dart';
 import 'datos/usuarios_repositorio_http.dart';
 import 'login_web_screen.dart';
 import 'marca_seventra.dart';

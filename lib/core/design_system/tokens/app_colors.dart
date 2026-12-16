@@ -56,6 +56,9 @@ abstract final class AppColors {
   /// Verde de la marca (la palomita). Acento de marca y estado favorable.
   static const verdeMarca = Color(0xFF1E7F45);
 
+  /// El mismo verde, encendido, para un acento fino sobre [tinta]: el de marca ahí no se ve.
+  static const verdeMarcaSobreTinta = Color(0xFF3CCB7F);
+
   // Semánticos — claro
   static const infoBgLight = Color(0xFFE8F1FB);
   static const infoTextLight = Color(0xFF1E5C96);

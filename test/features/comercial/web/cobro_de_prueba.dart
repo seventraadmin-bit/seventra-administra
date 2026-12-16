@@ -125,6 +125,7 @@ Map<String, dynamic> vigenciaEnJson({
   'paymentMethod': 'no_aplica',
   'requiresComplement': false,
   'fiscalEntity': null,
+  'invoice': null,
   'clientPortal': null,
   'bankAccount': null,
   'notes': null,
@@ -135,6 +136,22 @@ Map<String, dynamic> vigenciaEnJson({
   'discounts': const <Object>[],
   ...cambios,
 };
+
+/// La misma, con factura PPD a una razón social con todo lo que pide el portal.
+Map<String, dynamic> facturaEnJson({String? codigoPostal = '50000'}) => vigenciaEnJson(
+  cambios: {
+    'documentType': DocumentoDeCobro.factura.codigo,
+    'paymentMethod': MetodoDePago.ppd.codigo,
+    'requiresComplement': true,
+    'fiscalEntity': {'id': 'r1', 'name': 'Empresa de ejemplo', 'archived': false},
+    'invoice': {
+      'cfdiUse': {'code': 'G03', 'name': 'Gastos en general'},
+      'taxId': 'EEJ010101AB1',
+      'fiscalRegime': {'code': '601', 'name': 'General de Ley Personas Morales'},
+      'postalCode': codigoPostal,
+    },
+  },
+);
 
 Map<String, dynamic> configuracionEnJson([List<Map<String, dynamic>> vigencias = const []]) => {
   'serviceStartedOn': '2026-01-01',
@@ -164,8 +181,30 @@ http.Response? respuestaDeCobro(Uri url) {
   final ruta = url.path;
 
   if (ruta.endsWith('/billing/preview')) return enJson(periodosEnJson());
+  if (ruta.endsWith('/billing/cfdi-uses')) {
+    return enJson(const [
+      {'code': 'G03', 'name': 'Gastos en general'},
+      {'code': 'S01', 'name': 'Sin efectos fiscales'},
+    ]);
+  }
+  if (ruta.endsWith('/fiscal-entities')) {
+    return enJson(const [
+      {
+        'id': 'r1',
+        'legalName': 'Empresa de ejemplo',
+        'taxId': 'EEJ010101AB1',
+        'fiscalRegimeCode': '601',
+        'notes': null,
+        'status': 'active',
+      },
+    ]);
+  }
+  // LA RAZÓN SOCIAL DE PRUEBA NO TIENE DOMICILIO: le falta el código postal.
+  if (ruta.contains('/fiscal-entities/')) {
+    return enJson(const {'code': 'no_encontrado'}, 404);
+  }
   if (ruta.endsWith('/billing/bank-accounts') ||
-      ruta.endsWith('/fiscal-entities') ||
+      ruta.endsWith('/fiscal-regimes') ||
       ruta.endsWith('/contacts') ||
       ruta.endsWith('/portals')) {
     return enJson(const <Object>[]);

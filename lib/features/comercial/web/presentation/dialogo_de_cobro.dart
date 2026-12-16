@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,12 +7,14 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/dinero/dinero_en_pantalla.dart';
+import '../../../../core/direcciones/direccion.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/leido.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
+import '../../../../core/fiscal/regimen_fiscal.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../datos/clientes_repositorio_http.dart';
@@ -21,6 +25,8 @@ import '../modelos/entidad_fiscal.dart';
 import '../modelos/portal_de_cliente.dart';
 import 'caja_de_aviso.dart';
 import 'captura_del_cobro.dart';
+import 'datos_para_facturar.dart';
+import 'ejemplo_del_cobro.dart';
 import 'paso_de_cobro_en_frase.dart';
 import 'tabla_de_periodos.dart';
 
@@ -74,6 +80,7 @@ class ClavesDeCobro {
   Key get factura => const Key('cobro-factura');
   Key get recibo => const Key('cobro-recibo');
   Key get razonSocial => const Key('cobro-razon-social');
+  Key get usoDeCfdi => const Key('cobro-uso-de-cfdi');
   Key get metodo => const Key('cobro-metodo');
   Key get agrupacion => const Key('cobro-agrupacion');
   Key get diaDeInicio => const Key('cobro-dia-de-inicio');
@@ -152,6 +159,19 @@ class _DialogoDeCobroState extends State<_DialogoDeCobro>
   Leido<ContactoDeCliente>? _contactos;
   Leido<PortalDeCliente>? _portales;
   Leido<CuentaParaCobrar>? _cuentas;
+  Leido<ClaveDelSat>? _usos;
+  List<RegimenFiscal> _regimenes = const [];
+
+  /// El domicilio fiscal de cada razón social que se ha elegido: de ahí sale el código
+  /// postal. Sin entrada, se está leyendo.
+  final _domicilios = <String, Result<Direccion?>>{};
+
+  /// El primer periodo con las fechas que salen de lo capturado, y los pasos **como estaban
+  /// al pedirlo**: si después se mueve uno, cada fecha sigue siendo la suya.
+  (PeriodoDeCobro, List<EtapaEnCaptura>)? _ejemplo;
+  Timer? _esperaDelEjemplo;
+  String? _ejemploPedido;
+  bool _calculando = false;
 
   /// Los doce periodos ya calculados: con ellos se está en el paso 2.
   PeriodosDeCobro? _vista;
@@ -186,10 +206,14 @@ class _DialogoDeCobroState extends State<_DialogoDeCobro>
     super.initState();
     _huellaInicial = _c.huella;
     _cargar();
+    _pedirEjemplo();
+    _leerDomicilio();
   }
 
   @override
   void dispose() {
+    _esperaDelEjemplo?.cancel();
+
     for (final c in [
       _diaDeInicio,
       _tolerancia,
@@ -206,7 +230,7 @@ class _DialogoDeCobroState extends State<_DialogoDeCobro>
   }
 
   Future<void> _cargar() async {
-    final (razones, contactos, portales, cuentas) = await (
+    final (razones, contactos, portales, cuentas, usos, regimenes) = await (
       widget.clientes.listarEntidadesFiscales(
         empresaId: widget.empresaId,
         clienteId: widget.clienteId,
@@ -220,6 +244,8 @@ class _DialogoDeCobroState extends State<_DialogoDeCobro>
         clienteId: widget.clienteId,
       ),
       widget.cobro.cuentas(widget.empresaId),
+      widget.cobro.usosDeCfdi(widget.empresaId),
+      widget.clientes.listarRegimenes(empresaId: widget.empresaId),
     ).wait;
 
     if (!mounted) return;
@@ -229,14 +255,85 @@ class _DialogoDeCobroState extends State<_DialogoDeCobro>
       _contactos = leido(contactos);
       _portales = leido(portales, permiso: 'Portales');
       _cuentas = leido(cuentas);
+      _usos = leido(usos);
+      // SIN EL CATÁLOGO se ve la clave sola, que es lo que pide el portal.
+      _regimenes = regimenes.when(ok: (r) => r, failure: (_) => const []);
     });
   }
 
-  void _poner(VoidCallback cambio) => setState(() {
-    cambio();
-    _delServidor.clear();
-    _rechazo = null;
-  });
+  Future<void> _leerDomicilio() async {
+    final id = _c.razonSocialId;
+
+    if (id == null || _domicilios[id] is Ok<Direccion?>) return;
+
+    final leido = await widget.clientes.verDomicilioFiscal(
+      empresaId: widget.empresaId,
+      clienteId: widget.clienteId,
+      entidadId: id,
+    );
+
+    if (mounted) setState(() => _domicilios[id] = leido);
+  }
+
+  void _poner(VoidCallback cambio) {
+    setState(() {
+      cambio();
+      _delServidor.clear();
+      _rechazo = null;
+    });
+    _pedirEjemplo();
+  }
+
+  /// Pide las fechas del ejemplo cuando algo que las mueve cambió. **Espera a que se deje de
+  /// escribir** y no dice nada si no se puede: lo que falta o no cuadra se dice al avanzar.
+  void _pedirEjemplo() {
+    final dia = _c.diaDeInicio;
+
+    if (dia == null || dia < 1 || dia > 31) {
+      _esperaDelEjemplo?.cancel();
+      _ejemploPedido = null;
+      setState(() {
+        _ejemplo = null;
+        _calculando = false;
+      });
+      return;
+    }
+
+    final desde = _c.desde ?? widget.empiezaElServicio ?? widget.hoy;
+    final etapas = _c.etapasDeEjemplo();
+    final pedido = jsonEncode([desde.enTexto, dia, etapas]);
+
+    if (pedido == _ejemploPedido) return;
+
+    final pasos = [..._c.etapas];
+
+    _ejemploPedido = pedido;
+    _esperaDelEjemplo?.cancel();
+    setState(() => _calculando = true);
+
+    _esperaDelEjemplo = Timer(const Duration(milliseconds: 350), () async {
+      final vista = await widget.cobro.vistaPrevia(
+        empresaId: widget.empresaId,
+        desde: desde,
+        diaDeInicio: dia,
+        etapas: etapas,
+      );
+
+      // SI YA SE CAMBIÓ OTRA COSA, esta respuesta es de lo de antes.
+      if (!mounted || _ejemploPedido != pedido) return;
+
+      setState(() {
+        _calculando = false;
+        _ejemplo = vista.when(
+          ok: (v) => switch (v.periodos.firstOrNull) {
+            final primero? => (primero, pasos),
+            null => null,
+          },
+          failure: (_) => null,
+        );
+      });
+    });
+  }
 
   Map<String, String> get _faltas => {
     if (_mostrarFaltas) ...{
@@ -267,9 +364,12 @@ class _DialogoDeCobroState extends State<_DialogoDeCobro>
 
     setState(() => _trabajando = true);
 
+    final cobro = _c.aEnviar();
     final vista = await widget.cobro.vistaPrevia(
       empresaId: widget.empresaId,
-      cobro: _c.aEnviar(),
+      desde: cobro.desde,
+      diaDeInicio: cobro.diaDeInicio,
+      etapas: cobro.etapas,
     );
 
     if (!mounted) return;
@@ -682,7 +782,7 @@ class _DialogoDeCobroState extends State<_DialogoDeCobro>
             RisegOpcion(
               key: clavesDeCobro.factura,
               titulo: 'Factura (CFDI)',
-              subtitulo: 'Lleva razón social y método de pago.',
+              subtitulo: 'Lleva los datos que pide el portal de factura.',
               marcada: _c.documento == DocumentoDeCobro.factura,
               alPulsar: () => _poner(() => _c.elegirDocumento(DocumentoDeCobro.factura)),
             ),
@@ -696,8 +796,7 @@ class _DialogoDeCobroState extends State<_DialogoDeCobro>
           ),
           _error(faltas['documentType']),
           const SizedBox(height: AppSpacing.xs),
-          RisegFieldGrid(
-            children: [
+          _enDosColumnas(
               RisegSelect<String?>(
                 key: clavesDeCobro.razonSocial,
                 label: recibo
@@ -723,63 +822,172 @@ class _DialogoDeCobroState extends State<_DialogoDeCobro>
                   _c.razonSocialId,
                   widget.partiendoDe?.razonSocial?.nombre,
                 ),
-                onChanged: (v) => _poner(() => _c.razonSocialId = v),
+                onChanged: (v) {
+                  _poner(() => _c.razonSocialId = v);
+                  _leerDomicilio();
+                },
               ),
+              recibo ? _agrupacion(faltas) : _usoDeCfdi(faltas),
+          ),
+          if (!recibo) ...[
+            const SizedBox(height: AppSpacing.md),
+            _enDosColumnas(
               RisegSelect<MetodoDePago>(
                 key: clavesDeCobro.metodo,
                 label: 'Método de pago',
                 value: _c.metodo,
                 hint: 'Elige',
-                // UN RECIBO NO USA MÉTODO DEL SAT: queda en «No aplica» y no se pregunta.
-                enabled: !recibo,
                 errorText: faltas['paymentMethod'] ?? faltas['requiresComplement'],
                 items: [
-                  for (final m in MetodoDePago.values)
+                  // «NO APLICA» ES DE LOS RECIBOS, que no preguntan el método.
+                  for (final m in const [MetodoDePago.pue, MetodoDePago.ppd])
                     RisegSelectItem(value: m, label: m.nombre),
                 ],
                 onChanged: (v) => _poner(() => _c.metodo = v),
               ),
-              RisegSelect<AgrupacionDeCobro>(
-                key: clavesDeCobro.agrupacion,
-                label: 'Se junta con otros servicios',
-                value: _c.agrupacion,
-                hint: 'Elige',
-                errorText: faltas['grouping'],
-                items: [
-                  for (final a in AgrupacionDeCobro.values)
-                    RisegSelectItem(value: a, label: a.nombre),
-                ],
-                onChanged: (v) => _poner(() => _c.agrupacion = v),
-              ),
-            ],
-          ),
-          if (_c.metodo == MetodoDePago.ppd)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.xs),
-              child: Text(
-                'Con PPD, cada pago necesita su complemento: queda marcado solo.',
-                style: AppTypography.caption.copyWith(color: colors.textMuted),
-              ),
+              _agrupacion(faltas),
             ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Con PPD, en el portal la forma de pago va «99 · Por definir» y cada pago '
+              'necesita su complemento. Con PUE, el pago es en una sola exhibición.',
+              style: AppTypography.caption.copyWith(color: colors.textMuted),
+            ),
+            ..._deEstaRazonSocial(),
+          ],
         ],
       ),
     );
   }
 
+  Widget _agrupacion(Map<String, String> faltas) => RisegSelect<AgrupacionDeCobro>(
+    key: clavesDeCobro.agrupacion,
+    label: 'Se junta con otros servicios',
+    value: _c.agrupacion,
+    hint: 'Elige',
+    errorText: faltas['grouping'],
+    items: [
+      for (final a in AgrupacionDeCobro.values) RisegSelectItem(value: a, label: a.nombre),
+    ],
+    onChanged: (v) => _poner(() => _c.agrupacion = v),
+  );
+
+  Widget _usoDeCfdi(Map<String, String> faltas) {
+    final usos = _usos;
+
+    return RisegSelect<String?>(
+      key: clavesDeCobro.usoDeCfdi,
+      label: 'Uso de CFDI',
+      value: _c.usoDeCfdi,
+      hint: usos == null ? 'Leyendo…' : 'Elige',
+      errorText: faltas['cfdiUse'],
+      helperText: usos == null || usos.sePudo ? null : usos.noSePudo,
+      items: _conElElegido(
+        [
+          for (final u in usos?.filas ?? const <ClaveDelSat>[])
+            RisegSelectItem(value: u.codigo, label: u.etiqueta),
+        ],
+        _c.usoDeCfdi,
+        widget.partiendoDe?.factura?.uso?.etiqueta,
+      ),
+      onChanged: (v) => _poner(() => _c.usoDeCfdi = v),
+    );
+  }
+
+  /// Lo que el portal pide y ya se sabe de la razón social elegida. **Lo que falta se dice y
+  /// no impide guardar**: se captura en el cliente, no aquí.
+  List<Widget> _deEstaRazonSocial() {
+    final razon = _razones?.filas.where((r) => r.id == _c.razonSocialId).firstOrNull;
+
+    if (razon == null) return const [];
+
+    final domicilio = _domicilios[razon.id];
+    final codigoPostal = domicilio?.when(ok: (d) => d?.codigoPostal, failure: (_) => null);
+    final regimen = _regimenes.where((r) => r.codigo == razon.regimenFiscal).firstOrNull;
+    final faltan = [
+      if (razon.rfc == null) 'el RFC',
+      if (domicilio is Ok<Direccion?> && codigoPostal == null) 'el código postal',
+      if (razon.regimenFiscal == null) 'el régimen fiscal',
+    ];
+    final enLista = faltan.length < 2
+        ? faltan.join()
+        : '${faltan.take(faltan.length - 1).join(', ')} y ${faltan.last}';
+
+    return [
+      const SizedBox(height: AppSpacing.md),
+      RecuadroFiscal(
+        key: const Key('cobro-de-esta-razon-social'),
+        hijo: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'DE ESTA RAZÓN SOCIAL',
+              style: AppTypography.label.copyWith(color: context.colors.textMuted),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            RisegFieldGrid(
+              children: [
+                DatoFiscal('RFC', razon.rfc),
+                DatoFiscal(
+                  'Código postal',
+                  codigoPostal,
+                  enVezDelValor: switch (domicilio) {
+                    null => 'Leyendo…',
+                    Ok<Direccion?>() => null,
+                    _ => noSePuedeMostrar,
+                  },
+                ),
+                DatoFiscal('Régimen fiscal', razon.regimenFiscal, nota: regimen?.nombre),
+              ],
+            ),
+          ],
+        ),
+      ),
+      if (faltan.isNotEmpty) ...[
+        const SizedBox(height: AppSpacing.sm),
+        CajaDeAviso(
+          mensaje:
+              '${faltan.length == 1 ? 'Falta' : 'Faltan'} $enLista de esta razón social. '
+              'Puedes guardar y seguir; sin ${faltan.length == 1 ? 'él' : 'ellos'} no se '
+              'puede facturar. Se captura en el cliente, en «Razones sociales».',
+        ),
+      ],
+    ];
+  }
+
   Widget _dias(Map<String, String> faltas) {
     final colors = context.colors;
     final dia = _c.diaDeInicio;
+    final ejemplo = switch (_ejemplo) {
+      (final periodo, final pasos) => EjemploDelCobro(
+        periodo: periodo,
+        etapas: pasos,
+        documento: _c.documento,
+      ),
+      null => null,
+    };
+    final cadaDocumento = _c.documento == DocumentoDeCobro.recibo ? 'recibo' : 'factura';
 
     return RisegTarjeta(
       titulo: '¿Qué días?',
       nota:
-          'Arma las fechas como frases. Si un día cae en festivo o fin de semana, el sistema '
-          'te avisa y no lo mueve.',
-      hijo: Column(
+          'Elige a la izquierda. A la derecha ves la fecha que sale, con el primer mes que '
+          'vas a cobrar.',
+      hijo: AnimatedOpacity(
+        // MIENTRAS SE VUELVE A CALCULAR, lo de antes se ve apagado: ya no es seguro.
+        duration: const Duration(milliseconds: 120),
+        opacity: _calculando && ejemplo != null ? 0.75 : 1,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           RenglonDeDias(
-            nombre: const Text('Periodo', style: AppTypography.bodyStrong),
+            nombre: NombreDelRenglon('Qué días cobras', 'El periodo de cada $cadaDocumento'),
+            ejemplo: RecuadroDeEjemplo(
+              cuando: ejemplo?.cuando,
+              fecha: ejemplo == null
+                  ? null
+                  : rangoDeFechas(ejemplo.periodo.inicio, ejemplo.periodo.fin),
+            ),
             error: faltas['periodStartDay'],
             frase: [
               const Text('Empieza el día', style: AppTypography.body),
@@ -805,12 +1013,16 @@ class _DialogoDeCobroState extends State<_DialogoDeCobro>
               paso: paso,
               lugar: i,
               todos: _c.etapas,
+              documento: _c.documento,
+              ejemplo: ejemplo,
               error: faltas[CapturaDeCobro.claveDelPaso(i)],
               alCambiar: () => _poner(() {}),
               alMover: (cuanto) => _poner(() => _c.moverPaso(paso, cuanto)),
               alQuitar: () => _poner(() => _c.quitarPaso(paso)),
             ),
           _error(faltas['stages']),
+          if (ejemplo != null && _c.etapas.every((e) => e.tieneFecha()))
+            LineaDelCobro(ejemplo: ejemplo),
           const SizedBox(height: AppSpacing.xs),
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -828,6 +1040,7 @@ class _DialogoDeCobroState extends State<_DialogoDeCobro>
             ],
           ),
         ],
+        ),
       ),
     );
   }

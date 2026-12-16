@@ -6,6 +6,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:riseg_one/core/design_system/design_system_web.dart';
@@ -128,6 +129,40 @@ void main() {
       expect(find.text('Domingo'), findsOneWidget);
     });
 
+    testWidgets('🔑 una factura junta lo que pide el portal, y se copia de una vez', (
+      tester,
+    ) async {
+      String? copiado;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (llamada) async {
+          if (llamada.method == 'Clipboard.setData') {
+            copiado = (llamada.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      await montar(tester, vigencias: [facturaEnJson(codigoPostal: null)]);
+
+      for (final dato in ['Empresa de ejemplo', 'EEJ010101AB1', '601', 'G03', 'PPD', '99']) {
+        expect(find.text(dato), findsOneWidget, reason: dato);
+      }
+      // LO QUE FALTA SE DICE, y no se copia.
+      expect(find.text('Falta'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('copiar-todo')));
+      await tester.pumpAndSettle();
+      expect(copiado, contains('Uso de CFDI: G03 · Gastos en general'));
+      expect(copiado, contains('Forma de pago: 99 · Por definir'));
+      expect(copiado, isNot(contains('Código postal')));
+    });
+
+    testWidgets('un recibo no enseña datos para facturar', (tester) async {
+      await montar(tester, vigencias: [vigenciaEnJson()]);
+
+      expect(find.text('Datos para facturar'), findsNothing);
+    });
+
     testWidgets('poner el primero y moverlo son permisos distintos', (tester) async {
       await montar(tester, vigencias: [vigenciaEnJson()], puedeCorregir: false);
 
@@ -184,6 +219,48 @@ void main() {
       expect(find.byType(Dialog), findsNothing);
       expect(find.text('Vigente'), findsOneWidget);
       expect(guardia.hayCambiosSinGuardar, isFalse);
+    });
+
+    testWidgets('🔑 cada renglón enseña su fecha, con el primer mes que se cobra', (
+      tester,
+    ) async {
+      await montar(tester);
+      await pulsar(tester, 'Configurar');
+      expect(find.textContaining('Completa este renglón'), findsNWidgets(3));
+
+      await llenarElCobro(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+
+      expect(find.text('EN DICIEMBRE SERÍA'), findsNWidgets(3));
+      expect(find.text('Del 1 al 31/dic/2026'), findsOneWidget);
+      expect(find.text('Viernes 1/ene/2027'), findsOneWidget);
+      // FESTIVO O DOMINGO, se avisa y se dice que no se mueve.
+      expect(
+        find.text('Es festivo (Año Nuevo): te avisamos, no se mueve'),
+        findsOneWidget,
+      );
+      expect(find.text('Cae en domingo: te avisamos, no se mueve'), findsOneWidget);
+      expect(find.byKey(const Key('cobro-linea-del-mes')), findsOneWidget);
+    });
+
+    testWidgets('una factura avisa lo que le falta a la razón social, sin impedir', (
+      tester,
+    ) async {
+      await montar(tester, vigencias: [facturaEnJson()]);
+      await pulsar(tester, 'Corregir');
+
+      expect(find.text('G03 · Gastos en general'), findsWidgets);
+      expect(
+        find.textContaining('Falta el código postal de esta razón social.'),
+        findsOneWidget,
+      );
+      await escribirEnClave(tester, clavesDeCobro.motivo, 'El uso estaba mal');
+      await pulsarClave(tester, clavesDeCobro.siguiente);
+      await pulsarClave(tester, clavesDeCobro.guardar);
+
+      final cuerpo = jsonDecode(escritas.single.body) as Map<String, dynamic>;
+      expect(cuerpo['billing'], containsPair('cfdiUse', 'G03'));
     });
 
     testWidgets('🔑 un rechazo no cierra nada y se pinta en su paso', (tester) async {

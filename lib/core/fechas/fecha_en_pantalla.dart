@@ -55,6 +55,33 @@ String fechaCorta(DateTime instante) {
 String fechaDeNegocioCorta(DiaDeNegocio dia) =>
     '${dia.dia}/${_meses[dia.mes - 1]}/${dia.anio}';
 
+const _mesesCompletos = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
+  'septiembre', 'octubre', 'noviembre', 'diciembre',
+];
+
+const _diasDeLaSemana = [
+  'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo',
+];
+
+/// `31/ene`, cuando el año ya se dijo al lado.
+String diaYMesCortos(DiaDeNegocio dia) => '${dia.dia}/${_meses[dia.mes - 1]}';
+
+/// `Lunes 1/feb/2027`.
+String fechaConDiaDeLaSemana(DiaDeNegocio dia) =>
+    '${_diasDeLaSemana[dia.comoFechaLocal.weekday - 1]} ${fechaDeNegocioCorta(dia)}';
+
+/// `enero`.
+String mesCompleto(DiaDeNegocio dia) => _mesesCompletos[dia.mes - 1];
+
+/// `Del 1 al 31/ene/2027`, o `Del 21/dic/2026 al 20/ene/2027` si cambia de mes.
+String rangoDeFechas(DiaDeNegocio inicio, DiaDeNegocio fin) {
+  final mismoMes = inicio.anio == fin.anio && inicio.mes == fin.mes;
+
+  return 'Del ${mismoMes ? inicio.dia : fechaDeNegocioCorta(inicio)} '
+      'al ${fechaDeNegocioCorta(fin)}';
+}
+
 /// `18/oct/2026 13:45`. Para la bitácora, donde la hora **es parte del dato**.
 String fechaYHora(DateTime instante) {
   final local = instante.toLocal();

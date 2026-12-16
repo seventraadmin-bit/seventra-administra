@@ -509,36 +509,6 @@ class ServiciosRepositorioHttp {
   // Vínculos
   // =========================================================================
 
-  /// Asigna la entidad fiscal **a la que se le factura** este servicio.
-  ///
-  /// ⚠️ **El motivo es CONDICIONAL y lo decide el servidor leyendo lo que había**: la
-  /// **primera** asignación no lo pide y cambiarla sí (R9). Por eso es `String?` y no
-  /// obligatorio — y por eso la pantalla pregunta por el motivo sólo cuando ya hay una.
-  Future<Result<Servicio>> asignarEntidadFiscal({
-    required String empresaId,
-    required String servicioId,
-    required String entidadFiscalId,
-    String? motivo,
-  }) async => _uno(
-    await _api.put(
-      CompanyRuta.de(empresaId, '/services/$servicioId/fiscal-entity'),
-      json: {'id': entidadFiscalId, if (motivo != null) 'reason': motivo},
-    ),
-  );
-
-  /// Quita la entidad fiscal asignada (R10). **El motivo viaja en la cadena de consulta**,
-  /// porque un cuerpo en un `DELETE` lo descartan algunos intermediarios.
-  Future<Result<Servicio>> quitarEntidadFiscal({
-    required String empresaId,
-    required String servicioId,
-    required String motivo,
-  }) async => _uno(
-    await _api.delete(
-      CompanyRuta.de(empresaId, '/services/$servicioId/fiscal-entity'),
-      query: {'reason': motivo},
-    ),
-  );
-
   /// Asigna el contacto **del cliente** que responde por este servicio. **No pide
   /// motivo**: no decide a quién se le factura.
   Future<Result<Servicio>> asignarContactoResponsable({

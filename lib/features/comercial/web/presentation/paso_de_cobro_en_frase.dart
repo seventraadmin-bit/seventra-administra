@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/design_system/design_system_web.dart';
+import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../modelos/cobro.dart';
 import 'captura_del_cobro.dart';
+import 'ejemplo_del_cobro.dart';
 
 const diasDeLaSemana = [
   'lunes',
@@ -26,6 +28,7 @@ class SelectorEnFrase<T extends Object> extends StatelessWidget {
     required this.valor,
     required this.opciones,
     required this.alElegir,
+    this.detalle,
     super.key,
   });
 
@@ -34,6 +37,9 @@ class SelectorEnFrase<T extends Object> extends StatelessWidget {
   final T? valor;
   final List<(T, String)> opciones;
   final ValueChanged<T> alElegir;
+
+  /// Una segunda línea en la lista abierta —«En enero: 31/ene/2027»—. Ya elegida no se ve.
+  final String? Function(T valor)? detalle;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -53,11 +59,36 @@ class SelectorEnFrase<T extends Object> extends StatelessWidget {
             vertical: AppSpacing.xs,
           ),
         ),
+        itemHeight: detalle == null ? kMinInteractiveDimension : null,
+        selectedItemBuilder: detalle == null
+            ? null
+            : (_) => [
+                for (final (_, nombre) in opciones)
+                  Text(nombre, overflow: TextOverflow.ellipsis),
+              ],
         items: [
           for (final (v, nombre) in opciones)
             DropdownMenuItem(
               value: v,
-              child: Text(nombre, overflow: TextOverflow.ellipsis),
+              child: switch (detalle?.call(v)) {
+                null => Text(nombre, overflow: TextOverflow.ellipsis),
+                final segunda => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(nombre, style: AppTypography.bodyStrong),
+                      Text(
+                        segunda,
+                        style: AppTypography.caption.copyWith(
+                          color: context.colors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              },
             ),
         ],
         onChanged: (v) => v == null ? null : alElegir(v),
@@ -106,20 +137,40 @@ class NumeroEnFrase extends StatelessWidget {
   );
 }
 
+/// El nombre de un renglón y, debajo, qué quiere decir.
+class NombreDelRenglon extends StatelessWidget {
+  const NombreDelRenglon(this.nombre, this.quiereDecir, {super.key});
+
+  final String nombre;
+  final String quiereDecir;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(nombre, style: AppTypography.bodyStrong),
+      Text(
+        quiereDecir,
+        style: AppTypography.caption.copyWith(color: context.colors.textMuted),
+      ),
+    ],
+  );
+}
+
 /// Un renglón de «¿Qué días?»: el nombre a la izquierda, la frase en medio, y a la derecha
-/// «Fija» o las flechas y la ✕.
+/// la fecha que sale.
 class RenglonDeDias extends StatelessWidget {
   const RenglonDeDias({
     required this.nombre,
     required this.frase,
-    this.alFinal,
+    required this.ejemplo,
     this.error,
     super.key,
   });
 
   final Widget nombre;
   final List<Widget> frase;
-  final Widget? alFinal;
+  final Widget ejemplo;
   final String? error;
 
   @override
@@ -142,26 +193,24 @@ class RenglonDeDias extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           LayoutBuilder(
-            builder: (context, caja) => caja.maxWidth < 620
+            builder: (context, caja) => caja.maxWidth < 760
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(child: nombre),
-                          if (alFinal case final f?) f,
-                        ],
-                      ),
+                      nombre,
                       const SizedBox(height: AppSpacing.xs),
                       cuerpo,
+                      const SizedBox(height: AppSpacing.xs),
+                      ejemplo,
                     ],
                   )
                 : Row(
                     children: [
-                      SizedBox(width: 170, child: nombre),
+                      SizedBox(width: 180, child: nombre),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(child: cuerpo),
-                      if (alFinal case final f?) f,
+                      const SizedBox(width: AppSpacing.sm),
+                      SizedBox(width: 236, child: ejemplo),
                     ],
                   ),
           ),
@@ -182,6 +231,8 @@ class PasoDeCobroEnFrase extends StatefulWidget {
     required this.lugar,
     required this.todos,
     required this.alCambiar,
+    required this.documento,
+    required this.ejemplo,
     this.alMover,
     this.alQuitar,
     this.error,
@@ -192,6 +243,13 @@ class PasoDeCobroEnFrase extends StatefulWidget {
   final int lugar;
   final List<EtapaEnCaptura> todos;
   final VoidCallback alCambiar;
+
+  /// «La factura» o «el recibo», según lo elegido arriba.
+  final DocumentoDeCobro? documento;
+
+  /// Las fechas del primer periodo, o nulo mientras no se puedan calcular.
+  final EjemploDelCobro? ejemplo;
+
   final void Function(int cuanto)? alMover;
   final VoidCallback? alQuitar;
   final String? error;
@@ -230,9 +288,17 @@ class _PasoDeCobroEnFraseState extends State<PasoDeCobroEnFrase> {
 
     return RenglonDeDias(
       error: widget.error,
-      nombre: _p.esFija
-          ? Text(_p.etiqueta, style: AppTypography.bodyStrong)
-          : TextField(
+      ejemplo: RecuadroDeEjemplo.delPaso(widget.ejemplo, _p),
+      nombre: switch (_p.sistema) {
+        pasoDeEmision => NombreDelRenglon(
+          _p.etiqueta,
+          'El día que sacas ${loQueSeEmite(widget.documento)}',
+        ),
+        pasoDePago => NombreDelRenglon(_p.etiqueta, 'El día que el cliente te debe pagar'),
+        _ => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
               key: _clave('nombre'),
               controller: _nombre,
               style: AppTypography.bodyStrong.copyWith(color: colors.textPrimary),
@@ -243,6 +309,26 @@ class _PasoDeCobroEnFraseState extends State<PasoDeCobroEnFrase> {
               ),
               onChanged: (t) => _poner(() => _p.nombre = t),
             ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (icono, ayuda, accion) in [
+                  (Icons.arrow_upward, 'Subir este paso', () => widget.alMover?.call(-1)),
+                  (Icons.arrow_downward, 'Bajar este paso', () => widget.alMover?.call(1)),
+                  (Icons.close, 'Quitar este paso', () => widget.alQuitar?.call()),
+                ])
+                  IconButton(
+                    tooltip: ayuda,
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 18,
+                    onPressed: accion,
+                    icon: Icon(icono),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      },
       frase: [
         SelectorEnFrase<FormaDeFecha>(
           key: _clave('forma'),
@@ -292,30 +378,14 @@ class _PasoDeCobroEnFraseState extends State<PasoDeCobroEnFrase> {
               opciones: const [(false, 'días naturales'), (true, 'días hábiles')],
               alElegir: (v) => _poner(() => _p.habiles = v),
             ),
-            ..._despuesDe(),
+            ..._desdeCuando('contados desde'),
           ],
-          FormaDeFecha.siguienteDia => [_diaDeLaSemana(), ..._despuesDe()],
+          FormaDeFecha.siguienteDia => [
+            _diaDeLaSemana(),
+            ..._desdeCuando('después de'),
+          ],
         },
       ],
-      alFinal: _p.esFija
-          ? Text('Fija', style: AppTypography.caption.copyWith(color: colors.textMuted))
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final (icono, ayuda, accion) in [
-                  (Icons.arrow_upward, 'Subir este paso', () => widget.alMover?.call(-1)),
-                  (Icons.arrow_downward, 'Bajar este paso', () => widget.alMover?.call(1)),
-                  (Icons.close, 'Quitar este paso', () => widget.alQuitar?.call()),
-                ])
-                  IconButton(
-                    tooltip: ayuda,
-                    visualDensity: VisualDensity.compact,
-                    iconSize: 18,
-                    onPressed: accion,
-                    icon: Icon(icono),
-                  ),
-              ],
-            ),
     );
   }
 
@@ -337,18 +407,35 @@ class _PasoDeCobroEnFraseState extends State<PasoDeCobroEnFrase> {
     alElegir: (v) => _poner(() => _p.diaDeLaSemana = v),
   );
 
-  List<Widget> _despuesDe() => [
-    const Text('después de', style: AppTypography.body),
+  String _comoPunto(EtapaEnCaptura paso) => switch (paso.sistema) {
+    pasoDeEmision => 'el día que sacas ${loQueSeEmite(widget.documento)}',
+    pasoDePago => 'el día que te deben pagar',
+    _ => 'el día de «${paso.etiqueta}»',
+  };
+
+  /// «En enero: 31/ene/2027», para elegir viendo qué día es cada opción.
+  String? _cuandoEs(Object punto) {
+    final ejemplo = widget.ejemplo;
+    final fecha = punto is EtapaEnCaptura
+        ? ejemplo?.de(punto)?.fecha
+        : ejemplo?.periodo.fin;
+
+    return fecha == null ? null : '${ejemplo!.cuando}: ${fechaDeNegocioCorta(fecha)}';
+  }
+
+  List<Widget> _desdeCuando(String enlace) => [
+    Text(enlace, style: AppTypography.body),
     SelectorEnFrase<Object>(
       key: _clave('desde'),
-      etiqueta: 'Después de qué',
-      ancho: 200,
+      etiqueta: 'Desde cuándo se cuenta',
+      ancho: 270,
       valor: _p.desdeElCierre ? _elCierre : _p.desde,
+      detalle: _cuandoEs,
       opciones: [
+        (_elCierre, 'el último día que cobras'),
         // 🚫 UN PASO NO CUENTA DESDE SÍ MISMO.
         for (final e in widget.todos)
-          if (!identical(e, _p)) (e, '«${e.etiqueta}»'),
-        (_elCierre, 'que cierra el periodo'),
+          if (!identical(e, _p)) (e, _comoPunto(e)),
       ],
       alElegir: (v) => _poner(() {
         _p

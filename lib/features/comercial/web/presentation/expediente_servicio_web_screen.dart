@@ -31,10 +31,10 @@ import '../datos/condiciones_repositorio_http.dart';
 import '../datos/contratos_repositorio_http.dart';
 import '../datos/servicios_repositorio_http.dart';
 import '../modelos/cliente.dart';
+import '../modelos/cobro.dart';
 import '../modelos/condicion_comercial.dart';
 import '../modelos/contacto.dart';
 import '../modelos/contrato.dart';
-import '../modelos/entidad_fiscal.dart';
 import '../modelos/servicio.dart';
 import 'avisos_de_la_ficha_del_servicio.dart';
 import 'caja_de_aviso.dart';
@@ -305,7 +305,11 @@ class _ExpedienteServicioWebScreenState
   // LOS TRES LLEVAN SU MOTIVO ([D-103]): «no se pudo leer» y «no hay ninguno» son dos
   // respuestas, y los Vínculos las dicen distinto.
   Leido<ContactoDeCliente> _contactos = const Leido.datos([]);
-  Leido<EntidadFiscal> _entidades = const Leido.datos([]);
+
+  /// Cómo se cobra, por la razón social que se enseña en «Asignaciones» —se elige en un solo
+  /// lugar (CP-03)—. Nulo si no se pudo leer.
+  ConfiguracionDeCobro? _cobro;
+
   Leido<Sucursal> _sucursales = const Leido.datos([]);
 
   /// El nombre de lo vinculado: **nulo** si no hay nada asignado, el nombre si se pudo
@@ -477,9 +481,9 @@ class _ExpedienteServicioWebScreenState
         empresaId: widget.empresaId,
         clienteId: ficha.clienteId,
       ),
-      widget.clientes.listarEntidadesFiscales(
+      widget.cobro.ver(
         empresaId: widget.empresaId,
-        clienteId: ficha.clienteId,
+        servicioId: widget.servicioId,
       ),
       widget.sucursales.listar(widget.empresaId),
       // LA IDENTIDAD DEL CLIENTE, para la cabecera: su nombre comercial y su logotipo.
@@ -547,7 +551,10 @@ class _ExpedienteServicioWebScreenState
         failure: (_) => const [],
       );
       _contactos = leido(resto[3] as Result<List<ContactoDeCliente>>);
-      _entidades = leido(resto[4] as Result<List<EntidadFiscal>>);
+      _cobro = resto[4].when<ConfiguracionDeCobro?>(
+        ok: (v) => v as ConfiguracionDeCobro,
+        failure: (_) => null,
+      );
       _sucursales = leido(
         resto[5] as Result<List<Sucursal>>,
         permiso: 'Organización',
@@ -1017,6 +1024,7 @@ class _ExpedienteServicioWebScreenState
         hoy: widget.hoy(),
         puedeCapturar: widget.puedeCapturarCobro,
         puedeCorregir: widget.puedeCorregirCobro,
+        alLeer: (c) => setState(() => _cobro = c),
       ),
     ],
   );
@@ -1437,20 +1445,22 @@ class _ExpedienteServicioWebScreenState
     hijo: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Vinculo(
+        // 🔑 SE ELIGE EN UN SOLO LUGAR (CP-03, 15-dic-2026): en «Cómo se cobra», junto con lo
+        // demás que pide el portal de factura. Aquí se lee y se lleva hasta allá.
+        RisegDatoEnLinea(
           etiqueta: 'Razón social',
-          valor: _nombreVinculado(
-            _entidades,
-            s.entidadFiscalId,
-            (e) => e.id,
-            (e) => e.razonSocial,
+          valor: _cobro == null
+              ? noSePuedeMostrar
+              : _cobro!.actual?.razonSocial?.nombre,
+          vacioDice: 'Sin elegir',
+          alFinal: TextButton(
+            key: const Key('servicio-ver-como-se-cobra'),
+            // EDITANDO NO SE SALTA DE PESTAÑA: lo escrito aquí quedaría fuera de la vista.
+            onPressed: widget.editando
+                ? null
+                : () => setState(() => _pestana = _pestanaPrecios),
+            child: const Text('Ver en «Cómo se cobra»'),
           ),
-          puedeCambiar: widget.capacidades.puedeModificar && !_guardando,
-          hayDeDonde: _entidades.hayDeDonde,
-          vacioDice:
-              _entidades.noSePudo ?? 'Este cliente todavía no tiene razones sociales.',
-          onCambiar: _cambiarEntidadFiscal,
-          onQuitar: s.entidadFiscalId == null ? null : _quitarEntidadFiscal,
         ),
         _Vinculo(
           etiqueta: 'Contacto responsable',
@@ -2167,79 +2177,8 @@ class _ExpedienteServicioWebScreenState
   }
 
   // =========================================================================
-  // Los tres vínculos
+  // Los dos vínculos que se cambian aquí
   // =========================================================================
-
-  Future<void> _cambiarEntidadFiscal() async {
-    final s = _servicio;
-    if (s == null) return;
-
-    final elegida = await _elegirDeUnaLista(
-      titulo: 'Razón social',
-      opciones: [
-        for (final e in _entidades.filas)
-          (valor: e.id, etiqueta: '${e.razonSocial} · ${e.rfc ?? 'sin RFC'}'),
-      ],
-      actual: s.entidadFiscalId,
-    );
-
-    if (elegida == null || !mounted) return;
-
-    // ⚠️ **EL MOTIVO ES CONDICIONAL Y LO DECIDE LA MISMA REGLA QUE EL SERVIDOR (R9):**
-    // la PRIMERA asignación no lo pide y cambiarla sí. Preguntarlo siempre pediría algo
-    // que el servidor no exige; no preguntarlo nunca fallaría al cambiar.
-    String? motivo;
-
-    if (s.entidadFiscalId != null) {
-      motivo = await mostrarDialogoMotivo(
-        context,
-        titulo: 'Cambiar la razón social',
-        etiquetaMotivo: 'Motivo del cambio',
-        confirmarLabel: 'Cambiar',
-        cancelarLabel: 'Cancelar',
-        errorMotivoRequerido:
-            'Falta el motivo. Cambia a quién se le factura este servicio.',
-      );
-
-      if (motivo == null || !mounted) return;
-    }
-
-    await _aplicar(
-      widget.repositorio.asignarEntidadFiscal(
-        empresaId: widget.empresaId,
-        servicioId: s.id,
-        entidadFiscalId: elegida,
-        motivo: motivo,
-      ),
-      exito: 'Se asignó la razón social.',
-    );
-  }
-
-  Future<void> _quitarEntidadFiscal() async {
-    final s = _servicio;
-    if (s == null) return;
-
-    final motivo = await mostrarDialogoMotivo(
-      context,
-      titulo: 'Quitar la razón social',
-      etiquetaMotivo: 'Motivo',
-      confirmarLabel: 'Quitar',
-      cancelarLabel: 'Cancelar',
-      errorMotivoRequerido:
-          'Falta el motivo. Quita a quién se le factura este servicio.',
-    );
-
-    if (motivo == null || !mounted) return;
-
-    await _aplicar(
-      widget.repositorio.quitarEntidadFiscal(
-        empresaId: widget.empresaId,
-        servicioId: s.id,
-        motivo: motivo,
-      ),
-      exito: 'Se quitó la razón social.',
-    );
-  }
 
   Future<void> _cambiarContacto() async {
     final s = _servicio;

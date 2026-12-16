@@ -789,6 +789,7 @@ class AuditoriaLegible {
     'period_start_day': 'Día en que empieza el periodo',
     'grouping': 'Se junta con otros servicios',
     'payment_method': 'Método de pago',
+    'cfdi_use_code': 'Uso de CFDI',
     'stage_count': 'Fechas del cobro (cuántas)',
     'email_count': 'Correos para el envío (cuántos)',
     'discount_count': 'Descuentos (cuántos)',
@@ -941,8 +942,8 @@ class AuditoriaLegible {
       'manual': 'Se decide cada mes',
     },
     'payment_method': {
-      'pue': 'PUE · en una sola exhibición',
-      'ppd': 'PPD · en parcialidades',
+      'pue': 'PUE · En una sola exhibición',
+      'ppd': 'PPD · En parcialidades o diferido',
       'no_aplica': 'No aplica',
     },
   };

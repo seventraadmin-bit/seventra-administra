@@ -633,7 +633,6 @@ class NuevoServicioDelAlta {
     required this.domicilio,
     this.sucursalId,
     this.contactoId,
-    this.entidadFiscalId,
     this.observaciones,
     this.cobro,
   });
@@ -646,7 +645,6 @@ class NuevoServicioDelAlta {
     domicilio: domicilio,
     sucursalId: sucursalId,
     contactoId: contactoId,
-    entidadFiscalId: entidadFiscalId,
     observaciones: observaciones,
     cobro: cobro,
   );
@@ -663,7 +661,6 @@ class NuevoServicioDelAlta {
 
   final String? sucursalId;
   final String? contactoId;
-  final String? entidadFiscalId;
   final String? observaciones;
 
   Map<String, Object?> aJson() => {
@@ -672,7 +669,6 @@ class NuevoServicioDelAlta {
     'startedOn': inicio.enTexto,
     'administrativeBranchId': sucursalId,
     'responsibleContactId': contactoId,
-    'fiscalEntityId': entidadFiscalId,
     'notes': observaciones,
     'address': domicilio,
     if (cobro case final c?) 'billing': c.aJson(),

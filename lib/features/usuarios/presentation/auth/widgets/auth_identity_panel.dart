@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:riseg_one/core/branding/fondo_azul_seventra.dart';
 import 'package:riseg_one/core/branding/marca_producto.dart';
 // BARREL WEB Y NO EL COMPLETO: este panel lo reutiliza TAMBIEN el login de la
 // web, y el barrel completo exporta `riseg_entity_identity`, que lee del disco
@@ -100,54 +101,6 @@ class AuthIdentityPanel extends StatelessWidget {
     );
   }
 
-}
-
-/// El degradado azul de Seventra con la palomita asomando por la esquina.
-///
-/// Los cuatro tonos son **los mismos que las páginas que se abren desde el correo**: quien
-/// acepta una invitación y quien inicia sesión tienen que sentir que es el mismo lugar.
-class FondoAzulSeventra extends StatelessWidget {
-  const FondoAzulSeventra({required this.child, this.anchoDeLaPalomita = 620, super.key});
-
-  final Widget child;
-  final double anchoDeLaPalomita;
-
-  static const _degradado = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF2F6BC0), Color(0xFF1F4F93), Color(0xFF122F5C), AppColors.tinta],
-    stops: [0, 0.38, 0.74, 1],
-  );
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(gradient: _degradado),
-    child: Stack(
-      clipBehavior: Clip.hardEdge,
-      children: [
-        Positioned(
-          right: -anchoDeLaPalomita * 0.2,
-          bottom: -anchoDeLaPalomita * 0.24,
-          child: IgnorePointer(
-            child: ShaderMask(
-              blendMode: BlendMode.srcIn,
-              shaderCallback: (r) => const LinearGradient(
-                begin: Alignment.bottomLeft,
-                end: Alignment.topRight,
-                colors: [Color(0x05FFFFFF), Color(0x4D8FC0FF)],
-              ).createShader(r),
-              child: Image.asset(
-                'assets/images/seventra-palomita.png',
-                width: anchoDeLaPalomita,
-                excludeFromSemantics: true,
-              ),
-            ),
-          ),
-        ),
-        child,
-      ],
-    ),
-  );
 }
 
 /// La palomita de la marca, enorme y tenue, como textura del panel.

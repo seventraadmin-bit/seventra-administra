@@ -31,14 +31,57 @@ void main() {
     });
   });
 
-  test('una factura pide razón social y método; un recibo no', () {
+  test('una factura pide razón social, uso de CFDI y método; un recibo no', () {
     final c = capturaCompleta()..elegirDocumento(DocumentoDeCobro.factura);
 
-    expect(c.loQueFalta().keys, {'fiscalEntityId', 'paymentMethod'});
+    expect(c.loQueFalta().keys, {'fiscalEntityId', 'cfdiUse', 'paymentMethod'});
 
-    c.elegirDocumento(DocumentoDeCobro.recibo);
+    // AL PASAR A RECIBO EL USO SE QUITA: el servidor rechaza un recibo que lo lleve.
+    c
+      ..usoDeCfdi = 'G03'
+      ..elegirDocumento(DocumentoDeCobro.recibo);
     expect(c.loQueFalta(), isEmpty);
     expect(c.aEnviar().aJson()['paymentMethod'], MetodoDePago.noAplica.codigo);
+    expect(c.aEnviar().aJson()['cfdiUse'], isNull);
+  });
+
+  test('el uso de CFDI guardado vuelve al corregir y viaja con su clave', () {
+    final c = CapturaDeCobro.deVigencia(
+      VigenciaDeCobro.deJson(facturaEnJson()),
+      desde: enero,
+    );
+
+    expect(c.loQueFalta(), isEmpty);
+    expect(c.copia(desde: enero).aEnviar().aJson()['cfdiUse'], 'G03');
+  });
+
+  test('🔑 el ejemplo se puede pedir con renglones sin llenar', () {
+    final c = capturaCompleta();
+    final [emision, pago] = c.etapas;
+    emision.forma = null;
+
+    // AL QUE LE FALTA ALGO NO SE LE ENSEÑA FECHA, ni al que cuenta desde él.
+    expect((emision.tieneFecha(), pago.tieneFecha()), (false, true));
+    pago
+      ..forma = FormaDeFecha.diasDespues
+      ..dias = 7
+      ..habiles = true
+      ..desde = emision;
+    expect(pago.tieneFecha(), isFalse);
+
+    // Y LOS DOS VIAJAN COMPLETOS: sin eso el servidor no calcula ninguno.
+    for (final etapa in c.etapasDeEjemplo()) {
+      expect(etapa['ruleKind'], ReglaDeFecha.diasNaturales.codigo);
+      expect(etapa['offsetDays'], 0);
+    }
+
+    // DOS PASOS QUE SE SEÑALAN UNO AL OTRO no se quedan dando vueltas.
+    emision
+      ..forma = FormaDeFecha.diasDespues
+      ..dias = 1
+      ..habiles = false
+      ..desde = pago;
+    expect(emision.tieneFecha(), isFalse);
   });
 
   test('el complemento de pago existe con PPD y sólo con PPD', () {

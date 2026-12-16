@@ -9,12 +9,12 @@ import '../../../../core/fechas/dia_de_negocio.dart';
 import '../datos/cobro_repositorio_http.dart';
 import '../modelos/cobro.dart';
 
-/// Cómo se arma la fecha de un paso **en la frase**. «Días después» son dos reglas del
+/// Cómo se arma la fecha de un paso **en la frase**. «Unos días después» son dos reglas del
 /// servidor —hábiles y naturales— porque en la frase es una palabra de al lado.
 enum FormaDeFecha {
   diaFijo('Un día fijo del mes'),
   nesimoDia('Un día de la semana del mes'),
-  diasDespues('Días después'),
+  diasDespues('Unos días después'),
   siguienteDia('El siguiente día de la semana');
 
   const FormaDeFecha(this.nombre);
@@ -53,9 +53,21 @@ class EtapaEnCaptura {
     _ => nombre.trim().isEmpty ? 'Paso sin nombre' : nombre.trim(),
   };
 
-  String? loQueFalta() {
-    if (!esFija && nombre.trim().isEmpty) return 'Ponle nombre a este paso.';
+  String? loQueFalta() => !esFija && nombre.trim().isEmpty
+      ? 'Ponle nombre a este paso.'
+      : _faltaEnLaFecha();
 
+  /// Si su fecha ya se puede calcular: él está completo **y también el paso desde el que
+  /// cuenta**. [vistos] corta dos pasos que se señalen uno al otro.
+  bool tieneFecha([Set<EtapaEnCaptura>? vistos]) {
+    final camino = {...?vistos};
+
+    if (!camino.add(this) || _faltaEnLaFecha() != null) return false;
+
+    return !forma!.cuentaDesdeOtro || (desde?.tieneFecha(camino) ?? true);
+  }
+
+  String? _faltaEnLaFecha() {
     final rango = switch (forma) {
       null => 'Falta decir cuándo: «$etiqueta» no tiene fecha.',
       FormaDeFecha.diaFijo when diaDelMes == null => 'Falta el día del mes.',
@@ -120,6 +132,7 @@ class CapturaDeCobro {
       ..agrupacion = v.agrupacion
       ..metodo = v.metodo
       ..razonSocialId = v.razonSocial?.id
+      ..usoDeCfdi = v.factura?.uso?.codigo
       ..portalId = v.portal?.id
       ..cuentaId = v.cuenta?.id
       ..observaciones = v.observaciones
@@ -169,6 +182,7 @@ class CapturaDeCobro {
 
   DocumentoDeCobro? documento;
   String? razonSocialId;
+  String? usoDeCfdi;
   MetodoDePago? metodo;
   AgrupacionDeCobro? agrupacion;
 
@@ -196,8 +210,9 @@ class CapturaDeCobro {
     if (documento == elegido) return;
 
     documento = elegido;
-    // UN RECIBO NO USA MÉTODO DEL SAT; y al volver a factura se pregunta otra vez.
+    // UN RECIBO NO USA CLAVES DEL SAT; y al volver a factura se preguntan otra vez.
     metodo = elegido == DocumentoDeCobro.recibo ? MetodoDePago.noAplica : null;
+    usoDeCfdi = null;
   }
 
   /// «Por día» y «Por hora» pueden pactarse juntos; «Nada» y «Un monto fijo» van solos.
@@ -269,6 +284,8 @@ class CapturaDeCobro {
     if (documento == null) 'documentType': 'Elige si se emite factura o recibo.',
     if (documento == DocumentoDeCobro.factura && razonSocialId == null)
       'fiscalEntityId': 'Elige la razón social.',
+    if (documento == DocumentoDeCobro.factura && usoDeCfdi == null)
+      'cfdiUse': 'Elige el uso de CFDI.',
     if (documento != null && metodo == null) 'paymentMethod': 'Elige el método de pago.',
     if (agrupacion == null) 'grouping': 'Elige con qué se junta.',
     if (diaDeInicio == null)
@@ -307,6 +324,33 @@ class CapturaDeCobro {
   // Mandar
   // =========================================================================
 
+  /// Los pasos para pedir **el ejemplo del formulario** aunque todavía falten unos. El que no
+  /// tiene fecha viaja como «el mismo día» y quien lo pinta no lo enseña —lo dice
+  /// [EtapaEnCaptura.tieneFecha]—: así se ve un renglón antes de llenar el otro.
+  List<Map<String, Object?>> etapasDeEjemplo() {
+    final emision = etapas.indexWhere((e) => e.sistema == pasoDeEmision);
+
+    return [
+      for (final (i, e) in etapas.indexed)
+        {
+          if (e.tieneFecha())
+            ...e.aJson(etapas)
+          else ...{
+            'systemKind': e.sistema,
+            'ruleKind': ReglaDeFecha.diasNaturales.codigo,
+            'monthRelative': null,
+            'dayOfMonth': null,
+            'weekOrdinal': null,
+            'weekday': null,
+            'offsetDays': 0,
+            'reference': e.sistema == pasoDePago ? emision : null,
+            'referencesPeriodClose': e.sistema != pasoDePago,
+          },
+          'name': e.esFija ? null : 'Paso ${i + 1}',
+        },
+    ];
+  }
+
   CobroEnviado aEnviar() {
     final fijo = descuentos!.contains(TipoDeDescuento.montoFijo);
     final texto = observaciones?.trim() ?? '';
@@ -318,6 +362,7 @@ class CapturaDeCobro {
       agrupacion: agrupacion!,
       metodo: metodo!,
       razonSocialId: razonSocialId,
+      usoDeCfdi: usoDeCfdi,
       portalId: portalId,
       cuentaId: cuentaId,
       observaciones: texto.isEmpty ? null : texto,
@@ -344,6 +389,7 @@ class CapturaDeCobro {
     final otra = CapturaDeCobro(desde: desde)
       ..documento = documento
       ..razonSocialId = razonSocialId
+      ..usoDeCfdi = usoDeCfdi
       ..metodo = metodo
       ..agrupacion = agrupacion
       ..diaDeInicio = diaDeInicio
@@ -384,6 +430,7 @@ class CapturaDeCobro {
   String get huella => [
     documento,
     razonSocialId,
+    usoDeCfdi,
     metodo,
     agrupacion,
     diaDeInicio,

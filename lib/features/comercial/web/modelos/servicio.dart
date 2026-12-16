@@ -36,7 +36,6 @@ class Servicio {
     required this.supervisorEmpleadoId,
     required this.sucursalAdministrativaId,
     required this.contactoResponsableId,
-    required this.entidadFiscalId,
     required this.creadoEn,
     required this.actualizadoEn,
   });
@@ -55,7 +54,6 @@ class Servicio {
     supervisorEmpleadoId: json['supervisorEmployeeId'] as String?,
     sucursalAdministrativaId: json['administrativeBranchId'] as String?,
     contactoResponsableId: json['responsibleContactId'] as String?,
-    entidadFiscalId: json['fiscalEntityId'] as String?,
     creadoEn: DateTime.parse(json['createdAt'] as String),
     actualizadoEn: DateTime.parse(json['updatedAt'] as String),
   );
@@ -115,9 +113,6 @@ class Servicio {
 
   /// El contacto **del cliente** que responde por este servicio.
   final String? contactoResponsableId;
-
-  /// A quién se le factura. Nulo mientras no se asigne.
-  final String? entidadFiscalId;
 
   /// Cuándo se **capturó la fila**. No se confunde con [inicio], que es cuándo empezó a
   /// operar: la primera puede ser de hoy y la segunda de hace tres años.

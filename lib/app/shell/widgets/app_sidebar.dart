@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 
+import '../../../core/branding/fondo_azul_seventra.dart';
 import '../../../core/branding/marca_producto.dart';
 import '../../../core/design_system/tokens/app_color_scheme.dart';
+import '../../../core/design_system/tokens/app_colors.dart';
 import '../../../core/design_system/tokens/app_spacing.dart';
 import '../shell_breakpoints.dart';
 import '../shell_destinations.dart';
@@ -68,7 +70,11 @@ class _AppSidebarState extends State<AppSidebar> {
         color: colors.shellSurface,
         border: Border(right: BorderSide(color: colors.shellOverlaySubtle)),
       ),
-      child: Column(
+      // EL MISMO AZUL QUE EL INICIO DE SESIÓN, que se apaga hacia la tinta de arriba: la
+      // barra plana chocaba con la entrada (ajuste aprobado el 15-dic-2026).
+      child: FondoAzulSeventra.lateral(
+        anchoDeLaPalomita: widget.collapsed ? 90 : 250,
+        child: Column(
         children: [
           // Branding: siempre fijo, nunca entra en el área con scroll —
           // Resolución explícita de Marlon (Etapa 3B, revisión de
@@ -117,6 +123,7 @@ class _AppSidebarState extends State<AppSidebar> {
           Divider(height: 1, color: colors.shellOverlaySubtle),
           _CollapseButton(collapsed: widget.collapsed, onPressed: widget.onToggleCollapse),
         ],
+        ),
       ),
     );
   }
@@ -263,6 +270,28 @@ class _SidebarItemState extends State<_SidebarItem> {
       child: rowOrIcon,
     );
 
+    // LA RAYITA VERDE a la izquierda del apartado abierto: con el fondo en degradado, el
+    // velo blanco solo no bastaba para encontrarlo.
+    final conAcento = !isActive
+        ? content
+        : Stack(
+            children: [
+              content,
+              const Positioned(
+                left: AppSpacing.sm,
+                top: AppSpacing.xxs,
+                bottom: AppSpacing.xxs,
+                width: 4,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.verdeMarcaSobreTinta,
+                    borderRadius: BorderRadius.horizontal(left: Radius.circular(8)),
+                  ),
+                ),
+              ),
+            ],
+          );
+
     // `hoverColor`/`splashColor`/`highlightColor` transparentes — el
     // fondo de hover ya lo pinta `content` explícitamente arriba (mismo
     // criterio que `RisegTableBase`), para no encimar el velo propio de
@@ -275,7 +304,7 @@ class _SidebarItemState extends State<_SidebarItem> {
       hoverColor: Colors.transparent,
       splashColor: Colors.transparent,
       highlightColor: Colors.transparent,
-      child: content,
+      child: conAcento,
     );
     if (collapsed) {
       // COLAPSADO SÓLO SE VE EL ÍCONO, así que el rótulo tiene que viajar en el
@@ -314,7 +343,10 @@ class _CollapseButton extends StatelessWidget {
       child: IconButton(
         key: const Key('sidebar_collapse_button'),
         tooltip: collapsed ? l10n.shellExpandSidebarTooltip : l10n.shellCollapseSidebarTooltip,
-        icon: Icon(collapsed ? Icons.chevron_right : Icons.chevron_left),
+        icon: Icon(
+          collapsed ? Icons.chevron_right : Icons.chevron_left,
+          color: Theme.of(context).extension<AppColorScheme>()!.shellForegroundMuted,
+        ),
         onPressed: onPressed,
       ),
     );

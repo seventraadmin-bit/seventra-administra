@@ -23,6 +23,7 @@ class CobroEnviado {
     required this.correos,
     required this.descuentos,
     this.razonSocialId,
+    this.usoDeCfdi,
     this.portalId,
     this.cuentaId,
     this.observaciones,
@@ -37,6 +38,7 @@ class CobroEnviado {
   final List<String> correos;
   final List<DescuentoDeCobro> descuentos;
   final String? razonSocialId;
+  final String? usoDeCfdi;
   final String? portalId;
   final String? cuentaId;
   final String? observaciones;
@@ -50,6 +52,7 @@ class CobroEnviado {
     // EL COMPLEMENTO NO SE PREGUNTA: existe con PPD y sólo con PPD.
     'requiresComplement': metodo == MetodoDePago.ppd,
     'fiscalEntityId': razonSocialId,
+    'cfdiUse': usoDeCfdi,
     'clientPortalId': portalId,
     'bankAccountId': cuentaId,
     'notes': observaciones,
@@ -165,16 +168,21 @@ class CobroRepositorioHttp {
 
   /// Los doce periodos que producen unas reglas. **No guarda nada** y no necesita que el
   /// servicio exista: por eso sirve también en el contrato nuevo.
+  ///
+  /// Sólo necesita las fechas: el ejemplo del formulario se calcula aunque todavía falte
+  /// elegir la cuenta o el descuento.
   Future<Result<PeriodosDeCobro>> vistaPrevia({
     required String empresaId,
-    required CobroEnviado cobro,
+    required DiaDeNegocio desde,
+    required int diaDeInicio,
+    required List<Map<String, Object?>> etapas,
   }) async => _uno(
     await _api.post(
       CompanyRuta.de(empresaId, '/billing/preview'),
       json: {
-        'startsOn': cobro.desde.enTexto,
-        'periodStartDay': cobro.diaDeInicio,
-        'stages': cobro.etapas,
+        'startsOn': desde.enTexto,
+        'periodStartDay': diaDeInicio,
+        'stages': etapas,
       },
     ),
     'los doce periodos',
@@ -182,32 +190,38 @@ class CobroRepositorioHttp {
   );
 
   /// Las cuentas **activas** de la empresa, con sus últimos cuatro.
-  Future<Result<List<CuentaParaCobrar>>> cuentas(String empresaId) async {
-    final respuesta = await _api.get(
-      CompanyRuta.de(empresaId, '/billing/bank-accounts'),
-    );
+  Future<Result<List<CuentaParaCobrar>>> cuentas(String empresaId) async => _lista(
+    await _api.get(CompanyRuta.de(empresaId, '/billing/bank-accounts')),
+    'las cuentas bancarias',
+    CuentaParaCobrar.deJson,
+  );
 
-    return respuesta.when(
-      failure: Result.failure,
-      ok: (r) {
-        if (!r.esExitosa) return Result.failure(ApiErrorParser.interpretar(r));
+  /// Los usos de CFDI del SAT que se pueden elegir hoy.
+  Future<Result<List<ClaveDelSat>>> usosDeCfdi(String empresaId) async => _lista(
+    await _api.get(CompanyRuta.de(empresaId, '/billing/cfdi-uses')),
+    'los usos de CFDI',
+    ClaveDelSat.deJson,
+  );
 
-        return r.decodificar().when(
-          failure: Result.failure,
-          ok: (json) => json is List
-              ? leyendo('las cuentas bancarias', () => [
-                  for (final fila in json)
-                    CuentaParaCobrar.deJson(fila as Map<String, dynamic>),
-                ])
-              : const Result.failure(
-                  ApiJsonInvalidoFailure(
-                    'El servidor no devolvió las cuentas bancarias.',
-                  ),
-                ),
-        );
-      },
-    );
-  }
+  Result<List<T>> _lista<T>(
+    Result<ApiRespuesta> respuesta,
+    String que,
+    T Function(Map<String, dynamic>) leer,
+  ) => respuesta.when(
+    failure: Result.failure,
+    ok: (r) {
+      if (!r.esExitosa) return Result.failure(ApiErrorParser.interpretar(r));
+
+      return r.decodificar().when(
+        failure: Result.failure,
+        ok: (json) => json is List
+            ? leyendo(que, () => [
+                for (final fila in json) leer(fila as Map<String, dynamic>),
+              ])
+            : Result.failure(ApiJsonInvalidoFailure('El servidor no devolvió $que.')),
+      );
+    },
+  );
 
   Result<ConfiguracionDeCobro> _configuracion(Result<ApiRespuesta> respuesta) =>
       _uno(respuesta, 'cómo se cobra el servicio', ConfiguracionDeCobro.deJson);

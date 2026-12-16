@@ -106,7 +106,6 @@ void main() {
     String? termino,
     String tipoId = intramuros,
     String? supervisorId,
-    String? entidadFiscalId,
     String? contactoId,
     String? sucursalId,
     String? observaciones,
@@ -124,7 +123,6 @@ void main() {
     'supervisorEmployeeId': supervisorId,
     'administrativeBranchId': sucursalId,
     'responsibleContactId': contactoId,
-    'fiscalEntityId': entidadFiscalId,
     'createdAt': '2026-10-20T18:00:00Z',
     'updatedAt': '2026-11-01T18:00:00Z',
   };
@@ -2660,72 +2658,40 @@ void main() {
       expect(find.text('La empresa todavía no tiene sucursales.'), findsOneWidget);
     });
 
-    testWidgets('la PRIMERA entidad fiscal NO pide motivo', (tester) async {
-      // ⚠️ **R9 · EL MOTIVO ES CONDICIONAL**, y la pantalla aplica la misma regla que el
-      // servidor: la primera asignación no lo pide y cambiarla sí. Preguntarlo siempre
-      // pediría algo que el servidor no exige.
-      const entidad = '0193f0a0-0000-7000-8000-0000000000f1';
-
-      final pedidas = await montar(
+    testWidgets('🔑 la razón social sólo se consulta, y lleva a «Cómo se cobra»', (
+      tester,
+    ) async {
+      // CP-03 (15-dic-2026): se elige en un solo lugar. Aquí no hay «Asignar» ni «Cambiar».
+      await montar(
         tester,
-        responder: (p) {
-          if (p.url.path.endsWith('/fiscal-entities')) {
-            return http.Response(
-              jsonEncode([
-                {
-                  'id': entidad,
-                  'legalName': 'Sportium SA de CV',
-                  'taxId': 'SPO010101AAA',
-                  'taxRegime': null,
-                  'notes': null,
-                  'status': 'activa',
-                },
-              ]),
-              200,
-            );
-          }
-
-          if (p.metodo == 'PUT' && p.url.path.endsWith('/fiscal-entity')) {
-            return http.Response(
-              jsonEncode(ficha(entidadFiscalId: entidad)),
-              200,
-            );
-          }
-
-          return null;
-        },
+        responder: (p) => p.url.path.endsWith('/billing-configuration')
+            ? enJson(
+                configuracionEnJson([
+                  vigenciaEnJson(
+                    cambios: {
+                      'fiscalEntity': {
+                        'id': 'r1',
+                        'name': 'Sportium SA de CV',
+                        'archived': false,
+                      },
+                    },
+                  ),
+                ]),
+              )
+            : null,
       );
 
       await abrirPestana(tester, 'Datos generales');
 
-      // LA ETIQUETA YA NO VA EN VERSALES: el estilo B pinta el dato como lista de
-      // definición —etiqueta a la izquierda, valor a la derecha— y la etiqueta se escribe
-      // como se lee.
-      // ⚠️ **«RAZÓN SOCIAL», UN SOLO TÉRMINO EN TODA LA INTERFAZ** desde el 12 de
-      // noviembre de 2026: la pestaña, el título de la sección y esta fila decían tres
-      // cosas distintas para lo mismo. «Entidad fiscal» se queda en el contrato y en el
-      // código, que es donde significa algo.
-      await tester.tap(botonDelVinculo('Razón social', 'Asignar'));
+      expect(find.text('Sportium SA de CV'), findsOneWidget);
+      expect(botonDelVinculo('Razón social', 'Cambiar'), findsNothing);
+
+      final ir = find.byKey(const Key('servicio-ver-como-se-cobra'));
+      await tester.ensureVisible(ir);
+      await tester.tap(ir);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.textContaining('Sportium SA de CV'));
-      await tester.pumpAndSettle();
-
-      // MARCAR NO ES ASIGNAR: la fila marca y el botón decide.
-      expect(
-        pedidas.where((p) => p.url.path.endsWith('/fiscal-entity')),
-        isEmpty,
-      );
-
-      await tester.tap(find.text('Asignar').last);
-      await tester.pumpAndSettle();
-
-      final asignada = pedidas.singleWhere(
-        (p) => p.metodo == 'PUT' && p.url.path.endsWith('/fiscal-entity'),
-      );
-
-      // SIN `reason`: la primera asignación no lo lleva.
-      expect(jsonDecode(asignada.cuerpo), {'id': entidad});
+      expect(find.byKey(const Key('tarjeta_de_cobro')), findsOneWidget);
     });
   });
 

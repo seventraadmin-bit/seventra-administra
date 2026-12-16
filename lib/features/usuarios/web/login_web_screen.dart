@@ -5,6 +5,7 @@ import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import '../../../core/auth/gestor_de_sesion.dart';
 import '../../../core/design_system/design_system_web.dart';
 import '../../../core/error/mensajes_humanos.dart';
+import '../../../core/branding/fondo_azul_seventra.dart';
 import '../../../core/branding/marca_producto.dart';
 import '../presentation/auth/widgets/auth_identity_panel.dart';
 

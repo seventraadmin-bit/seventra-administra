@@ -123,7 +123,6 @@ void main() {
     'supervisorEmployeeId': supervisor,
     'administrativeBranchId': null,
     'responsibleContactId': null,
-    'fiscalEntityId': null,
     'createdAt': '2026-01-15T18:00:00Z',
     'updatedAt': '2026-10-20T18:00:00Z',
   };
@@ -485,47 +484,6 @@ void main() {
         ),
         throwsA(isA<AssertionError>()),
       );
-    });
-
-    test('quitar la entidad fiscal manda el motivo en la CONSULTA', () async {
-      final (repo, pedidas) = await repositorio(
-        responder: (_) => http.Response(jsonEncode(ficha()), 200),
-      );
-
-      await repo.quitarEntidadFiscal(
-        empresaId: empresa,
-        servicioId: servicioId,
-        motivo: 'Se factura al corporativo',
-      );
-
-      // EN LA CADENA DE CONSULTA Y NO EN EL CUERPO: un cuerpo en un `DELETE` lo
-      // descartan algunos intermediarios, así que el motivo se perdería en el camino.
-      expect(pedidas.single.metodo, 'DELETE');
-      expect(
-        pedidas.single.url.queryParameters['reason'],
-        'Se factura al corporativo',
-      );
-      expect(pedidas.single.cuerpo, isEmpty);
-    });
-
-    test('asignar la PRIMERA entidad fiscal no manda motivo', () async {
-      final (repo, pedidas) = await repositorio(
-        responder: (_) => http.Response(jsonEncode(ficha()), 200),
-      );
-
-      await repo.asignarEntidadFiscal(
-        empresaId: empresa,
-        servicioId: servicioId,
-        entidadFiscalId: '0193f0a0-0000-7000-8000-0000000000e1',
-      );
-
-      final cuerpo = jsonDecode(pedidas.single.cuerpo) as Map<String, dynamic>;
-
-      // R9 ES CONDICIONAL y lo decide el SERVIDOR leyendo lo que había: la primera
-      // asignación no lo pide, así que la pantalla no lo pregunta y el cuerpo no lo
-      // lleva.
-      expect(cuerpo['id'], '0193f0a0-0000-7000-8000-0000000000e1');
-      expect(cuerpo.containsKey('reason'), isFalse);
     });
   });
 

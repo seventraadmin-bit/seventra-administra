@@ -12,6 +12,7 @@ import '../datos/cobro_repositorio_http.dart';
 import '../modelos/cobro.dart';
 import 'caja_de_aviso.dart';
 import 'captura_del_cobro.dart';
+import 'datos_para_facturar.dart';
 import 'dialogo_de_cobro.dart';
 import 'historial_de_cobro.dart';
 import 'tabla_de_periodos.dart';
@@ -31,6 +32,7 @@ class TarjetaDeCobro extends StatefulWidget {
     required this.hoy,
     required this.puedeCapturar,
     required this.puedeCorregir,
+    this.alLeer,
     super.key,
   });
 
@@ -49,6 +51,10 @@ class TarjetaDeCobro extends StatefulWidget {
   /// Ponerlo por primera vez y cambiarlo son **dos permisos distintos** en el servidor.
   final bool puedeCapturar;
   final bool puedeCorregir;
+
+  /// Lo que se acaba de leer, para que la razón social que la ficha enseña en otra pestaña
+  /// no se quede con la de antes.
+  final ValueChanged<ConfiguracionDeCobro>? alLeer;
 
   @override
   State<TarjetaDeCobro> createState() => _TarjetaDeCobroState();
@@ -87,9 +93,14 @@ class _TarjetaDeCobroState extends State<TarjetaDeCobro> {
     if (!mounted || widget.servicioId != id) return;
 
     leido.when(
-      ok: (c) => setState(() => _todo = c),
+      ok: _recibir,
       failure: (f) => setState(() => _fallo = f),
     );
+  }
+
+  void _recibir(ConfiguracionDeCobro todo) {
+    setState(() => _todo = todo);
+    widget.alLeer?.call(todo);
   }
 
   Future<void> _abrir(ActoDeCobro acto) async {
@@ -155,7 +166,7 @@ class _TarjetaDeCobroState extends State<TarjetaDeCobro> {
       guardia: widget.guardia,
     );
 
-    if (cambio != null && mounted) setState(() => _todo = cambio);
+    if (cambio != null && mounted) _recibir(cambio);
   }
 
   @override
@@ -297,17 +308,23 @@ class _TarjetaDeCobroState extends State<TarjetaDeCobro> {
         ],
       ),
       const SizedBox(height: AppSpacing.md),
+      if (v.documento == DocumentoDeCobro.factura) ...[
+        DatosParaFacturar(vigencia: v),
+        const SizedBox(height: AppSpacing.md),
+      ],
       RisegFieldGrid(
         children: [
-          _Dato('Documento', v.documento.nombre, v.metodo.enLaFicha),
-          _Dato(
-            'Razón social',
-            switch (v.razonSocial) {
-              final r? => '${r.nombre}${r.archivada ? ' (archivada)' : ''}',
-              null => 'Sin indicar',
-            },
-            v.agrupacion.enLaFicha,
-          ),
+          _Dato('Documento', v.documento.nombre, v.agrupacion.enLaFicha),
+          // UNA FACTURA YA LA TRAE ARRIBA, con lo demás que pide el portal.
+          if (v.documento == DocumentoDeCobro.recibo)
+            _Dato(
+              'Razón social',
+              switch (v.razonSocial) {
+                final r? => '${r.nombre}${r.archivada ? ' (archivada)' : ''}',
+                null => 'Sin indicar',
+              },
+              null,
+            ),
           _Dato(
             'Se deposita en',
             v.cuenta?.alias ?? 'Sin indicar',

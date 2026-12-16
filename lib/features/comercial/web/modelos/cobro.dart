@@ -48,15 +48,14 @@ enum AgrupacionDeCobro {
 }
 
 enum MetodoDePago {
-  pue('pue', 'PUE · en una sola exhibición', 'Pago en una sola exhibición (PUE)'),
-  ppd('ppd', 'PPD · en parcialidades', 'Pago en parcialidades (PPD)'),
-  noAplica('no_aplica', 'No aplica', 'Sin método de pago');
+  pue('pue', 'PUE · En una sola exhibición'),
+  ppd('ppd', 'PPD · En parcialidades o diferido'),
+  noAplica('no_aplica', 'No aplica');
 
-  const MetodoDePago(this.codigo, this.nombre, this.enLaFicha);
+  const MetodoDePago(this.codigo, this.nombre);
 
   final String codigo;
   final String nombre;
-  final String enLaFicha;
 
   static MetodoDePago deCodigo(String codigo) =>
       values.firstWhere((v) => v.codigo == codigo);
@@ -219,6 +218,48 @@ class ReferenciaConNombre {
   final bool archivada;
 }
 
+/// Una clave del SAT con su nombre: un uso de CFDI o un régimen fiscal.
+class ClaveDelSat {
+  const ClaveDelSat({required this.codigo, required this.nombre});
+
+  factory ClaveDelSat.deJson(Map<String, dynamic> json) =>
+      ClaveDelSat(codigo: json['code'] as String, nombre: json['name'] as String);
+
+  static ClaveDelSat? siHay(Object? json) =>
+      json is Map<String, dynamic> ? ClaveDelSat.deJson(json) : null;
+
+  final String codigo;
+  final String nombre;
+
+  /// `G03 · Gastos en general`.
+  String get etiqueta => '$codigo · $nombre';
+}
+
+/// Lo que pide el portal de factura además de la razón social y el método. **Lo que falta
+/// viene nulo y se dice**: no impide cobrar, pero sin ello no se puede facturar.
+class DatosDeFactura {
+  const DatosDeFactura({
+    required this.uso,
+    required this.rfc,
+    required this.regimen,
+    required this.codigoPostal,
+  });
+
+  static DatosDeFactura? deJson(Object? json) => json is Map<String, dynamic>
+      ? DatosDeFactura(
+          uso: ClaveDelSat.siHay(json['cfdiUse']),
+          rfc: json['taxId'] as String?,
+          regimen: ClaveDelSat.siHay(json['fiscalRegime']),
+          codigoPostal: json['postalCode'] as String?,
+        )
+      : null;
+
+  final ClaveDelSat? uso;
+  final String? rfc;
+  final ClaveDelSat? regimen;
+  final String? codigoPostal;
+}
+
 /// Una cuenta de la empresa para elegir: **nunca el número completo**.
 class CuentaParaCobrar {
   const CuentaParaCobrar({
@@ -279,6 +320,7 @@ class VigenciaDeCobro {
     required this.metodo,
     required this.requiereComplemento,
     required this.razonSocial,
+    required this.factura,
     required this.portal,
     required this.cuenta,
     required this.observaciones,
@@ -303,6 +345,7 @@ class VigenciaDeCobro {
     metodo: MetodoDePago.deCodigo(json['paymentMethod'] as String),
     requiereComplemento: json['requiresComplement'] as bool,
     razonSocial: ReferenciaConNombre.deJson(json['fiscalEntity']),
+    factura: DatosDeFactura.deJson(json['invoice']),
     portal: ReferenciaConNombre.deJson(json['clientPortal']),
     cuenta: json['bankAccount'] == null
         ? null
@@ -337,6 +380,10 @@ class VigenciaDeCobro {
   final MetodoDePago metodo;
   final bool requiereComplemento;
   final ReferenciaConNombre? razonSocial;
+
+  /// Nulo en un recibo, que no pasa por el portal de factura.
+  final DatosDeFactura? factura;
+
   final ReferenciaConNombre? portal;
   final CuentaParaCobrar? cuenta;
   final String? observaciones;
