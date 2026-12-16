@@ -189,6 +189,21 @@ class AuditoriaLegible {
       // mismo para los dos. Sin esta frase saldría «Dio de baja el contrato CTR-000001».
       ('contract', 'terminated') => 'Terminó el contrato ${nombre ?? ''}'.trim(),
 
+      // CÓMO SE COBRA UN SERVICIO (Cobranza F1). `closed` es dejar de cobrar para siempre, y
+      // su verbo general dice «Cerró temporalmente», que aquí sería falso.
+      ('billing_configuration', 'created') =>
+        'Capturó cómo se cobra ${_elServicio(nombre)}',
+      ('billing_configuration', 'corrected') =>
+        'Corrigió cómo se cobra ${_elServicio(nombre)}',
+      ('billing_configuration', 'term_scheduled') =>
+        'Programó un cambio en cómo se cobra ${_elServicio(nombre)}',
+      ('billing_configuration', 'cancelled') =>
+        'Canceló el cambio programado en cómo se cobra ${_elServicio(nombre)}',
+      ('billing_configuration', 'closed') =>
+        'Puso fecha para dejar de cobrar ${_elServicio(nombre)}',
+      ('billing_configuration', 'notes_edited') =>
+        'Cambió las observaciones de cómo se cobra ${_elServicio(nombre)}',
+
       _ => null,
     };
   }
@@ -197,6 +212,9 @@ class AuditoriaLegible {
   /// no trae el nombre —los eventos de C4 lo traen, los de antes del 26-nov-2026 no—.
   static String _delPortal(String acto, String? nombre) =>
       nombre == null ? '$acto de un portal' : '$acto del portal $nombre';
+
+  static String _elServicio(String? nombre) =>
+      nombre == null ? 'un servicio' : 'el servicio $nombre';
 
   /// El verbo, **derivado del cambio cuando el cambio lo dice mejor**.
   ///
@@ -618,6 +636,7 @@ class AuditoriaLegible {
     // --- Empresa ----------------------------------------------------------
     'protectedPermissionsGranted': 'Permisos protegidos concedidos',
     'shiftModalitiesSeeded': 'Modalidades de turno iniciales',
+    'holidaysSeeded': 'Festivos oficiales iniciales',
 
     // --- Acceso y permisos ------------------------------------------------
     'role': 'Rol',
@@ -764,6 +783,21 @@ class AuditoriaLegible {
     // capturaron, porque eso es lo que la hace traza, y deja de contar. Es el mismo reparto
     // con el que la BAJA de un empleado reconcilia lo que cierra.
     'assignments_invalidated': 'Asignaciones anuladas',
+
+    // --- Cobranza F1: cómo se cobra un servicio y las cuentas bancarias ---
+    'document_type': 'Documento que se entrega',
+    'period_start_day': 'Día en que empieza el periodo',
+    'grouping': 'Se junta con otros servicios',
+    'payment_method': 'Método de pago',
+    'stage_count': 'Fechas del cobro (cuántas)',
+    'email_count': 'Correos para el envío (cuántos)',
+    'discount_count': 'Descuentos (cuántos)',
+    'has_notes': 'Con observaciones',
+    'bank_code': 'Banco',
+    'bank_other_name': 'Nombre del banco',
+
+    // Dice QUE cambió el número, nunca cuál: la bitácora no guarda cuentas.
+    'deposit_details_changed': 'Cambió la CLABE o el número de cuenta',
   };
 
   /// Los verbos. Vocabulario **cerrado y corto** —los de `AuditAction`—, así que
@@ -827,6 +861,10 @@ class AuditoriaLegible {
     'secret_cleared': 'Borró la contraseña',
     'secret_revealed': 'Mostró la contraseña',
     'secret_copied': 'Copió la contraseña',
+
+    // Cobranza F1. También son el respaldo: el cobro tiene sus frases propias.
+    'term_scheduled': 'Programó un cambio en',
+    'notes_edited': 'Cambió las observaciones de',
   };
 
   static const Map<String, String> _roles = {
@@ -892,6 +930,20 @@ class AuditoriaLegible {
       'sin_termino': 'Sigue cobrando sin fecha de término',
       'misma_fecha': 'Deja de cobrar el día que ya tenía',
       'otra_fecha': 'Otra fecha',
+    },
+
+    // Cobranza F1, con las palabras de su pantalla (`comercial/web/modelos/cobro.dart`).
+    'document_type': {'cfdi': 'Factura (CFDI)', 'recibo_de_pago': 'Recibo de pago'},
+    'grouping': {
+      'por_servicio': 'No, sólo este servicio',
+      'por_entidad_fiscal': 'Con los de la misma razón social',
+      'por_cliente': 'Con todos los de este cliente',
+      'manual': 'Se decide cada mes',
+    },
+    'payment_method': {
+      'pue': 'PUE · en una sola exhibición',
+      'ppd': 'PPD · en parcialidades',
+      'no_aplica': 'No aplica',
     },
   };
 
@@ -1129,6 +1181,16 @@ class _ObjetoDeAuditoria {
     'contract_amendment_document': _ObjetoDeAuditoria(
       'el documento del convenio',
       'un documento del convenio',
+    ),
+
+    // --- Cobranza ----------------------------------------------------------
+    'billing_configuration': _ObjetoDeAuditoria(
+      'la forma de cobro del servicio',
+      'una forma de cobro',
+    ),
+    'company_bank_account': _ObjetoDeAuditoria(
+      'la cuenta bancaria',
+      'una cuenta bancaria',
     ),
   };
 

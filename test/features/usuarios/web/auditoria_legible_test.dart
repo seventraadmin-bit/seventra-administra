@@ -655,7 +655,45 @@ void main() {
         'linked_documents',
       ],
       'contract_amendment': ['sequence', 'title', 'effective_on'],
+
+      // Cobranza F1.
+      'billing_configuration': [
+        'code',
+        'name',
+        'starts_on',
+        'ends_on',
+        'document_type',
+        'period_start_day',
+        'grouping',
+        'payment_method',
+        'stage_count',
+        'email_count',
+        'discount_count',
+        'has_notes',
+      ],
+      'company_bank_account': [
+        'name',
+        'bank_code',
+        'bank_other_name',
+        'currency',
+        'status',
+        'deposit_details_changed',
+      ],
     };
+
+    test('dejar de cobrar un servicio dice cuál, y no que se cerró temporalmente', () {
+      expect(
+        pelado.titulo(
+          evento(
+            entidad: 'billing_configuration',
+            accion: 'closed',
+            antes: '{"ends_on":null,"code":"SRV-000003","name":"Torre Norte"}',
+            despues: '{"ends_on":"2027-01-31","code":"SRV-000003","name":"Torre Norte"}',
+          ),
+        ),
+        contains('Puso fecha para dejar de cobrar el servicio SRV-000003 · Torre Norte'),
+      );
+    });
 
     // ⚠️ LA LISTA DE VERBOS QUE VIVÍA AQUÍ SE RETIRÓ EL 26-nov-2026, y no por limpieza:
     // tenía los once de hasta M3 y le faltaban quince, cuatro de ellos los de C4. La
@@ -975,6 +1013,9 @@ void main() {
       'secret_copied',
       'closed',
       'reopened',
+      // Cobranza F1.
+      'term_scheduled',
+      'notes_edited',
     ];
 
     /// **Todos** los tipos de `AuditEntityType`, en el mismo orden que el servidor.
@@ -1033,6 +1074,8 @@ void main() {
       'contract_amendment',
       'contract_document',
       'contract_amendment_document',
+      'billing_configuration',
+      'company_bank_account',
     ];
 
     /// **Todos** los códigos que el servidor escribe en `status`, de los ocho
