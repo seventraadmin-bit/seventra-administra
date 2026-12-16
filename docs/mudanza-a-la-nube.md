@@ -409,6 +409,8 @@ necesita que todo lo demás exista.
 al cerrar **C5**, y sacado de este documento y de `inventario-organizacion.md` — no de
 memoria. La lista también está en **[CP-31]**, que es la condición de arranque del piloto.
 
+📍 **Qué pantallas lleva cada etapa, una por una:** [mapa-completo-administra.md](mapa-completo-administra.md).
+
 | # | Etapa | Por qué ahí |
 |---|---|---|
 | **1** | **C6 · Contratos** | cierra **M4**. Lleva **[CP-17]**, **[CP-23]** y la mitad contractual de **[D-83]** |
@@ -417,11 +419,11 @@ memoria. La lista también está en **[CP-31]**, que es la condición de arranqu
 | **4** | ✅ **E5 · Usuarios y accesos** | **CERRADA el 15-dic-2026** con la ronda del dueño: `seventra-backend/docs/cierre-e5.md`. **[CP-26]** y **[CP-30]**. 🔑 **Es lo que se paga solo:** las rondas de C4 y C5 necesitaron un segundo usuario con permisos distintos y **hubo que crearlo por HTTP**. Toda ronda futura lo necesita |
 | **5** | **F1 → F7 · Cobranza** (5D.11) | la propuesta aprobada el 25-nov dice «después de C4, C5 y C6». ⚠️ **Y no necesita nada de M5 a M9**: trae sus propias piezas financieras —el **catálogo de cuentas bancarias** en F1 y el **Ingreso automático** en F5— |
 | **6** | **M5 · Personal: leer** | |
-| **7** | **M6 · Personal: escribir** | la **pantalla de asignar personal**, los **tiempos extra**, y **[D-26]**, la migración que quedaba de M1 |
-| **8** | **M7 · Nómina y descuentos** | lleva **[D-51]**, que es una decisión del dueño, no código |
-| **9** | **M8 · Activos** | vehículos y telefonía, juntos |
-| **10** | **M9 · Compras e inventario** | los dos, juntos |
-| **11** | **M10 · Finanzas: egresos y cuentas** | 🚫 **lo que Cobranza NO cubre, y se nombra así para que no desaparezca:** las siete etapas F cubren agenda, CxC, pagos, complementos e ingresos, **y no los egresos** —medido: `egreso`, `salida de caja` y `CashOutflow` no aparecen en la propuesta— |
+| **7** | **M6 · Personal: escribir** | la **pantalla de asignar personal**, los **tiempos extra**, y **[D-26]**, la migración que quedaba de M1. La baja avisa de los bienes pendientes; el bloqueo llega con 9 y 10 |
+| **8** | **M7 · Nómina y descuentos** | lleva **[D-51]**, que es una decisión del dueño, no código, y otra: si se añaden **finiquito** y **recibo por empleado**, que el escritorio no tiene |
+| **9** | **M8 · Activos** | vehículos y telefonía, juntos. **Regresa a la baja de personal** para exigir su devolución |
+| **10** | **M9 · Compras e inventario** | los dos, juntos. **Regresa a la baja de personal** para exigir su devolución |
+| **11** | **M10 · Finanzas: egresos y cuentas** | 🚫 **lo que Cobranza NO cubre, y se nombra así para que no desaparezca:** las siete etapas F cubren agenda, CxC, pagos, complementos e ingresos, **y no los egresos** —medido: `egreso`, `salida de caja` y `CashOutflow` no aparecen en la propuesta—. **Incluye también** ingresos manuales, categorías, deudas y tarjetas, transferencias entre cuentas, planeación y resumen, y convierte en egreso los gastos que dejaron las etapas 7 a 10 |
 | **12** | **M11 · Eventuales** (5D.10G) | **después de Finanzas**, decisión 10B.1: **ningún id financiero vive dentro de Comercial** |
 | **13** | **M12 · Transversales** | dashboard —**[D-107]**—, búsqueda, **reportes y PDF**, y **E4 · la tarjeta fiscal en PDF**: es **la misma maquinaria**, el servidor compone documentos |
 | **14** | **E2 · Administración de empresas** | al final **porque no bloquea nada**: ninguna ronda la necesita. Arrastra **[D-06]** y **[D-34]** |
