@@ -700,8 +700,15 @@ class VistaDeAgenda {
   final DocumentoDeCobro? documento;
   final EstadoDeDocumento? estado;
 
+  /// Su propia pestaña. **Fuera de ella no sale ninguno**, tampoco los que tienen su cuenta
+  /// cancelada: lo aparta el servidor.
+  bool get cancelados => estado == EstadoDeDocumento.cancelado;
+
   bool get conFiltros =>
-      clienteId != null || servicioId != null || documento != null || estado != null;
+      clienteId != null ||
+      servicioId != null ||
+      documento != null ||
+      (estado != null && !cancelados);
 
   VistaDeAgenda enOtroMes(int cuantos) {
     final movido = DateTime.utc(mes.anio, mes.mes + cuantos);

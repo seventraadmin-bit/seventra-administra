@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:riseg_one/core/design_system/design_system_web.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/features/comercial/web/datos/clientes_repositorio_http.dart';
@@ -119,6 +120,32 @@ void main() {
       expect(find.textContaining('Empezó el 17/ene'), findsOneWidget);
       expect(find.text(r'$92,800.00'), findsOneWidget);
       expect(find.byKey(const Key('agenda-franja')), findsNothing);
+    });
+
+    testWidgets('los cancelados van en su pestaña, y no como un estado más', (tester) async {
+      await abrirAgenda(tester);
+
+      expect(
+        tester
+            .widget<RisegSelect<EstadoDeDocumento?>>(
+              find.byKey(const Key('agenda-filtro-estado')),
+            )
+            .items
+            .map((i) => i.value),
+        isNot(contains(EstadoDeDocumento.cancelado)),
+      );
+
+      await tester.tap(find.byKey(const Key('agenda-cancelados')));
+      expect(
+        vistas.single,
+        const VistaDeAgenda(mes: enero, estado: EstadoDeDocumento.cancelado),
+      );
+
+      await abrirAgenda(tester, vista: vistas.single);
+      expect(find.byKey(const Key('agenda-filtro-estado')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('agenda-este-mes')));
+      expect(vistas.single, const VistaDeAgenda(mes: enero));
     });
 
     testWidgets('lo del mes se enseña antes de crearse', (tester) async {

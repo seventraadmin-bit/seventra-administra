@@ -324,8 +324,13 @@ class _AgendaWebScreenState extends State<AgendaWebScreen> {
               Segmento(
                 key: const Key('agenda-este-mes'),
                 texto: 'Este mes',
-                marcado: !sinMes,
-                alPulsar: () => widget.alCambiarVista(_vista.con(deCualquierMes: false)),
+                marcado: !sinMes && !_vista.cancelados,
+                alPulsar: () => widget.alCambiarVista(
+                  _vista.con(
+                    deCualquierMes: false,
+                    estado: _vista.cancelados ? () => null : null,
+                  ),
+                ),
               ),
               Segmento(
                 key: const Key('agenda-de-cualquier-mes'),
@@ -336,6 +341,17 @@ class _AgendaWebScreenState extends State<AgendaWebScreen> {
                 // del mes los dejaría en cero.
                 alPulsar: () => widget.alCambiarVista(
                   _vista.con(deCualquierMes: true, estado: () => null),
+                ),
+              ),
+              Segmento(
+                key: const Key('agenda-cancelados'),
+                texto: 'Cancelados',
+                marcado: _vista.cancelados,
+                alPulsar: () => widget.alCambiarVista(
+                  _vista.con(
+                    deCualquierMes: false,
+                    estado: () => EstadoDeDocumento.cancelado,
+                  ),
                 ),
               ),
             ],
@@ -415,7 +431,7 @@ class _AgendaWebScreenState extends State<AgendaWebScreen> {
           ),
         ),
         // LOS DE CUALQUIER MES ya son sólo los que faltan por sacar.
-        if (!_vista.deCualquierMes)
+        if (!_vista.deCualquierMes && !_vista.cancelados)
           SizedBox(
             width: 200,
             child: RisegSelect<EstadoDeDocumento?>(
@@ -425,7 +441,8 @@ class _AgendaWebScreenState extends State<AgendaWebScreen> {
               items: [
                 const RisegSelectItem(value: null, label: 'Todos los estados'),
                 for (final e in EstadoDeDocumento.values)
-                  RisegSelectItem(value: e, label: e.nombre),
+                  if (e != EstadoDeDocumento.cancelado)
+                    RisegSelectItem(value: e, label: e.nombre),
               ],
               onChanged: (v) => widget.alCambiarVista(_vista.con(estado: () => v)),
             ),
@@ -592,7 +609,11 @@ class _AgendaWebScreenState extends State<AgendaWebScreen> {
           label: 'Quitar los filtros',
           variant: RisegButtonVariant.secondary,
           onPressed: () => widget.alCambiarVista(
-            VistaDeAgenda(mes: _vista.mes, deCualquierMes: _vista.deCualquierMes),
+            VistaDeAgenda(
+              mes: _vista.mes,
+              deCualquierMes: _vista.deCualquierMes,
+              estado: _vista.cancelados ? _vista.estado : null,
+            ),
           ),
         ),
       );
@@ -607,6 +628,15 @@ class _AgendaWebScreenState extends State<AgendaWebScreen> {
     }
 
     final mes = '${mesCompleto(_vista.mes)} ${_vista.mes.anio}';
+
+    if (_vista.cancelados) {
+      return RisegEmptyState(
+        icon: Icons.receipt_long_outlined,
+        title: 'Ninguno cancelado en $mes',
+        message: 'Aquí quedan los documentos cancelados y los que tienen su cuenta cancelada.',
+      );
+    }
+
     final hayPorCrear = (_resumen?.porCrear ?? 0) > 0;
 
     return RisegEmptyState(
