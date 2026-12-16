@@ -175,6 +175,12 @@ void main() {
       // F2 — LA AGENDA: las facturas y los recibos que hay que sacar, y lo que se les mueve.
       'lib/features/finanzas/web/datos/documentos_repositorio_http.dart',
 
+      // F4 — LAS CUENTAS POR COBRAR: quién debe, y los tres actos sobre una.
+      'lib/features/finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart',
+
+      // Cómo se lee lo que contestan las dos de arriba. No pide nada: sólo lo interpreta.
+      'lib/features/finanzas/web/datos/leer_respuesta.dart',
+
       // C2 — LOS EMPLEADOS, **y es el más pequeño de la lista a propósito**: tiene UNA
       // lectura. Personal no está mudado a la web; lo único que C2 necesita de Personal
       // es nombrar a un empleado activo para el supervisor de un servicio.

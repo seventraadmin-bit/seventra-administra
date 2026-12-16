@@ -101,6 +101,7 @@ void main() {
         puedeCorregir: puedeCorregir,
         esAdministrador: false,
         alAbrirCliente: (_) {},
+        alVerCuenta: null,
         guardia: GuardiaDeSalida(),
         alVolver: () {},
         alConocerElNombre: (_, _) {},

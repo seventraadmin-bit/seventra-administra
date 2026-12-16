@@ -4,7 +4,6 @@ library;
 
 import 'package:flutter/material.dart';
 
-import '../../../../core/branding/fondo_azul_seventra.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../comercial/web/presentation/caja_de_aviso.dart';
@@ -33,6 +32,13 @@ class FranjaDeEmitido extends StatelessWidget {
     final (genero, la) = d.esFactura ? ('a', 'la') : ('o', 'lo');
 
     final (sigue, boton, alPulsar) = switch (d.estado) {
+      _ when d.porCobrar!.cancelada => (
+        d.diasLiberados
+            ? 'Su cuenta por cobrar se canceló para sacar otra'
+            : 'Su cuenta por cobrar se canceló: ya no se va a cobrar',
+        null,
+        null,
+      ),
       EstadoDeDocumento.emitido => (
         'Falta enviar$la al cliente',
         'Registrar el envío',
@@ -47,60 +53,17 @@ class FranjaDeEmitido extends StatelessWidget {
       _ => ('El cliente ya $la aceptó', null, null),
     };
 
-    return ClipRRect(
-      borderRadius: AppRadius.lgRadius,
-      child: FondoAzulSeventra(
-        anchoDeLaPalomita: 240,
-        child: Padding(
-          key: const Key('documento-franja'),
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.sm,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${d.documento.corto} ${e.folio} · emitid$genero el '
-                      '${fechaDeNegocioCorta(e.fecha)}',
-                      style: AppTypography.heading3.copyWith(color: Colors.white),
-                    ),
-                    Text(
-                      [
-                        if (e.folioFiscal case final f?) 'Folio fiscal $f',
-                        sigue,
-                      ].join(' · '),
-                      style: AppTypography.body.copyWith(
-                        color: Colors.white.withValues(alpha: 0.85),
-                      ),
-                    ),
-                  ],
-                ),
-                if (boton != null && alPulsar != null)
-                  TextButton(
-                    key: const Key('documento-lo-que-sigue'),
-                    style: TextButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: AppColors.tinta,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                        vertical: AppSpacing.sm,
-                      ),
-                      shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
-                    ),
-                    onPressed: alPulsar,
-                    child: Text(boton),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return FranjaAzul(
+      key: const Key('documento-franja'),
+      titulo:
+          '${d.documento.corto} ${e.folio} · emitid$genero el ${fechaDeNegocioCorta(e.fecha)}',
+      detalle: [
+        if (e.folioFiscal case final f?) 'Folio fiscal $f',
+        sigue,
+      ].join(' · '),
+      llaveDelBoton: const Key('documento-lo-que-sigue'),
+      boton: boton,
+      alPulsar: alPulsar,
     );
   }
 
@@ -196,9 +159,12 @@ class ImporteEmitido extends StatelessWidget {
 }
 
 class TarjetaPorCobrar extends StatelessWidget {
-  const TarjetaPorCobrar(this.documento, {super.key});
+  const TarjetaPorCobrar(this.documento, {required this.alVerCuenta, super.key});
 
   final DocumentoPorEmitir documento;
+
+  /// Nulo si no puede consultar las cuentas por cobrar.
+  final ValueChanged<String>? alVerCuenta;
 
   @override
   Widget build(BuildContext context) {
@@ -215,12 +181,21 @@ class TarjetaPorCobrar extends StatelessWidget {
             style: AppTypography.heading1.copyWith(fontFeatures: AppTypography.dataFeatures),
           ),
           Text(
-            c.originalMenores == 0
-                ? 'Se emitió en cero: no hay nada que cobrar.'
-                : 'Vence el ${fechaDeNegocioCorta(c.vence)}'
-                      '${c.tienePagos ? ' · de ${importeEnPantalla(c.originalMenores, c.moneda)}' : ' · sin pagos todavía'}',
+            switch (c) {
+              _ when c.cancelada => 'Esta cuenta se canceló: ya no se cobra.',
+              _ when c.originalMenores == 0 => 'Se emitió en cero: no hay nada que cobrar.',
+              _ =>
+                'Vence el ${fechaDeNegocioCorta(c.vence)}'
+                    '${c.tienePagos ? ' · de ${importeEnPantalla(c.originalMenores, c.moneda)}' : ' · sin pagos todavía'}',
+            },
             style: AppTypography.caption.copyWith(color: context.colors.textMuted),
           ),
+          if (alVerCuenta case final ver?)
+            TextButton(
+              key: const Key('documento-ver-cuenta'),
+              onPressed: () => ver(c.id),
+              child: const Text('Ver la cuenta'),
+            ),
         ],
       ),
     );

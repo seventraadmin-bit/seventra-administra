@@ -64,6 +64,8 @@ class EnvioDelDocumento {
 /// Lo que se debe por un documento emitido.
 class PorCobrar {
   const PorCobrar({
+    required this.id,
+    required this.cancelada,
     required this.originalMenores,
     required this.saldoMenores,
     required this.moneda,
@@ -72,6 +74,8 @@ class PorCobrar {
 
   static PorCobrar? deJson(Object? json) => json is Map<String, dynamic>
       ? PorCobrar(
+          id: json['id'] as String,
+          cancelada: json['cancelled'] as bool,
           originalMenores: json['originalMinor'] as int,
           saldoMenores: json['balanceMinor'] as int,
           moneda: json['currency'] as String,
@@ -79,6 +83,8 @@ class PorCobrar {
         )
       : null;
 
+  final String id;
+  final bool cancelada;
   final int originalMenores;
   final int saldoMenores;
   final String moneda;

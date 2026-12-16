@@ -1,7 +1,6 @@
 import '../../../../core/api/api_client_autenticado.dart';
 import '../../../../core/api/api_error_parser.dart';
 import '../../../../core/api/api_respuesta.dart';
-import '../../../../core/api/lectura_del_contrato.dart';
 import '../../../../core/archivos/abrir_archivo.dart';
 import '../../../../core/archivos/elegir_archivo.dart';
 import '../../../../core/company/company_ruta.dart';
@@ -10,6 +9,7 @@ import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../modelos/documento_por_emitir.dart';
 import '../modelos/emision.dart';
+import 'leer_respuesta.dart';
 
 /// Una falta como se manda. Sin [horas] ni [minutos] es el día completo.
 class FaltaEnviada {
@@ -91,13 +91,7 @@ class DocumentosRepositorioHttp {
     String empresaId,
     String resto,
     Map<String, String?> filtros,
-  ) => _api.get(
-    _ruta(empresaId, resto),
-    query: {
-      for (final MapEntry(:key, :value) in filtros.entries)
-        if (value != null) key: value,
-    },
-  );
+  ) => _api.get(_ruta(empresaId, resto), query: sinNulos(filtros));
 
   // =========================================================================
   // Consultar
@@ -107,7 +101,7 @@ class DocumentosRepositorioHttp {
     required String empresaId,
     required VistaDeAgenda vista,
     String? cursor,
-  }) async => _uno(
+  }) async => leerUno(
     await _get(empresaId, '', {
       'month': vista.deCualquierMes ? null : vista.mes.enTexto,
       'clientId': vista.clienteId,
@@ -123,7 +117,7 @@ class DocumentosRepositorioHttp {
   Future<Result<ResumenDeLaAgenda>> resumen({
     required String empresaId,
     required DiaDeNegocio mes,
-  }) async => _uno(
+  }) async => leerUno(
     await _get(empresaId, '/summary', {'month': mes.enTexto}),
     'los totales del mes',
     ResumenDeLaAgenda.deJson,
@@ -134,7 +128,7 @@ class DocumentosRepositorioHttp {
     required String empresaId,
     String? clienteId,
     String? servicioId,
-  }) async => _uno(
+  }) async => leerUno(
     await _get(empresaId, '/pending', {
       'clientId': clienteId,
       'serviceId': servicioId,
@@ -156,7 +150,7 @@ class DocumentosRepositorioHttp {
   Future<Result<PreparacionDelMes>> queSeVaACrear({
     required String empresaId,
     required DiaDeNegocio mes,
-  }) async => _uno(
+  }) async => leerUno(
     await _api.post(_ruta(empresaId, '/preview'), json: {'month': mes.enTexto}),
     'lo que se va a crear',
     PreparacionDelMes.deJson,
@@ -165,7 +159,7 @@ class DocumentosRepositorioHttp {
   Future<Result<PreparacionDelMes>> crearLosDelMes({
     required String empresaId,
     required DiaDeNegocio mes,
-  }) async => _uno(
+  }) async => leerUno(
     await _api.post(_ruta(empresaId, '/prepare'), json: {'month': mes.enTexto}),
     'lo que se creó',
     PreparacionDelMes.deJson,
@@ -176,7 +170,7 @@ class DocumentosRepositorioHttp {
     required String clienteId,
     required DiaDeNegocio inicio,
     required DiaDeNegocio fin,
-  }) async => _lista(
+  }) async => leerLista(
     await _get(empresaId, '/manual/services', {
       'clientId': clienteId,
       'periodStartsOn': inicio.enTexto,
@@ -194,7 +188,7 @@ class DocumentosRepositorioHttp {
     required DiaDeNegocio fin,
     required List<String> servicios,
     required bool? juntos,
-  }) async => _lista(
+  }) async => leerLista(
     await _api.post(
       _ruta(empresaId, '/manual/preview'),
       json: {
@@ -212,7 +206,7 @@ class DocumentosRepositorioHttp {
   Future<Result<List<DocumentoEnLista>>> crearAMano({
     required String empresaId,
     required DocumentoAMano documento,
-  }) async => _lista(
+  }) async => leerLista(
     await _api.post(_ruta(empresaId, '/manual'), json: documento.aJson()),
     'el documento creado',
     DocumentoEnLista.deJson,
@@ -258,7 +252,7 @@ class DocumentosRepositorioHttp {
     required String documentoId,
     required int lugar,
     required DiaDeNegocio fecha,
-  }) async => _lista(
+  }) async => leerLista(
     await _api.post(
       _ruta(empresaId, '/$documentoId/dates/preview'),
       json: {'position': lugar, 'date': fecha.enTexto},
@@ -288,7 +282,7 @@ class DocumentosRepositorioHttp {
     required String empresaId,
     required String documentoId,
     required FaltaEnviada falta,
-  }) async => _uno(
+  }) async => leerUno(
     await _api.post(
       _ruta(empresaId, '/$documentoId/absences/preview'),
       json: falta.aJson(),
@@ -326,7 +320,7 @@ class DocumentosRepositorioHttp {
   comoQuedariaAlRecalcular({
     required String empresaId,
     required String documentoId,
-  }) async => _uno(
+  }) async => leerUno(
     await _api.post(
       _ruta(empresaId, '/$documentoId/recalculate/preview'),
       json: const <String, Object?>{},
@@ -419,7 +413,7 @@ class DocumentosRepositorioHttp {
   Future<Result<List<SucesoDelDocumento>>> historial({
     required String empresaId,
     required String documentoId,
-  }) async => _lista(
+  }) async => leerLista(
     await _api.get(_ruta(empresaId, '/$documentoId/history')),
     'lo que ha pasado con el documento',
     SucesoDelDocumento.deJson,
@@ -430,7 +424,7 @@ class DocumentosRepositorioHttp {
     required String empresaId,
     required String documentoId,
     required ArchivoElegido archivo,
-  }) async => _uno(
+  }) async => leerUno(
     await _api.postMultipart(
       _ruta(empresaId, '/$documentoId/issue/read-xml'),
       campo: 'file',
@@ -445,7 +439,7 @@ class DocumentosRepositorioHttp {
   Future<Result<List<ArchivoDelDocumento>>> archivos({
     required String empresaId,
     required String documentoId,
-  }) async => _lista(
+  }) async => leerLista(
     await _api.get(_ruta(empresaId, '/$documentoId/files')),
     'los archivos',
     ArchivoDelDocumento.deJson,
@@ -458,7 +452,7 @@ class DocumentosRepositorioHttp {
     required ClaseDeArchivo clase,
     required ArchivoElegido archivo,
     String? reemplaza,
-  }) async => _lista(
+  }) async => leerLista(
     await _api.postMultipart(
       _ruta(empresaId, '/$documentoId/files'),
       campo: 'file',
@@ -511,47 +505,5 @@ class DocumentosRepositorioHttp {
   // =========================================================================
 
   Result<DocumentoPorEmitir> _documento(Result<ApiRespuesta> respuesta) =>
-      _uno(respuesta, 'el documento', DocumentoPorEmitir.deJson);
-
-  Result<T> _uno<T>(
-    Result<ApiRespuesta> respuesta,
-    String que,
-    T Function(Map<String, dynamic>) leer,
-  ) => _leer(
-    respuesta,
-    que,
-    (json) => json is Map<String, dynamic> ? () => leer(json) : null,
-  );
-
-  Result<List<T>> _lista<T>(
-    Result<ApiRespuesta> respuesta,
-    String que,
-    T Function(Map<String, dynamic>) leer,
-  ) => _leer(
-    respuesta,
-    que,
-    (json) => json is List
-        ? () => [for (final fila in json) leer(fila as Map<String, dynamic>)]
-        : null,
-  );
-
-  /// [comoLeerlo] devuelve nulo si el cuerpo no tiene la forma esperada.
-  Result<T> _leer<T>(
-    Result<ApiRespuesta> respuesta,
-    String que,
-    T Function()? Function(Object? json) comoLeerlo,
-  ) => respuesta.when(
-    failure: Result.failure,
-    ok: (r) {
-      if (!r.esExitosa) return Result.failure(ApiErrorParser.interpretar(r));
-
-      return r.decodificar().when(
-        failure: Result.failure,
-        ok: (json) => switch (comoLeerlo(json)) {
-          final leer? => leyendo(que, leer),
-          null => Result.failure(ApiJsonInvalidoFailure('El servidor no devolvió $que.')),
-        },
-      );
-    },
-  );
+      leerUno(respuesta, 'el documento', DocumentoPorEmitir.deJson);
 }

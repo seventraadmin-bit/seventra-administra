@@ -42,6 +42,7 @@ class DocumentoWebScreen extends StatefulWidget {
     required this.alVolver,
     required this.alConocerElNombre,
     required this.alAbrirCliente,
+    required this.alVerCuenta,
     this.elegir = elegirArchivo,
     this.abrir = abrirArchivo,
     super.key,
@@ -60,6 +61,9 @@ class DocumentoWebScreen extends StatefulWidget {
 
   /// A completar los datos fiscales que faltan.
   final ValueChanged<String> alAbrirCliente;
+
+  /// A su cuenta por cobrar. Nulo si no puede consultarlas.
+  final ValueChanged<String>? alVerCuenta;
 
   final SelectorDeArchivo elegir;
   final AbridorDeArchivo abrir;
@@ -397,11 +401,12 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
       abrir: widget.abrir,
       alCambiar: () => setState(() => _subidos++),
     );
-    final historial = HistorialDeUnDocumento(
-      repositorio: widget.repositorio,
-      empresaId: widget.empresaId,
-      documentoId: d.id,
-      vuelta: (d.version, _subidos),
+    final historial = HistorialDeLoQuePaso(
+      key: const Key('documento-historial'),
+      titulo: 'Qué ha pasado con este documento',
+      leer: () =>
+          widget.repositorio.historial(empresaId: widget.empresaId, documentoId: d.id),
+      vuelta: (d.id, d.version, _subidos),
     );
 
     return SingleChildScrollView(
@@ -456,7 +461,10 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: AppSpacing.md,
                 children: [
-                  if (emitido) ...[ImporteEmitido(d), TarjetaPorCobrar(d)],
+                  if (emitido) ...[
+                    ImporteEmitido(d),
+                    TarjetaPorCobrar(d, alVerCuenta: widget.alVerCuenta),
+                  ],
                   _total(d, editable: editable),
                 ],
               );
@@ -484,6 +492,7 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
 
   Widget _cabecera(DocumentoPorEmitir d, {required bool editable}) {
     final colors = context.colors;
+    final emitido = d.estado.yaSeEmitio;
 
     return RisegTarjeta(
       hijo: Column(
@@ -530,7 +539,7 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
                   runSpacing: AppSpacing.xs,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if (!d.esFactura && (d.estado.vivo || d.estado.yaSeEmitio))
+                    if (!d.esFactura && (d.estado.vivo || emitido) && !d.cuentaCancelada)
                       RisegButton(
                         key: const Key('documento-recibo'),
                         label: d.estado.vivo ? 'Ver el recibo previo' : 'Ver el recibo',
@@ -562,7 +571,7 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          PasosDelDocumento(d.estado.yaSeEmitio ? pasosDeEmitido(d) : _fechas(d)),
+          PasosDelDocumento(emitido ? pasosDeEmitido(d) : _fechas(d)),
           if (editable) ...[
             const SizedBox(height: AppSpacing.xs),
             TextButton(
@@ -586,7 +595,7 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
           icon: Icons.edit_outlined,
           onTap: () => _abrirEmision('La emisión quedó corregida.'),
         ),
-      if (d.estado == EstadoDeDocumento.emitido)
+      if (d.estado == EstadoDeDocumento.emitido && !d.cuentaCancelada)
         RisegMenuAction(
           key: const Key('documento-aceptar'),
           label: 'El cliente ya ${d.esFactura ? 'la' : 'lo'} aceptó',

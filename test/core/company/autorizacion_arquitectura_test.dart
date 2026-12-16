@@ -90,24 +90,23 @@ void main() {
         'lib/core/permissions/vocabulario_permisos.dart',
       ];
 
-      // ⚠️ LOS CUATRO COMPARTIDOS NO SE PUEDEN VIGILAR AQUÍ, y hay que decir por qué.
+      // ⚠️ LOS CINCO COMPARTIDOS NO SE PUEDEN VIGILAR AQUÍ, y hay que decir por qué.
       //
-      // `organizacion.ver`, `.crear`, `.modificar` y `.archivar` son el MISMO código
-      // en el catálogo local y en el remoto —la 0022 los llevó al servidor— así que un
+      // `finanzas.ver` y `organizacion.ver`, `.crear`, `.modificar` y `.archivar` son el
+      // MISMO código en el catálogo local y en el remoto —la 0022 los llevó al servidor— así que un
       // literal suelto en `lib/` es ambiguo: casi siempre es el código LOCAL, usado
       // legítimamente por el producto de escritorio, que es su dueño.
       //
       // Prohibirlos convertiría este guardia en uno que impide usos correctos, y
       // exentar los archivos del escritorio lo dejaría ciego justo donde más mira. Se
-      // vigila lo que es **exclusivamente remoto**, que son once de los quince, y el
-      // solape lo vigila su propia prueba.
+      // vigila lo que es **exclusivamente remoto**, y el solape lo vigila su propia prueba.
       final soloRemotos = PermisoCompany.todos.difference(
         todosLosCodigosDePermiso(),
       );
 
       expect(
         soloRemotos,
-        hasLength(PermisoCompany.todos.length - 4),
+        hasLength(PermisoCompany.todos.length - 5),
         reason: 'el solape cambió: revisa la prueba que lo enumera',
       );
 
@@ -397,9 +396,13 @@ void main() {
       // mismo concepto con el mismo nombre en los dos lados**, a propósito. Y por eso
       // la web los nombra en vez de inventar `company.structure.read`.
       //
-      // LO QUE SIGUE VIGILANDO: que el solape no crezca por accidente. Un quinto
-      // código compartido sin que nadie lo decida rompe aquí.
+      // `finanzas.ver` ES EL QUINTO, Y SE DECIDIÓ EN F4 (16-dic-2026): consultar las cuentas
+      // por cobrar es el mismo permiso que en RISEG One, como pidió el dueño.
+      //
+      // LO QUE SIGUE VIGILANDO: que el solape no crezca por accidente. Otro código
+      // compartido sin que nadie lo decida rompe aquí.
       const deliberados = {
+        'finanzas.ver',
         'organizacion.ver',
         'organizacion.crear',
         'organizacion.modificar',

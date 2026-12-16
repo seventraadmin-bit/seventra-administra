@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/branding/fondo_azul_seventra.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
@@ -257,58 +256,16 @@ class _AgendaWebScreenState extends State<AgendaWebScreen> {
   Widget _franja(int cuantos) {
     final mes = mesCompleto(_vista.mes);
 
-    return ClipRRect(
-      borderRadius: AppRadius.lgRadius,
-      child: FondoAzulSeventra(
-        anchoDeLaPalomita: 240,
-        child: Padding(
-          key: const Key('agenda-franja'),
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.sm,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      cuantos == 1
-                          ? 'Hay 1 documento de $mes sin crear'
-                          : 'Hay $cuantos documentos de $mes sin crear',
-                      style: AppTypography.heading3.copyWith(color: Colors.white),
-                    ),
-                    Text(
-                      'Se calculan con lo que capturaste en cada servicio. Antes de crear, '
-                      'ves cuáles son.',
-                      style: AppTypography.body.copyWith(
-                        color: Colors.white.withValues(alpha: 0.85),
-                      ),
-                    ),
-                  ],
-                ),
-                TextButton(
-                  key: const Key('agenda-crear-los-del-mes'),
-                  style: TextButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppColors.tinta,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: AppSpacing.sm,
-                    ),
-                    shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
-                  ),
-                  onPressed: _crearLosDelMes,
-                  child: Text(cuantos == 1 ? 'Ver y crear 1' : 'Ver y crear los $cuantos'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return FranjaAzul(
+      key: const Key('agenda-franja'),
+      titulo: cuantos == 1
+          ? 'Hay 1 documento de $mes sin crear'
+          : 'Hay $cuantos documentos de $mes sin crear',
+      detalle:
+          'Se calculan con lo que capturaste en cada servicio. Antes de crear, ves cuáles son.',
+      llaveDelBoton: const Key('agenda-crear-los-del-mes'),
+      boton: cuantos == 1 ? 'Ver y crear 1' : 'Ver y crear los $cuantos',
+      alPulsar: _crearLosDelMes,
     );
   }
 
@@ -332,7 +289,7 @@ class _AgendaWebScreenState extends State<AgendaWebScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: AppSpacing.sm,
               children: [
-                _Segmentos(
+                Segmentos(
                   children: [
                     IconButton(
                       key: const Key('agenda-mes-anterior'),
@@ -340,7 +297,7 @@ class _AgendaWebScreenState extends State<AgendaWebScreen> {
                       icon: const Icon(Icons.chevron_left),
                       onPressed: () => widget.alCambiarVista(_vista.enOtroMes(-1)),
                     ),
-                    _Segmento(
+                    Segmento(
                       texto: '${conMayuscula(mesCompleto(_vista.mes))} ${_vista.mes.anio}',
                       marcado: true,
                     ),
@@ -362,15 +319,15 @@ class _AgendaWebScreenState extends State<AgendaWebScreen> {
                   ),
               ],
             ),
-          _Segmentos(
+          Segmentos(
             children: [
-              _Segmento(
+              Segmento(
                 key: const Key('agenda-este-mes'),
                 texto: 'Este mes',
                 marcado: !sinMes,
                 alPulsar: () => widget.alCambiarVista(_vista.con(deCualquierMes: false)),
               ),
-              _Segmento(
+              Segmento(
                 key: const Key('agenda-de-cualquier-mes'),
                 texto:
                     'Pendientes de cualquier mes${cuantos == null ? '' : ' · $cuantos'}',
@@ -610,9 +567,17 @@ class _AgendaWebScreenState extends State<AgendaWebScreen> {
     RisegColumn(
       label: 'ESTADO',
       width: 150,
-      cellBuilder: (d) => Align(
-        alignment: Alignment.centerLeft,
-        child: InsigniaDeDocumento(d.estado, d.documento),
+      cellBuilder: (d) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InsigniaDeDocumento(d.estado, d.documento),
+          if (d.cuentaCancelada)
+            Text(
+              'Cuenta cancelada',
+              style: AppTypography.caption.copyWith(color: colors.textMuted),
+            ),
+        ],
       ),
     ),
   ];
@@ -650,60 +615,6 @@ class _AgendaWebScreenState extends State<AgendaWebScreen> {
       message: hayPorCrear
           ? 'Créalos desde el aviso de arriba.'
           : 'Ningún servicio emite algo en este mes.',
-    );
-  }
-}
-
-/// Los botones pegados de «‹ Enero 2027 ›» y «Este mes | Pendientes…».
-class _Segmentos extends StatelessWidget {
-  const _Segmentos({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: context.colors.surface,
-      borderRadius: AppRadius.mdRadius,
-      border: Border.all(color: context.colors.borderSubtle),
-    ),
-    child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: children),
-  );
-}
-
-class _Segmento extends StatelessWidget {
-  const _Segmento({required this.texto, required this.marcado, this.alPulsar, super.key});
-
-  final String texto;
-  final bool marcado;
-  final VoidCallback? alPulsar;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Semantics(
-      button: alPulsar != null,
-      selected: marcado,
-      child: Material(
-        color: marcado ? colors.accent : Colors.transparent,
-        child: InkWell(
-          onTap: marcado ? null : alPulsar,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm,
-            ),
-            child: Text(
-              texto,
-              style: (marcado ? AppTypography.bodyStrong : AppTypography.body).copyWith(
-                color: marcado ? Colors.white : colors.textPrimary,
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

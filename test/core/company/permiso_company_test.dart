@@ -63,6 +63,12 @@ void main() {
         'agenda_comercial.crear',
         'agenda_comercial.corregir',
 
+        // F4 · LAS CUENTAS POR COBRAR: consultarlas, y los tres actos, cada uno por separado.
+        'finanzas.ver',
+        'cuenta_por_cobrar.corregir',
+        'cuenta_por_cobrar.reprogramar_cobro',
+        'cuenta_por_cobrar.cancelar',
+
         'organizacion.ver',
         'organizacion.crear',
         'organizacion.modificar',
@@ -170,10 +176,8 @@ void main() {
       });
     });
 
-    test('CUATRO no tienen todavía ni un permiso', () {
+    test('DOS no tienen todavía ni un permiso', () {
       expect(modulosSinPermisos, {
-        'collections',
-        'finance',
         'purchases_inventory',
         'assets',
       });
@@ -286,17 +290,23 @@ void main() {
     test('los permisos de módulo llevan el prefijo de su módulo', () {
       final deModulo = PermisoCompany.todos.difference(PermisoCompany.core);
 
-      // CUATRO QUE NO LO LLEVAN, y van nombrados: la 0022 los sembró en
-      // `clients_services` con otro prefijo.
-      const deClientesSinPrefijo = {
+      // LOS QUE NO LO LLEVAN, y van nombrados: la 0022 los sembró con los nombres de RISEG One.
+      const sinPrefijo = {
+        // En `clients_services`.
         'configuracion_cobro.crear',
         'configuracion_cobro.corregir',
         'agenda_comercial.crear',
         'agenda_comercial.corregir',
+        // En `finance`.
+        'finanzas.ver',
+        // En `collections`.
+        'cuenta_por_cobrar.corregir',
+        'cuenta_por_cobrar.reprogramar_cobro',
+        'cuenta_por_cobrar.cancelar',
       };
-      expect(deModulo, containsAll(deClientesSinPrefijo));
+      expect(deModulo, containsAll(sinPrefijo));
 
-      for (final permiso in deModulo.difference(deClientesSinPrefijo)) {
+      for (final permiso in deModulo.difference(sinPrefijo)) {
         expect(
           ModuloCompany.todos.any((m) => permiso.startsWith('$m.')),
           isTrue,

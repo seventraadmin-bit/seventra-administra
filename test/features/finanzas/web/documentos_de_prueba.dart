@@ -34,6 +34,7 @@ Map<String, dynamic> renglonEnJson({
   'daysToIssue': faltan,
   'totalMinor': total,
   'currency': 'MXN',
+  'receivableCancelled': false,
 };
 
 Map<String, dynamic> resumenEnJson({int porCrear = 0, int atrasados = 1}) => {
@@ -157,13 +158,18 @@ Map<String, dynamic> documentoEnJson({Map<String, Object?> cambios = const {}}) 
     'fiscalRegime': {'code': '601', 'name': 'General de Ley Personas Morales'},
     'postalCode': '50000',
   },
+  'daysReleased': false,
   ...cambios,
 };
 
 const folioFiscalDePrueba = '3F2B8C10-7A41-4D52-9E08-1C6A5B7D9E23';
 
 /// El documento de [documentoEnJson] ya emitido, por lo mismo que se esperaba.
-Map<String, Object?> yaEmitido({String estado = 'emitido', int importe = 3473354}) => {
+Map<String, Object?> yaEmitido({
+  String estado = 'emitido',
+  int importe = 3473354,
+  bool cancelada = false,
+}) => {
   'status': estado,
   'issue': {
     'folio': 'A-1042',
@@ -181,6 +187,7 @@ Map<String, Object?> yaEmitido({String estado = 'emitido', int importe = 3473354
       : null,
   'receivable': {
     'id': 'x1',
+    'cancelled': cancelada,
     'currency': 'MXN',
     'originalMinor': importe,
     'balanceMinor': importe,

@@ -541,6 +541,12 @@ class _EmisionState extends State<_Emision> with DeclaraSuTrabajoSinGuardar<_Emi
 
     final colors = context.colors;
 
+    if (cuenta.cancelada) {
+      return const CajaDeAviso(
+        mensaje: 'La cuenta por cobrar se canceló: el importe ya no se puede corregir.',
+      );
+    }
+
     if (cuenta.tienePagos) {
       return const CajaDeAviso(
         mensaje: 'Ya hay un pago aplicado a esta cuenta: el importe ya no se puede corregir.',

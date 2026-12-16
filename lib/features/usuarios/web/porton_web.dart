@@ -43,9 +43,13 @@ import '../../comercial/web/presentation/que_pasa_con_el_contrato.dart';
 import '../../comercial/web/presentation/servicios_web_screen.dart';
 import '../../comercial/web/presentation/modalidades_de_turno_web_screen.dart';
 import '../../comercial/web/presentation/tipos_de_servicio_web_screen.dart';
+import '../../finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart';
 import '../../finanzas/web/datos/documentos_repositorio_http.dart';
+import '../../finanzas/web/modelos/cuenta_por_cobrar.dart';
 import '../../finanzas/web/modelos/documento_por_emitir.dart';
 import '../../finanzas/web/presentation/agenda_web_screen.dart';
+import '../../finanzas/web/presentation/cuenta_por_cobrar_web_screen.dart';
+import '../../finanzas/web/presentation/cuentas_por_cobrar_web_screen.dart';
 import '../../finanzas/web/presentation/documento_web_screen.dart';
 import '../../personal/web/datos/empleados_repositorio_http.dart';
 import '../../organizacion/web/datos/areas_repositorio_http.dart';
@@ -129,6 +133,7 @@ class PortonWeb extends StatefulWidget {
     required this.repositorioDeCondiciones,
     required this.repositorioDeCobro,
     required this.repositorioDeDocumentos,
+    required this.repositorioDeCuentasPorCobrar,
     required this.repositorioDeCuentas,
     required this.repositorioDeEmpresas,
     required this.repositorioDeExpedientes,
@@ -183,6 +188,9 @@ class PortonWeb extends StatefulWidget {
 
   /// Cobranza F2 — la agenda: las facturas y los recibos que hay que sacar.
   final DocumentosRepositorioHttp repositorioDeDocumentos;
+
+  /// Cobranza F4 — quién debe, cuánto y desde cuándo.
+  final CuentasPorCobrarRepositorioHttp repositorioDeCuentasPorCobrar;
 
   /// Cobranza F1 — las cuentas donde le depositan a la empresa. Es de Organización.
   final CuentasBancariasRepositorioHttp repositorioDeCuentas;
@@ -244,6 +252,9 @@ class _PortonWebState extends State<PortonWeb> {
   /// Lo último que se vio en la agenda —mes y filtros—, para que **volver de un documento**
   /// deje donde se estaba. Con su empresa: los filtros de una no sirven en otra.
   ({String empresaId, VistaDeAgenda vista})? _ultimaAgenda;
+
+  /// Lo mismo, para volver de una cuenta por cobrar.
+  ({String empresaId, VistaDeCuentas vista})? _ultimasCuentas;
 
   /// **Cuándo tiene que volver a preguntar la campana de avisos.**
   ///
@@ -1530,6 +1541,11 @@ class _PortonWebState extends State<PortonWeb> {
           '${rutas.direccionDe(apartados.apartadoComercial.ruta, 'clientes')}/$id'
           '?pestana=razones-sociales',
         ),
+        alVerCuenta: apartados.puedeVerCuentasPorCobrar(contexto.effectivePermissions)
+            ? (id) => context.go(
+                '${rutas.direccionDe(apartados.apartadoFinanzas.ruta, 'cuentas-por-cobrar')}/$id',
+              )
+            : null,
         guardia: widget.guardia,
         alVolver: () => context.go(
           switch (_ultimaAgenda) {
@@ -1540,6 +1556,8 @@ class _PortonWebState extends State<PortonWeb> {
         ),
         alConocerElNombre: _conocerElNombre,
       ),
+      // COBRANZA F4 — las cuentas por cobrar, y `…/cuentas-por-cobrar/<id>` una.
+      'cuentas-por-cobrar' => _cuentasPorCobrar(deLaPestana, idDeDentro, contexto),
       'usuarios' => UsuariosWebScreen(
         repositorio: widget.repositorioDeUsuarios,
         empresaId: contexto.companyId,
@@ -1586,6 +1604,58 @@ class _PortonWebState extends State<PortonWeb> {
       alAbrirServicio: (id) => context.go(
         '${rutas.direccionDe(apartados.apartadoComercial.ruta, 'servicios')}/$id',
       ),
+    );
+  }
+
+  Widget _cuentasPorCobrar(String deLaPestana, String? cuentaId, CompanyContext contexto) {
+    final permisos = contexto.effectivePermissions;
+    // SUS ENLACES LLEVAN A COMERCIAL, que es otro permiso: sin él no se ofrecen.
+    final veComercial = apartados.puedeVerComercial(permisos);
+
+    String direccionDe(VistaDeCuentas v) =>
+        Uri(path: deLaPestana, queryParameters: v.enDireccion).toString();
+
+    if (cuentaId == null) {
+      final vista = VistaDeCuentas.deDireccion(GoRouterState.of(context).uri.queryParameters);
+
+      _ultimasCuentas = (empresaId: contexto.companyId, vista: vista);
+
+      return CuentasPorCobrarWebScreen(
+        repositorio: widget.repositorioDeCuentasPorCobrar,
+        clientes: veComercial ? widget.repositorioDeClientes : null,
+        empresaId: contexto.companyId,
+        vista: vista,
+        alCambiarVista: (v) => context.go(direccionDe(v)),
+        alAbrirCuenta: (id) => context.go('$deLaPestana/$id'),
+      );
+    }
+
+    return CuentaPorCobrarWebScreen(
+      repositorio: widget.repositorioDeCuentasPorCobrar,
+      empresaId: contexto.companyId,
+      cuentaId: cuentaId,
+      puedePrometer: apartados.puedeAnotarPromesas(permisos),
+      puedeCorregir: apartados.puedeCorregirCuentasPorCobrar(permisos),
+      puedeCancelar: apartados.puedeCancelarCuentasPorCobrar(permisos),
+      guardia: widget.guardia,
+      alVolver: () => context.go(
+        switch (_ultimasCuentas) {
+          (:final empresaId, :final vista) when empresaId == contexto.companyId =>
+            direccionDe(vista),
+          _ => deLaPestana,
+        },
+      ),
+      alConocerElNombre: _conocerElNombre,
+      alAbrirDocumento: veComercial
+          ? (id) => context.go(
+              '${rutas.direccionDe(apartados.apartadoFinanzas.ruta, 'agenda')}/$id',
+            )
+          : null,
+      alAbrirCliente: veComercial
+          ? (id) => context.go(
+              '${rutas.direccionDe(apartados.apartadoComercial.ruta, 'clientes')}/$id',
+            )
+          : null,
     );
   }
 

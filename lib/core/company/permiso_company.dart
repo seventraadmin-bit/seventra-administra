@@ -150,6 +150,22 @@ class PermisoCompany {
   /// Mover uno que ya existe: estado, fechas, faltas, ajuste y volver a calcularlo.
   static const String agendaComercialCorregir = 'agenda_comercial.corregir';
 
+  // --- Las cuentas por cobrar (Cobranza F4) -------------------------------
+
+  /// Consultarlas. Es del módulo `finance`.
+  static const String finanzasVer = 'finanzas.ver';
+
+  // Los tres actos son de `collections`, y ninguno trae a otro.
+
+  /// Corregir el vencimiento y las observaciones.
+  static const String cuentaPorCobrarCorregir = 'cuenta_por_cobrar.corregir';
+
+  /// Anotar, cambiar o quitar una promesa de pago.
+  static const String cuentaPorCobrarReprogramarCobro = 'cuenta_por_cobrar.reprogramar_cobro';
+
+  /// Dejar de cobrarla. No tiene regreso.
+  static const String cuentaPorCobrarCancelar = 'cuenta_por_cobrar.cancelar';
+
   // --- Core (sin módulo) -------------------------------------------------
   //
   // ⚠️ AQUÍ FALTABAN CINCO, y el hueco costó un agujero de lectura. Este espejo
@@ -212,6 +228,10 @@ class PermisoCompany {
     configuracionCobroCorregir,
     agendaComercialCrear,
     agendaComercialCorregir,
+    finanzasVer,
+    cuentaPorCobrarCorregir,
+    cuentaPorCobrarReprogramarCobro,
+    cuentaPorCobrarCancelar,
     organizacionVer,
     organizacionCrear,
     organizacionModificar,
@@ -304,7 +324,8 @@ class ModuloCompany {
   };
 }
 
-/// Los cuatro módulos que **existen y todavía no tienen ni un permiso**.
+/// Los módulos que **existen y de los que la web todavía no usa ni un permiso**. Cobranza F4
+/// sacó de aquí a `finance` y `collections`.
 ///
 /// Está aquí para que nadie los complete por simetría. La tentación es real —«si hay
 /// `personal.read`, habrá `finance.read`»— y el resultado no es una denegación
@@ -315,8 +336,6 @@ class ModuloCompany {
 /// Cuando el servidor siembre esos permisos, se añaden a [PermisoCompany] y esta lista
 /// se encoge.
 const Set<String> modulosSinPermisos = {
-  ModuloCompany.collections,
-  ModuloCompany.finance,
   ModuloCompany.purchasesInventory,
   ModuloCompany.assets,
 };

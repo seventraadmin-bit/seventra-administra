@@ -263,13 +263,22 @@ const List<ApartadoDeAdministra> apartados = [
       // cuelga de Comercial; aquí es la primera pestaña de Finanzas, que reúne Cobranza.
       //
       // PIDE EL DE COMERCIAL porque sus rutas lo piden: sale de los servicios y de cómo
-      // se cobran. El módulo `collections` todavía no tiene permisos sembrados.
+      // se cobran.
       PestanaDeApartado(
         id: 'agenda',
         nombre: 'Agenda',
         mudada: true,
         icono: Icons.receipt_long_outlined,
         permiso: PermisoCompany.clientsServicesRead,
+      ),
+      // COBRANZA F4 — quién debe, cuánto y desde cuándo. Pide el de Finanzas: quien sólo
+      // atiende a los clientes no ve cuánto deben.
+      PestanaDeApartado(
+        id: 'cuentas-por-cobrar',
+        nombre: 'Cuentas por cobrar',
+        mudada: true,
+        icono: Icons.request_quote_outlined,
+        permiso: PermisoCompany.finanzasVer,
       ),
     ],
   ),
@@ -510,6 +519,25 @@ bool puedeCrearEnLaAgenda(Set<String> permisos) =>
 /// ¿Se le puede ofrecer **mover un documento que ya existe**? Ninguno de los dos trae al otro.
 bool puedeCorregirLaAgenda(Set<String> permisos) =>
     permisos.contains(PermisoCompany.agendaComercialCorregir);
+
+/// ¿Puede consultar la agenda, los clientes y los servicios? Para no ofrecerle un enlace que
+/// le contestaría que no.
+bool puedeVerComercial(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.clientsServicesRead);
+
+/// ¿Puede consultar las cuentas por cobrar? (Cobranza F4)
+bool puedeVerCuentasPorCobrar(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.finanzasVer);
+
+/// Los tres actos de una cuenta, **cada uno con su permiso**: ninguno trae a otro.
+bool puedeAnotarPromesas(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.cuentaPorCobrarReprogramarCobro);
+
+bool puedeCorregirCuentasPorCobrar(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.cuentaPorCobrarCorregir);
+
+bool puedeCancelarCuentasPorCobrar(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.cuentaPorCobrarCancelar);
 
 /// ¿Se le puede enseñar el **sueldo de referencia** de una línea comercial?
 ///

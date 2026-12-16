@@ -703,6 +703,19 @@ void main() {
         'discount_minor',
         'adjustment_minor',
       ],
+
+      // Cobranza F3 y F4.
+      'receivable': [
+        'code',
+        'commercial_name',
+        'original_minor',
+        'balance_minor',
+        'currency',
+        'due_on',
+        'has_notes',
+        'promised_on',
+        'days_released',
+      ],
     };
 
     test('lo que se le hace a un documento se lee en español y en pesos', () {
@@ -1065,6 +1078,11 @@ void main() {
       'absence_removed',
       'adjusted',
       'recalculated',
+      // Cobranza F3 y F4.
+      'sent',
+      'promise_set',
+      'promise_removed',
+      'days_released',
     ];
 
     /// **Todos** los tipos de `AuditEntityType`, en el mismo orden que el servidor.

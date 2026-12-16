@@ -24,6 +24,10 @@ extension RisegChartPalette on BuildContext {
   List<Color> get paletaCategorica =>
       Theme.of(this).brightness == Brightness.dark ? AppColors.categoricaDark : AppColors.categoricaLight;
 
+  /// Los cuatro tramos de atraso de un saldo, del más reciente al más viejo.
+  List<Color> get coloresDeAntiguedad =>
+      Theme.of(this).brightness == Brightness.dark ? AppColors.antiguedadDark : AppColors.antiguedadLight;
+
   /// Color estable para la categoría [indice] (0-based).
   Color colorCategorico(int indice) {
     final paleta = paletaCategorica;

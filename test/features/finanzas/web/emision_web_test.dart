@@ -27,8 +27,10 @@ void main() {
   final pedidos = <http.Request>[];
   final abiertos = <ArchivoParaAbrir>[];
   final clientes = <String>[];
+  final cuentas = <String>[];
 
   setUp(() {
+    cuentas.clear();
     pedidos.clear();
     abiertos.clear();
     clientes.clear();
@@ -70,6 +72,7 @@ void main() {
           puedeCorregir: puedeCorregir,
           esAdministrador: esAdministrador,
           alAbrirCliente: clientes.add,
+          alVerCuenta: cuentas.add,
           guardia: GuardiaDeSalida(),
           alVolver: () {},
           alConocerElNombre: (_, _) {},
@@ -297,6 +300,28 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(cuerpo('/accept'), {'expectedVersion': 4});
+    });
+
+    testWidgets('con la cuenta cancelada se dice, y ya no se ofrece enviarla', (tester) async {
+      await abrir(
+        tester,
+        cambios: {...yaEmitido(cancelada: true), 'daysReleased': true},
+      );
+
+      expect(
+        find.textContaining('Su cuenta por cobrar se canceló para sacar otra'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('documento-lo-que-sigue')), findsNothing);
+      expect(find.textContaining('Esta cuenta se canceló'), findsOneWidget);
+
+      await tocar(tester, 'documento-mas');
+      expect(find.byKey(const Key('documento-aceptar')), findsNothing);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+
+      await tocar(tester, 'documento-ver-cuenta');
+      expect(cuentas, ['x1']);
     });
 
     testWidgets('el ajuste de lo emitido sólo lo ofrece el administrador', (tester) async {

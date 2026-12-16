@@ -281,51 +281,43 @@ class _ArchivosState extends _LeeAparte<ArchivosDeUnDocumento, ArchivoDelDocumen
       : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
-/// **«Qué ha pasado con este documento»**, lo último primero.
-class HistorialDeUnDocumento extends StatefulWidget {
-  const HistorialDeUnDocumento({
-    required this.repositorio,
-    required this.empresaId,
-    required this.documentoId,
+/// **«Qué ha pasado con…»** un documento o una cuenta, lo último primero.
+class HistorialDeLoQuePaso extends StatefulWidget {
+  const HistorialDeLoQuePaso({
+    required this.titulo,
+    required this.leer,
     required this.vuelta,
     super.key,
   });
 
-  final DocumentosRepositorioHttp repositorio;
-  final String empresaId;
-  final String documentoId;
+  final String titulo;
+  final Future<Result<List<SucesoDelDocumento>>> Function() leer;
 
-  /// Cambia cada vez que pasa algo.
+  /// De quién es y cuánto le ha pasado: si cambia, se vuelve a leer.
   final Object vuelta;
 
   @override
-  State<HistorialDeUnDocumento> createState() => _HistorialState();
+  State<HistorialDeLoQuePaso> createState() => _HistorialState();
 }
 
-class _HistorialState extends _LeeAparte<HistorialDeUnDocumento, SucesoDelDocumento> {
+class _HistorialState extends _LeeAparte<HistorialDeLoQuePaso, SucesoDelDocumento> {
   static const _aLaVista = 5;
 
   bool _completo = false;
 
   @override
-  Future<Result<List<SucesoDelDocumento>>> leer() => widget.repositorio.historial(
-    empresaId: widget.empresaId,
-    documentoId: widget.documentoId,
-  );
+  Future<Result<List<SucesoDelDocumento>>> leer() => widget.leer();
 
   @override
-  void didUpdateWidget(HistorialDeUnDocumento antes) {
+  void didUpdateWidget(HistorialDeLoQuePaso antes) {
     super.didUpdateWidget(antes);
 
-    if (antes.documentoId != widget.documentoId || antes.vuelta != widget.vuelta) cargar();
+    if (antes.vuelta != widget.vuelta) cargar();
   }
 
   @override
-  Widget build(BuildContext context) => RisegTarjeta(
-    key: const Key('documento-historial'),
-    titulo: 'Qué ha pasado con este documento',
-    hijo: alLeer(context),
-  );
+  Widget build(BuildContext context) =>
+      RisegTarjeta(titulo: widget.titulo, hijo: alLeer(context));
 
   @override
   Widget contenido(BuildContext context, List<SucesoDelDocumento> filas) {

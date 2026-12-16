@@ -831,6 +831,10 @@ class AuditoriaLegible {
     'original_minor': 'Importe por cobrar',
     'balance_minor': 'Saldo pendiente',
     'due_on': 'Vence el',
+
+    // Cobranza F4.
+    'promised_on': 'Prometió pagar el',
+    'days_released': 'Se va a sacar otra factura',
   };
 
   /// Los verbos. Vocabulario **cerrado y corto** —los de `AuditAction`—, así que
@@ -906,6 +910,11 @@ class AuditoriaLegible {
     'adjusted': 'Ajustó el importe de',
     'recalculated': 'Volvió a calcular',
     'sent': 'Anotó el envío de',
+
+    // Cobranza F4, sobre una cuenta por cobrar y su documento.
+    'promise_set': 'Anotó una promesa de pago en',
+    'promise_removed': 'Quitó la promesa de pago de',
+    'days_released': 'Liberó los días de',
   };
 
   static const Map<String, String> _roles = {

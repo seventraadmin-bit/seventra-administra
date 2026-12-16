@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/branding/fondo_azul_seventra.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/dinero/dinero_en_pantalla.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
@@ -429,6 +430,129 @@ class EnFila extends StatelessWidget {
             children: [for (final h in hijos) Expanded(child: h)],
           ),
   );
+}
+
+/// La franja azul de arriba: lo más importante, y qué sigue con su botón.
+class FranjaAzul extends StatelessWidget {
+  const FranjaAzul({
+    required this.titulo,
+    required this.detalle,
+    required this.llaveDelBoton,
+    this.boton,
+    this.alPulsar,
+    super.key,
+  });
+
+  final String titulo;
+  final String detalle;
+  final Key llaveDelBoton;
+
+  /// Sin los dos, no hay botón.
+  final String? boton;
+  final VoidCallback? alPulsar;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: AppRadius.lgRadius,
+    child: FondoAzulSeventra(
+      anchoDeLaPalomita: 240,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.sm,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(titulo, style: AppTypography.heading3.copyWith(color: Colors.white)),
+                  Text(
+                    detalle,
+                    style: AppTypography.body.copyWith(
+                      color: Colors.white.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ],
+              ),
+              if (boton case final b? when alPulsar != null)
+                TextButton(
+                  key: llaveDelBoton,
+                  style: TextButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.tinta,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.sm,
+                    ),
+                    shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
+                  ),
+                  onPressed: alPulsar,
+                  child: Text(b),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Los botones pegados de «‹ Enero 2027 ›» y «Por cobrar | Vencidas…».
+class Segmentos extends StatelessWidget {
+  const Segmentos({required this.children, super.key});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      color: context.colors.surface,
+      borderRadius: AppRadius.mdRadius,
+      border: Border.all(color: context.colors.borderSubtle),
+    ),
+    child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: children),
+  );
+}
+
+class Segmento extends StatelessWidget {
+  const Segmento({required this.texto, required this.marcado, this.alPulsar, super.key});
+
+  final String texto;
+  final bool marcado;
+  final VoidCallback? alPulsar;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Semantics(
+      button: alPulsar != null,
+      selected: marcado,
+      child: Material(
+        color: marcado ? colors.accent : Colors.transparent,
+        child: InkWell(
+          onTap: marcado ? null : alPulsar,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            ),
+            child: Text(
+              texto,
+              style: (marcado ? AppTypography.bodyStrong : AppTypography.body).copyWith(
+                color: marcado ? Colors.white : colors.textPrimary,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// El recuadro azul suave de los cálculos y de las fechas.

@@ -81,6 +81,22 @@ abstract final class AppColors {
 
   // Identidad del App Shell (Etapa 16) — mismos valores en ambos temas,
   // ver el doc comment de `AppColorScheme` para la justificación.
+  /// Cuánto lleva vencido un saldo, de menos a más: 1 a 30 días, 31 a 60, 61 a 90 y más de
+  /// 90. Lo que está al corriente va en el acento.
+  static const antiguedadLight = <Color>[
+    Color(0xFFDFA54A),
+    Color(0xFFC4611A),
+    Color(0xFFB42318),
+    Color(0xFF6B1410),
+  ];
+
+  static const antiguedadDark = <Color>[
+    Color(0xFFF0C987),
+    Color(0xFFE69A4A),
+    Color(0xFFE0664F),
+    Color(0xFFD23C3C),
+  ];
+
   // --- Paleta categórica de gráficas ---
   //
   // Existe porque los tokens semánticos NO sirven para distinguir

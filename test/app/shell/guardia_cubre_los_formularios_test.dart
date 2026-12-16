@@ -237,9 +237,14 @@ void main() {
       // **Uno: los datos de la emisión**, el mismo cuadro para registrarlos y corregirlos. El
       // envío y el ajuste de lo emitido también participan del guardia, aunque su botón no diga
       // «Guardar».
+      //
+      // ## 32 → 33, el 16 de diciembre de 2026 (F4 · cuentas por cobrar)
+      //
+      // **Uno que son tres**: la promesa, la corrección y la cancelación de una cuenta
+      // comparten base —el motivo, lo que falta y salir sin guardar— y viven en un archivo.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(32),
+        lessThanOrEqualTo(33),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

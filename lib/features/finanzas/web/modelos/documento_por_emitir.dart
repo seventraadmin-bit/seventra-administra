@@ -86,6 +86,7 @@ class DocumentoEnLista {
     required this.totalMenores,
     required this.moneda,
     required this.emision,
+    required this.cuentaCancelada,
   });
 
   factory DocumentoEnLista.deJson(Map<String, dynamic> json) => DocumentoEnLista(
@@ -102,10 +103,14 @@ class DocumentoEnLista {
     totalMenores: json['totalMinor'] as int?,
     moneda: json['currency'] as String?,
     emision: EmisionDelDocumento.deJson(json['issue']),
+    cuentaCancelada: json['receivableCancelled'] as bool,
   );
 
   /// Nula mientras no se registre.
   final EmisionDelDocumento? emision;
+
+  /// Se emitió y ya no se cobra.
+  final bool cuentaCancelada;
 
   final String id;
   final String folio;
@@ -554,6 +559,7 @@ class DocumentoPorEmitir {
     required this.emision,
     required this.envio,
     required this.porCobrar,
+    required this.diasLiberados,
   });
 
   factory DocumentoPorEmitir.deJson(Map<String, dynamic> json) => DocumentoPorEmitir(
@@ -587,6 +593,7 @@ class DocumentoPorEmitir {
     emision: EmisionDelDocumento.deJson(json['issue']),
     envio: EnvioDelDocumento.deJson(json['sent']),
     porCobrar: PorCobrar.deJson(json['receivable']),
+    diasLiberados: json['daysReleased'] as bool,
   );
 
   final String id;
@@ -623,6 +630,11 @@ class DocumentoPorEmitir {
   final EmisionDelDocumento? emision;
   final EnvioDelDocumento? envio;
   final PorCobrar? porCobrar;
+
+  /// Su cuenta se canceló para sacar otra: la agenda vuelve a proponer estos días.
+  final bool diasLiberados;
+
+  bool get cuentaCancelada => porCobrar?.cancelada ?? false;
 
   bool get esFactura => documento == DocumentoDeCobro.factura;
 

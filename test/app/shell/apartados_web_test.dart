@@ -303,10 +303,34 @@ void main() {
       expect(agenda.mudada, isTrue);
       expect(finanzas.mudado, isTrue);
 
-      // EL DE COMERCIAL, NO UNO INVENTADO: `collections` todavía no tiene ni un permiso
-      // sembrado, así que `collections.read` sería un código que el servidor no conoce.
+      // EL DE COMERCIAL: la agenda sale de los servicios y de cómo se cobran.
       expect(agenda.permiso, PermisoCompany.clientsServicesRead);
-      expect(modulosSinPermisos, contains(ModuloCompany.collections));
+    });
+
+    test('Cuentas por cobrar pide el de Finanzas, y no el de Comercial', () {
+      final finanzas = apartados.firstWhere((a) => a.nombre == 'Finanzas');
+
+      List<String> vistas(Set<String> permisos) => [
+        for (final p in pestanasPara(finanzas, esMaestro: false, permisos: permisos)) p.id,
+      ];
+
+      expect(vistas({PermisoCompany.clientsServicesRead}), ['agenda']);
+      expect(vistas({PermisoCompany.finanzasVer}), contains('cuentas-por-cobrar'));
+      expect(vistas({PermisoCompany.finanzasVer}), isNot(contains('agenda')));
+    });
+
+    test('los tres actos de una cuenta por cobrar van cada uno con su permiso', () {
+      final actos = {
+        PermisoCompany.cuentaPorCobrarReprogramarCobro: puedeAnotarPromesas,
+        PermisoCompany.cuentaPorCobrarCorregir: puedeCorregirCuentasPorCobrar,
+        PermisoCompany.cuentaPorCobrarCancelar: puedeCancelarCuentasPorCobrar,
+      };
+
+      for (final suyo in actos.keys) {
+        for (final MapEntry(key: permiso, value: puede) in actos.entries) {
+          expect(puede({suyo}), permiso == suyo, reason: '$suyo → $permiso');
+        }
+      }
     });
 
     test('Configuración lleva Usuarios y Auditoría, con sus exigencias', () {
