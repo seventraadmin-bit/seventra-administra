@@ -80,6 +80,7 @@ Map<String, dynamic> faltaEnJson() => {
   'headcount': 2,
   'currency': 'MXN',
   'discountMinor': 5729,
+  'notes': 'Avisó por teléfono',
 };
 
 Map<String, dynamic> _fecha(

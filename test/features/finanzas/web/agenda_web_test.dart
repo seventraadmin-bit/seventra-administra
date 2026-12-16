@@ -200,6 +200,7 @@ void main() {
       expect(find.text(r'−$57.29'), findsNWidgets(2));
       expect(find.textContaining(r'$15,000.00 ÷ 720 horas × 2.75'), findsOneWidget);
       expect(find.textContaining('50000'), findsOneWidget);
+      expect(find.text('Avisó por teléfono'), findsOneWidget);
     });
 
     testWidgets('empezar manda la versión que se vio', (tester) async {
@@ -233,7 +234,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(
         find.descendant(
-          of: find.byKey(const Key('falta-Cuántas personas')),
+          of: find.byKey(const Key('falta-Cuántas personas faltaron')),
           matching: find.byType(EditableText),
         ),
         '1',
@@ -244,6 +245,13 @@ void main() {
           matching: find.byType(EditableText),
         ),
         '3',
+      );
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('falta-observacion')),
+          matching: find.byType(EditableText),
+        ),
+        'Turno de 24 horas ',
       );
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
@@ -260,6 +268,35 @@ void main() {
         'people': 1,
         'hours': 3,
         'minutes': 0,
+        'notes': 'Turno de 24 horas',
+      });
+    });
+
+    testWidgets('un día sin cubrir no pregunta cuántas personas: descuenta el día', (tester) async {
+      await abrirDocumento(tester);
+      await tester.tap(find.byKey(const Key('documento-capturar-falta')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('falta-dia')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('12'));
+      await tester.tap(find.text('ACEPTAR'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('falta-completo')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('falta-Cuántas personas faltaron')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('falta-guardar')));
+      await tester.pumpAndSettle();
+
+      expect(cuerpo('/absences'), {
+        'expectedVersion': 4,
+        'lineId': 'l1',
+        'absentOn': '2027-01-12',
+        'people': 2,
+        'hours': null,
+        'minutes': null,
+        'notes': null,
       });
     });
 
@@ -335,6 +372,27 @@ void main() {
       });
 
       expect(cuentaDeLaFalta(falta), ['10 min: entra en los 15 min de tolerancia']);
+    });
+
+    test('un día sin cubrir se cuenta por día, y una parte por persona', () {
+      FaltaDelDocumento deDia(int personas, {int elementos = 2, String modo = 'por_persona'}) =>
+          FaltaDelDocumento.deJson({
+            ...faltaEnJson(),
+            'missedMinutes': null,
+            'toleranceMinutes': null,
+            'chargedMinutes': null,
+            'ruleKind': 'proporcional_por_dia',
+            'pricingMode': modo,
+            'people': personas,
+            'headcount': elementos,
+          });
+
+      expect(queFalto(deDia(2)), 'No se cubrió el día');
+      expect(cuentaDeLaFalta(deDia(2)), [r'$30,000.00 del mes ÷ 30 días']);
+      expect(cuentaDeLaFalta(deDia(1, elementos: 1)), [r'$15,000.00 del mes ÷ 30 días']);
+      expect(cuentaDeLaFalta(deDia(2, modo: 'total_mensual')), [r'$15,000.00 del mes ÷ 30 días']);
+      expect(queFalto(deDia(1)), '1 de 2 personas, el día completo');
+      expect(cuentaDeLaFalta(deDia(1)), [r'$15,000.00 ÷ 30']);
     });
 
     test('en las fichas sólo sale si falta alguno', () {

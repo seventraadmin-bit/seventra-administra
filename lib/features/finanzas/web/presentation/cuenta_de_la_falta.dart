@@ -24,10 +24,15 @@ String _enHoras(int minutos) {
 
 String _horas(int minutos) => '${_enHoras(minutos)} ${minutos == 60 ? 'hora' : 'horas'}';
 
-/// `1 persona, 3 horas` o `2 personas, el día completo`.
-String queFalto(FaltaDelDocumento f) =>
-    '${f.personas} ${f.personas == 1 ? 'persona' : 'personas'}, '
-    '${f.minutos == null ? 'el día completo' : tiempoEnPantalla(f.minutos!)}';
+/// Si nadie cubrió ese día. **Se cobra por día**: la cuenta es la del día, no la de las personas.
+bool _diaSinCubrir(FaltaDelDocumento f) => f.minutos == null && f.personas == f.elementos;
+
+/// `No se cubrió el día`, `1 de 2 personas, el día completo` o `1 persona, 3 horas`.
+String queFalto(FaltaDelDocumento f) => switch (f.minutos) {
+  _ when _diaSinCubrir(f) => 'No se cubrió el día',
+  null => '${f.personas} de ${f.elementos} personas, el día completo',
+  final m => '${f.personas} ${f.personas == 1 ? 'persona' : 'personas'}, ${tiempoEnPantalla(m)}',
+};
 
 /// De dónde sale el descuento, **con los números del servidor**: aquí sólo se escriben.
 ///
@@ -52,6 +57,9 @@ List<String> cuentaDeLaFalta(FaltaDelDocumento f) {
                 '= ${_horas(cobrados)}',
     if (minutos == null || cobrados > 0)
       switch (f.regla) {
+        TipoDeDescuento.porDia when _diaSinCubrir(f) =>
+          '${importeEnPantalla(f.precioMenores * (total ? 1 : f.elementos), f.moneda)} '
+              'del mes ÷ 30 días',
         TipoDeDescuento.porDia => '$precio ÷ 30$personas',
         TipoDeDescuento.porHora => '$precio ÷ 720 horas × ${_enHoras(cobrados)}$personas',
         TipoDeDescuento.montoFijo =>

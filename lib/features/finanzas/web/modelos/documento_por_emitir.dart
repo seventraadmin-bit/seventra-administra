@@ -462,6 +462,7 @@ class FaltaDelDocumento {
     required this.elementos,
     required this.moneda,
     required this.descuentoMenores,
+    required this.observacion,
   });
 
   factory FaltaDelDocumento.deJson(Map<String, dynamic> json) => FaltaDelDocumento(
@@ -478,6 +479,7 @@ class FaltaDelDocumento {
     elementos: json['headcount'] as int,
     moneda: json['currency'] as String,
     descuentoMenores: json['discountMinor'] as int,
+    observacion: json['notes'] as String?,
   );
 
   final String id;
@@ -499,6 +501,9 @@ class FaltaDelDocumento {
   final int elementos;
   final String moneda;
   final int descuentoMenores;
+
+  /// Lo que aclaró quien la capturó, o nulo.
+  final String? observacion;
 }
 
 /// Un documento completo.

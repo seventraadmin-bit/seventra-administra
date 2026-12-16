@@ -55,6 +55,10 @@ class _CapturarFalta extends StatefulWidget {
   State<_CapturarFalta> createState() => _CapturarFaltaState();
 }
 
+/// Qué quedó sin cubrir. **El servicio se cobra por día** (regla del dueño, 15-dic-2026): si el día
+/// no se cubrió, se descuenta lo que cuesta ese día, no lo que gana quien faltó.
+enum _Alcance { dia, parte, horas }
+
 class _CapturarFaltaState extends State<_CapturarFalta>
     with DeclaraSuTrabajoSinGuardar<_CapturarFalta> {
   late DocumentoPorEmitir _documento = widget.documento;
@@ -72,11 +76,36 @@ class _CapturarFaltaState extends State<_CapturarFalta>
   DiaDeNegocio? _dia;
 
   /// Nulo mientras no se elige.
-  bool? _completo;
+  _Alcance? _alcance;
+
+  /// Cuántos se cobran de esa línea ese día: es lo que cuesta un día **sin cubrir**.
+  int get _elementos {
+    final dia = _dia?.enTexto;
+    final suyas = _documento.lineas.where((l) => l.lineaId == _linea);
+    final delDia = suyas.where(
+      (l) =>
+          dia == null ||
+          (l.inicio.enTexto.compareTo(dia) <= 0 && dia.compareTo(l.fin.enTexto) <= 0),
+    );
+
+    return (delDia.firstOrNull ?? suyas.firstOrNull)?.elementos ?? 1;
+  }
+
+  /// Con uno solo no hay nada que contar, ni manera de cubrir una parte.
+  int? get _cuantas =>
+      _alcance == _Alcance.dia
+          ? _elementos
+          : _elementos == 1
+          ? 1
+          : int.tryParse(_personas.text);
+
+  bool get _sinHoras =>
+      _alcance == _Alcance.horas && _horas.text.isEmpty && _minutos.text.isEmpty;
 
   final _personas = TextEditingController();
   final _horas = TextEditingController();
   final _minutos = TextEditingController();
+  final _observacion = TextEditingController();
 
   FaltaDelDocumento? _cuenta;
   String? _noSePuede;
@@ -99,10 +128,11 @@ class _CapturarFaltaState extends State<_CapturarFalta>
   @override
   bool get hayCambiosSinGuardar =>
       _dia != null ||
-      _completo != null ||
+      _alcance != null ||
       _personas.text.isNotEmpty ||
       _horas.text.isNotEmpty ||
-      _minutos.text.isNotEmpty;
+      _minutos.text.isNotEmpty ||
+      _observacion.text.isNotEmpty;
 
   @override
   void dispose() {
@@ -110,22 +140,26 @@ class _CapturarFaltaState extends State<_CapturarFalta>
     _personas.dispose();
     _horas.dispose();
     _minutos.dispose();
+    _observacion.dispose();
     super.dispose();
   }
 
   FaltaEnviada? get _falta {
-    final personas = int.tryParse(_personas.text);
+    final personas = _cuantas;
 
-    if (_linea == null || _dia == null || _completo == null || personas == null) return null;
+    if (_linea == null || _dia == null || _alcance == null || personas == null) return null;
 
-    if (!_completo! && _horas.text.isEmpty && _minutos.text.isEmpty) return null;
+    if (_sinHoras) return null;
+
+    final porHoras = _alcance == _Alcance.horas;
 
     return FaltaEnviada(
       lineaId: _linea!,
       dia: _dia!,
       personas: personas,
-      horas: _completo! ? null : int.tryParse(_horas.text) ?? 0,
-      minutos: _completo! ? null : int.tryParse(_minutos.text) ?? 0,
+      horas: porHoras ? int.tryParse(_horas.text) ?? 0 : null,
+      minutos: porHoras ? int.tryParse(_minutos.text) ?? 0 : null,
+      observacion: _observacion.text.trim().isEmpty ? null : _observacion.text.trim(),
     );
   }
 
@@ -133,10 +167,9 @@ class _CapturarFaltaState extends State<_CapturarFalta>
       ? {
           if (_linea == null) 'linea': 'Elige la línea.',
           if (_dia == null) 'dia': 'Falta el día.',
-          if (_completo == null) 'cuanto': 'Elige si faltó el día completo o unas horas.',
-          if (_personas.text.isEmpty) 'personas': 'Escribe cuántas.',
-          if (_completo == false && _horas.text.isEmpty && _minutos.text.isEmpty)
-            'horas': 'Escribe cuánto tiempo faltó.',
+          if (_alcance == null) 'cuanto': 'Elige qué quedó sin cubrir.',
+          if (_cuantas == null) 'personas': 'Escribe cuántas.',
+          if (_sinHoras) 'horas': 'Escribe cuánto tiempo faltó.',
         }
       : const {};
 
@@ -147,6 +180,7 @@ class _CapturarFaltaState extends State<_CapturarFalta>
 
     setState(() {
       cambio?.call();
+      if (_elementos == 1 && _alcance == _Alcance.parte) _alcance = null;
       _cuenta = null;
       _noSePuede = null;
       _rechazo = null;
@@ -204,12 +238,13 @@ class _CapturarFaltaState extends State<_CapturarFalta>
           _guardando = false;
           _mostrarFaltas = false;
           _dia = null;
-          _completo = null;
+          _alcance = null;
           _cuenta = null;
           _noSePuede = null;
           _personas.clear();
           _horas.clear();
           _minutos.clear();
+          _observacion.clear();
         });
         RisegFeedback.showSuccess(context, 'Falta guardada. Captura la siguiente.');
       },
@@ -267,28 +302,46 @@ class _CapturarFaltaState extends State<_CapturarFalta>
           EnFila([
             RisegOpcion(
               key: const Key('falta-completo'),
-              titulo: 'Faltó el día completo',
-              subtitulo: 'Se descuenta un día por persona.',
-              marcada: _completo == true,
-              alPulsar: () => _cambio(() => _completo = true),
+              titulo: 'No se cubrió el día',
+              subtitulo: 'Se descuenta lo que cuesta el día.',
+              marcada: _alcance == _Alcance.dia,
+              alPulsar: () => _cambio(() => _alcance = _Alcance.dia),
             ),
+            if (_elementos > 1)
+              RisegOpcion(
+                key: const Key('falta-parte'),
+                titulo: 'Se cubrió una parte',
+                subtitulo: 'Faltaron algunos de los $_elementos.',
+                marcada: _alcance == _Alcance.parte,
+                alPulsar: () => _cambio(() => _alcance = _Alcance.parte),
+              ),
             RisegOpcion(
               key: const Key('falta-horas'),
               titulo: 'Faltaron horas',
               subtitulo: 'Llegó tarde o se fue antes.',
-              marcada: _completo == false,
-              alPulsar: () => _cambio(() => _completo = false),
+              marcada: _alcance == _Alcance.horas,
+              alPulsar: () => _cambio(() => _alcance = _Alcance.horas),
             ),
           ]),
           if (faltas['cuanto'] case final f?)
             Text(f, style: AppTypography.caption.copyWith(color: colors.error)),
-          EnFila([
-            _numero('Cuántas personas', _personas, 3, faltas['personas']),
-            if (_completo == false) ...[
-              _numero('Horas', _horas, 2, faltas['horas']),
-              _numero('Minutos', _minutos, 2, null),
-            ],
-          ]),
+          if (_alcance == _Alcance.parte || _alcance == _Alcance.horas)
+            EnFila([
+              if (_elementos > 1)
+                _numero('Cuántas personas faltaron', _personas, 3, faltas['personas']),
+              if (_alcance == _Alcance.horas) ...[
+                _numero('Horas', _horas, 2, faltas['horas']),
+                _numero('Minutos', _minutos, 2, null),
+              ],
+            ]),
+          RisegTextField(
+            key: const Key('falta-observacion'),
+            label: 'Observación (opcional)',
+            controller: _observacion,
+            helperText: 'Se ve en el documento, junto a la falta. No cambia el descuento.',
+            inputFormatters: [LengthLimitingTextInputFormatter(500)],
+            onChanged: (_) => setState(() {}),
+          ),
           _loQueSeDescuenta(),
           Text(
             'La regla es la que pactaste en este servicio. La tolerancia se aplica a cada '

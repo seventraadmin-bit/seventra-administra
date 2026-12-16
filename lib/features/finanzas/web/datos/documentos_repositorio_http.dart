@@ -16,6 +16,7 @@ class FaltaEnviada {
     required this.personas,
     this.horas,
     this.minutos,
+    this.observacion,
   });
 
   final String lineaId;
@@ -24,12 +25,16 @@ class FaltaEnviada {
   final int? horas;
   final int? minutos;
 
+  /// No mueve la cuenta.
+  final String? observacion;
+
   Map<String, Object?> aJson() => {
     'lineId': lineaId,
     'absentOn': dia.enTexto,
     'people': personas,
     'hours': horas,
     'minutes': minutos,
+    'notes': observacion,
   };
 }
 

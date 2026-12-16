@@ -620,7 +620,18 @@ class _DocumentoWebScreenState extends State<DocumentoWebScreen> {
                 RisegColumn(
                   label: 'QUÉ FALTÓ',
                   width: 170,
-                  cellBuilder: (f) => Text(queFalto(f)),
+                  cellBuilder: (f) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(queFalto(f)),
+                      if (f.observacion case final o?)
+                        Text(
+                          o,
+                          style: AppTypography.caption.copyWith(color: colors.textMuted),
+                        ),
+                    ],
+                  ),
                 ),
                 RisegColumn(
                   label: 'CUENTA',
