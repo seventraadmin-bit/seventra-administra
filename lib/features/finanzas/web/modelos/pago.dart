@@ -51,6 +51,32 @@ class CancelacionDePago {
   final String motivo;
 }
 
+/// En qué va el complemento de un pago (Cobranza F6).
+class ComplementoDelPago {
+  const ComplementoDelPago({required this.menores, required this.vigente});
+
+  factory ComplementoDelPago.deJson(Map<String, dynamic> json) => ComplementoDelPago(
+    menores: json['amountMinor'] as int,
+    vigente: switch (json['current']) {
+      final Map<String, dynamic> k => (
+        id: k['id'] as String,
+        nombre: k['name'] as String,
+        timbrado: _dia(k['stampedOn']),
+        menores: k['amountMinor'] as int,
+      ),
+      _ => null,
+    },
+  );
+
+  /// Lo que aplica a facturas PPD. Cero es que no lleva.
+  final int menores;
+
+  /// Nulo si no lleva o si todavía falta.
+  final ({String id, String nombre, DiaDeNegocio timbrado, int menores})? vigente;
+
+  bool get falta => vigente == null && menores > 0;
+}
+
 class Pago {
   const Pago({
     required this.id,
@@ -70,6 +96,7 @@ class Pago {
     required this.observaciones,
     required this.folioDelIngreso,
     required this.foliosDeCuentas,
+    required this.complemento,
     required this.cancelacion,
   });
 
@@ -94,6 +121,7 @@ class Pago {
     observaciones: json['notes'] as String?,
     folioDelIngreso: json['inflowCode'] as String,
     foliosDeCuentas: [for (final f in json['folios'] as List) f as String],
+    complemento: ComplementoDelPago.deJson(json['complement'] as Map<String, dynamic>),
     cancelacion: CancelacionDePago.deJson(json['cancellation']),
   );
 
@@ -128,9 +156,13 @@ class Pago {
   /// Los de las cuentas que cubre hoy.
   final List<String> foliosDeCuentas;
 
+  final ComplementoDelPago complemento;
   final CancelacionDePago? cancelacion;
 
   bool get cancelado => cancelacion != null;
+
+  /// Con su complemento vigente no cambian su importe, su fecha, su forma ni su reparto.
+  bool get bloqueado => complemento.vigente != null;
 
   DineroSinAplicar get loQueSobra => DineroSinAplicar(
     pagoId: id,
@@ -358,6 +390,24 @@ enum ListaDePagos {
   final String nombre;
 }
 
+const _todosLosMeses = 'todos';
+
+/// El día 1 del mes que dice la dirección, o el de [hoy] si no se entiende. Nulo es «todos».
+DiaDeNegocio? mesDeLaDireccion(String? texto, {required DiaDeNegocio hoy}) {
+  if (texto == _todosLosMeses) return null;
+
+  final partes = (texto ?? '').split('-');
+  final anio = int.tryParse(partes.first);
+  final mes = partes.length == 2 ? int.tryParse(partes[1]) : null;
+  final seEntiende =
+      anio != null && anio >= 2000 && anio <= 2100 && mes != null && mes >= 1 && mes <= 12;
+
+  return seEntiende ? DiaDeNegocio(anio, mes, 1) : DiaDeNegocio(hoy.anio, hoy.mes, 1);
+}
+
+String mesEnLaDireccion(DiaDeNegocio? mes) =>
+    mes == null ? _todosLosMeses : '${mes.anio}-${mes.mes.toString().padLeft(2, '0')}';
+
 /// **Qué se está viendo.** Viaja en la dirección, como en las cuentas por cobrar.
 class VistaDePagos {
   const VistaDePagos({
@@ -368,28 +418,15 @@ class VistaDePagos {
   });
 
   /// **Lo que no se entienda se ignora.** Sin mes en la dirección es el de hoy.
-  factory VistaDePagos.deDireccion(Map<String, String> p, {required DiaDeNegocio hoy}) {
-    final partes = (p['mes'] ?? '').split('-');
-    final anio = int.tryParse(partes.first);
-    final mes = partes.length == 2 ? int.tryParse(partes[1]) : null;
-    final seEntiende =
-        anio != null && anio >= 2000 && anio <= 2100 && mes != null && mes >= 1 && mes <= 12;
-
-    return VistaDePagos(
-      mes: p['mes'] == _todos
-          ? null
-          : seEntiende
-          ? DiaDeNegocio(anio, mes, 1)
-          : DiaDeNegocio(hoy.anio, hoy.mes, 1),
-      lista:
-          ListaDePagos.values.where((l) => l.codigo == p['ver']).firstOrNull ??
-          ListaDePagos.activos,
-      clienteId: p['cliente'],
-      texto: p['buscar'],
-    );
-  }
-
-  static const _todos = 'todos';
+  factory VistaDePagos.deDireccion(Map<String, String> p, {required DiaDeNegocio hoy}) =>
+      VistaDePagos(
+        mes: mesDeLaDireccion(p['mes'], hoy: hoy),
+        lista:
+            ListaDePagos.values.where((l) => l.codigo == p['ver']).firstOrNull ??
+            ListaDePagos.activos,
+        clienteId: p['cliente'],
+        texto: p['buscar'],
+      );
 
   /// Su día 1. Nulo es «todos los meses».
   final DiaDeNegocio? mes;
@@ -412,10 +449,7 @@ class VistaDePagos {
 
   Map<String, String> get enDireccion => {
     'ver': lista.codigo,
-    'mes': switch (mes) {
-      final m? => '${m.anio}-${m.mes.toString().padLeft(2, '0')}',
-      null => _todos,
-    },
+    'mes': mesEnLaDireccion(mes),
     if (clienteId case final c?) 'cliente': c,
     if (texto case final t?) 'buscar': t,
   };

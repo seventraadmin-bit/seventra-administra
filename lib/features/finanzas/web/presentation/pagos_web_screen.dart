@@ -7,7 +7,6 @@ import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/error/result.dart';
-import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../../../comercial/web/datos/clientes_repositorio_http.dart';
@@ -16,6 +15,7 @@ import '../datos/pagos_repositorio_http.dart';
 import '../modelos/cuenta_por_cobrar.dart';
 import '../modelos/pago.dart';
 import 'dialogos_de_pago.dart';
+import 'filtros_de_finanzas.dart';
 import 'piezas_de_documento.dart';
 
 class InsigniaDePago extends StatelessWidget {
@@ -128,55 +128,11 @@ class _PagosWebScreenState extends State<PagosWebScreen> {
     leidos.when(ok: (c) => setState(() => _clientes = c), failure: (_) {});
   }
 
-  /// **Todos, página por página**: a quien no salga no se le podría registrar un pago.
-  Future<Result<List<ClientePorElegir>>> _leerClientes() async {
-    final clientes = widget.clientes;
-    final todos = <String, String>{};
-    String? cursor;
-
-    do {
-      final Result<(Map<String, String>, String?)> pagina;
-
-      if (clientes != null) {
-        final leida = await clientes.listar(widget.empresaId, limite: 200, cursor: cursor);
-
-        pagina = leida.when(
-          ok: (p) => Result.ok((
-            {for (final c in p.clientes) c.cliente.id: c.cliente.nombreComercial},
-            p.cursorSiguiente,
-          )),
-          failure: Result.failure,
-        );
-      } else {
-        final leida = await widget.cuentas.listar(
-          empresaId: widget.empresaId,
-          vista: const VistaDeCuentas(),
-          cursor: cursor,
-        );
-
-        pagina = leida.when(
-          ok: (p) => Result.ok((
-            {for (final c in p.cuentas) c.clienteId: c.cliente},
-            p.siguiente,
-          )),
-          failure: Result.failure,
-        );
-      }
-
-      switch (pagina) {
-        case Ok(value: (final nuevos, final siguiente)):
-          todos.addAll(nuevos);
-          cursor = siguiente;
-        case Err(:final failure):
-          return Result.failure(failure);
-      }
-    } while (cursor != null);
-
-    return Result.ok(
-      [for (final MapEntry(:key, :value) in todos.entries) (id: key, nombre: value)]
-        ..sort((a, b) => a.nombre.toLowerCase().compareTo(b.nombre.toLowerCase())),
-    );
-  }
+  Future<Result<List<ClientePorElegir>>> _leerClientes() => leerClientesPorElegir(
+    empresaId: widget.empresaId,
+    clientes: widget.clientes,
+    cuentas: widget.cuentas,
+  );
 
   Future<void> _cargar() async {
     final lectura = ++_lectura;
@@ -337,52 +293,22 @@ class _PagosWebScreenState extends State<PagosWebScreen> {
     );
   }
 
-  static String _mesEnPantalla(DiaDeNegocio mes) => '${conMayuscula(mesCompleto(mes))} ${mes.anio}';
-
-  /// El último año y, si es otro, el que se está viendo.
-  List<DiaDeNegocio> get _meses {
-    final hoy = DiaDeNegocio.hoy();
-    final ultimos = [
-      for (var i = 0; i < 12; i++)
-        if (DateTime.utc(hoy.anio, hoy.mes - i) case final d) DiaDeNegocio(d.year, d.month, 1),
-    ];
-
-    return [
-      ...ultimos,
-      if (_vista.mes case final m? when !ultimos.contains(m)) m,
-    ]..sort((a, b) => b.enTexto.compareTo(a.enTexto));
-  }
-
   Widget _filtros() {
     final elegido = _vista.clienteId;
-    final conocido = _clientes.any((c) => c.id == elegido);
-
     final cliente = _clientes.isEmpty && elegido == null
         ? null
-        : RisegSelect<String?>(
+        : FiltroDeCliente(
             key: const Key('pagos-filtro-cliente'),
-            label: 'Cliente',
-            value: elegido,
-            items: [
-              const RisegSelectItem(value: null, label: 'Todos los clientes'),
-              for (final c in _clientes) RisegSelectItem(value: c.id, label: c.nombre),
-              if (elegido != null && !conocido)
-                RisegSelectItem(
-                  value: elegido,
-                  label: _pagos.firstOrNull?.cliente ?? 'El cliente elegido',
-                ),
-            ],
-            onChanged: (v) => widget.alCambiarVista(_vista.con(clienteId: () => v)),
+            clientes: _clientes,
+            elegido: elegido,
+            nombreDelElegido: _pagos.firstOrNull?.cliente,
+            alElegir: (v) => widget.alCambiarVista(_vista.con(clienteId: () => v)),
           );
-    final mes = RisegSelect<DiaDeNegocio?>(
+    final mes = FiltroDeMes(
       key: const Key('pagos-filtro-mes'),
-      label: 'Mes en que se recibió',
-      value: _vista.mes,
-      items: [
-        const RisegSelectItem(value: null, label: 'Todos los meses'),
-        for (final m in _meses) RisegSelectItem(value: m, label: _mesEnPantalla(m)),
-      ],
-      onChanged: (v) => widget.alCambiarVista(_vista.con(mes: () => v)),
+      etiqueta: 'Mes en que se recibió',
+      mes: _vista.mes,
+      alElegir: (v) => widget.alCambiarVista(_vista.con(mes: () => v)),
     );
     final listas = Segmentos(
       children: [

@@ -4,6 +4,7 @@ library;
 import '../../../../core/api/api_error_parser.dart';
 import '../../../../core/api/api_respuesta.dart';
 import '../../../../core/api/lectura_del_contrato.dart';
+import '../../../../core/archivos/abrir_archivo.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 
@@ -47,6 +48,28 @@ Result<T> _leer<T>(
         null => Result.failure(ApiJsonInvalidoFailure('El servidor no devolvió $que.')),
       },
     );
+  },
+);
+
+/// Los bytes de un archivo, listos para abrirse.
+Result<ArchivoParaAbrir> leerArchivo(
+  Result<ApiRespuesta> respuesta, {
+  required String nombre,
+  required String? tipo,
+}) => respuesta.when(
+  failure: Result.failure,
+  ok: (r) => switch (r.bytes) {
+    _ when !r.esExitosa => Result.failure(ApiErrorParser.interpretar(r)),
+    final bytes? => Result.ok(
+      ArchivoParaAbrir(
+        nombre: nombre,
+        tipo: tipo ?? 'application/octet-stream',
+        bytes: bytes,
+      ),
+    ),
+    null => const Result.failure(
+      ApiJsonInvalidoFailure('El servidor devolvió el archivo sin contenido.'),
+    ),
   },
 );
 

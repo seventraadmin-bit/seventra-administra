@@ -738,8 +738,52 @@ void main() {
         'applied_to',
         'purpose',
         'original_file_name',
+        // Cobranza F6: lo que se asienta en el pago al moverle su complemento.
+        'complement',
+        'complement_amount_minor',
+        'stamped_on',
+      ],
+
+      // Cobranza F6.
+      'payment_complement': [
+        'complement',
+        'complement_uuid',
+        'commercial_name',
+        'payment_code',
+        'complement_amount_minor',
+        'currency',
+        'stamped_on',
+        'has_notes',
+        'invoice_count',
+        'purpose',
+        'original_file_name',
       ],
     };
+
+    test('un complemento se nombra por su folio, y en el pago se dice de cuál es', () {
+      expect(
+        pelado.titulo(
+          evento(
+            entidad: 'payment_complement',
+            accion: 'cancelled',
+            antes: '{"complement":"CP-231","commercial_name":"Torre Norte"}',
+            despues: '{"complement":"CP-231","commercial_name":"Torre Norte"}',
+          ),
+        ),
+        contains('Canceló el complemento de pago CP-231 · Torre Norte'),
+      );
+      expect(
+        pelado.titulo(
+          evento(
+            entidad: 'payment',
+            accion: 'complement_registered',
+            antes: null,
+            despues: '{"code":"PAG-000014","commercial_name":"Torre Norte"}',
+          ),
+        ),
+        contains('Registró el complemento del pago PAG-000014 · Torre Norte'),
+      );
+    });
 
     test('un pago dice lo mismo desde él y desde la cuenta que cubre', () {
       String titulo(String entidad, String accion) => pelado.titulo(
@@ -1130,6 +1174,9 @@ void main() {
       // Cobranza F5.
       'payment_applied',
       'payment_removed',
+      // Cobranza F6.
+      'complement_registered',
+      'complement_cancelled',
     ];
 
     /// **Todos** los tipos de `AuditEntityType`, en el mismo orden que el servidor.
@@ -1193,6 +1240,7 @@ void main() {
       'billing_document',
       'receivable',
       'payment',
+      'payment_complement',
     ];
 
     /// **Todos** los códigos que el servidor escribe en `status`, de los ocho

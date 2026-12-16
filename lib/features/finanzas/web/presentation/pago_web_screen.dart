@@ -8,11 +8,15 @@ import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
+import '../../../comercial/web/presentation/caja_de_aviso.dart';
+import '../datos/complementos_repositorio_http.dart';
 import '../datos/pagos_repositorio_http.dart';
+import '../modelos/complemento.dart';
 import '../modelos/cuenta_por_cobrar.dart';
 import '../modelos/pago.dart';
 import 'archivos_e_historial.dart';
 import 'cuenta_por_cobrar_web_screen.dart';
+import 'dialogos_de_complemento.dart';
 import 'dialogos_de_pago.dart';
 import 'pagos_web_screen.dart';
 import 'piezas_de_documento.dart';
@@ -21,6 +25,7 @@ import 'piezas_de_documento.dart';
 class PagoWebScreen extends StatefulWidget {
   const PagoWebScreen({
     required this.repositorio,
+    required this.complementos,
     required this.empresaId,
     required this.pagoId,
     required this.puedeRegistrar,
@@ -31,12 +36,14 @@ class PagoWebScreen extends StatefulWidget {
     required this.alVolver,
     required this.alConocerElNombre,
     required this.alAbrirCuenta,
+    required this.alAbrirComplemento,
     this.elegir = elegirArchivo,
     this.abrir = abrirArchivo,
     super.key,
   });
 
   final PagosRepositorioHttp repositorio;
+  final ComplementosRepositorioHttp complementos;
   final String empresaId;
   final String pagoId;
 
@@ -53,6 +60,7 @@ class PagoWebScreen extends StatefulWidget {
   final void Function(String id, String nombre) alConocerElNombre;
 
   final ValueChanged<String> alAbrirCuenta;
+  final ValueChanged<String> alAbrirComplemento;
   final SelectorDeArchivo elegir;
   final AbridorDeArchivo abrir;
 
@@ -147,6 +155,31 @@ class _PagoWebScreenState extends State<PagoWebScreen> {
     await mostrarCancelarPago(context, donde: _donde, detalle: _detalle!),
     'El pago se canceló. Quedó en la pestaña Cancelados.',
   );
+
+  Future<void> _registrarComplemento() async {
+    final guardado = await mostrarRegistrarComplemento(
+      context,
+      donde: (
+        repositorio: widget.complementos,
+        empresaId: widget.empresaId,
+        guardia: widget.guardia,
+      ),
+      pago: PagoPorComplementar.dePago(_detalle!.pago),
+      elegir: widget.elegir,
+    );
+
+    if (!mounted) return;
+
+    if (guardado?.aviso case final a?) {
+      RisegFeedback.showError(context, a);
+    } else if (guardado != null) {
+      RisegFeedback.showSuccess(
+        context,
+        '${guardado.detalle.complemento.nombre} quedó registrado. Este pago ya está bloqueado.',
+      );
+    }
+    await _cargar();
+  }
 
   Future<void> _quitar(AplicacionDePago a) async {
     final p = _detalle!.pago;
@@ -269,6 +302,7 @@ class _PagoWebScreenState extends State<PagoWebScreen> {
           _franja(d),
           EnDosColumnas(
             principal: [
+              if (p.bloqueado || p.complemento.falta) _complemento(p),
               _datos(d),
               if (!p.cancelado) _cuentas(d),
               HistorialDeLoQuePaso(
@@ -331,7 +365,76 @@ class _PagoWebScreenState extends State<PagoWebScreen> {
       detalle: detalle,
       llaveDelBoton: const Key('pago-aplicar'),
       boton: 'Aplicar lo que falta',
-      alPulsar: p.sinAplicarMenores > 0 && widget.puedeRegistrar ? _aplicar : null,
+      alPulsar: p.sinAplicarMenores > 0 && widget.puedeRegistrar && !p.bloqueado
+          ? _aplicar
+          : null,
+    );
+  }
+
+  /// Su complemento (f6-4), o que todavía le falta.
+  Widget _complemento(Pago p) {
+    final vigente = p.complemento.vigente;
+
+    return RisegTarjeta(
+      key: const Key('pago-complemento'),
+      hijo: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.sm,
+        children: [
+          Wrap(
+            spacing: AppSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Text('Complemento de pago', style: AppTypography.heading3),
+              vigente == null
+                  ? const RisegStatusBadge(label: 'Pendiente', tone: RisegStatusTone.warning)
+                  : const RisegStatusBadge(label: 'Registrado', tone: RisegStatusTone.success),
+            ],
+          ),
+          Row(
+            spacing: AppSpacing.xs,
+            children: [
+              if (vigente != null)
+                TextButton(
+                  key: const Key('pago-abrir-complemento'),
+                  onPressed: () => widget.alAbrirComplemento(vigente.id),
+                  child: Text(vigente.nombre),
+                ),
+              Expanded(
+                child: Text(
+                  vigente == null
+                      ? 'Paga facturas en parcialidades o diferidas (PPD): necesita su complemento.'
+                      : 'timbrado el ${fechaDeNegocioCorta(vigente.timbrado)}',
+                  style: AppTypography.body,
+                ),
+              ),
+              Text(
+                importeEnPantalla(vigente?.menores ?? p.complemento.menores, p.moneda),
+                style: AppTypography.bodyStrong.copyWith(
+                  fontFeatures: AppTypography.dataFeatures,
+                ),
+              ),
+            ],
+          ),
+          if (vigente != null)
+            const CajaDeAviso(
+              tono: TonoDeAviso.info,
+              mensaje:
+                  'Este pago está bloqueado: no cambia su importe, fecha, forma ni reparto, y no '
+                  'se puede cancelar. Si hay un error, primero cancela el complemento.',
+            )
+          else if (widget.puedeRegistrar)
+            Align(
+              alignment: Alignment.centerRight,
+              child: RisegButton(
+                key: const Key('pago-registrar-complemento'),
+                label: 'Registrar complemento',
+                variant: RisegButtonVariant.secondary,
+                onPressed: _registrarComplemento,
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -353,7 +456,7 @@ class _PagoWebScreenState extends State<PagoWebScreen> {
             icon: Icons.edit_outlined,
             onTap: _corregir,
           ),
-        if (widget.puedeCancelar && !p.cancelado)
+        if (widget.puedeCancelar && !p.cancelado && !p.bloqueado)
           RisegMenuAction(
             key: const Key('pago-cancelar'),
             label: 'Cancelar el pago',
@@ -440,7 +543,7 @@ class _PagoWebScreenState extends State<PagoWebScreen> {
               hoverColor: colors.accentSoftBg,
               onRowTap: (a) => widget.alAbrirCuenta(a.cuenta.id),
               actionsWidth: 100,
-              rowActionsBuilder: widget.puedeQuitar
+              rowActionsBuilder: widget.puedeQuitar && !d.pago.bloqueado
                   ? (a) => TextButton(
                       key: Key('pago-quitar-${a.id}'),
                       onPressed: _trabajando ? null : () => _quitar(a),

@@ -288,6 +288,14 @@ const List<ApartadoDeAdministra> apartados = [
         icono: Icons.payments_outlined,
         permiso: PermisoCompany.finanzasVer,
       ),
+      // COBRANZA F6 — qué pagos faltan de complementar y cuáles ya están.
+      PestanaDeApartado(
+        id: 'complementos',
+        nombre: 'Complementos',
+        mudada: true,
+        icono: Icons.receipt_outlined,
+        permiso: PermisoCompany.finanzasVer,
+      ),
     ],
   ),
 
@@ -534,6 +542,7 @@ bool puedeVerComercial(Set<String> permisos) =>
     permisos.contains(PermisoCompany.clientsServicesRead);
 
 /// Los cuatro actos de un pago (Cobranza F5), **cada uno con su permiso**: ninguno trae a otro.
+/// Registrar, corregir y cancelar valen también para su complemento (F6), como en RISEG One.
 bool puedeRegistrarPagos(Set<String> permisos) =>
     permisos.contains(PermisoCompany.pagosRegistrar);
 

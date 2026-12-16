@@ -181,6 +181,10 @@ void main() {
       // F5 — LOS PAGOS: registrar, repartir, corregir y cancelar, con su comprobante.
       'lib/features/finanzas/web/datos/pagos_repositorio_http.dart',
 
+      // F6 — LOS COMPLEMENTOS DE PAGO: leer el XML, registrar, corregir y cancelar, con sus
+      // archivos.
+      'lib/features/finanzas/web/datos/complementos_repositorio_http.dart',
+
       // Cómo se lee lo que contestan las dos de arriba. No pide nada: sólo lo interpreta.
       'lib/features/finanzas/web/datos/leer_respuesta.dart',
 

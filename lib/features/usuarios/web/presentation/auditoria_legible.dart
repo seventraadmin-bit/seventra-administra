@@ -212,6 +212,10 @@ class AuditoriaLegible {
       ('payment', 'attached') => 'Subió el comprobante ${_delPago(nombre)}',
       ('payment', 'replaced') => 'Reemplazó el comprobante ${_delPago(nombre)}',
 
+      // SU COMPLEMENTO (Cobranza F6), asentado en el pago.
+      ('payment', 'complement_registered') => 'Registró el complemento ${_delPago(nombre)}',
+      ('payment', 'complement_cancelled') => 'Canceló el complemento ${_delPago(nombre)}',
+
       _ => null,
     };
   }
@@ -299,7 +303,9 @@ class AuditoriaLegible {
         _texto(despues['legal_name']) ??
         _texto(antes['legal_name']);
 
-    final codigo = _texto(despues['code']) ?? _texto(antes['code']);
+    // UN COMPLEMENTO SE CONOCE POR SU FOLIO, «CP-231», y no lleva código propio.
+    final suCodigo = e.tipoDeEntidad == 'payment_complement' ? 'complement' : 'code';
+    final codigo = _texto(despues[suCodigo]) ?? _texto(antes[suCodigo]);
 
     if (codigo != null && nombre != null) return '$codigo · $nombre';
 
@@ -856,6 +862,13 @@ class AuditoriaLegible {
     'application_count': 'Cuentas que cubre (cuántas)',
     'applied_to': 'Qué cuentas cubre',
     'payment_code': 'Pago',
+
+    // Cobranza F6.
+    'complement': 'Complemento',
+    'complement_uuid': 'Folio fiscal del complemento',
+    'complement_amount_minor': 'Importe del complemento',
+    'stamped_on': 'Se timbró el',
+    'invoice_count': 'Facturas que cubre (cuántas)',
   };
 
   /// Los verbos. Vocabulario **cerrado y corto** —los de `AuditAction`—, así que
@@ -940,6 +953,10 @@ class AuditoriaLegible {
     // Cobranza F5, sobre una cuenta por cobrar.
     'payment_applied': 'Aplicó un pago a',
     'payment_removed': 'Quitó un pago de',
+
+    // Cobranza F6, sobre un pago.
+    'complement_registered': 'Registró el complemento de',
+    'complement_cancelled': 'Canceló el complemento de',
   };
 
   static const Map<String, String> _roles = {
@@ -986,6 +1003,8 @@ class AuditoriaLegible {
     'billing_document.xml': 'Factura en XML',
     'billing_document.support': 'Otro soporte',
     'payment.receipt': 'Comprobante de pago',
+    'payment_complement.pdf': 'Complemento en PDF',
+    'payment_complement.xml': 'Complemento en XML',
   };
 
   /// Vocabularios de valor que **sólo dependen de la clave**, no de la entidad.
@@ -1281,6 +1300,10 @@ class _ObjetoDeAuditoria {
     'billing_document': _ObjetoDeAuditoria('el documento', 'un documento'),
     'receivable': _ObjetoDeAuditoria('la cuenta por cobrar', 'una cuenta por cobrar'),
     'payment': _ObjetoDeAuditoria('el pago', 'un pago'),
+    'payment_complement': _ObjetoDeAuditoria(
+      'el complemento de pago',
+      'un complemento de pago',
+    ),
   };
 
   /// Una entidad que todavía no tiene frase. **Se nombra legible, nunca con su código

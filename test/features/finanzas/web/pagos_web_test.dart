@@ -16,6 +16,7 @@ import 'package:riseg_one/core/design_system/design_system_web.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/features/comercial/web/datos/clientes_repositorio_http.dart';
+import 'package:riseg_one/features/finanzas/web/datos/complementos_repositorio_http.dart';
 import 'package:riseg_one/features/finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart';
 import 'package:riseg_one/features/finanzas/web/datos/pagos_repositorio_http.dart';
 import 'package:riseg_one/features/finanzas/web/modelos/pago.dart';
@@ -128,6 +129,8 @@ void main() {
       tester,
       PagoWebScreen(
         repositorio: PagosRepositorioHttp(api),
+        complementos: ComplementosRepositorioHttp(api),
+        alAbrirComplemento: abiertos.add,
         empresaId: empresaDePrueba,
         pagoId: 'p1',
         puedeRegistrar: puedeRegistrar,
@@ -451,6 +454,67 @@ void main() {
 
       await tocar(tester, 'pago-comprobante-k1');
       expect(bajados.single.nombre, 'k1.pdf');
+    });
+
+    testWidgets('con su complemento queda bloqueado, y lo dice', (tester) async {
+      await abrirPago(
+        tester,
+        detalle: detalleEnJson(
+          pago: pagoEnJson(importe: 6000000, complemento: conComplemento),
+        ),
+      );
+
+      expect(find.textContaining('Este pago está bloqueado'), findsOneWidget);
+      for (final llave in ['pago-aplicar', 'pago-quitar-a1', 'pago-registrar-complemento']) {
+        expect(find.byKey(Key(llave)), findsNothing);
+      }
+
+      await tocar(tester, 'pago-abrir-complemento');
+      expect(abiertos, ['k1']);
+
+      await tocar(tester, 'pago-mas');
+      expect(find.byKey(const Key('pago-cancelar')), findsNothing);
+
+      // LO QUE NO SALE EN EL COMPLEMENTO sí se corrige.
+      await tocar(tester, 'pago-corregir');
+      expect(find.byKey(const Key('pago-bloqueado')), findsOneWidget);
+      expect(
+        tester.widget<RisegTextField>(find.byKey(const Key('pago-importe'))).enabled,
+        isFalse,
+      );
+
+      await escribir(tester, 'pago-referencia', '990011');
+      await escribir(tester, 'pago-motivo', 'Referencia equivocada');
+      await tocar(tester, 'pago-guardar');
+
+      final mandado = cuerpo('/correct');
+      expect(mandado['reference'], '990011');
+      expect(mandado['amountMinor'], 6000000);
+      expect(mandado['applications'], [
+        {'receivableId': 'x2', 'amountMinor': 3393000},
+        {'receivableId': 'x5', 'amountMinor': 1607000},
+      ]);
+    });
+
+    testWidgets('si le falta su complemento, se registra desde aquí', (tester) async {
+      await abrirPago(
+        tester,
+        detalle: detalleEnJson(pago: pagoEnJson(complemento: faltaElComplemento)),
+      );
+
+      await tocar(tester, 'pago-registrar-complemento');
+      expect(find.text('Registrar el complemento'), findsNWidgets(2));
+    });
+
+    testWidgets('sin permiso de registrar sólo dice que falta', (tester) async {
+      await abrirPago(
+        tester,
+        detalle: detalleEnJson(pago: pagoEnJson(complemento: faltaElComplemento)),
+        puedeRegistrar: false,
+      );
+
+      expect(find.byKey(const Key('pago-complemento')), findsOneWidget);
+      expect(find.byKey(const Key('pago-registrar-complemento')), findsNothing);
     });
 
     testWidgets('el comprobante reemplazado se conserva y se abre', (tester) async {

@@ -29,6 +29,7 @@ Map<String, dynamic> pagoEnJson({
   int aplicado = 5000000,
   String? referencia = '884512',
   Map<String, dynamic>? cancelacion,
+  Map<String, dynamic> complemento = sinComplemento,
 }) => {
   'id': id,
   'version': 4,
@@ -51,7 +52,23 @@ Map<String, dynamic> pagoEnJson({
   'notes': null,
   'inflowCode': 'ING-000012',
   'folios': cancelacion == null && aplicado > 0 ? ['A-1042', 'A-1055'] : <String>[],
+  'complement': complemento,
   'cancellation': cancelacion,
+};
+
+const sinComplemento = {'state': 'no_aplica', 'amountMinor': 0, 'current': null};
+
+const faltaElComplemento = {'state': 'pendiente', 'amountMinor': 5000000, 'current': null};
+
+const conComplemento = {
+  'state': 'registrado',
+  'amountMinor': 5000000,
+  'current': {
+    'id': 'k1',
+    'name': 'CP-231',
+    'stampedOn': '2026-12-11',
+    'amountMinor': 5000000,
+  },
 };
 
 const pagoCancelado = {

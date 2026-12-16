@@ -247,9 +247,14 @@ void main() {
       //
       // **Otro que son varios**: registrar, corregir, aplicar lo que sobró y cancelar un pago
       // comparten base y viven en un archivo.
+      //
+      // ## 34 → 35, el 16 de diciembre de 2026 (F6 · complementos de pago)
+      //
+      // **Otro que son varios**: registrar, corregir y cancelar un complemento viven en un
+      // archivo. Lo común con los cuadros de un pago salió a `cuadro_que_guarda.dart`.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(34),
+        lessThanOrEqualTo(35),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

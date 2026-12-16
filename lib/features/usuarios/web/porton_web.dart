@@ -43,13 +43,17 @@ import '../../comercial/web/presentation/que_pasa_con_el_contrato.dart';
 import '../../comercial/web/presentation/servicios_web_screen.dart';
 import '../../comercial/web/presentation/modalidades_de_turno_web_screen.dart';
 import '../../comercial/web/presentation/tipos_de_servicio_web_screen.dart';
+import '../../finanzas/web/datos/complementos_repositorio_http.dart';
 import '../../finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart';
 import '../../finanzas/web/datos/documentos_repositorio_http.dart';
 import '../../finanzas/web/datos/pagos_repositorio_http.dart';
+import '../../finanzas/web/modelos/complemento.dart';
 import '../../finanzas/web/modelos/cuenta_por_cobrar.dart';
 import '../../finanzas/web/modelos/documento_por_emitir.dart';
 import '../../finanzas/web/modelos/pago.dart';
 import '../../finanzas/web/presentation/agenda_web_screen.dart';
+import '../../finanzas/web/presentation/complemento_web_screen.dart';
+import '../../finanzas/web/presentation/complementos_web_screen.dart';
 import '../../finanzas/web/presentation/cuenta_por_cobrar_web_screen.dart';
 import '../../finanzas/web/presentation/cuentas_por_cobrar_web_screen.dart';
 import '../../finanzas/web/presentation/documento_web_screen.dart';
@@ -140,6 +144,7 @@ class PortonWeb extends StatefulWidget {
     required this.repositorioDeDocumentos,
     required this.repositorioDeCuentasPorCobrar,
     required this.repositorioDePagos,
+    required this.repositorioDeComplementos,
     required this.repositorioDeCuentas,
     required this.repositorioDeEmpresas,
     required this.repositorioDeExpedientes,
@@ -200,6 +205,9 @@ class PortonWeb extends StatefulWidget {
 
   /// Cobranza F5 — qué dinero entró y qué cuentas cubrió.
   final PagosRepositorioHttp repositorioDePagos;
+
+  /// Cobranza F6 — qué pagos faltan de complementar y cuáles ya están.
+  final ComplementosRepositorioHttp repositorioDeComplementos;
 
   /// Cobranza F1 — las cuentas donde le depositan a la empresa. Es de Organización.
   final CuentasBancariasRepositorioHttp repositorioDeCuentas;
@@ -267,6 +275,9 @@ class _PortonWebState extends State<PortonWeb> {
 
   /// Y para volver de un pago.
   ({String empresaId, VistaDePagos vista})? _ultimosPagos;
+
+  /// Y para volver de un complemento.
+  ({String empresaId, VistaDeComplementos vista})? _ultimosComplementos;
 
   /// **Cuándo tiene que volver a preguntar la campana de avisos.**
   ///
@@ -1591,6 +1602,8 @@ class _PortonWebState extends State<PortonWeb> {
       'cuentas-por-cobrar' => _cuentasPorCobrar(deLaPestana, idDeDentro, contexto),
       // COBRANZA F5 — los pagos, y `…/pagos/<id>` uno.
       'pagos' => _pagos(deLaPestana, idDeDentro, contexto),
+      // COBRANZA F6 — los complementos, y `…/complementos/<id>` uno.
+      'complementos' => _complementos(deLaPestana, idDeDentro, contexto),
       'usuarios' => UsuariosWebScreen(
         repositorio: widget.repositorioDeUsuarios,
         empresaId: contexto.companyId,
@@ -1721,6 +1734,8 @@ class _PortonWebState extends State<PortonWeb> {
 
     return PagoWebScreen(
       repositorio: widget.repositorioDePagos,
+      complementos: widget.repositorioDeComplementos,
+      alAbrirComplemento: (id) => context.go(_enFinanzas('complementos/$id')),
       empresaId: contexto.companyId,
       pagoId: pagoId,
       puedeRegistrar: apartados.puedeRegistrarPagos(permisos),
@@ -1737,6 +1752,53 @@ class _PortonWebState extends State<PortonWeb> {
       ),
       alConocerElNombre: _conocerElNombre,
       alAbrirCuenta: (id) => context.go(_enFinanzas('cuentas-por-cobrar/$id')),
+    );
+  }
+
+  Widget _complementos(String deLaPestana, String? complementoId, CompanyContext contexto) {
+    final permisos = contexto.effectivePermissions;
+
+    if (complementoId == null) {
+      final vista = VistaDeComplementos.deDireccion(
+        GoRouterState.of(context).uri.queryParameters,
+        hoy: DiaDeNegocio.hoy(),
+      );
+
+      _ultimosComplementos = (empresaId: contexto.companyId, vista: vista);
+
+      return ComplementosWebScreen(
+        repositorio: widget.repositorioDeComplementos,
+        cuentas: widget.repositorioDeCuentasPorCobrar,
+        clientes: apartados.puedeVerComercial(permisos) ? widget.repositorioDeClientes : null,
+        empresaId: contexto.companyId,
+        vista: vista,
+        puedeRegistrar: apartados.puedeRegistrarPagos(permisos),
+        guardia: widget.guardia,
+        alCambiarVista: (v) => context.go(_enFinanzas('complementos', v.enDireccion)),
+        alAbrirComplemento: (id) => context.go('$deLaPestana/$id'),
+        alAbrirPago: (id) => context.go(_enFinanzas('pagos/$id')),
+      );
+    }
+
+    return ComplementoWebScreen(
+      repositorio: widget.repositorioDeComplementos,
+      empresaId: contexto.companyId,
+      complementoId: complementoId,
+      puedeRegistrar: apartados.puedeRegistrarPagos(permisos),
+      puedeCorregir: apartados.puedeCorregirPagos(permisos),
+      puedeCancelar: apartados.puedeCancelarPagos(permisos),
+      guardia: widget.guardia,
+      alVolver: () => context.go(
+        switch (_ultimosComplementos) {
+          (:final empresaId, :final vista) when empresaId == contexto.companyId =>
+            _enFinanzas('complementos', vista.enDireccion),
+          _ => deLaPestana,
+        },
+      ),
+      alConocerElNombre: _conocerElNombre,
+      alAbrirPago: (id) => context.go(_enFinanzas('pagos/$id')),
+      alAbrirCuenta: (id) => context.go(_enFinanzas('cuentas-por-cobrar/$id')),
+      alAbrirComplemento: (id) => context.go('$deLaPestana/$id'),
     );
   }
 

@@ -217,8 +217,48 @@ class _ArchivosState extends _LeeAparte<ArchivosDeUnDocumento, ArchivoDelDocumen
     String titulo,
     ArchivoDelDocumento? archivo, {
     bool conservado = false,
-  }) {
+  }) => RenglonDeArchivo(
+    clase: clase,
+    titulo: titulo,
+    archivo: archivo,
+    trabajando: _trabajando,
+    alAbrir: _abrir,
+    alSubir: widget.puedeCambiar && !conservado
+        ? () => _subir(clase, reemplaza: archivo?.id)
+        : null,
+  );
+}
+
+/// Un archivo, o el hueco donde va: qué es, cómo se llama, abrirlo y cambiarlo.
+class RenglonDeArchivo extends StatelessWidget {
+  const RenglonDeArchivo({
+    required this.clase,
+    required this.titulo,
+    required this.archivo,
+    required this.trabajando,
+    required this.alAbrir,
+    required this.alSubir,
+    super.key,
+  });
+
+  final ClaseDeArchivo clase;
+  final String titulo;
+
+  /// Nulo si todavía no se sube.
+  final ArchivoDelDocumento? archivo;
+
+  /// Se está subiendo o bajando algo: sus botones esperan.
+  final bool trabajando;
+
+  final ValueChanged<ArchivoDelDocumento> alAbrir;
+
+  /// Agregarlo o reemplazarlo. Nulo si no se puede.
+  final VoidCallback? alSubir;
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.colors;
+    final archivo = this.archivo;
     final llave = archivo?.id ?? clase.codigo;
 
     return Row(
@@ -263,13 +303,13 @@ class _ArchivosState extends _LeeAparte<ArchivosDeUnDocumento, ArchivoDelDocumen
         if (archivo != null)
           TextButton(
             key: Key('archivo-abrir-$llave'),
-            onPressed: _trabajando ? null : () => _abrir(archivo),
+            onPressed: trabajando ? null : () => alAbrir(archivo),
             child: Text(clase == ClaseDeArchivo.xml ? 'Descargar' : 'Abrir'),
           ),
-        if (widget.puedeCambiar && !conservado)
+        if (alSubir != null)
           TextButton(
             key: Key('archivo-subir-$llave'),
-            onPressed: _trabajando ? null : () => _subir(clase, reemplaza: archivo?.id),
+            onPressed: trabajando ? null : alSubir,
             child: Text(archivo == null ? 'Agregar' : 'Reemplazar'),
           ),
       ],

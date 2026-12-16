@@ -10,7 +10,6 @@ import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/dinero/dinero_en_pantalla.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
-import '../../../../core/error/rechazo_del_servidor.dart' show motivoMaximo;
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
@@ -20,12 +19,12 @@ import '../../../comercial/web/modelos/cobro.dart';
 import '../../../comercial/web/presentation/caja_de_aviso.dart';
 import '../datos/pagos_repositorio_http.dart';
 import '../modelos/pago.dart';
+import 'cuadro_que_guarda.dart';
+import 'filtros_de_finanzas.dart';
 import 'piezas_de_documento.dart';
 import 'reparto_del_pago.dart';
 
 const extensionesDelComprobante = ['pdf', 'jpg', 'jpeg', 'png'];
-
-typedef ClientePorElegir = ({String id, String nombre});
 
 /// Lo que todos los cuadros necesitan.
 typedef DondeSePaga = ({
@@ -46,7 +45,7 @@ Future<PagoGuardado?> mostrarRegistrarPago(
   ClientePorElegir? cliente,
   Future<Result<List<ClientePorElegir>>> Function()? clientes,
   String? cuentaId,
-}) => _mostrar(
+}) => mostrarCuadro(
   context,
   _Captura(
     donde: donde,
@@ -61,7 +60,7 @@ Future<PagoGuardado?> mostrarCorregirPago(
   BuildContext context, {
   required DondeSePaga donde,
   required DetalleDePago detalle,
-}) => _mostrar(
+}) => mostrarCuadro(
   context,
   _Captura(
     donde: donde,
@@ -77,7 +76,7 @@ Future<DetalleDePago?> mostrarAplicarLoQueSobra(
   required DineroSinAplicar dinero,
   required ClientePorElegir cliente,
   String? cuentaId,
-}) => _mostrar(
+}) => mostrarCuadro(
   context,
   _Aplicar(donde: donde, dinero: dinero, cliente: cliente, cuentaId: cuentaId),
 );
@@ -86,122 +85,18 @@ Future<DetalleDePago?> mostrarCancelarPago(
   BuildContext context, {
   required DondeSePaga donde,
   required DetalleDePago detalle,
-}) => _mostrar(context, _Cancelar(donde: donde, detalle: detalle));
-
-Future<T?> _mostrar<T>(BuildContext context, Widget cuadro) =>
-    showDialog<T>(context: context, barrierDismissible: false, builder: (_) => cuadro);
+}) => mostrarCuadro(context, _Cancelar(donde: donde, detalle: detalle));
 
 String _subtitulo(Pago p) => '${p.folio} · ${p.cliente} · ${fechaDeNegocioCorta(p.recibido)}';
 
-String? _oNada(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
-
-/// Lo común: guardar, el rechazo y salir sin guardar.
-mixin _CuadroDePago<W extends StatefulWidget> on State<W>, DeclaraSuTrabajoSinGuardar<W> {
-  bool guardando = false;
-  bool conFaltas = false;
-  String? rechazo;
-
-  /// Lo capturado **ya quedó**. El cuadro sigue montado mientras se cierra, y quien lo abrió ya
-  /// puede estar navegando: sin esto, el router preguntaría «¿Salir sin guardar?».
-  bool yaQuedo = false;
-
-  final _lugarDelMotivo = GlobalKey();
-  bool _faltaElMotivo = false;
-
+mixin _CuadroDePago<W extends StatefulWidget> on CuadroQueGuarda<W> {
   DondeSePaga get donde;
 
-  bool get listo;
-
-  Future<void> mandar();
+  @override
+  String get llave => 'pago';
 
   @override
   GuardiaDeSalida get guardia => donde.guardia;
-
-  Future<void> guardar() async {
-    setState(() {
-      conFaltas = true;
-      rechazo = null;
-    });
-
-    if (!listo) return _enseniarElMotivo();
-
-    setState(() => guardando = true);
-    await mandar();
-  }
-
-  /// El motivo va al final: en una ventana baja su aviso quedaba escondido y el botón parecía
-  /// no hacer nada.
-  void _enseniarElMotivo() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (_lugarDelMotivo.currentContext case final c? when _faltaElMotivo) {
-      risegLlevarLaVistaA(c, alineacion: 1);
-    }
-  });
-
-  void seRechazo(Failure f) => setState(() {
-    guardando = false;
-    rechazo = MensajesHumanos.deMutacion(f);
-  });
-
-  void cerrarCon(Object resultado) {
-    yaQuedo = true;
-    Navigator.of(context).pop(resultado);
-  }
-
-  Future<void> _salir() async {
-    final salir = await seSaleDelCuadro(context, hayCambios: hayCambiosSinGuardar);
-
-    if (salir && mounted) Navigator.of(context).pop();
-  }
-
-  Widget cuadro({
-    required String titulo,
-    required String subtitulo,
-    required String boton,
-    required List<Widget> cuerpo,
-    String salir = 'Cancelar',
-    bool destruye = false,
-    bool sePuede = true,
-  }) => CuadroDeDocumento(
-    titulo: titulo,
-    subtitulo: subtitulo,
-    aviso: rechazo,
-    cuerpo: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpacing.md,
-      children: cuerpo,
-    ),
-    botones: [
-      RisegButton(
-        label: salir,
-        variant: RisegButtonVariant.ghost,
-        onPressed: guardando ? null : _salir,
-      ),
-      RisegButton(
-        key: const Key('pago-guardar'),
-        label: boton,
-        variant: destruye ? RisegButtonVariant.danger : RisegButtonVariant.primary,
-        loading: guardando,
-        onPressed: sePuede ? guardar : null,
-      ),
-    ],
-  );
-
-  Widget campoDelMotivo(String etiqueta, TextEditingController motivo, {String? ayuda}) {
-    _faltaElMotivo = conFaltas && motivo.text.trim().isEmpty;
-
-    return KeyedSubtree(
-      key: _lugarDelMotivo,
-      child: RisegTextField(
-        key: const Key('pago-motivo'),
-        label: etiqueta,
-        controller: motivo,
-        errorText: _faltaElMotivo ? 'Escribe por qué.' : null,
-        helperText: ayuda,
-        inputFormatters: [LengthLimitingTextInputFormatter(motivoMaximo)],
-        onChanged: (_) => setState(() {}),
-      ),
-    );
-  }
 }
 
 /// Lo que debe el cliente se lee al abrir el cuadro, y de ahí sale el reparto.
@@ -304,9 +199,12 @@ class _Captura extends StatefulWidget {
 }
 
 class _CapturaState extends State<_Captura>
-    with DeclaraSuTrabajoSinGuardar<_Captura>, _CuadroDePago, _LeeLoQueDebe {
+    with DeclaraSuTrabajoSinGuardar<_Captura>, CuadroQueGuarda, _CuadroDePago, _LeeLoQueDebe {
   Pago? get _pago => widget.corrige?.pago;
   bool get _corrige => _pago != null;
+
+  /// Con su complemento sólo se corrige lo que no sale en él.
+  bool get _bloqueado => _pago?.bloqueado ?? false;
 
   late final _importe = TextEditingController(
     text: switch (_pago?.importeMenores) {
@@ -490,8 +388,8 @@ class _CapturaState extends State<_Captura>
       recibido: _recibido!,
       forma: _forma!,
       entroA: _entroA,
-      referencia: _oNada(_referencia),
-      observaciones: _oNada(_notas),
+      referencia: textoONada(_referencia),
+      observaciones: textoONada(_notas),
     );
     final hecho = switch (_pago) {
       final p? => await donde.repositorio.corregir(
@@ -558,6 +456,7 @@ class _CapturaState extends State<_Captura>
       label: 'Importe recibido${_moneda == 'MXN' ? '' : ' · $_moneda'}',
       controller: _importe,
       errorText: faltas['importe'],
+      enabled: !_bloqueado,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
       onChanged: (_) => setState(() => reparto?.recalcular(_total)),
@@ -567,6 +466,7 @@ class _CapturaState extends State<_Captura>
       label: '¿Cuándo se recibió?',
       value: _recibido?.comoFechaLocal,
       errorText: faltas['recibido'],
+      enabled: !_bloqueado,
       lastDate: DiaDeNegocio.hoy().comoFechaLocal,
       onChanged: (v) => setState(() => _recibido = DiaDeNegocio.deFechaLocal(v)),
     );
@@ -575,6 +475,7 @@ class _CapturaState extends State<_Captura>
       label: '¿Cómo pagó?',
       value: _forma,
       errorText: faltas['forma'],
+      enabled: !_bloqueado,
       items: [for (final f in FormaDePago.values) RisegSelectItem(value: f, label: f.nombre)],
       onChanged: (v) => setState(() {
         _forma = v;
@@ -619,6 +520,15 @@ class _CapturaState extends State<_Captura>
       boton: _corrige ? 'Guardar la corrección' : 'Registrar el pago',
       sePuede: _clienteId == null || r != null,
       cuerpo: [
+        if (_bloqueado)
+          CajaDeAviso(
+            key: const Key('pago-bloqueado'),
+            tono: TonoDeAviso.info,
+            mensaje:
+                'Ya tiene su complemento ${_pago!.complemento.vigente!.nombre}: su importe, fecha, '
+                'forma y reparto no cambian. Sí puedes corregir a qué cuenta entró, la referencia '
+                'y las observaciones.',
+          ),
         if (_corrige) ...[
           EnFila([importe, recibido]),
           EnFila([forma, donde]),
@@ -630,7 +540,7 @@ class _CapturaState extends State<_Captura>
           if (_monedas.length > 1) _cualMoneda(),
         ],
         if (_clienteId case final id?)
-          if (r == null) sinLeer(id) else ..._reparto(r),
+          if (r == null) sinLeer(id) else if (!_bloqueado) ..._reparto(r),
         if (_corrige) ...[
           if (r != null) _loQueCambia(r),
           campoDelMotivo('¿Por qué se corrige?', _motivo),
@@ -734,37 +644,15 @@ class _CapturaState extends State<_Captura>
     ];
   }
 
-  Widget _elComprobante() {
-    final colors = context.colors;
-    final archivo = _comprobante;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Comprobante · opcional', style: AppTypography.label.copyWith(color: colors.textMuted)),
-        const SizedBox(height: AppSpacing.xxs),
-        if (archivo == null)
-          RisegButton(
-            key: const Key('pago-comprobante'),
-            label: 'Elegir PDF o imagen',
-            icon: Icons.attach_file,
-            variant: RisegButtonVariant.secondary,
-            onPressed: guardando ? null : _elegirComprobante,
-          )
-        else
-          Row(
-            children: [
-              Expanded(child: Text(archivo.nombre, overflow: TextOverflow.ellipsis)),
-              TextButton(
-                key: const Key('pago-quitar-comprobante'),
-                onPressed: guardando ? null : () => setState(() => _comprobante = null),
-                child: const Text('Quitar'),
-              ),
-            ],
-          ),
-      ],
-    );
-  }
+  Widget _elComprobante() => ArchivoPorGuardar(
+    etiqueta: 'Comprobante · opcional',
+    boton: 'Elegir PDF o imagen',
+    llave: const Key('pago-comprobante'),
+    llaveDeQuitar: const Key('pago-quitar-comprobante'),
+    nombre: _comprobante?.nombre,
+    alElegir: guardando ? null : _elegirComprobante,
+    alQuitar: guardando ? null : () => setState(() => _comprobante = null),
+  );
 
   Future<void> _elegirComprobante() async {
     final elegido = await widget.elegir!(extensionesDelComprobante);
@@ -839,7 +727,7 @@ class _Aplicar extends StatefulWidget {
 }
 
 class _AplicarState extends State<_Aplicar>
-    with DeclaraSuTrabajoSinGuardar<_Aplicar>, _CuadroDePago, _LeeLoQueDebe {
+    with DeclaraSuTrabajoSinGuardar<_Aplicar>, CuadroQueGuarda, _CuadroDePago, _LeeLoQueDebe {
   /// El recién leído: pudo moverse desde que se abrió la pantalla.
   late DineroSinAplicar _dinero = widget.dinero;
   Map<String, int> _alAbrir = const {};
@@ -959,7 +847,7 @@ class _Cancelar extends StatefulWidget {
 }
 
 class _CancelarState extends State<_Cancelar>
-    with DeclaraSuTrabajoSinGuardar<_Cancelar>, _CuadroDePago {
+    with DeclaraSuTrabajoSinGuardar<_Cancelar>, CuadroQueGuarda, _CuadroDePago {
   final _motivo = TextEditingController();
 
   @override

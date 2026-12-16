@@ -1,10 +1,8 @@
 import '../../../../core/api/api_client_autenticado.dart';
-import '../../../../core/api/api_error_parser.dart';
 import '../../../../core/api/api_respuesta.dart';
 import '../../../../core/archivos/abrir_archivo.dart';
 import '../../../../core/archivos/elegir_archivo.dart';
 import '../../../../core/company/company_ruta.dart';
-import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../modelos/documento_por_emitir.dart';
@@ -471,34 +469,19 @@ class DocumentosRepositorioHttp {
     required String empresaId,
     required String documentoId,
     required ArchivoDelDocumento archivo,
-  }) async => _bajado(
+  }) async => leerArchivo(
     await _api.getBytes(_ruta(empresaId, '/$documentoId/files/${archivo.id}/content')),
     nombre: archivo.nombre,
-    tipo: archivo.tipo ?? 'application/octet-stream',
+    tipo: archivo.tipo,
   );
 
   /// El recibo en PDF. Sin emitir sale como «Previo».
   Future<Result<ArchivoParaAbrir>> bajarRecibo(String empresaId, DocumentoPorEmitir d) async =>
-      _bajado(
+      leerArchivo(
         await _api.getBytes(_ruta(empresaId, '/${d.id}/receipt')),
         nombre: 'Recibo ${d.emision?.folio ?? d.folio}.pdf',
         tipo: 'application/pdf',
       );
-
-  static Result<ArchivoParaAbrir> _bajado(
-    Result<ApiRespuesta> respuesta, {
-    required String nombre,
-    required String tipo,
-  }) => respuesta.when(
-    failure: Result.failure,
-    ok: (r) => switch (r.bytes) {
-      _ when !r.esExitosa => Result.failure(ApiErrorParser.interpretar(r)),
-      final bytes? => Result.ok(ArchivoParaAbrir(nombre: nombre, tipo: tipo, bytes: bytes)),
-      null => const Result.failure(
-        ApiJsonInvalidoFailure('El servidor devolvió el archivo sin contenido.'),
-      ),
-    },
-  );
 
   // =========================================================================
   // Leer la respuesta

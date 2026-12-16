@@ -333,12 +333,15 @@ void main() {
       }
     });
 
-    test('Pagos se consulta con el de Finanzas, y sus cuatro actos van cada uno con el suyo', () {
+    test('Pagos y Complementos se consultan con el de Finanzas, y cada acto va con el suyo', () {
       final finanzas = apartados.firstWhere((a) => a.nombre == 'Finanzas');
-      final pagos = finanzas.pestanas.firstWhere((p) => p.id == 'pagos');
 
-      expect(pagos.mudada, isTrue);
-      expect(pagos.permiso, PermisoCompany.finanzasVer);
+      for (final id in ['pagos', 'complementos']) {
+        final pestana = finanzas.pestanas.firstWhere((p) => p.id == id);
+
+        expect(pestana.mudada, isTrue);
+        expect(pestana.permiso, PermisoCompany.finanzasVer);
+      }
 
       final actos = {
         PermisoCompany.pagosRegistrar: puedeRegistrarPagos,

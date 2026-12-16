@@ -1,9 +1,7 @@
 import '../../../../core/api/api_client_autenticado.dart';
-import '../../../../core/api/api_error_parser.dart';
 import '../../../../core/archivos/abrir_archivo.dart';
 import '../../../../core/archivos/elegir_archivo.dart';
 import '../../../../core/company/company_ruta.dart';
-import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../modelos/emision.dart';
 import '../modelos/pago.dart';
@@ -191,26 +189,9 @@ class PagosRepositorioHttp {
     required String empresaId,
     required String pagoId,
     required ComprobanteDePago comprobante,
-  }) async {
-    final respuesta = await _api.getBytes(
-      _ruta(empresaId, '/$pagoId/receipt/${comprobante.id}/content'),
-    );
-
-    return respuesta.when(
-      failure: Result.failure,
-      ok: (r) => switch (r.bytes) {
-        _ when !r.esExitosa => Result.failure(ApiErrorParser.interpretar(r)),
-        final bytes? => Result.ok(
-          ArchivoParaAbrir(
-            nombre: comprobante.nombre,
-            tipo: comprobante.tipo ?? 'application/octet-stream',
-            bytes: bytes,
-          ),
-        ),
-        null => const Result.failure(
-          ApiJsonInvalidoFailure('El servidor devolvió el archivo sin contenido.'),
-        ),
-      },
-    );
-  }
+  }) async => leerArchivo(
+    await _api.getBytes(_ruta(empresaId, '/$pagoId/receipt/${comprobante.id}/content')),
+    nombre: comprobante.nombre,
+    tipo: comprobante.tipo,
+  );
 }
