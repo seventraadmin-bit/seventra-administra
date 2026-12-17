@@ -335,11 +335,11 @@ void main() {
       expect(con('POST', '/people'), hasLength(1));
       expect(pedidos.where((p) => p.url.path.endsWith('/hire')), isEmpty);
       expect(find.text('Dar de alta a un empleado'), findsOneWidget);
-      expect(find.textContaining('Ya hay alguien registrado con esta CURP'), findsOneWidget);
+      expect(find.textContaining('Esta CURP o este NSS ya son de alguien'), findsOneWidget);
 
       // Corregirla quita el aviso.
       await escribir(tester, 'alta-curp', 'MAGS950312HNLRRR05');
-      expect(find.textContaining('Ya hay alguien registrado con esta CURP'), findsNothing);
+      expect(find.textContaining('Esta CURP o este NSS ya son de alguien'), findsNothing);
     });
   });
 

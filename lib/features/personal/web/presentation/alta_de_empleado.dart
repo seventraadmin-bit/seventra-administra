@@ -61,9 +61,11 @@ Future<AltaHecha?> mostrarAltaDeEmpleado(
   ),
 );
 
+/// Cabe en los tres renglones que el campo deja al error (ronda de 7A, 17-dic-2026: la
+/// versión larga se cortaba en «exp…»).
 const _duplicado =
-    'Ya hay alguien registrado con esta CURP o este NSS. Búscalo en Empleados o en Bajas: '
-    'si es él, se reingresa desde su expediente.';
+    'Esta CURP o este NSS ya son de alguien. Búscalo en Empleados o Bajas: si es él, '
+    'se reingresa desde su expediente.';
 
 class _Alta extends StatefulWidget {
   const _Alta({
@@ -911,7 +913,9 @@ class _AltaState extends State<_Alta> with DeclaraSuTrabajoSinGuardar<_Alta> {
       if (f['servicio'] case final x?) _Falta(x),
       if (_servicioId != null) ...[
         TituloDeSeccion(switch (_posiciones) {
-          Ok(:final value) => '¿En qué posición? · el servicio tiene ${value.length} contratadas',
+          Ok(:final value) =>
+            '¿En qué posición? · el servicio tiene '
+                '${cuantos(value.length, 'contratada', 'contratadas')}',
           _ => '¿En qué posición?',
         }),
         switch (_posiciones) {
