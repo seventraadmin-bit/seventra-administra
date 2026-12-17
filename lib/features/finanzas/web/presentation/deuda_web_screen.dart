@@ -371,7 +371,11 @@ class _DeudaState extends State<DeudaWebScreen> {
         ),
         const SizedBox(height: AppSpacing.lg),
         RotuloClaro(
-          deuda.estado == EstadoDeDeuda.liquidada ? 'Liquidada' : 'Te falta pagar',
+          switch (deuda.estado) {
+            EstadoDeDeuda.liquidada => 'Liquidada',
+            EstadoDeDeuda.cancelada => 'Debías al cancelarla',
+            EstadoDeDeuda.activa => 'Te falta pagar',
+          },
         ),
         DineroEnGrande(deuda.saldoMenores, moneda: deuda.moneda),
         if (original != null) ...[

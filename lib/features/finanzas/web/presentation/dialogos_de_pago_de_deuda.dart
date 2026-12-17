@@ -393,7 +393,11 @@ class _PagoState extends State<_Pago> with DeclaraSuTrabajoSinGuardar<_Pago>, Cu
       const SizedBox(height: AppSpacing.lg),
       RotuloClaro(_tarjeta ? 'Vas a deber' : 'Te va a faltar pagar'),
       DineroEnGrande(falta < 0 ? 0 : falta, moneda: moneda, tamano: 38),
-      TextoClaro('Hoy debes ${importeEnPantalla(_seDebia, moneda)}'),
+      TextoClaro(
+        _antes == null
+            ? 'Hoy debes ${importeEnPantalla(_seDebia, moneda)}'
+            : 'Sin este pago debías ${importeEnPantalla(_seDebia, moneda)}',
+      ),
       const SizedBox(height: AppSpacing.xl),
       EnFila([
         Vidrio('Baja tu deuda', valor: importeEnPantalla(_baja < 0 ? 0 : _baja, moneda), bueno: true),
@@ -707,7 +711,7 @@ class _CancelarEnLaDeudaState extends State<_CancelarEnLaDeuda>
         Text(
           _esPago
               ? 'La deuda vuelve a subir $importe y el dinero regresa a ${_m.cuenta?.nombre ?? 'su cuenta'}.'
-              : 'La tarjeta vuelve a deber $importe menos.',
+              : 'Lo que debes en ${_m.deuda!.nombre} baja $importe.',
           style: AppTypography.body,
         ),
         campoDelMotivo('¿Por qué se cancela?', _motivo),

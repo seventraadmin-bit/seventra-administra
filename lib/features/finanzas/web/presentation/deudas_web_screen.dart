@@ -94,7 +94,7 @@ class _DeudasState extends State<DeudasWebScreen> {
 
     if (nueva == null || !mounted) return;
 
-    RisegFeedback.showSuccess(context, '${nueva.nombre} quedó registrada como ${nueva.folio}.');
+    RisegFeedback.showSuccess(context, 'Se registró ${nueva.nombre} como ${nueva.folio}.');
     widget.alAbrir(nueva.id);
   }
 
