@@ -497,7 +497,8 @@ void main() {
   group('Qué hacer con un apartado, según quién pregunta', () {
     final organizacion = apartados.firstWhere((a) => a.nombre == 'Organización');
     final configuracion = apartados.firstWhere((a) => a.nombre == 'Configuración');
-    final personal = apartados.firstWhere((a) => a.nombre == 'Personal');
+    // PERSONAL SE MUDÓ EN LA ETAPA 6: el ejemplo de apartado sin mudar es ahora Compras.
+    final sinMudar = apartados.firstWhere((a) => a.nombre == 'Compras e inventario');
 
     test('un apartado SIN mudar NO APARECE, ni para el Maestro', () {
       // ⚠️ ESTA PRUEBA AFIRMABA «Próximamente», y el valor del enum ya no existe.
@@ -512,7 +513,7 @@ void main() {
       // pantalla.
       expect(
         queHacerCon(
-          personal,
+          sinMudar,
           esMaestro: true,
           permisos: PermisoCompany.todos,
         ),
@@ -525,7 +526,7 @@ void main() {
       // persona no puede hacer nada distinto en un caso y en el otro: la diferencia
       // es de nuestro calendario, no de su trabajo.
       expect(
-        queHacerCon(personal, esMaestro: true, permisos: PermisoCompany.todos),
+        queHacerCon(sinMudar, esMaestro: true, permisos: PermisoCompany.todos),
         queHacerCon(configuracion, esMaestro: false, permisos: const {}),
       );
     });

@@ -59,6 +59,7 @@ import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_htt
 import 'package:riseg_one/features/comercial/web/datos/condiciones_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
 import 'package:riseg_one/features/personal/web/datos/empleados_repositorio_http.dart';
+import 'package:riseg_one/features/personal/web/datos/personal_repositorio_http.dart';
 import 'package:riseg_one/features/organizacion/web/datos/areas_repositorio_http.dart';
 import 'package:riseg_one/features/organizacion/web/datos/cuentas_bancarias_repositorio_http.dart';
 import 'package:riseg_one/features/organizacion/web/datos/empresas_repositorio_http.dart';
@@ -524,6 +525,7 @@ void main() {
               repositorioDeSucursales: SucursalesRepositorioHttp(autenticado),
               repositorioDeUsuarios: UsuariosRepositorioHttp(autenticado),
               repositorioDeEmpleados: EmpleadosRepositorioHttp(autenticado),
+              repositorioDePersonal: PersonalRepositorioHttp(autenticado),
             ),
             gestores: losDosGestores(
               sesion.estadoObservable,

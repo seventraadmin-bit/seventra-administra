@@ -372,7 +372,24 @@ const List<ApartadoDeAdministra> apartados = [
     nombre: 'Personal',
     icono: Icons.people_outline,
     modulos: {ModuloCompany.personal, ModuloCompany.payroll},
-    pestanas: [],
+    pestanas: [
+      // PERSONAL 6 — quién trabaja hoy, dónde y desde cuándo; su expediente; y quién se
+      // fue, por qué y cuánto duró. Sólo consultar: capturar llega en la etapa 7.
+      PestanaDeApartado(
+        id: 'empleados',
+        nombre: 'Empleados',
+        mudada: true,
+        icono: Icons.badge_outlined,
+        permiso: PermisoCompany.personalRead,
+      ),
+      PestanaDeApartado(
+        id: 'bajas',
+        nombre: 'Bajas',
+        mudada: true,
+        icono: Icons.person_off_outlined,
+        permiso: PermisoCompany.personalRead,
+      ),
+    ],
   ),
 
   // LAS DOS UNIONES. En el escritorio son cuatro entradas planas; aquí dos
@@ -469,6 +486,18 @@ final ApartadoDeAdministra apartadoComercial = apartados.firstWhere(
 /// servicio se abre su agenda.
 final ApartadoDeAdministra apartadoFinanzas = apartados.firstWhere(
   (a) => a.ruta == '/finanzas',
+);
+
+/// **El apartado Personal**: desde Empleados se abre Bajas, y de las dos un expediente.
+final ApartadoDeAdministra apartadoPersonal = apartados.firstWhere(
+  (a) => a.ruta == '/personal',
+);
+
+/// Qué ve un expediente además de `personal.read`. **Cada uno aparte**: el Maestro no hereda
+/// los datos protegidos, y el sueldo es otro permiso.
+({bool protegidos, bool sueldo}) loQueVeDelExpediente(Set<String> permisos) => (
+  protegidos: permisos.contains(PermisoCompany.personalSensitiveRead),
+  sueldo: permisos.contains(PermisoCompany.personalSueldoVer),
 );
 
 /// **El apartado Organización**, por lo mismo: de ahí vienen los bancos.

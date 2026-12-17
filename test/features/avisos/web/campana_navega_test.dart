@@ -71,6 +71,7 @@ import 'package:riseg_one/features/organizacion/web/datos/logotipo_repositorio_h
 import 'package:riseg_one/features/organizacion/web/datos/puestos_repositorio_http.dart';
 import 'package:riseg_one/features/organizacion/web/datos/sucursales_repositorio_http.dart';
 import 'package:riseg_one/features/personal/web/datos/empleados_repositorio_http.dart';
+import 'package:riseg_one/features/personal/web/datos/personal_repositorio_http.dart';
 import 'package:riseg_one/features/usuarios/web/datos/usuarios_repositorio_http.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 import 'package:riseg_one/features/usuarios/web/porton_web.dart';
@@ -378,6 +379,7 @@ void main() {
         repositorioDeSucursales: SucursalesRepositorioHttp(autenticado),
         repositorioDeUsuarios: UsuariosRepositorioHttp(autenticado),
         repositorioDeEmpleados: EmpleadosRepositorioHttp(autenticado),
+        repositorioDePersonal: PersonalRepositorioHttp(autenticado),
       ),
       gestores: losDosGestores(
         sesion.estadoObservable,

@@ -77,6 +77,10 @@ import '../../finanzas/web/presentation/planeacion_web_screen.dart';
 import '../../finanzas/web/presentation/reportes_web_screen.dart';
 import '../../finanzas/web/presentation/resumen_web_screen.dart';
 import '../../personal/web/datos/empleados_repositorio_http.dart';
+import '../../personal/web/datos/personal_repositorio_http.dart';
+import '../../personal/web/presentation/bajas_web_screen.dart';
+import '../../personal/web/presentation/empleados_web_screen.dart';
+import '../../personal/web/presentation/expediente_web_screen.dart';
 import '../../organizacion/web/datos/areas_repositorio_http.dart';
 import '../../organizacion/web/datos/cuentas_bancarias_repositorio_http.dart';
 import '../../organizacion/web/datos/empresas_repositorio_http.dart';
@@ -172,6 +176,7 @@ class PortonWeb extends StatefulWidget {
     required this.repositorioDeSucursales,
     required this.repositorioDeUsuarios,
     required this.repositorioDeEmpleados,
+    required this.repositorioDePersonal,
     required this.modoDeTema,
     this.relecturaDeAvisos,
     super.key,
@@ -270,6 +275,9 @@ class PortonWeb extends StatefulWidget {
   /// expediente de un servicio la necesita, y su permiso es `personal.read` —de otro
   /// módulo—, que es justo lo que `puedeElegirSupervisor` resuelve.
   final EmpleadosRepositorioHttp repositorioDeEmpleados;
+
+  /// PERSONAL 6 — Empleados, el expediente y Bajas. Sólo lee.
+  final PersonalRepositorioHttp repositorioDePersonal;
 
   @override
   State<PortonWeb> createState() => _PortonWebState();
@@ -1826,6 +1834,8 @@ class _PortonWebState extends State<PortonWeb> {
         guardia: widget.guardia,
       ),
       'finanzas' => _reportes(deLaPestana, contexto),
+      // PERSONAL 6 — `…/empleados/<id>` y `…/bajas/<id>` son el expediente de una persona.
+      'empleados' || 'bajas' => _personal(pestana.id, deLaPestana, idDeDentro, contexto),
       // UNA PESTAÑA MARCADA COMO MUDADA SIN PANTALLA ES UN ERROR DE PROGRAMACIÓN, no un
       // estado del sistema: alguien puso `mudada: true` y olvidó el `case`. Se dice
       // así, en vez de caer en el aviso amable y parecer una decisión.
@@ -2062,6 +2072,45 @@ class _PortonWebState extends State<PortonWeb> {
       // FINANZAS 2 — quien ve un egreso ve Finanzas, y con eso, las deudas.
       alAbrirDeuda: (id) => context.go(_enFinanzas('deudas-y-credito/$id')),
       permisosDeDeudas: apartados.loQuePuedeConLasDeudas(contexto.effectivePermissions),
+    );
+  }
+
+  /// PERSONAL 6 — Empleados y Bajas; con un id dentro, el expediente de esa persona.
+  Widget _personal(
+    String pestanaId,
+    String deLaPestana,
+    String? empleadoId,
+    CompanyContext contexto,
+  ) {
+    final enBajas = pestanaId == 'bajas';
+
+    if (empleadoId != null) {
+      return ExpedienteWebScreen(
+        key: ValueKey('expediente-$empleadoId'),
+        repositorio: widget.repositorioDePersonal,
+        empresaId: contexto.companyId,
+        empleadoId: empleadoId,
+        permisos: apartados.loQueVeDelExpediente(contexto.effectivePermissions),
+        volverA: enBajas ? 'Bajas' : 'Empleados',
+        alVolver: () => context.go(deLaPestana),
+        alConocerElNombre: _conocerElNombre,
+      );
+    }
+
+    if (enBajas) {
+      return BajasWebScreen(
+        repositorio: widget.repositorioDePersonal,
+        empresaId: contexto.companyId,
+        alAbrir: (id) => context.go('$deLaPestana/$id'),
+      );
+    }
+
+    return EmpleadosWebScreen(
+      repositorio: widget.repositorioDePersonal,
+      empresaId: contexto.companyId,
+      alAbrir: (id) => context.go('$deLaPestana/$id'),
+      alVerBajas: () =>
+          context.go(rutas.direccionDe(apartados.apartadoPersonal.ruta, 'bajas')),
     );
   }
 

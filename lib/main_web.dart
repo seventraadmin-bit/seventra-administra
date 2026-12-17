@@ -34,6 +34,7 @@ import 'features/finanzas/web/datos/festivos_repositorio_http.dart';
 import 'features/finanzas/web/datos/finanzas_repositorio_http.dart';
 import 'features/finanzas/web/datos/reportes_repositorio_http.dart';
 import 'features/personal/web/datos/empleados_repositorio_http.dart';
+import 'features/personal/web/datos/personal_repositorio_http.dart';
 import 'features/organizacion/web/datos/areas_repositorio_http.dart';
 import 'features/organizacion/web/datos/cuentas_bancarias_repositorio_http.dart';
 import 'features/organizacion/web/datos/empresas_repositorio_http.dart';
@@ -222,6 +223,8 @@ void main() {
         // C2 — los empleados, SÓLO para el selector del supervisor de un servicio.
         // Personal no está mudado: esto es una lectura y su permiso es de otro módulo.
         repositorioDeEmpleados: EmpleadosRepositorioHttp(vigilado),
+        // PERSONAL 6 — Empleados, el expediente y Bajas. Sólo lee.
+        repositorioDePersonal: PersonalRepositorioHttp(vigilado),
       );
 
       // LA AUTORIDAD SE LEE EN CADA REDIRECCIÓN, no se captura: el guardia del router
