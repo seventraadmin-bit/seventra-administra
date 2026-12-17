@@ -25,11 +25,11 @@ dibujar una pantalla se mira en qué menú va.
 | Finanzas | **Cuentas por cobrar** | Vencimientos, atraso, reprogramar y cancelar | ✅ hecha |
 | Finanzas | **Pagos** | Un pago repartido entre varias cuentas | ✅ hecha |
 | Finanzas | **Complementos** | Pendientes y registrados | ✅ hecha |
-| Finanzas | **Ingresos** | Cada pago ya guarda el suyo; faltan la pestaña y los manuales | 11 |
-| Finanzas | **Egresos** | Manuales y los que nacen en nómina, tiempos extra, compras, vehículos, telefonía, préstamos, eventuales y deudas | 11 |
-| Finanzas | **Categorías** | Las que clasifican ingresos y egresos | 11 |
+| Finanzas | **Ingresos** | Los que vienen de un pago y los manuales | ✅ construida el 16-dic-2026 |
+| Finanzas | **Egresos** | Los manuales. Los que nacen en nómina, tiempos extra, compras, vehículos, telefonía, préstamos, eventuales y deudas llegan con cada módulo | ✅ construida el 16-dic-2026 |
+| Finanzas | **Categorías** | Las que clasifican ingresos y egresos | ✅ construida el 16-dic-2026 |
 | Finanzas | **Deudas y crédito** | Deudas, tarjetas de crédito y sus pagos | 11 |
-| Finanzas | **Cuentas financieras** | Saldos y transferencias. Los bancos son los de Organización › Cuentas bancarias, sin capturarlos otra vez; se suma el efectivo | 11 |
+| Finanzas | **Bancos y efectivo** (las cuentas financieras de RISEG One) | Saldos y transferencias. Los bancos son los de Organización › Cuentas bancarias, sin capturarlos otra vez; se suma el efectivo | ✅ construida el 16-dic-2026 |
 | Finanzas | **Planeación** | Proyección de caja | 11 |
 | Finanzas | **Resumen** | Posición de caja, por cobrar, deuda y alertas | 11 |
 | Personal | **Empleados** | Plantilla activa y bajas. Alta, expediente, foto, documentos, evaluaciones, domicilio, banco, asignación a servicio, sueldo y bono, vacantes, baja, reingreso, rotación y ficha técnica en PDF | 6 y 7 |
