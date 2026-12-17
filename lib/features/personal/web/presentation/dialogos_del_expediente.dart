@@ -429,7 +429,10 @@ class _DomicilioState extends State<_Domicilio>
       ('estado', _estado, 'Escribe el estado.'),
     ])
       if (c.text.trim().isEmpty) llave: texto,
-    if (!codigoPostalValido(_cp.text)) 'cp': 'El código postal tiene 5 números.',
+    if (_cp.text.trim().isEmpty)
+      'cp': 'Escribe el código postal.'
+    else if (!codigoPostalValido(_cp.text))
+      'cp': 'El código postal tiene 5 números.',
   };
 
   @override
