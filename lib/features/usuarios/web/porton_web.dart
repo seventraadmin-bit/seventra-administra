@@ -73,7 +73,9 @@ import '../../finanzas/web/presentation/movimientos_web_screen.dart';
 import '../../finanzas/web/presentation/pago_web_screen.dart';
 import '../../finanzas/web/presentation/pagos_web_screen.dart';
 import '../../finanzas/web/presentation/piezas_de_documento.dart' show importeEnPantalla;
+import '../../finanzas/web/presentation/planeacion_web_screen.dart';
 import '../../finanzas/web/presentation/reportes_web_screen.dart';
+import '../../finanzas/web/presentation/resumen_web_screen.dart';
 import '../../personal/web/datos/empleados_repositorio_http.dart';
 import '../../organizacion/web/datos/areas_repositorio_http.dart';
 import '../../organizacion/web/datos/cuentas_bancarias_repositorio_http.dart';
@@ -1767,6 +1769,30 @@ class _PortonWebState extends State<PortonWeb> {
       'egresos' => _movimientos(ClaseDeMovimiento.egreso, idDeDentro, contexto),
       'bancos-y-efectivo' => _bancosYEfectivo(deLaPestana, idDeDentro, contexto),
       'deudas-y-credito' => _deudas(deLaPestana, idDeDentro, contexto),
+      // FINANZAS 3 — «¿cómo estoy hoy?» y «¿me va a alcanzar?». Sólo leen; lo que
+      // dejan hacer (poner una promesa, pagar una deuda) usa los permisos de siempre.
+      'resumen' => ResumenWebScreen(
+        repositorio: widget.repositorioDeFinanzas,
+        empresaId: contexto.companyId,
+        alVerPlaneacion: () => context.go(_enFinanzas('planeacion')),
+        alVerCuentas: () => context.go(_enFinanzas('bancos-y-efectivo')),
+        alAbrirCuenta: (id) => context.go(_enFinanzas('bancos-y-efectivo/$id')),
+        alVerCategorias: () => context.go(_enFinanzas('categorias')),
+        alVerDeudas: () => context.go(_enFinanzas('deudas-y-credito')),
+        alAbrirDeuda: (id) => context.go(_enFinanzas('deudas-y-credito/$id')),
+        alAbrirCobro: (id) => context.go(_enFinanzas('cuentas-por-cobrar/$id')),
+      ),
+      'planeacion' => PlaneacionWebScreen(
+        repositorio: widget.repositorioDeFinanzas,
+        cuentasPorCobrar: widget.repositorioDeCuentasPorCobrar,
+        empresaId: contexto.companyId,
+        puedePrometer: apartados.puedeAnotarPromesas(contexto.effectivePermissions),
+        puedePagarDeudas:
+            apartados.loQuePuedeConLasDeudas(contexto.effectivePermissions).pagar,
+        guardia: widget.guardia,
+        alAbrirCobro: (id) => context.go(_enFinanzas('cuentas-por-cobrar/$id')),
+        alAbrirDeuda: (id) => context.go(_enFinanzas('deudas-y-credito/$id')),
+      ),
       'categorias' => CategoriasWebScreen(
         repositorio: widget.repositorioDeFinanzas,
         empresaId: contexto.companyId,

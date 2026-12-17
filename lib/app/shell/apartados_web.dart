@@ -273,6 +273,23 @@ const List<ApartadoDeAdministra> apartados = [
     icono: Icons.account_balance_outlined,
     modulos: {ModuloCompany.finance, ModuloCompany.collections},
     pestanas: [
+      // FINANZAS 3 — «¿cómo estoy hoy?» y «¿me va a alcanzar?». Van primero, como en RISEG
+      // ONE: entrar a Finanzas abre el Resumen. Sólo leen, con el permiso de ver Finanzas.
+      // Aprobado por el dueño el 17-dic-2026.
+      PestanaDeApartado(
+        id: 'resumen',
+        nombre: 'Resumen',
+        mudada: true,
+        icono: Icons.dashboard_outlined,
+        permiso: PermisoCompany.finanzasVer,
+      ),
+      PestanaDeApartado(
+        id: 'planeacion',
+        nombre: 'Planeación',
+        mudada: true,
+        icono: Icons.timeline,
+        permiso: PermisoCompany.finanzasVer,
+      ),
       // COBRANZA F2 — las facturas y los recibos que hay que sacar. El escritorio la
       // cuelga de Comercial; aquí es la primera pestaña de Finanzas, que reúne Cobranza.
       //

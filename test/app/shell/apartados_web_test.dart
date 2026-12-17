@@ -357,6 +357,24 @@ void main() {
       }
     });
 
+    // FINANZAS 3 — regla del dueño (17-dic-2026): Resumen y Planeación van primero, y
+    // quien sólo ve Finanzas entra al Resumen.
+    test('Resumen y Planeación van primero y se ven con el de Finanzas', () {
+      final finanzas = apartados.firstWhere((a) => a.nombre == 'Finanzas');
+
+      expect([for (final p in finanzas.pestanas.take(2)) p.id], ['resumen', 'planeacion']);
+      for (final p in finanzas.pestanas.take(2)) {
+        expect(p.mudada, isTrue);
+        expect(p.permiso, PermisoCompany.finanzasVer);
+      }
+      expect(
+        primeraDisponible(
+          pestanasPara(finanzas, esMaestro: false, permisos: {PermisoCompany.finanzasVer}),
+        )?.id,
+        'resumen',
+      );
+    });
+
     test('el dinero se consulta con el de Finanzas, y cada acto va con el suyo', () {
       final finanzas = apartados.firstWhere((a) => a.nombre == 'Finanzas');
 
