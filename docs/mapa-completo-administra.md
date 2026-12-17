@@ -5,7 +5,7 @@ dejando todo de lado»*. Sale del router del escritorio (`lib/app/router/app_rou
 nueve inventarios de `seventra-backend/docs/inventario-riseg-one/`. El **orden** sigue viviendo en
 [mudanza-a-la-nube.md](mudanza-a-la-nube.md); aquí está **qué cabe en cada menú y en qué etapa llega**.
 
-**39 pestañas:** 12 hechas, 25 por hacer y 2 que no se mudan. Los nueve menús son los de
+**39 pestañas:** 16 hechas, 21 por hacer y 2 que no se mudan. Los nueve menús son los de
 `lib/app/shell/apartados_web.dart`.
 
 🚫 **Una etapa no se cierra** sin comparar sus renglones de aquí contra su inventario. Y antes de
