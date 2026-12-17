@@ -185,6 +185,10 @@ void main() {
       // archivos.
       'lib/features/finanzas/web/datos/complementos_repositorio_http.dart',
 
+      // F7 — LOS REPORTES, que sólo se leen y se bajan en Excel, y los días festivos.
+      'lib/features/finanzas/web/datos/reportes_repositorio_http.dart',
+      'lib/features/finanzas/web/datos/festivos_repositorio_http.dart',
+
       // Cómo se lee lo que contestan las dos de arriba. No pide nada: sólo lo interpreta.
       'lib/features/finanzas/web/datos/leer_respuesta.dart',
 

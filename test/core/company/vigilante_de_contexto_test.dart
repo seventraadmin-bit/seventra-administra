@@ -309,6 +309,35 @@ void main() {
       expect(t.contextos, isEmpty);
     });
 
+    test('avisa cuando algo se GUARDÓ, y sólo entonces', () async {
+      var guardados = 0;
+
+      Future<int> alPedir(int codigo, Future<void> Function(ApiClientAutenticado) pedir) async {
+        guardados = 0;
+        final t = await armar(codigoDeLaPeticion: codigo, cuerpoDeLaPeticion: '{}');
+
+        await pedir(
+          VigilanteDeContexto(
+            cliente: t.vigilado,
+            alDetectar: () {},
+            alGuardar: () => guardados++,
+          ),
+        );
+
+        return guardados;
+      }
+
+      const ruta = '/companies/$_empresa/holidays';
+
+      expect(await alPedir(200, (c) => c.post(ruta)), 1);
+      expect(await alPedir(204, (c) => c.delete(ruta)), 1);
+
+      // LEER NO GUARDA, lo rechazado tampoco, y hay consultas que van por `POST`.
+      expect(await alPedir(200, (c) => c.get(ruta)), 0);
+      expect(await alPedir(409, (c) => c.post(ruta)), 0);
+      expect(await alPedir(200, (c) => c.post('$ruta/preview')), 0);
+    });
+
     test('y una respuesta correcta no pide nada', () async {
       final t = await armar(codigoDeLaPeticion: 200, cuerpoDeLaPeticion: '[]');
 

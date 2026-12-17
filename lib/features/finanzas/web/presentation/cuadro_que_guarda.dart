@@ -73,7 +73,7 @@ mixin CuadroQueGuarda<W extends StatefulWidget> on State<W>, DeclaraSuTrabajoSin
 
   Widget cuadro({
     required String titulo,
-    required String subtitulo,
+    required String? subtitulo,
     required String boton,
     required List<Widget> cuerpo,
     String salir = 'Cancelar',

@@ -47,11 +47,21 @@ class VigilanteDeContexto implements ApiClientAutenticado {
   const VigilanteDeContexto({
     required ApiClientAutenticado cliente,
     required void Function() alDetectar,
+    void Function()? alGuardar,
   }) : _cliente = cliente,
-       _alDetectar = alDetectar;
+       _alDetectar = alDetectar,
+       _alGuardar = alGuardar;
 
   final ApiClientAutenticado _cliente;
   final void Function() _alDetectar;
+
+  /// **Algo se guardó**, en la pantalla que sea: los avisos de la campana pueden haber
+  /// cambiado. Vive aquí porque aquí pasan todas las escrituras; con un aviso por pantalla,
+  /// la que se olvidara dejaría un número viejo.
+  final void Function()? _alGuardar;
+
+  /// Las que van por `POST` y no guardan nada.
+  static const Set<String> _soloConsultan = {'preview', 'read-xml', 'check', 'reveal'};
 
   /// Los dos códigos que significan «tu copia del contexto ya no vale».
   ///
@@ -118,6 +128,24 @@ class VigilanteDeContexto implements ApiClientAutenticado {
     return resultado;
   }
 
+  Future<Result<ApiRespuesta>> _escribir(
+    String ruta,
+    Future<Result<ApiRespuesta>> peticion,
+  ) async {
+    final resultado = await _vigilar(peticion);
+
+    resultado.when(
+      ok: (respuesta) {
+        if (respuesta.esExitosa && !_soloConsultan.contains(ruta.split('/').last)) {
+          _alGuardar?.call();
+        }
+      },
+      failure: (_) {},
+    );
+
+    return resultado;
+  }
+
   @override
   Future<Result<ApiRespuesta>> get(
     String ruta, {
@@ -135,7 +163,8 @@ class VigilanteDeContexto implements ApiClientAutenticado {
     Map<String, String>? query,
     Map<String, String>? headers,
     Duration? timeout,
-  }) => _vigilar(
+  }) => _escribir(
+    ruta,
     _cliente.post(
       ruta,
       json: json,
@@ -152,7 +181,8 @@ class VigilanteDeContexto implements ApiClientAutenticado {
     Map<String, String>? query,
     Map<String, String>? headers,
     Duration? timeout,
-  }) => _vigilar(
+  }) => _escribir(
+    ruta,
     _cliente.put(
       ruta,
       json: json,
@@ -169,7 +199,8 @@ class VigilanteDeContexto implements ApiClientAutenticado {
     Map<String, String>? query,
     Map<String, String>? headers,
     Duration? timeout,
-  }) => _vigilar(
+  }) => _escribir(
+    ruta,
     _cliente.patch(
       ruta,
       json: json,
@@ -186,7 +217,8 @@ class VigilanteDeContexto implements ApiClientAutenticado {
     Map<String, String>? query,
     Map<String, String>? headers,
     Duration? timeout,
-  }) => _vigilar(
+  }) => _escribir(
+    ruta,
     _cliente.delete(
       ruta,
       json: json,
@@ -215,7 +247,8 @@ class VigilanteDeContexto implements ApiClientAutenticado {
     Map<String, String> otrosCampos = const {},
     Map<String, String>? headers,
     Duration? timeout,
-  }) => _vigilar(
+  }) => _escribir(
+    ruta,
     _cliente.postMultipart(
       ruta,
       campo: campo,
@@ -242,7 +275,8 @@ class VigilanteDeContexto implements ApiClientAutenticado {
     required Uint8List bytes,
     Map<String, String>? headers,
     Duration? timeout,
-  }) => _vigilar(
+  }) => _escribir(
+    ruta,
     _cliente.putMultipart(
       ruta,
       campo: campo,

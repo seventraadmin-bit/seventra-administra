@@ -411,6 +411,14 @@ memoria. La lista también está en **[CP-31]**, que es la condición de arranqu
 
 📍 **Qué pantallas lleva cada etapa, una por una:** [mapa-completo-administra.md](mapa-completo-administra.md).
 
+🔑 **REORDENADO POR EL DUEÑO EL 16-dic-2026: después de Cobranza (5) sigue FINANZAS (11), y luego Personal
+(6).** Lo demás conserva su lugar y todas conservan su número: **5 → 11 → 6 → 7 → 8 → 9 → 10 → 12 → 13 → 14**.
+Así cada módulo posterior crea su egreso directamente, en vez de guardar el gasto para convertirlo después.
+
+⚠️ **Los bancos no se capturan otra vez.** Ya viven en Organización › Cuentas bancarias
+(`app.company_bank_account`, de F1), y Cobranza los usa. Finanzas les agrega el saldo inicial con su fecha, y
+aparte el efectivo.
+
 | # | Etapa | Por qué ahí |
 |---|---|---|
 | **1** | **C6 · Contratos** | cierra **M4**. Lleva **[CP-17]**, **[CP-23]** y la mitad contractual de **[D-83]** |
@@ -423,7 +431,7 @@ memoria. La lista también está en **[CP-31]**, que es la condición de arranqu
 | **8** | **M7 · Nómina y descuentos** | lleva **[D-51]**, que es una decisión del dueño, no código, y otra: si se añaden **finiquito** y **recibo por empleado**, que el escritorio no tiene |
 | **9** | **M8 · Activos** | vehículos y telefonía, juntos. **Regresa a la baja de personal** para exigir su devolución |
 | **10** | **M9 · Compras e inventario** | los dos, juntos. **Regresa a la baja de personal** para exigir su devolución |
-| **11** | **M10 · Finanzas: egresos y cuentas** | 🚫 **lo que Cobranza NO cubre, y se nombra así para que no desaparezca:** las siete etapas F cubren agenda, CxC, pagos, complementos e ingresos, **y no los egresos** —medido: `egreso`, `salida de caja` y `CashOutflow` no aparecen en la propuesta—. **Incluye también** ingresos manuales, categorías, deudas y tarjetas, transferencias entre cuentas, planeación y resumen, y convierte en egreso los gastos que dejaron las etapas 7 a 10 |
+| **11** | **M10 · Finanzas: egresos y cuentas** | 🚫 **lo que Cobranza NO cubre, y se nombra así para que no desaparezca:** las siete etapas F cubren agenda, CxC, pagos, complementos e ingresos, **y no los egresos** —medido: `egreso`, `salida de caja` y `CashOutflow` no aparecen en la propuesta—. **Incluye también** ingresos manuales, categorías, deudas y tarjetas, transferencias entre cuentas, planeación y resumen. **Va antes que la 6** desde el 16-dic-2026 |
 | **12** | **M11 · Eventuales** (5D.10G) | **después de Finanzas**, decisión 10B.1: **ningún id financiero vive dentro de Comercial** |
 | **13** | **M12 · Transversales** | dashboard —**[D-107]**—, búsqueda, **reportes y PDF**, y **E4 · la tarjeta fiscal en PDF**: es **la misma maquinaria**, el servidor compone documentos |
 | **14** | **E2 · Administración de empresas** | al final **porque no bloquea nada**: ninguna ronda la necesita. Arrastra **[D-06]** y **[D-34]** |

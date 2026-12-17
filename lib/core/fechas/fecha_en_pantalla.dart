@@ -71,6 +71,9 @@ String diaYMesCortos(DiaDeNegocio dia) => '${dia.dia}/${_meses[dia.mes - 1]}';
 String fechaConDiaDeLaSemana(DiaDeNegocio dia) =>
     '${_diasDeLaSemana[dia.comoFechaLocal.weekday - 1]} ${fechaDeNegocioCorta(dia)}';
 
+/// `Lunes` es el 1, y `Domingo` el 7.
+String nombreDelDiaDeLaSemana(int cual) => _diasDeLaSemana[cual - 1];
+
 /// `enero`.
 String mesCompleto(DiaDeNegocio dia) => _mesesCompletos[dia.mes - 1];
 

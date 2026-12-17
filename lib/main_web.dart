@@ -27,8 +27,11 @@ import 'features/comercial/web/datos/condiciones_repositorio_http.dart';
 import 'features/comercial/web/datos/servicios_repositorio_http.dart';
 import 'features/finanzas/web/datos/complementos_repositorio_http.dart';
 import 'features/finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart';
+import 'features/avisos/web/presentation/campana_de_avisos.dart';
 import 'features/finanzas/web/datos/pagos_repositorio_http.dart';
 import 'features/finanzas/web/datos/documentos_repositorio_http.dart';
+import 'features/finanzas/web/datos/festivos_repositorio_http.dart';
+import 'features/finanzas/web/datos/reportes_repositorio_http.dart';
 import 'features/personal/web/datos/empleados_repositorio_http.dart';
 import 'features/organizacion/web/datos/areas_repositorio_http.dart';
 import 'features/organizacion/web/datos/cuentas_bancarias_repositorio_http.dart';
@@ -146,9 +149,13 @@ void main() {
       //
       // Se cablea aquí, en el arranque, porque es el único sitio que conoce a los dos:
       // el cliente y el gestor. Ninguna pantalla se enteró de que esto existe.
+      //
+      // Y CADA VEZ QUE ALGO SE GUARDA, la campana vuelve a preguntar.
+      final avisos = RelecturaDeAvisos();
       final vigilado = VigilanteDeContexto(
         cliente: autenticado,
         alDetectar: gestorDeCompany.avisarDeContextoDesactualizado,
+        alGuardar: avisos.vuelveAPreguntar,
       );
 
       // D-56 · EL GUARDIA DE SALIDA NACE AQUÍ, y antes nacía dentro del portón.
@@ -195,6 +202,10 @@ void main() {
         repositorioDePagos: PagosRepositorioHttp(vigilado),
         // Cobranza F6 — sus complementos.
         repositorioDeComplementos: ComplementosRepositorioHttp(vigilado),
+        // Cobranza F7 — los reportes y los días festivos.
+        repositorioDeReportes: ReportesRepositorioHttp(vigilado),
+        repositorioDeFestivos: FestivosRepositorioHttp(vigilado),
+        relecturaDeAvisos: avisos,
         repositorioDeCuentas: CuentasBancariasRepositorioHttp(vigilado),
         // E2 — la administración de empresas de la Organization, que es otro plano
         // que los expedientes: otra puerta y otras rutas.

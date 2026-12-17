@@ -23,6 +23,8 @@
 // Es el mismo cruce que ya costó la falla del 11 de noviembre en el alta de servicios:
 // dos suites verdes a los dos lados de la pieza que fallaba.
 
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,6 +52,8 @@ import 'package:riseg_one/features/finanzas/web/datos/cuentas_por_cobrar_reposit
 import 'package:riseg_one/features/finanzas/web/datos/complementos_repositorio_http.dart';
 import 'package:riseg_one/features/finanzas/web/datos/pagos_repositorio_http.dart';
 import 'package:riseg_one/features/finanzas/web/datos/documentos_repositorio_http.dart';
+import 'package:riseg_one/features/finanzas/web/datos/festivos_repositorio_http.dart';
+import 'package:riseg_one/features/finanzas/web/datos/reportes_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/contratos_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/condiciones_repositorio_http.dart';
 import 'package:riseg_one/features/comercial/web/datos/servicios_repositorio_http.dart';
@@ -69,6 +73,10 @@ import 'package:riseg_one/features/personal/web/datos/empleados_repositorio_http
 import 'package:riseg_one/features/usuarios/web/datos/usuarios_repositorio_http.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 import 'package:riseg_one/features/usuarios/web/porton_web.dart';
+
+import '../../finanzas/web/complementos_de_prueba.dart';
+import '../../finanzas/web/cuentas_de_prueba.dart';
+import '../../finanzas/web/documentos_de_prueba.dart';
 
 const _empresa = '0193f0a0-0000-7000-8000-0000000000e1';
 const _organizacion = '0193f0a0-0000-7000-8000-0000000000aa';
@@ -110,6 +118,10 @@ void main() {
 
   /// Si el servidor de mentira tiene un contrato por atender.
   late bool conContrato;
+
+  /// Si hay documentos, cuentas y complementos que avisar. Con qué permisos se entra.
+  late bool conCobranza;
+  late List<String> permisos;
 
   MockClient elServidor() => MockClient((peticion) async {
     pedidas.add(peticion.url);
@@ -162,9 +174,44 @@ void main() {
           "isMaestro": false,
           "restricted": false,
           "enabledModules": ["clients_services"],
-          "effectivePermissions": ["clients_services.read"]
+          "effectivePermissions": ${jsonEncode(permisos)}
         }
       ''');
+    }
+
+    if (conCobranza && ruta.endsWith('/billing/documents')) {
+      return json(
+        jsonEncode({
+          'items': [
+            // EL DE MAÑANA NO SE AVISA: todavía no toca.
+            for (final (id, faltan) in [('d1', -3), ('d2', 0), ('d3', 1)])
+              renglonEnJson(id: id, cliente: 'Cliente $id', faltan: faltan),
+          ],
+          'nextCursor': null,
+        }),
+      );
+    }
+
+    if (conCobranza && ruta.endsWith('/billing/receivables')) {
+      return json(
+        jsonEncode({
+          'items': [
+            cuentaPorCobrarEnJson(id: 'x1', cliente: 'Torre Norte', faltan: -39),
+            cuentaPorCobrarEnJson(id: 'x2', cliente: 'Plaza Sur', estado: 'por_vencer', faltan: 7),
+            cuentaPorCobrarEnJson(id: 'x3', cliente: 'Lejana', estado: 'por_vencer', faltan: 8),
+          ],
+          'nextCursor': null,
+        }),
+      );
+    }
+
+    if (conCobranza && ruta.endsWith('/complements/pending')) {
+      return json(
+        jsonEncode({
+          'items': [pendienteEnJson()],
+          'nextCursor': null,
+        }),
+      );
     }
 
     if (conContrato && ruta.endsWith('/contracts/attention')) {
@@ -318,6 +365,8 @@ void main() {
         repositorioDeCuentasPorCobrar: CuentasPorCobrarRepositorioHttp(autenticado),
         repositorioDePagos: PagosRepositorioHttp(autenticado),
         repositorioDeComplementos: ComplementosRepositorioHttp(autenticado),
+        repositorioDeReportes: ReportesRepositorioHttp(autenticado),
+        repositorioDeFestivos: FestivosRepositorioHttp(autenticado),
         repositorioDeCuentas: CuentasBancariasRepositorioHttp(autenticado),
         repositorioDeCondiciones: CondicionesRepositorioHttp(autenticado),
         repositorioDeEmpresas: EmpresasRepositorioHttp(autenticado),
@@ -387,6 +436,8 @@ void main() {
   setUp(() {
     pedidas = [];
     conContrato = false;
+    conCobranza = false;
+    permisos = ['clients_services.read'];
   });
 
   Future<void> esperar(WidgetTester tester) async {
@@ -448,6 +499,71 @@ void main() {
         router.state.uri.toString(),
         '/comercial/clientes/$_cliente?pestana=contratos',
       );
+    });
+  });
+
+  group('lo de Cobranza (F7)', () {
+    testWidgets('avisa lo que ya toca, y cada fila abre lo suyo', (tester) async {
+      conCobranza = true;
+      permisos = ['clients_services.read', 'finanzas.ver'];
+      final router = await montar(tester);
+      await abrirLaCampana(tester);
+
+      expect(find.text('DOCUMENTOS POR EMITIR'), findsOneWidget);
+      expect(find.textContaining('Tocaba emitirlo hace 3 días · '), findsOneWidget);
+      expect(find.textContaining('Toca emitirlo hoy · '), findsOneWidget);
+      expect(find.text('Cliente d3'), findsNothing);
+
+      expect(find.text('CUENTAS POR COBRAR'), findsOneWidget);
+      expect(
+        find.text(r'Venció hace 39 días · A-1042 · faltan $33,930.00'),
+        findsOneWidget,
+      );
+      expect(find.text(r'Vence en 7 días · A-1042 · faltan $33,930.00'), findsOneWidget);
+      expect(find.text('Lejana'), findsNothing);
+      expect(find.text('Ver todas'), findsOneWidget);
+
+      expect(find.text('COMPLEMENTOS PENDIENTES'), findsOneWidget);
+      expect(
+        find.text(r'PAG-000014 · se recibió el 10/dic/2026 · $60,000.00'),
+        findsOneWidget,
+      );
+
+      for (final (fila, destino) in [
+        ('Cliente d1', '/finanzas/agenda/d1'),
+        ('Torre Norte', '/finanzas/cuentas-por-cobrar/x1'),
+        ('Residencial Los Encinos', '/finanzas/pagos/p14'),
+      ]) {
+        await tester.tap(find.text(fila).last);
+        await esperar(tester);
+        expect(router.state.uri.path, destino);
+
+        router.go('/finanzas/cuentas-por-cobrar?buscar=nada');
+        await esperar(tester);
+        await abrirLaCampana(tester);
+      }
+    });
+
+    testWidgets('sin el permiso de Finanzas sólo salen los documentos', (tester) async {
+      conCobranza = true;
+      await montar(tester);
+      await abrirLaCampana(tester);
+
+      expect(find.text('DOCUMENTOS POR EMITIR'), findsOneWidget);
+      expect(find.text('CUENTAS POR COBRAR'), findsNothing);
+      expect(find.text('COMPLEMENTOS PENDIENTES'), findsNothing);
+      expect(pedidas.where((u) => u.path.contains('/receivables')), isEmpty);
+    });
+
+    testWidgets('y sin Comercial, sólo lo de Finanzas', (tester) async {
+      conCobranza = true;
+      permisos = ['finanzas.ver'];
+      await montar(tester);
+      await abrirLaCampana(tester);
+
+      expect(find.text('CUENTAS POR COBRAR'), findsOneWidget);
+      expect(find.text('DOCUMENTOS POR EMITIR'), findsNothing);
+      expect(find.text('SERVICIOS POR TERMINAR'), findsNothing);
     });
   });
 

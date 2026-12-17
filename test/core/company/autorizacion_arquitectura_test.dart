@@ -90,9 +90,9 @@ void main() {
         'lib/core/permissions/vocabulario_permisos.dart',
       ];
 
-      // ⚠️ LOS OCHO COMPARTIDOS NO SE PUEDEN VIGILAR AQUÍ, y hay que decir por qué.
+      // ⚠️ LOS NUEVE COMPARTIDOS NO SE PUEDEN VIGILAR AQUÍ, y hay que decir por qué.
       //
-      // `finanzas.ver`, `pagos.registrar`, `.corregir` y `.cancelar`, y
+      // `reportes.ver`, `finanzas.ver`, `pagos.registrar`, `.corregir` y `.cancelar`, y
       // `organizacion.ver`, `.crear`, `.modificar` y `.archivar` son el
       // MISMO código en el catálogo local y en el remoto —la 0022 los llevó al servidor— así que un
       // literal suelto en `lib/` es ambiguo: casi siempre es el código LOCAL, usado
@@ -107,7 +107,7 @@ void main() {
 
       expect(
         soloRemotos,
-        hasLength(PermisoCompany.todos.length - 8),
+        hasLength(PermisoCompany.todos.length - 9),
         reason: 'el solape cambió: revisa la prueba que lo enumera',
       );
 
@@ -403,9 +403,12 @@ void main() {
       // Y LOS TRES DE PAGOS, EN F5 (16-dic-2026): los mismos permisos por separado que en
       // RISEG One. El cuarto no coincide: allá es `pagos.cancelarAplicacion`.
       //
+      // Y `reportes.ver`, EN F7 (16-dic-2026): entrar a Reportes es lo mismo en los dos.
+      //
       // LO QUE SIGUE VIGILANDO: que el solape no crezca por accidente. Otro código
       // compartido sin que nadie lo decida rompe aquí.
       const deliberados = {
+        'reportes.ver',
         'finanzas.ver',
         'pagos.registrar',
         'pagos.corregir',
