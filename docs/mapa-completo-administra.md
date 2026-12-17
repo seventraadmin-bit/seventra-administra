@@ -5,7 +5,7 @@ dejando todo de lado»*. Sale del router del escritorio (`lib/app/router/app_rou
 nueve inventarios de `seventra-backend/docs/inventario-riseg-one/`. El **orden** sigue viviendo en
 [mudanza-a-la-nube.md](mudanza-a-la-nube.md); aquí está **qué cabe en cada menú y en qué etapa llega**.
 
-**39 pestañas:** 17 hechas, 20 por hacer y 2 que no se mudan. Los nueve menús son los de
+**40 pestañas:** 18 hechas, 20 por hacer y 2 que no se mudan. Los nueve menús son los de
 `lib/app/shell/apartados_web.dart`.
 
 🚫 **Una etapa no se cierra** sin comparar sus renglones de aquí contra su inventario. Y antes de
@@ -32,7 +32,8 @@ dibujar una pantalla se mira en qué menú va.
 | Finanzas | **Bancos y efectivo** (las cuentas financieras de RISEG One) | Saldos y transferencias. Los bancos son los de Organización › Cuentas bancarias, sin capturarlos otra vez; se suma el efectivo | ✅ hecha |
 | Finanzas | **Planeación** | Cuánto vas a tener en 30, 60 o 90 días, día por día y semana por semana; lo atrasado aparte, con su promesa o su pago. Sólo cuenta lo que ya existe; la nómina se suma cuando llegue Personal | ✅ hecha |
 | Finanzas | **Resumen** | Cuánto tienes, te deben y debes; los próximos 30 días; avisos de negativo y de atrasos; cómo te fue en el mes. Es lo primero al entrar a Finanzas | ✅ hecha |
-| Personal | **Empleados** | Plantilla activa y bajas. Alta, expediente, foto, documentos, evaluaciones, domicilio, banco, asignación a servicio, sueldo y bono, vacantes, baja, reingreso, rotación y ficha técnica en PDF | 6 y 7 |
+| Personal | **Empleados** | ✅ **Consultar (6):** quién trabaja hoy y dónde, filtros por puesto, turno, asignación y plantilla, y el expediente completo (datos, domicilio, historial, dónde trabaja y sueldo, evaluaciones, documentos, banco con permiso y ficha técnica para abrir). **Por hacer (7):** alta, foto, capturar documentos y evaluaciones, asignación a servicio, sueldo y bono, vacantes, baja, reingreso y generar la ficha técnica en PDF | 6 ✅ y 7 |
+| Personal | **Bajas** | Quién se fue en el periodo, por qué, cuánto duró, de qué servicio y cada mes; aviso si se van pronto. Sólo se consulta: la baja se da en Empleados (7) | ✅ hecha |
 | Personal | **Tiempos extra** | Cubrir ausencias y vacantes, con personal propio o externo, y su pago | 7 |
 | Personal | **Nómina** | Generar, revisar, faltas, bono, cerrar, pagar y PDF de dispersión | 8 |
 | Personal | **Descuentos** | Préstamos, botas y resguardos, con sus cuotas | 8 |
