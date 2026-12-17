@@ -8,6 +8,7 @@ import '../modelos/deudas.dart';
 import '../modelos/emision.dart';
 import '../modelos/finanzas.dart';
 import '../modelos/pago.dart';
+import '../modelos/planeacion.dart';
 import 'leer_respuesta.dart';
 
 /// Las cuentas, los ingresos, los egresos, las deudas y las categorías, contra la API.
@@ -187,6 +188,38 @@ class FinanzasRepositorioHttp {
     'expectedVersion': transferencia.version,
     'reason': motivo,
   });
+
+  // =========================================================================
+  // Resumen y Planeación
+  // =========================================================================
+
+  /// Uno por moneda; el de pesos va primero y siempre está. [mes] es el de «El mes»: nulo es
+  /// éste.
+  Future<Result<ResumenDeFinanzas>> panorama({
+    required String empresaId,
+    DiaDeNegocio? mes,
+  }) => _ver(
+    empresaId,
+    '/overview',
+    'el resumen',
+    ResumenDeFinanzas.deJson,
+    query: {'month': mes?.enTexto},
+  );
+
+  Future<Result<PlaneacionConMonedas>> planeacion({
+    required String empresaId,
+    required PlazoDePlaneacion plazo,
+    required String moneda,
+  }) => _ver(
+    empresaId,
+    '/projection',
+    'la planeación',
+    (json) => (
+      monedas: [for (final m in json['currencies'] as List) m as String],
+      planeacion: Planeacion.deJson(json['projection'] as Map<String, dynamic>),
+    ),
+    query: {'days': '${plazo.dias}', 'currency': moneda},
+  );
 
   // =========================================================================
   // Ingresos y egresos

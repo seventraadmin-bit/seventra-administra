@@ -625,7 +625,15 @@ class _DeudaState extends State<_Deuda> with DeclaraSuTrabajoSinGuardar<_Deuda>,
           ]),
           if (_comoSePaga.periodico)
             EnFila([
-              fecha('primero', 'Primer pago', _primero, (d) => _primero = d, futuro: true),
+              // RONDA DE FINANZAS 3 (17-dic): en una que ya se venía pagando, «Primer pago» invitaba a
+              // poner el de hace meses, y entonces todos salían atrasados. Se pregunta el que sigue.
+              fecha(
+                'primero',
+                _registra && !_esNueva ? '¿Cuándo es tu próximo pago?' : 'Primer pago',
+                _primero,
+                (d) => _primero = d,
+                futuro: true,
+              ),
               fecha(
                 'ultimo',
                 'Último pago (si quieres)',
