@@ -30,8 +30,8 @@ dibujar una pantalla se mira en qué menú va.
 | Finanzas | **Categorías** | Las que clasifican ingresos y egresos | ✅ hecha |
 | Finanzas | **Deudas y crédito** | Deudas, tarjetas de crédito y sus pagos. Los intereses se anotan al pagar; a la tarjeta se le agregan intereses y comisiones. Un préstamo nuevo dice a qué cuenta entró el dinero, sin contarlo como ingreso. Un egreso se puede pagar con tarjeta | ✅ hecha |
 | Finanzas | **Bancos y efectivo** (las cuentas financieras de RISEG One) | Saldos y transferencias. Los bancos son los de Organización › Cuentas bancarias, sin capturarlos otra vez; se suma el efectivo | ✅ hecha |
-| Finanzas | **Planeación** | Proyección de caja | 11 |
-| Finanzas | **Resumen** | Posición de caja, por cobrar, deuda y alertas | 11 |
+| Finanzas | **Planeación** | Cuánto vas a tener en 30, 60 o 90 días, día por día y semana por semana; lo atrasado aparte, con su promesa o su pago. Sólo cuenta lo que ya existe; la nómina se suma cuando llegue Personal | ✅ hecha |
+| Finanzas | **Resumen** | Cuánto tienes, te deben y debes; los próximos 30 días; avisos de negativo y de atrasos; cómo te fue en el mes. Es lo primero al entrar a Finanzas | ✅ hecha |
 | Personal | **Empleados** | Plantilla activa y bajas. Alta, expediente, foto, documentos, evaluaciones, domicilio, banco, asignación a servicio, sueldo y bono, vacantes, baja, reingreso, rotación y ficha técnica en PDF | 6 y 7 |
 | Personal | **Tiempos extra** | Cubrir ausencias y vacantes, con personal propio o externo, y su pago | 7 |
 | Personal | **Nómina** | Generar, revisar, faltas, bono, cerrar, pagar y PDF de dispersión | 8 |
