@@ -5,7 +5,7 @@ dejando todo de lado»*. Sale del router del escritorio (`lib/app/router/app_rou
 nueve inventarios de `seventra-backend/docs/inventario-riseg-one/`. El **orden** sigue viviendo en
 [mudanza-a-la-nube.md](mudanza-a-la-nube.md); aquí está **qué cabe en cada menú y en qué etapa llega**.
 
-**39 pestañas:** 8 hechas, 29 por hacer y 2 que no se mudan. Los nueve menús son los de
+**39 pestañas:** 12 hechas, 25 por hacer y 2 que no se mudan. Los nueve menús son los de
 `lib/app/shell/apartados_web.dart`.
 
 🚫 **Una etapa no se cierra** sin comparar sus renglones de aquí contra su inventario. Y antes de
@@ -21,11 +21,11 @@ dibujar una pantalla se mira en qué menú va.
 | Comercial | **Clientes** | Expediente, contactos, razones sociales, portales, contratos y precios | ✅ hecha |
 | Comercial | **Servicios** | Expediente, líneas, cobertura, avisos; cómo se cobra, en la 5 | ✅ hecha |
 | Comercial | **Eventuales** | Evento, participantes, coberturas, costos y cobro | 12 |
-| Finanzas | **Agenda** | Documentos por emitir; en RISEG One estaba en Comercial | 5 |
-| Finanzas | **Cuentas por cobrar** | Vencimientos, atraso, reprogramar y cancelar | 5 |
-| Finanzas | **Pagos** | Un pago repartido entre varias cuentas | 5 |
-| Finanzas | **Complementos** | Pendientes y registrados | 5 |
-| Finanzas | **Ingresos** | El automático de cada pago, en la 5; los manuales, en la 11 | 5 y 11 |
+| Finanzas | **Agenda** | Documentos por emitir; en RISEG One estaba en Comercial | ✅ hecha |
+| Finanzas | **Cuentas por cobrar** | Vencimientos, atraso, reprogramar y cancelar | ✅ hecha |
+| Finanzas | **Pagos** | Un pago repartido entre varias cuentas | ✅ hecha |
+| Finanzas | **Complementos** | Pendientes y registrados | ✅ hecha |
+| Finanzas | **Ingresos** | Cada pago ya guarda el suyo; faltan la pestaña y los manuales | 11 |
 | Finanzas | **Egresos** | Manuales y los que nacen en nómina, tiempos extra, compras, vehículos, telefonía, préstamos, eventuales y deudas | 11 |
 | Finanzas | **Categorías** | Las que clasifican ingresos y egresos | 11 |
 | Finanzas | **Deudas y crédito** | Deudas, tarjetas de crédito y sus pagos | 11 |
