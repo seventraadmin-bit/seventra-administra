@@ -19,19 +19,20 @@ String _texto(DateTime d) =>
     '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
 
 /// Lo que entra (+) o sale (−) cada día, contado desde hoy.
-Map<int, int> _movimientos({required bool conBache}) => {
+Map<int, int> _movimientos({required bool conBache, bool cobra = true}) => {
   if (conBache) 3: -5000000 else 3: -500000,
-  5: 6000000,
+  if (cobra) 5: 6000000,
 };
 
 Map<String, dynamic> planeacionEnJson({
   int dias = 30,
   String moneda = 'MXN',
   bool conBache = true,
+  bool cobra = true,
   bool conAtrasados = true,
 }) {
   const empieza = 3000000;
-  final mov = _movimientos(conBache: conBache);
+  final mov = _movimientos(conBache: conBache, cobra: cobra);
 
   var saldo = empieza;
   final serie = <Map<String, dynamic>>[];
@@ -72,8 +73,8 @@ Map<String, dynamic> planeacionEnJson({
     'days': dias,
     'startMinor': empieza,
     'accountCount': 2,
-    'inMinor': 6000000,
-    'inCount': 1,
+    'inMinor': cobra ? 6000000 : 0,
+    'inCount': cobra ? 1 : 0,
     'outMinor': -mov[3]!,
     'outCount': 1,
     'endMinor': saldo,
@@ -92,7 +93,7 @@ Map<String, dynamic> planeacionEnJson({
         'dateReason': 'vence',
         'kind': 'prestamo',
       },
-      {
+      if (cobra) {
         'source': 'cobro',
         'sourceId': 'c1',
         'code': 'A-1042',
@@ -156,6 +157,7 @@ Map<String, dynamic> resumenEnJson({
   String? mes,
   bool conBache = true,
   bool conAtrasados = true,
+  bool cobra = true,
 }) => {
   'today': _texto(_dia0),
   'month': mes ?? '2026-12-01',
@@ -166,7 +168,7 @@ Map<String, dynamic> resumenEnJson({
       'owedToYouCount': 2,
       'youOweMinor': 13185000,
       'debtCount': 2,
-      'next30': planeacionEnJson(conBache: conBache, conAtrasados: conAtrasados),
+      'next30': planeacionEnJson(conBache: conBache, conAtrasados: conAtrasados, cobra: cobra),
       'month': mes == null ? elMesEnJson() : elMesEnJson(mes: mes, entro: 1234500),
       'accounts': [bancoEnJson(saldo: 2000000), cajaEnJson(saldo: 1000000)],
     },
@@ -178,13 +180,19 @@ http.Response respuestaDePlaneacion(
   http.Request p, {
   bool conBache = true,
   bool conAtrasados = true,
+  bool cobra = true,
 }) {
   final ruta = p.url.path;
   final q = p.url.queryParameters;
 
   if (ruta.endsWith('/finance/overview')) {
     return enJson(
-      resumenEnJson(mes: q['month'], conBache: conBache, conAtrasados: conAtrasados),
+      resumenEnJson(
+        mes: q['month'],
+        conBache: conBache,
+        conAtrasados: conAtrasados,
+        cobra: cobra,
+      ),
     );
   }
   if (ruta.endsWith('/finance/projection')) {

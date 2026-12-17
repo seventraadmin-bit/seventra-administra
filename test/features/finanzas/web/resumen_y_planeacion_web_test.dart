@@ -33,6 +33,7 @@ void main() {
     Widget Function(ApiClientAutenticado api) pantalla, {
     bool conBache = true,
     bool conAtrasados = true,
+    bool cobra = true,
   }) async {
     tester.view.physicalSize = const Size(1440, 2400);
     tester.view.devicePixelRatio = 1;
@@ -40,7 +41,12 @@ void main() {
 
     final api = await apiDePrueba((p) {
       pedidos.add(p);
-      return respuestaDePlaneacion(p, conBache: conBache, conAtrasados: conAtrasados);
+      return respuestaDePlaneacion(
+        p,
+        conBache: conBache,
+        conAtrasados: conAtrasados,
+        cobra: cobra,
+      );
     });
 
     await tester.pumpWidget(
@@ -67,7 +73,12 @@ void main() {
   Iterable<http.Request> pedidosA(String fin) =>
       pedidos.where((p) => p.method == 'GET' && p.url.path.endsWith(fin));
 
-  Future<void> elResumen(WidgetTester tester, {bool conBache = true, bool conAtrasados = true}) =>
+  Future<void> elResumen(
+    WidgetTester tester, {
+    bool conBache = true,
+    bool conAtrasados = true,
+    bool cobra = true,
+  }) =>
       montar(
         tester,
         (api) => ResumenWebScreen(
@@ -83,6 +94,7 @@ void main() {
         ),
         conBache: conBache,
         conAtrasados: conAtrasados,
+        cobra: cobra,
       );
 
   Future<void> laPlaneacion(
@@ -115,6 +127,17 @@ void main() {
       expect(dentro('resumen-debes', r'$131,850.00'), findsOneWidget);
       expect(dentro('resumen-quedarias', r'$40,000.00'), findsOneWidget);
       expect(pedidosA('/finance/overview'), hasLength(1));
+      // Pasa por −$20,000.00 y termina en $40,000.00: el punto bajo se dice.
+      expect(dentro('resumen-quedarias', 'antes pasas por −\$20,000.00'), findsOneWidget);
+    });
+
+    // RONDA 17-DIC: si lo más bajo es con lo que terminas, no se repite el número.
+    testWidgets('si terminas en lo más bajo, dice desde cuándo', (tester) async {
+      await elResumen(tester, cobra: false);
+
+      expect(dentro('resumen-quedarias', '−\$20,000.00'), findsOneWidget);
+      expect(dentro('resumen-quedarias', 'en negativo desde el 20 de diciembre'), findsOneWidget);
+      expect(dentro('resumen-quedarias', 'antes pasas por'), findsNothing);
     });
 
     testWidgets('avisa del negativo, de la deuda y del cobro atrasados', (tester) async {

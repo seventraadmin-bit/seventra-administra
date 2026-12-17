@@ -278,7 +278,13 @@ class _ResumenState extends State<ResumenWebScreen> {
   String _comoBaja(Planeacion p) {
     String dinero(int m) => importeEnPantalla(m, p.moneda);
 
-    if (p.primerNegativo != null) return 'antes pasas por ${dinero(p.masBajo.quedaMenores)}';
+    // RONDA 17-DIC: si lo más bajo es con lo que terminas, «antes pasas por» repetía el mismo
+    // número. Entonces se dice desde cuándo estarías en negativo.
+    if (p.primerNegativo case final n?) {
+      return p.masBajo.quedaMenores == p.terminaMenores
+          ? 'en negativo desde el ${diaEnPalabras(n.dia)}'
+          : 'antes pasas por ${dinero(p.masBajo.quedaMenores)}';
+    }
     if (p.nuncaBaja) return 'nunca bajas de lo que tienes hoy';
 
     return 'lo más bajo: ${dinero(p.masBajo.quedaMenores)} el ${diaEnPalabras(p.masBajo.dia)}';
@@ -471,7 +477,16 @@ class _ResumenState extends State<ResumenWebScreen> {
         spacing: AppSpacing.md,
         children: [
           IconoDeDinero(icono, tono: TonoDeDinero.azul, redondo: true),
-          Expanded(child: DosRenglones(que, nota, estilo: AppTypography.bodyStrong)),
+          // RONDA 17-DIC: la nota baja de renglón como en la imagen aprobada; no se corta.
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(que, style: AppTypography.bodyStrong),
+                Text(nota, style: AppTypography.caption.copyWith(color: colors.textMuted)),
+              ],
+            ),
+          ),
           Text(
             dinero(menores),
             style: AppTypography.bodyStrong.copyWith(fontFeatures: AppTypography.dataFeatures),
