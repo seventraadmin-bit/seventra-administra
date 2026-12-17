@@ -225,6 +225,7 @@ void main() {
       expect(find.text('Carlos Fernando Ríos Lugo'), findsOneWidget);
       expect(find.text('RILC940914HNLSGR08'), findsOneWidget);
       expect(find.text('Masculino · Casado'), findsOneWidget);
+      expect(find.text('Martha Lugo (madre) · 8198765432'), findsOneWidget);
       expect(find.text('Col. Mitras Norte'), findsOneWidget);
       expect(find.text('2/may/2024 — hoy'), findsOneWidget);
       expect(find.text('Renuncia'), findsOneWidget);

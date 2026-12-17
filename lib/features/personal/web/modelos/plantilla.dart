@@ -505,6 +505,9 @@ class DatosDeLaPersona {
     this.correo,
     this.domicilio,
     this.asignacionDesde,
+    this.emergenciaNombre,
+    this.emergenciaTelefono,
+    this.emergenciaParentesco,
   });
 
   factory DatosDeLaPersona.deJson(Map<String, dynamic> j) {
@@ -527,6 +530,10 @@ class DatosDeLaPersona {
         _ => null,
       },
       asignacionDesde: _diaONulo(asignacion?['startedOn']),
+      // TOLERANTE: un motor anterior a la etapa 6 no los manda.
+      emergenciaNombre: p['emergencyContactName'] as String?,
+      emergenciaTelefono: p['emergencyContactPhone'] as String?,
+      emergenciaParentesco: p['emergencyContactRelation'] as String?,
     );
   }
 
@@ -544,6 +551,25 @@ class DatosDeLaPersona {
 
   /// Desde cuándo está en su destino de hoy.
   final DiaDeNegocio? asignacionDesde;
+
+  final String? emergenciaNombre;
+  final String? emergenciaTelefono;
+  final String? emergenciaParentesco;
+
+  /// «Martha Lugo (madre) · 8198765432»; nulo si no se capturó.
+  String? get enCasoDeEmergencia {
+    final nombre = switch ((emergenciaNombre, emergenciaParentesco)) {
+      (final n?, final p?) when p.isNotEmpty => '$n ($p)',
+      (final n?, _) => n,
+      _ => null,
+    };
+    final partes = [
+      if (nombre case final n? when n.isNotEmpty) n,
+      if (emergenciaTelefono case final t? when t.isNotEmpty) t,
+    ];
+
+    return partes.isEmpty ? null : partes.join(' · ');
+  }
 
   String get sexoEnPantalla => switch (sexo) {
     'masculino' => 'Masculino',

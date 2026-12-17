@@ -85,6 +85,9 @@ Map<String, dynamic> personaEnJson() => {
     'phone': '8123456789',
     'email': 'carlos.rios@ejemplo.mx',
     'possibleDuplicates': null,
+    'emergencyContactName': 'Martha Lugo',
+    'emergencyContactPhone': '8198765432',
+    'emergencyContactRelation': 'madre',
   },
   'address': {
     'id': 'dom-1',

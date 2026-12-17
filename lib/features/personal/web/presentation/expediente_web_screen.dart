@@ -407,6 +407,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
               (nombre: 'Nacionalidad', valor: conMayuscula(p.nacionalidad)),
               (nombre: 'Teléfono', valor: _o(p.telefono)),
               (nombre: 'Correo', valor: _o(p.correo)),
+              (nombre: 'En caso de emergencia', valor: _o(p.enCasoDeEmergencia)),
               (nombre: 'Banco', valor: banco),
             ]),
             Err() => const SizedBox.shrink(),
