@@ -193,6 +193,10 @@ void main() {
       // CATEGORÍAS: leer, registrar, corregir y cancelar, con sus comprobantes.
       'lib/features/finanzas/web/datos/finanzas_repositorio_http.dart',
 
+      // PERSONAL 6 — CONSULTAR: la lista, el expediente y las bajas. Sólo lee y baja
+      // archivos; dar de alta, de baja o cambiar algo llega con la captura.
+      'lib/features/personal/web/datos/personal_repositorio_http.dart',
+
       // Cómo se lee lo que contestan las dos de arriba. No pide nada: sólo lo interpreta.
       'lib/features/finanzas/web/datos/leer_respuesta.dart',
 

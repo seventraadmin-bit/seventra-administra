@@ -51,6 +51,8 @@ void main() {
           'Organización',
           'Comercial',
           'Finanzas',
+          // PERSONAL 6 — Empleados y Bajas.
+          'Personal',
           'Reportes',
           'Configuración',
         ]),
@@ -60,7 +62,6 @@ void main() {
       // afirmando en vez de sólo contar.
       for (final sinMudar in [
         'Dashboard',
-        'Personal',
         'Compras e inventario',
         'Activos',
       ]) {

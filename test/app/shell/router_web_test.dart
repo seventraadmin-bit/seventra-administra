@@ -74,7 +74,8 @@ void main() {
 
     test('un apartado NO MUDADO lleva al primero con pantalla', () {
       expect(
-        redireccion('/personal', esMaestro: false, permisos: deEstructura),
+        // PERSONAL SE MUDÓ EN LA ETAPA 6: el ejemplo es ahora Compras.
+        redireccion('/compras-inventario', esMaestro: false, permisos: deEstructura),
         '/organizacion/sucursales',
       );
     });
