@@ -508,7 +508,8 @@ class NombreYNumero extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
     children: [
-      Text(nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTypography.bodyStrong),
+      // Dos renglones: el nombre completo se lee entero (ronda del 17-dic-2026: salía cortado).
+      Text(nombre, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTypography.bodyStrong),
       Text(
         'No. $numero',
         style: AppTypography.caption.copyWith(color: context.colors.textMuted),

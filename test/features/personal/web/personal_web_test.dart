@@ -70,6 +70,23 @@ void main() {
   }
 
   // =========================================================================
+  test('el domicilio no repite «Col.» si ya lo escribieron', () {
+    Domicilio en(String colonia) => Domicilio(
+      calle: 'Calle 5 de Mayo',
+      exterior: '214',
+      colonia: colonia,
+      municipio: 'Puebla',
+      estado: 'Puebla',
+      codigoPostal: '72000',
+    );
+
+    expect(en('Centro').renglones[1], 'Col. Centro');
+    expect(en('Col. Centro').renglones[1], 'Col. Centro');
+    expect(en('colonia Centro').renglones[1], 'colonia Centro');
+    expect(en('Colinas del Sur').renglones[1], 'Col. Colinas del Sur');
+  });
+
+  // =========================================================================
   group('el tiempo', () {
     test('antigüedad y duración cuentan el primer y el último día', () {
       expect(antiguedad(const DiaDeNegocio(2026, 12, 2), const DiaDeNegocio(2026, 12, 17)), '16 días');
@@ -223,7 +240,6 @@ void main() {
 
       expect(find.byKey(const Key('expediente-portada')), findsOneWidget);
       expect(find.text('Carlos Fernando Ríos Lugo'), findsOneWidget);
-      expect(find.text('RILC940914HNLSGR08'), findsOneWidget);
       expect(find.text('Masculino · Casado'), findsOneWidget);
       expect(find.text('Martha Lugo (madre) · 8198765432'), findsOneWidget);
       expect(find.text('Col. Mitras Norte'), findsOneWidget);
@@ -231,8 +247,14 @@ void main() {
       expect(find.text('Renuncia'), findsOneWidget);
       expect(find.text('FICHA-000012'), findsOneWidget);
 
+      // CURP, RFC, NSS, TELÉFONO, CORREO Y BANCO NO SE PINTAN, aunque llegaran (decisión
+      // del dueño, 17-dic-2026): una sola nota con candado en su lugar.
+      expect(find.text('RILC940914HNLSGR08'), findsNothing);
+      expect(find.text('CURP'), findsNothing);
+      expect(find.text('Teléfono'), findsNothing);
+      expect(find.byKey(const Key('expediente-datos-protegidos')), findsOneWidget);
+
       // LO PROTEGIDO Y EL SUELDO NI SE PIDEN.
-      expect(find.text('Sólo con el permiso de datos protegidos'), findsOneWidget);
       expect(find.byKey(const Key('expediente-evaluaciones')), findsNothing);
       expect(find.text('Sueldo mensual'), findsNothing);
       expect(gets('/banking'), isEmpty);
@@ -245,6 +267,8 @@ void main() {
     ) async {
       await elExpediente(tester, permisos: (protegidos: true, sueldo: true));
 
+      expect(find.text('RILC940914HNLSGR08'), findsOneWidget);
+      expect(find.byKey(const Key('expediente-datos-protegidos')), findsNothing);
       expect(find.text(r'$11,400.00'), findsOneWidget);
       expect(find.text(r'$800.00'), findsOneWidget);
       expect(find.text('BBVA · CLABE •••• 4471'), findsOneWidget);

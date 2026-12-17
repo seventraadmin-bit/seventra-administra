@@ -379,8 +379,13 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
   Widget _datos() {
     final r = _persona;
 
-    final banco = switch ((widget.permisos.protegidos, _banco)) {
-      (false, _) => 'Sólo con el permiso de datos protegidos',
+    // CURP, RFC, NSS, teléfono, correo y banco los ve SÓLO quien tiene el permiso de datos
+    // protegidos (decisión del dueño, 17-dic-2026). El servidor ya los manda vacíos sin él;
+    // la pantalla, además, ni los pinta: en su lugar va una sola nota con candado.
+    final protegidos = widget.permisos.protegidos;
+
+    final banco = switch ((protegidos, _banco)) {
+      (false, _) => '',
       (true, null) => '…',
       (true, Ok(:final value)) => value.enPantalla,
       (true, Err(:final failure)) when failure is ApiHttpFailure && failure.statusCode == 404 =>
@@ -395,21 +400,40 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
       child:
           _estado(r, 'los datos personales') ??
           switch (r!) {
-            Ok(value: final p) => DatosEnDosColumnas([
-              (
-                nombre: 'Fecha de nacimiento',
-                valor: '${fechaDeNegocioCorta(p.nacimiento)} · ${edad(p.nacimiento, _hoy)} años',
-              ),
-              (nombre: 'Sexo · estado civil', valor: '${p.sexoEnPantalla} · ${p.estadoCivilEnPantalla}'),
-              (nombre: 'CURP', valor: _o(p.curp)),
-              (nombre: 'RFC', valor: _o(p.rfc)),
-              (nombre: 'NSS', valor: _o(p.nss)),
-              (nombre: 'Nacionalidad', valor: conMayuscula(p.nacionalidad)),
-              (nombre: 'Teléfono', valor: _o(p.telefono)),
-              (nombre: 'Correo', valor: _o(p.correo)),
-              (nombre: 'En caso de emergencia', valor: _o(p.enCasoDeEmergencia)),
-              (nombre: 'Banco', valor: banco),
-            ]),
+            Ok(value: final p) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpacing.md,
+              children: [
+                DatosEnDosColumnas([
+                  (
+                    nombre: 'Fecha de nacimiento',
+                    valor: '${fechaDeNegocioCorta(p.nacimiento)} · ${edad(p.nacimiento, _hoy)} años',
+                  ),
+                  (
+                    nombre: 'Sexo · estado civil',
+                    valor: '${p.sexoEnPantalla} · ${p.estadoCivilEnPantalla}',
+                  ),
+                  if (protegidos) ...[
+                    (nombre: 'CURP', valor: _o(p.curp)),
+                    (nombre: 'RFC', valor: _o(p.rfc)),
+                    (nombre: 'NSS', valor: _o(p.nss)),
+                  ],
+                  (nombre: 'Nacionalidad', valor: conMayuscula(p.nacionalidad)),
+                  if (protegidos) ...[
+                    (nombre: 'Teléfono', valor: _o(p.telefono)),
+                    (nombre: 'Correo', valor: _o(p.correo)),
+                  ],
+                  (nombre: 'En caso de emergencia', valor: _o(p.enCasoDeEmergencia)),
+                  if (protegidos) (nombre: 'Banco', valor: banco),
+                ]),
+                if (!protegidos)
+                  const NotaConCandado(
+                    'CURP, RFC, NSS, teléfono, correo y banco: sólo con el permiso de '
+                    'datos protegidos.',
+                    key: Key('expediente-datos-protegidos'),
+                  ),
+              ],
+            ),
             Err() => const SizedBox.shrink(),
           },
     );

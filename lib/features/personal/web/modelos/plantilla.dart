@@ -485,7 +485,8 @@ class Domicilio {
 
   List<String> get renglones => [
     '$calle $exterior${interior == null ? '' : ', int. $interior'}',
-    'Col. $colonia',
+    // «Col.» sólo si no lo escribieron ya (ronda del 17-dic-2026: salía «Col. Col. Centro»).
+    if (RegExp(r'^\s*col(\.|onia)?\s', caseSensitive: false).hasMatch(colonia)) colonia else 'Col. $colonia',
     '$municipio, $estado $codigoPostal',
   ];
 }
