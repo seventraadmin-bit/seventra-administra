@@ -77,6 +77,39 @@ class ComplementoDelPago {
   bool get falta => vigente == null && menores > 0;
 }
 
+/// **A dónde entró el dinero de un pago**: un banco de la empresa o una caja de efectivo.
+class LugarDelPago {
+  const LugarDelPago({
+    required this.id,
+    required this.etiqueta,
+    required this.moneda,
+    required this.esCaja,
+  });
+
+  factory LugarDelPago.banco(Map<String, dynamic> json) {
+    final banco = CuentaParaCobrar.deJson(json);
+
+    return LugarDelPago(
+      id: banco.id,
+      etiqueta: banco.etiqueta,
+      moneda: banco.moneda,
+      esCaja: false,
+    );
+  }
+
+  factory LugarDelPago.caja(Map<String, dynamic> json) => LugarDelPago(
+    id: json['id'] as String,
+    etiqueta: json['name'] as String,
+    moneda: json['currency'] as String,
+    esCaja: true,
+  );
+
+  final String id;
+  final String etiqueta;
+  final String moneda;
+  final bool esCaja;
+}
+
 class Pago {
   const Pago({
     required this.id,
@@ -113,8 +146,9 @@ class Pago {
     sinAplicarMenores: json['unappliedMinor'] as int,
     recibido: _dia(json['receivedOn']),
     forma: FormaDePago.deCodigo(json['form'] as String),
-    entroA: switch (json['bankAccount']) {
-      final Map<String, dynamic> c => CuentaParaCobrar.deJson(c),
+    entroA: switch ((json['bankAccount'], json['cashAccount'])) {
+      (final Map<String, dynamic> banco, _) => LugarDelPago.banco(banco),
+      (_, final Map<String, dynamic> caja) => LugarDelPago.caja(caja),
       _ => null,
     },
     referencia: json['reference'] as String?,
@@ -144,8 +178,8 @@ class Pago {
   final DiaDeNegocio recibido;
   final FormaDePago forma;
 
-  /// La cuenta de la empresa a la que entró. Nula si fue en efectivo o no se dijo.
-  final CuentaParaCobrar? entroA;
+  /// Nulo sólo en uno de antes de que fuera obligatorio.
+  final LugarDelPago? entroA;
 
   final String? referencia;
   final String? observaciones;
@@ -305,7 +339,8 @@ class LoQueSePuedePagar {
   const LoQueSePuedePagar({
     required this.cuentas,
     required this.sinAplicar,
-    required this.bancarias,
+    required this.bancos,
+    required this.cajas,
   });
 
   factory LoQueSePuedePagar.deJson(Map<String, dynamic> json) => LoQueSePuedePagar(
@@ -322,16 +357,21 @@ class LoQueSePuedePagar {
       for (final d in json['unapplied'] as List)
         DineroSinAplicar.deJson(d as Map<String, dynamic>),
     ],
-    bancarias: [
+    bancos: [
       for (final b in json['bankAccounts'] as List)
-        CuentaParaCobrar.deJson(b as Map<String, dynamic>),
+        LugarDelPago.banco(b as Map<String, dynamic>),
+    ],
+    cajas: [
+      for (final c in json['cashAccounts'] as List)
+        LugarDelPago.caja(c as Map<String, dynamic>),
     ],
   );
 
   /// Lo que debe, lo más viejo primero.
   final List<CuentaPorPagar> cuentas;
   final List<DineroSinAplicar> sinAplicar;
-  final List<CuentaParaCobrar> bancarias;
+  final List<LugarDelPago> bancos;
+  final List<LugarDelPago> cajas;
 }
 
 /// Lo recibido **en una moneda**. Sin cancelados.
@@ -471,7 +511,9 @@ typedef DatosDePago = ({
   int importeMenores,
   DiaDeNegocio recibido,
   FormaDePago forma,
-  String? entroA,
+
+  /// Nulo sólo al corregir otra cosa de uno que nunca lo tuvo.
+  LugarDelPago? entroA,
   String? referencia,
   String? observaciones,
 });

@@ -93,7 +93,8 @@ class PagosRepositorioHttp {
     'amountMinor': d.importeMenores,
     'receivedOn': d.recibido.enTexto,
     'form': d.forma.codigo,
-    'bankAccountId': d.entroA,
+    // SÓLO EL ELEGIDO: banco o caja sustituye a lo que hubiera antes.
+    if (d.entroA case final l?) l.esCaja ? 'cashAccountId' : 'bankAccountId': l.id,
     'reference': d.referencia,
     'notes': d.observaciones,
   };

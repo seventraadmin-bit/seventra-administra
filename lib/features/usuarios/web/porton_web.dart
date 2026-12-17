@@ -47,20 +47,27 @@ import '../../finanzas/web/datos/complementos_repositorio_http.dart';
 import '../../finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart';
 import '../../finanzas/web/datos/documentos_repositorio_http.dart';
 import '../../finanzas/web/datos/festivos_repositorio_http.dart';
+import '../../finanzas/web/datos/finanzas_repositorio_http.dart';
 import '../../finanzas/web/datos/pagos_repositorio_http.dart';
 import '../../finanzas/web/datos/reportes_repositorio_http.dart';
 import '../../finanzas/web/modelos/complemento.dart';
 import '../../finanzas/web/modelos/cuenta_por_cobrar.dart';
 import '../../finanzas/web/modelos/documento_por_emitir.dart';
+import '../../finanzas/web/modelos/finanzas.dart';
 import '../../finanzas/web/modelos/pago.dart';
 import '../../finanzas/web/modelos/reporte_de_cobranza.dart';
 import '../../finanzas/web/presentation/agenda_web_screen.dart';
+import '../../finanzas/web/presentation/bancos_y_efectivo_web_screen.dart';
+import '../../finanzas/web/presentation/categorias_web_screen.dart';
 import '../../finanzas/web/presentation/complemento_web_screen.dart';
 import '../../finanzas/web/presentation/complementos_web_screen.dart';
+import '../../finanzas/web/presentation/cuenta_financiera_web_screen.dart';
 import '../../finanzas/web/presentation/cuenta_por_cobrar_web_screen.dart';
 import '../../finanzas/web/presentation/cuentas_por_cobrar_web_screen.dart';
 import '../../finanzas/web/presentation/documento_web_screen.dart';
 import '../../finanzas/web/presentation/festivos_web_screen.dart';
+import '../../finanzas/web/presentation/movimiento_web_screen.dart';
+import '../../finanzas/web/presentation/movimientos_web_screen.dart';
 import '../../finanzas/web/presentation/pago_web_screen.dart';
 import '../../finanzas/web/presentation/pagos_web_screen.dart';
 import '../../finanzas/web/presentation/piezas_de_documento.dart' show importeEnPantalla;
@@ -150,6 +157,7 @@ class PortonWeb extends StatefulWidget {
     required this.repositorioDeCuentasPorCobrar,
     required this.repositorioDePagos,
     required this.repositorioDeComplementos,
+    required this.repositorioDeFinanzas,
     required this.repositorioDeReportes,
     required this.repositorioDeFestivos,
     required this.repositorioDeCuentas,
@@ -220,6 +228,9 @@ class PortonWeb extends StatefulWidget {
 
   /// Cobranza F6 — qué pagos faltan de complementar y cuáles ya están.
   final ComplementosRepositorioHttp repositorioDeComplementos;
+
+  /// Finanzas 1 — cuánto dinero hay y dónde, lo que entra, lo que sale y en qué se va.
+  final FinanzasRepositorioHttp repositorioDeFinanzas;
 
   /// Cobranza F7 — la cobranza del mes y la cartera a hoy.
   final ReportesRepositorioHttp repositorioDeReportes;
@@ -296,6 +307,10 @@ class _PortonWebState extends State<PortonWeb> {
 
   /// Y para volver de un complemento.
   ({String empresaId, VistaDeComplementos vista})? _ultimosComplementos;
+
+  /// Y para volver de un ingreso o de un egreso, cada uno a lo suyo.
+  final Map<ClaseDeMovimiento, ({String empresaId, VistaDeMovimientos vista})>
+  _ultimosMovimientos = {};
 
   /// **Cuándo tiene que volver a preguntar la campana de avisos.**
   ///
@@ -1744,6 +1759,17 @@ class _PortonWebState extends State<PortonWeb> {
       'pagos' => _pagos(deLaPestana, idDeDentro, contexto),
       // COBRANZA F6 — los complementos, y `…/complementos/<id>` uno.
       'complementos' => _complementos(deLaPestana, idDeDentro, contexto),
+      // FINANZAS 1 — el dinero de la empresa. `…/ingresos/<id>` es uno, y
+      // `…/bancos-y-efectivo/<id>` es una cuenta con sus movimientos del mes.
+      'ingresos' => _movimientos(ClaseDeMovimiento.ingreso, idDeDentro, contexto),
+      'egresos' => _movimientos(ClaseDeMovimiento.egreso, idDeDentro, contexto),
+      'bancos-y-efectivo' => _bancosYEfectivo(deLaPestana, idDeDentro, contexto),
+      'categorias' => CategoriasWebScreen(
+        repositorio: widget.repositorioDeFinanzas,
+        empresaId: contexto.companyId,
+        permisos: apartados.loQuePuedeConLasCategorias(contexto.effectivePermissions),
+        guardia: widget.guardia,
+      ),
       'usuarios' => UsuariosWebScreen(
         repositorio: widget.repositorioDeUsuarios,
         empresaId: contexto.companyId,
@@ -1947,6 +1973,114 @@ class _PortonWebState extends State<PortonWeb> {
       alAbrirPago: (id) => context.go(_enFinanzas('pagos/$id')),
       alAbrirCuenta: (id) => context.go(_enFinanzas('cuentas-por-cobrar/$id')),
       alAbrirComplemento: (id) => context.go('$deLaPestana/$id'),
+    );
+  }
+
+  Widget _movimientos(
+    ClaseDeMovimiento clase,
+    String? movimientoId,
+    CompanyContext contexto,
+  ) {
+    final pueden = clase.esEgreso
+        ? apartados.loQuePuedeConLosEgresos(contexto.effectivePermissions)
+        : apartados.loQuePuedeConLosIngresos(contexto.effectivePermissions);
+
+    void abrirPago(String id) => context.go(_enFinanzas('pagos/$id'));
+
+    if (movimientoId == null) {
+      final vista = VistaDeMovimientos.deDireccion(
+        GoRouterState.of(context).uri.queryParameters,
+        hoy: DiaDeNegocio.hoy(),
+      );
+
+      _ultimosMovimientos[clase] = (empresaId: contexto.companyId, vista: vista);
+
+      return MovimientosWebScreen(
+        // INGRESOS Y EGRESOS SON LA MISMA PANTALLA: sin su llave, pasar de una a otra
+        // dejaría lo escrito en el buscador de la anterior.
+        key: ValueKey(clase),
+        repositorio: widget.repositorioDeFinanzas,
+        empresaId: contexto.companyId,
+        clase: clase,
+        vista: vista,
+        puedeRegistrar: pueden.registrar,
+        guardia: widget.guardia,
+        alCambiarVista: (v) => context.go(_enFinanzas(clase.pestana, v.enDireccion)),
+        alAbrir: (id) => context.go(_enFinanzas('${clase.pestana}/$id')),
+        alAbrirPago: abrirPago,
+      );
+    }
+
+    return MovimientoWebScreen(
+      key: ValueKey((clase, movimientoId)),
+      repositorio: widget.repositorioDeFinanzas,
+      empresaId: contexto.companyId,
+      clase: clase,
+      movimientoId: movimientoId,
+      permisos: pueden,
+      guardia: widget.guardia,
+      alVolver: () => context.go(
+        switch (_ultimosMovimientos[clase]) {
+          (:final empresaId, :final vista) when empresaId == contexto.companyId =>
+            _enFinanzas(clase.pestana, vista.enDireccion),
+          _ => _enFinanzas(clase.pestana),
+        },
+      ),
+      alConocerElNombre: _conocerElNombre,
+      alAbrirPago: abrirPago,
+      alAbrirCuenta: (id) => context.go(_enFinanzas('bancos-y-efectivo/$id')),
+    );
+  }
+
+  Widget _bancosYEfectivo(String deLaPestana, String? cuentaId, CompanyContext contexto) {
+    final permisos = contexto.effectivePermissions;
+    final pueden = apartados.loQuePuedeConLasCuentas(permisos);
+
+    if (cuentaId == null) {
+      return BancosYEfectivoWebScreen(
+        repositorio: widget.repositorioDeFinanzas,
+        empresaId: contexto.companyId,
+        permisos: pueden,
+        guardia: widget.guardia,
+        alAbrirCuenta: (id) => context.go('$deLaPestana/$id'),
+        alVerCuentasBancarias: apartados.puedeVerCuentasBancarias(permisos)
+            ? () => context.go(
+                rutas.direccionDe(apartados.apartadoOrganizacion.ruta, 'cuentas'),
+              )
+            : null,
+      );
+    }
+
+    final hoy = DiaDeNegocio.hoy();
+
+    return CuentaFinancieraWebScreen(
+      key: ValueKey(cuentaId),
+      repositorio: widget.repositorioDeFinanzas,
+      empresaId: contexto.companyId,
+      cuentaId: cuentaId,
+      // UNA CUENTA SE VE POR MES: «todos» no existe aquí, y cae en éste.
+      mes:
+          mesDeLaDireccion(
+            GoRouterState.of(context).uri.queryParameters['mes'],
+            hoy: hoy,
+          ) ??
+          DiaDeNegocio(hoy.anio, hoy.mes, 1),
+      puedeTransferir: pueden.transferir,
+      guardia: widget.guardia,
+      alCambiarMes: (mes) => context.go(
+        _enFinanzas('bancos-y-efectivo/$cuentaId', {'mes': mesEnLaDireccion(mes)}),
+      ),
+      alVolver: () => context.go(deLaPestana),
+      alConocerElNombre: _conocerElNombre,
+      alAbrirMovimiento: (linea) => context.go(
+        _enFinanzas(
+          '${switch (linea.origen) {
+            OrigenDeLinea.pago => 'pagos',
+            OrigenDeLinea.egreso => 'egresos',
+            OrigenDeLinea.ingreso || OrigenDeLinea.transferencia => 'ingresos',
+          }}/${linea.origenId}',
+        ),
+      ),
     );
   }
 

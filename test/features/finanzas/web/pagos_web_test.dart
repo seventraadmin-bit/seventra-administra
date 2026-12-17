@@ -252,6 +252,7 @@ void main() {
         'Escribe cuánto recibiste.',
         'Falta la fecha en que se recibió.',
         'Elige cómo pagó.',
+        'Elige a qué cuenta entró.',
       ]) {
         expect(find.text(falta), findsOneWidget);
       }
@@ -346,11 +347,18 @@ void main() {
 
       expect(find.textContaining('Este cliente no debe nada.'), findsOneWidget);
 
+      // SIN UNA CUENTA QUE LO PROPONGA, se elige dónde entró.
       await tocar(tester, 'pago-guardar');
+      expect(seMando('/payments'), isFalse);
+
+      tester.widget<RisegSelect<String>>(find.byKey(const Key('pago-entro-a'))).onChanged!('b2');
+      await tester.pumpAndSettle();
+      await tocar(tester, 'pago-guardar');
+      expect(cuerpo('/payments')['bankAccountId'], 'b2');
       expect(cuerpo('/payments')['applications'], isEmpty);
     });
 
-    testWidgets('el efectivo no entra a ninguna cuenta bancaria', (tester) async {
+    testWidgets('con efectivo hay que decir a qué caja entró', (tester) async {
       await abrirLista(tester);
       await tocar(tester, 'pagos-registrar');
       await llenar(tester);
@@ -360,7 +368,19 @@ void main() {
       await tester.pumpAndSettle();
       await tocar(tester, 'pago-guardar');
 
-      expect(cuerpo('/payments')['bankAccountId'], isNull);
+      expect(find.text('Elige a qué caja entró.'), findsOneWidget);
+      expect(seMando('/payments'), isFalse);
+
+      final entroA = tester.widget<RisegSelect<String>>(find.byKey(const Key('pago-entro-a')));
+      expect(entroA.items.first.label, 'Caja chica');
+      // TAMBIÉN PUDO DEPOSITARLO en el banco.
+      expect(entroA.items.last.label, contains('se depositó'));
+      entroA.onChanged!('f2');
+      await tester.pumpAndSettle();
+      await tocar(tester, 'pago-guardar');
+
+      expect(cuerpo('/payments')['cashAccountId'], 'f2');
+      expect(cuerpo('/payments').containsKey('bankAccountId'), isFalse);
     });
 
     testWidgets('si el comprobante no sube, el pago no se pierde y se dice', (tester) async {

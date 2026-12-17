@@ -31,6 +31,7 @@ import 'features/avisos/web/presentation/campana_de_avisos.dart';
 import 'features/finanzas/web/datos/pagos_repositorio_http.dart';
 import 'features/finanzas/web/datos/documentos_repositorio_http.dart';
 import 'features/finanzas/web/datos/festivos_repositorio_http.dart';
+import 'features/finanzas/web/datos/finanzas_repositorio_http.dart';
 import 'features/finanzas/web/datos/reportes_repositorio_http.dart';
 import 'features/personal/web/datos/empleados_repositorio_http.dart';
 import 'features/organizacion/web/datos/areas_repositorio_http.dart';
@@ -202,6 +203,8 @@ void main() {
         repositorioDePagos: PagosRepositorioHttp(vigilado),
         // Cobranza F6 — sus complementos.
         repositorioDeComplementos: ComplementosRepositorioHttp(vigilado),
+        // Finanzas 1 — las cuentas, los ingresos, los egresos y las categorías.
+        repositorioDeFinanzas: FinanzasRepositorioHttp(vigilado),
         // Cobranza F7 — los reportes y los días festivos.
         repositorioDeReportes: ReportesRepositorioHttp(vigilado),
         repositorioDeFestivos: FestivosRepositorioHttp(vigilado),

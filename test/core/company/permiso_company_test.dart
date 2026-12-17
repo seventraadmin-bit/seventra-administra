@@ -75,6 +75,22 @@ void main() {
         'pagos.cancelar_aplicacion',
         'pagos.cancelar',
 
+        // FINANZAS 1 · EL DINERO DE LA EMPRESA: cada acto por separado. Consultar es
+        // `finanzas.ver`, que ya estaba.
+        'cuentas_financieras.crear',
+        'cuentas_financieras.corregir',
+        'cuentas_financieras.cambiar_estatus',
+        'cuentas_financieras.transferir',
+        'ingresos.crear',
+        'ingresos.corregir',
+        'ingresos.cancelar',
+        'egresos.crear',
+        'egresos.corregir',
+        'egresos.cancelar',
+        'categorias_financieras.crear',
+        'categorias_financieras.corregir',
+        'categorias_financieras.archivar',
+
         // F7 · LOS REPORTES, que piden además el de lo que enseñan.
         'reportes.ver',
 
@@ -309,6 +325,19 @@ void main() {
         'agenda_comercial.corregir',
         // En `finance`.
         'finanzas.ver',
+        'cuentas_financieras.crear',
+        'cuentas_financieras.corregir',
+        'cuentas_financieras.cambiar_estatus',
+        'cuentas_financieras.transferir',
+        'ingresos.crear',
+        'ingresos.corregir',
+        'ingresos.cancelar',
+        'egresos.crear',
+        'egresos.corregir',
+        'egresos.cancelar',
+        'categorias_financieras.crear',
+        'categorias_financieras.corregir',
+        'categorias_financieras.archivar',
         // En `collections`.
         'cuenta_por_cobrar.corregir',
         'cuenta_por_cobrar.reprogramar_cobro',

@@ -1,0 +1,427 @@
+import 'package:flutter/material.dart';
+
+import '../../../../core/archivos/abrir_archivo.dart';
+import '../../../../core/archivos/elegir_archivo.dart';
+import '../../../../core/design_system/design_system_web.dart';
+import '../../../../core/error/failure.dart';
+import '../../../../core/error/mensajes_humanos.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/fechas/fecha_en_pantalla.dart';
+import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
+import '../../../comercial/web/presentation/caja_de_aviso.dart';
+import '../datos/finanzas_repositorio_http.dart';
+import '../modelos/finanzas.dart';
+import '../modelos/pago.dart';
+import 'archivos_e_historial.dart';
+import 'dialogos_de_movimiento.dart';
+import 'dialogos_de_pago.dart' show extensionesDelComprobante;
+import 'piezas_de_documento.dart';
+import 'piezas_de_finanzas.dart';
+
+/// Los tres actos de un ingreso o de un egreso, **cada uno con su permiso**.
+typedef PermisosDeMovimiento = ({bool registrar, bool corregir, bool cancelar});
+
+/// **UN INGRESO o UN EGRESO** (Finanzas 1): sus datos, su comprobante y qué le ha pasado.
+///
+/// El que nació de un pago sólo se consulta: se corrige y se cancela desde ese pago.
+class MovimientoWebScreen extends StatefulWidget {
+  const MovimientoWebScreen({
+    required this.repositorio,
+    required this.empresaId,
+    required this.clase,
+    required this.movimientoId,
+    required this.permisos,
+    required this.guardia,
+    required this.alVolver,
+    required this.alConocerElNombre,
+    required this.alAbrirPago,
+    required this.alAbrirCuenta,
+    this.elegir = elegirArchivo,
+    this.abrir = abrirArchivo,
+    super.key,
+  });
+
+  final FinanzasRepositorioHttp repositorio;
+  final String empresaId;
+  final ClaseDeMovimiento clase;
+  final String movimientoId;
+  final PermisosDeMovimiento permisos;
+  final GuardiaDeSalida guardia;
+  final VoidCallback alVolver;
+  final void Function(String id, String nombre) alConocerElNombre;
+  final ValueChanged<String> alAbrirPago;
+  final ValueChanged<String> alAbrirCuenta;
+  final SelectorDeArchivo elegir;
+  final AbridorDeArchivo abrir;
+
+  @override
+  State<MovimientoWebScreen> createState() => _MovimientoWebScreenState();
+}
+
+class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
+  DetalleDeMovimiento? _detalle;
+  Failure? _fallo;
+  bool _trabajando = false;
+
+  /// Subir un comprobante no cambia la versión, y sí el historial.
+  int _vuelta = 0;
+
+  ClaseDeMovimiento get _clase => widget.clase;
+
+  DondeFinanzas get _donde => (
+    repositorio: widget.repositorio,
+    empresaId: widget.empresaId,
+    guardia: widget.guardia,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _cargar();
+  }
+
+  @override
+  void didUpdateWidget(MovimientoWebScreen antes) {
+    super.didUpdateWidget(antes);
+
+    if (antes.movimientoId != widget.movimientoId) {
+      _detalle = null;
+      _cargar();
+    }
+  }
+
+  Future<void> _cargar() async {
+    final id = widget.movimientoId;
+
+    setState(() => _fallo = null);
+
+    final leido = await widget.repositorio.movimiento(
+      empresaId: widget.empresaId,
+      clase: _clase,
+      movimientoId: id,
+    );
+
+    if (!mounted || id != widget.movimientoId) return;
+
+    leido.when(
+      ok: (d) {
+        _poner(d);
+        widget.alConocerElNombre(d.movimiento.id, d.movimiento.folio);
+      },
+      failure: (f) => setState(() => _fallo = f),
+    );
+  }
+
+  void _poner(DetalleDeMovimiento d) => setState(() {
+    _detalle = d;
+    _vuelta++;
+  });
+
+  Future<void> _corregir() async {
+    final guardado = await mostrarCorregirMovimiento(
+      context,
+      donde: _donde,
+      clase: _clase,
+      movimiento: _detalle!.movimiento,
+    );
+
+    if (!mounted) return;
+    // TAMBIÉN SI SE SALIÓ: pudo rechazarse porque alguien más lo movió.
+    if (guardado == null) return _cargar();
+
+    _poner(guardado.detalle);
+    RisegFeedback.showSuccess(context, 'El ${_clase.nombre} quedó corregido.');
+  }
+
+  Future<void> _cancelar() async {
+    final m = _detalle!.movimiento;
+    final importe = importeEnPantalla(m.importeMenores, m.moneda);
+    final motivo = await mostrarDialogoMotivo(
+      context,
+      titulo: '¿Cancelar este ${_clase.nombre}?',
+      advertencia: _clase.esEgreso
+          ? 'Los $importe regresan a ${m.cuenta?.nombre}. Queda en la pestaña Cancelados.'
+          : 'Los $importe salen de ${m.cuenta?.nombre}. Queda en la pestaña Cancelados.',
+      etiquetaMotivo: '¿Por qué?',
+      confirmarLabel: 'Cancelar el ${_clase.nombre}',
+      cancelarLabel: 'Volver',
+      errorMotivoRequerido: 'Escribe por qué.',
+      destructivo: true,
+    );
+
+    if (motivo == null || !mounted) return;
+
+    await _mandar(
+      () => widget.repositorio.cancelar(
+        empresaId: widget.empresaId,
+        clase: _clase,
+        movimiento: m,
+        motivo: motivo,
+      ),
+      'El ${_clase.nombre} se canceló. Quedó en la pestaña Cancelados.',
+    );
+  }
+
+  Future<void> _subirComprobante(String? reemplaza) async {
+    final archivo = await widget.elegir(extensionesDelComprobante);
+
+    if (archivo == null || !mounted) return;
+
+    await _mandar(
+      () => widget.repositorio.subirComprobante(
+        empresaId: widget.empresaId,
+        clase: _clase,
+        movimientoId: widget.movimientoId,
+        archivo: archivo,
+        reemplaza: reemplaza,
+      ),
+      'Se guardó ${archivo.nombre}.',
+    );
+  }
+
+  Future<void> _mandar(
+    Future<Result<DetalleDeMovimiento>> Function() acto,
+    String hecho,
+  ) async {
+    setState(() => _trabajando = true);
+
+    final resultado = await acto();
+
+    if (!mounted) return;
+
+    setState(() => _trabajando = false);
+    resultado.when(
+      ok: (d) {
+        _poner(d);
+        RisegFeedback.showSuccess(context, hecho);
+      },
+      failure: (f) => RisegFeedback.showError(context, MensajesHumanos.deMutacion(f)),
+    );
+  }
+
+  Future<void> _abrirComprobante(ComprobanteDePago c) async {
+    setState(() => _trabajando = true);
+
+    final bajado = await widget.repositorio.bajarComprobante(
+      empresaId: widget.empresaId,
+      clase: _clase,
+      movimientoId: widget.movimientoId,
+      comprobante: c,
+    );
+
+    if (!mounted) return;
+
+    setState(() => _trabajando = false);
+    bajado.when(
+      ok: widget.abrir,
+      failure: (f) => RisegFeedback.showError(context, MensajesHumanos.deMutacion(f)),
+    );
+  }
+
+  // =========================================================================
+  // Pantalla
+  // =========================================================================
+
+  String get _pestana => conMayuscula(_clase.pestana);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: context.colors.surfaceSunken,
+    body: switch ((_detalle, _fallo)) {
+      (final d?, _) => _contenido(d),
+      (_, final f?) => RisegEmptyState(
+        icon: Icons.cloud_off_outlined,
+        title: 'No se pudo abrir el ${_clase.nombre}',
+        message: f is ApiHttpFailure && f.statusCode == 404
+            ? 'Ya no está en esta empresa.'
+            : MensajesHumanos.deEmpresa(f),
+        primaryAction: RisegButton(label: 'Volver a $_pestana', onPressed: widget.alVolver),
+      ),
+      _ => const Center(child: CircularProgressIndicator()),
+    },
+  );
+
+  Widget _contenido(DetalleDeMovimiento d) {
+    final m = d.movimiento;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.md,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: widget.alVolver,
+              icon: const Icon(Icons.arrow_back, size: 18),
+              label: Text(_pestana),
+            ),
+          ),
+          _portada(m),
+          if (m.cancelacion case final x?)
+            CajaDeAviso(mensaje: 'Se canceló el ${fechaCorta(x.cuando)}: ${x.motivo}'),
+          if (m.deUnPago)
+            CajaDeAviso(
+              tono: TonoDeAviso.info,
+              mensaje:
+                  'Nació solo con el pago ${m.folioDelPago}: se corrige y se cancela desde ese '
+                  'pago.',
+            ),
+          _datos(d),
+          HistorialDeLoQuePaso(
+            key: const Key('movimiento-historial'),
+            titulo: 'Qué ha pasado con este ${_clase.nombre}',
+            leer: () => widget.repositorio.historialDeMovimiento(
+              empresaId: widget.empresaId,
+              clase: _clase,
+              movimientoId: m.id,
+            ),
+            vuelta: (m.id, m.version, _vuelta),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _portada(Movimiento m) => PortadaAzul(
+    key: const Key('movimiento-portada'),
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: AppSpacing.lg,
+      runSpacing: AppSpacing.md,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            RotuloClaro(switch ((m.cancelado, _clase.esEgreso)) {
+              (true, _) => 'Cancelado',
+              (_, true) => 'Salió',
+              (_, false) => 'Entró',
+            }),
+            DineroEnGrande(m.importeMenores, moneda: m.moneda),
+            TextoClaro(
+              [m.concepto, if (m.aQuien case final a?) a, fechaDeNegocioCorta(m.fecha)]
+                  .join(' · '),
+            ),
+          ],
+        ),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          children: [
+            if (m.pagoId case final pago?)
+              BotonDePortada(
+                key: const Key('movimiento-ver-pago'),
+                texto: 'Abrir el pago',
+                icono: Icons.payments_outlined,
+                alPulsar: () => widget.alAbrirPago(pago),
+              )
+            else if (!m.cancelado) ...[
+              if (widget.permisos.cancelar)
+                BotonDePortada(
+                  key: const Key('movimiento-cancelar'),
+                  texto: 'Cancelar el ${_clase.nombre}',
+                  contorno: true,
+                  alPulsar: _trabajando ? null : _cancelar,
+                ),
+              if (widget.permisos.corregir)
+                BotonDePortada(
+                  key: const Key('movimiento-corregir'),
+                  texto: 'Corregir',
+                  icono: Icons.edit_outlined,
+                  alPulsar: _trabajando ? null : _corregir,
+                ),
+            ],
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _datos(DetalleDeMovimiento d) {
+    final m = d.movimiento;
+
+    return RisegTarjeta(
+      hijo: Column(
+        children: [
+          for (final (i, (que, valor)) in [
+            ('Folio', TarjetaDeDatos.fuerte(m.folio)),
+            (_clase.esEgreso ? 'Salió de' : 'Entró a', _cuenta(m)),
+            (_clase.esEgreso ? 'Forma de pago' : 'Cómo entró', TarjetaDeDatos.fuerte(m.forma.nombre)),
+            if (m.aQuien case final a?) ('Se le pagó a', TarjetaDeDatos.fuerte(a)),
+            ('Categoría', TarjetaDeDatos.fuerte(m.nombreDeCategoria ?? 'Sin categoría')),
+            if (m.servicio case final s?) ('Servicio', TarjetaDeDatos.fuerte(s.nombre)),
+            if (m.sucursal case final s?) ('Sucursal', TarjetaDeDatos.fuerte(s.nombre)),
+            if (m.area case final a?) ('Área', TarjetaDeDatos.fuerte(a.nombre)),
+            if (m.observaciones case final o?) ('Observaciones', TarjetaDeDatos.fuerte(o)),
+            // EL DE UN PAGO está en el pago.
+            if (!m.deUnPago) ('Comprobante', _comprobante(d)),
+            for (final c in d.comprobantes.where((c) => !c.vigente))
+              ('Comprobante reemplazado', _abrir(c, c.nombre)),
+          ].indexed) ...[
+            if (i > 0) const Divider(height: 1),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Row(
+                spacing: AppSpacing.md,
+                children: [
+                  Text(que, style: AppTypography.body),
+                  Expanded(child: Align(alignment: Alignment.centerRight, child: valor)),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _cuenta(Movimiento m) => switch (m.cuenta) {
+    null => Text(
+      'Sin cuenta',
+      style: AppTypography.body.copyWith(color: context.colors.textMuted),
+    ),
+    CuentaCorta(id: final id?, :final nombre) => TextButton(
+      key: const Key('movimiento-ver-cuenta'),
+      onPressed: () => widget.alAbrirCuenta(id),
+      child: Text(nombre),
+    ),
+    final c => TarjetaDeDatos.fuerte(c.nombre),
+  };
+
+  Widget _comprobante(DetalleDeMovimiento d) {
+    final vigente = d.comprobantes.where((c) => c.vigente).firstOrNull;
+    final puedeSubir =
+        !d.movimiento.cancelado &&
+        (vigente == null ? widget.permisos.registrar : widget.permisos.corregir);
+
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (vigente == null)
+          Text(
+            'Sin comprobante',
+            style: AppTypography.body.copyWith(color: context.colors.textMuted),
+          )
+        else
+          _abrir(vigente, 'Abrir'),
+        if (puedeSubir)
+          TextButton(
+            key: const Key('movimiento-subir-comprobante'),
+            onPressed: _trabajando ? null : () => _subirComprobante(vigente?.id),
+            child: Text(vigente == null ? 'Agregar' : 'Reemplazar'),
+          ),
+      ],
+    );
+  }
+
+  Widget _abrir(ComprobanteDePago c, String texto) => Tooltip(
+    message: c.nombre,
+    child: TextButton(
+      key: Key('movimiento-comprobante-${c.id}'),
+      onPressed: _trabajando ? null : () => _abrirComprobante(c),
+      child: Text(texto),
+    ),
+  );
+}

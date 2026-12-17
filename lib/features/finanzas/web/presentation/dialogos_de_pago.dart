@@ -15,7 +15,6 @@ import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
-import '../../../comercial/web/modelos/cobro.dart';
 import '../../../comercial/web/presentation/caja_de_aviso.dart';
 import '../datos/pagos_repositorio_http.dart';
 import '../modelos/pago.dart';
@@ -328,28 +327,43 @@ class _CapturaState extends State<_Captura>
     _proponerDonde();
   }
 
-  List<CuentaParaCobrar> get _bancarias => [
-    for (final b in porPagar?.bancarias ?? const <CuentaParaCobrar>[])
-      if (b.moneda == _moneda) b,
-    // LA QUE YA TENÍA sigue ahí aunque hoy esté inactiva.
-    if (_pago?.entroA case final b?
-        when !(porPagar?.bancarias.any((x) => x.id == b.id) ?? false))
-      b,
-  ];
+  bool get _enEfectivo => _forma == FormaDePago.efectivo;
 
-  /// Donde ese cliente debía depositar. **Sólo propone**, y el efectivo no entra a ninguna.
+  /// Los bancos y las cajas de su moneda. En efectivo las cajas van primero, y los bancos
+  /// también están: pudo depositarlo.
+  List<LugarDelPago> get _lugares {
+    final (bancos, cajas) = (
+      porPagar?.bancos ?? const <LugarDelPago>[],
+      porPagar?.cajas ?? const <LugarDelPago>[],
+    );
+    final hoy = [
+      for (final l in _enEfectivo ? [...cajas, ...bancos] : [...bancos, ...cajas])
+        if (l.moneda == _moneda) l,
+    ];
+
+    return [
+      ...hoy,
+      // EL QUE YA TENÍA sigue ahí aunque hoy esté inactivo.
+      if (_pago?.entroA case final l? when !hoy.any((x) => x.id == l.id)) l,
+    ];
+  }
+
+  /// Uno de antes de que fuera obligatorio: se corrige lo demás sin tener que decirlo.
+  bool get _nuncaSeDijo => _corrige && _pago!.entroA == null;
+
+  /// Donde ese cliente debía depositar. **Sólo propone**, y la caja se elige siempre a mano.
   void _proponerDonde() {
     if (_eligioDonde) return;
 
     final r = reparto!;
     final candidatas = r.vacio ? r.renglones : r.marcados;
 
-    _entroA = _forma == FormaDePago.efectivo
+    _entroA = _enEfectivo
         ? null
         : candidatas
               .map((x) => x.depositaEn)
               .nonNulls
-              .where((id) => _bancarias.any((b) => b.id == id))
+              .where((id) => _lugares.any((l) => l.id == id))
               .firstOrNull;
   }
 
@@ -366,6 +380,8 @@ class _CapturaState extends State<_Captura>
           if ((_total ?? 0) == 0) 'importe': 'Escribe cuánto recibiste.',
           if (_recibido == null) 'recibido': 'Falta la fecha en que se recibió.',
           if (_forma == null) 'forma': 'Elige cómo pagó.',
+          if (_entroA == null && !_nuncaSeDijo)
+            'donde': _enEfectivo ? 'Elige a qué caja entró.' : 'Elige a qué cuenta entró.',
         };
 
   @override
@@ -387,7 +403,7 @@ class _CapturaState extends State<_Captura>
       importeMenores: _total!,
       recibido: _recibido!,
       forma: _forma!,
-      entroA: _entroA,
+      entroA: _lugares.where((l) => l.id == _entroA).firstOrNull,
       referencia: textoONada(_referencia),
       observaciones: textoONada(_notas),
     );
@@ -482,14 +498,21 @@ class _CapturaState extends State<_Captura>
         if (reparto != null) _proponerDonde();
       }),
     );
-    final donde = RisegSelect<String?>(
+    final donde = RisegSelect<String>(
       key: const Key('pago-entro-a'),
-      label: '¿A qué cuenta entró?',
+      label: _enEfectivo ? '¿A qué caja entró?' : '¿A qué cuenta entró?',
       value: _entroA,
+      errorText: faltas['donde'],
+      helperText: _enEfectivo && porPagar != null && !_lugares.any((l) => l.esCaja)
+          ? 'Todavía no tienes una caja: agrégala en Bancos y efectivo.'
+          : null,
       enabled: porPagar != null,
       items: [
-        const RisegSelectItem(value: null, label: 'A ninguna'),
-        for (final b in _bancarias) RisegSelectItem(value: b.id, label: b.etiqueta),
+        for (final l in _lugares)
+          RisegSelectItem(
+            value: l.id,
+            label: _enEfectivo && !l.esCaja ? '${l.etiqueta} · se depositó' : l.etiqueta,
+          ),
       ],
       onChanged: (v) => setState(() {
         _entroA = v;

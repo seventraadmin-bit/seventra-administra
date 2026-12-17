@@ -683,6 +683,9 @@ void main() {
         'lib/features/finanzas/web/datos/reportes_repositorio_http.dart',
         'lib/features/finanzas/web/datos/festivos_repositorio_http.dart',
 
+        // Finanzas 1 — las cuentas, los ingresos, los egresos y las categorías. Lo mismo.
+        'lib/features/finanzas/web/datos/finanzas_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. **Recibe** el cliente
         // autenticado por constructor y no resuelve ninguna identidad. Una sola lectura,
         // con los verbos de siempre.

@@ -256,9 +256,15 @@ void main() {
       // ## 35 → 36, el 16 de diciembre de 2026 (F7 · días festivos)
       //
       // **Otro que son varios**: agregar, corregir y quitar un día festivo.
+      //
+      // ## 36 → 39, el 16 de diciembre de 2026 (Finanzas 1 · el dinero)
+      //
+      // **Tres archivos que son seis**: los cuadros de una cuenta —saldo inicial, nombre y
+      // transferencia—, los de un ingreso o un egreso —registrar y corregir— y el de una
+      // categoría. Los tres usan la base común de `cuadro_que_guarda.dart`.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(36),
+        lessThanOrEqualTo(39),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

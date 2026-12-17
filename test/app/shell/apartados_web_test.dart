@@ -357,6 +357,43 @@ void main() {
       }
     });
 
+    test('el dinero se consulta con el de Finanzas, y cada acto va con el suyo', () {
+      final finanzas = apartados.firstWhere((a) => a.nombre == 'Finanzas');
+
+      for (final id in ['ingresos', 'egresos', 'bancos-y-efectivo', 'categorias']) {
+        final pestana = finanzas.pestanas.firstWhere((p) => p.id == id);
+
+        expect(pestana.mudada, isTrue);
+        expect(pestana.permiso, PermisoCompany.finanzasVer);
+      }
+
+      final actos = <String, bool Function(Set<String>)>{
+        PermisoCompany.cuentasFinancierasCrear: (p) => loQuePuedeConLasCuentas(p).agregar,
+        PermisoCompany.cuentasFinancierasCorregir: (p) => loQuePuedeConLasCuentas(p).corregir,
+        PermisoCompany.cuentasFinancierasCambiarEstatus:
+            (p) => loQuePuedeConLasCuentas(p).cambiarEstatus,
+        PermisoCompany.cuentasFinancierasTransferir:
+            (p) => loQuePuedeConLasCuentas(p).transferir,
+        PermisoCompany.ingresosCrear: (p) => loQuePuedeConLosIngresos(p).registrar,
+        PermisoCompany.ingresosCorregir: (p) => loQuePuedeConLosIngresos(p).corregir,
+        PermisoCompany.ingresosCancelar: (p) => loQuePuedeConLosIngresos(p).cancelar,
+        PermisoCompany.egresosCrear: (p) => loQuePuedeConLosEgresos(p).registrar,
+        PermisoCompany.egresosCorregir: (p) => loQuePuedeConLosEgresos(p).corregir,
+        PermisoCompany.egresosCancelar: (p) => loQuePuedeConLosEgresos(p).cancelar,
+        PermisoCompany.categoriasFinancierasCrear: (p) => loQuePuedeConLasCategorias(p).crear,
+        PermisoCompany.categoriasFinancierasCorregir:
+            (p) => loQuePuedeConLasCategorias(p).corregir,
+        PermisoCompany.categoriasFinancierasArchivar:
+            (p) => loQuePuedeConLasCategorias(p).archivar,
+      };
+
+      for (final suyo in actos.keys) {
+        for (final MapEntry(key: permiso, value: puede) in actos.entries) {
+          expect(puede({suyo}), permiso == suyo, reason: '$suyo → $permiso');
+        }
+      }
+    });
+
     test('un reporte pide los DOS permisos, y su rótulo se pinta aunque vaya solo', () {
       final reportes = apartados.firstWhere((a) => a.nombre == 'Reportes');
 

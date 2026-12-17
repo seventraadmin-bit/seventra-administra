@@ -310,6 +310,35 @@ const List<ApartadoDeAdministra> apartados = [
         icono: Icons.receipt_outlined,
         permiso: PermisoCompany.finanzasVer,
       ),
+      // FINANZAS 1 — todo lo que entra, todo lo que sale, dónde está y en qué se va.
+      PestanaDeApartado(
+        id: 'ingresos',
+        nombre: 'Ingresos',
+        mudada: true,
+        icono: Icons.south_west,
+        permiso: PermisoCompany.finanzasVer,
+      ),
+      PestanaDeApartado(
+        id: 'egresos',
+        nombre: 'Egresos',
+        mudada: true,
+        icono: Icons.north_east,
+        permiso: PermisoCompany.finanzasVer,
+      ),
+      PestanaDeApartado(
+        id: 'bancos-y-efectivo',
+        nombre: 'Bancos y efectivo',
+        mudada: true,
+        icono: Icons.savings_outlined,
+        permiso: PermisoCompany.finanzasVer,
+      ),
+      PestanaDeApartado(
+        id: 'categorias',
+        nombre: 'Categorías',
+        mudada: true,
+        icono: Icons.sell_outlined,
+        permiso: PermisoCompany.finanzasVer,
+      ),
     ],
   ),
 
@@ -415,6 +444,11 @@ final ApartadoDeAdministra apartadoComercial = apartados.firstWhere(
 /// servicio se abre su agenda.
 final ApartadoDeAdministra apartadoFinanzas = apartados.firstWhere(
   (a) => a.ruta == '/finanzas',
+);
+
+/// **El apartado Organización**, por lo mismo: de ahí vienen los bancos.
+final ApartadoDeAdministra apartadoOrganizacion = apartados.firstWhere(
+  (a) => a.ruta == '/organizacion',
 );
 
 /// Qué hacer con un apartado para una persona concreta.
@@ -590,6 +624,44 @@ bool puedeQuitarPagosDeUnaCuenta(Set<String> permisos) =>
 
 bool puedeCancelarPagos(Set<String> permisos) =>
     permisos.contains(PermisoCompany.pagosCancelar);
+
+/// Qué puede hacer con las cuentas de dinero (Finanzas 1), **cada acto con su permiso**.
+({bool agregar, bool corregir, bool cambiarEstatus, bool transferir})
+loQuePuedeConLasCuentas(Set<String> permisos) => (
+  agregar: permisos.contains(PermisoCompany.cuentasFinancierasCrear),
+  corregir: permisos.contains(PermisoCompany.cuentasFinancierasCorregir),
+  cambiarEstatus: permisos.contains(PermisoCompany.cuentasFinancierasCambiarEstatus),
+  transferir: permisos.contains(PermisoCompany.cuentasFinancierasTransferir),
+);
+
+({bool registrar, bool corregir, bool cancelar}) loQuePuedeConLosIngresos(
+  Set<String> permisos,
+) => (
+  registrar: permisos.contains(PermisoCompany.ingresosCrear),
+  corregir: permisos.contains(PermisoCompany.ingresosCorregir),
+  cancelar: permisos.contains(PermisoCompany.ingresosCancelar),
+);
+
+({bool registrar, bool corregir, bool cancelar}) loQuePuedeConLosEgresos(
+  Set<String> permisos,
+) => (
+  registrar: permisos.contains(PermisoCompany.egresosCrear),
+  corregir: permisos.contains(PermisoCompany.egresosCorregir),
+  cancelar: permisos.contains(PermisoCompany.egresosCancelar),
+);
+
+({bool crear, bool corregir, bool archivar}) loQuePuedeConLasCategorias(
+  Set<String> permisos,
+) => (
+  crear: permisos.contains(PermisoCompany.categoriasFinancierasCrear),
+  corregir: permisos.contains(PermisoCompany.categoriasFinancierasCorregir),
+  archivar: permisos.contains(PermisoCompany.categoriasFinancierasArchivar),
+);
+
+/// ¿Puede abrir Cuentas bancarias, en Organización? Para no ofrecerle un enlace que le
+/// contestaría que no.
+bool puedeVerCuentasBancarias(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.companySettingsRead);
 
 /// ¿Puede consultar las cuentas por cobrar y los pagos? (Cobranza F4 y F5)
 bool puedeVerCuentasPorCobrar(Set<String> permisos) =>

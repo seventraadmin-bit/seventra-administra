@@ -161,4 +161,10 @@ abstract final class AppColors {
   static const shellSearchBg = Color(0x24FFFFFF); // blanco @ ~14%
   static const shellSearchBorder = Color(0x47FFFFFF); // blanco @ ~28%
   static const shellFocusRing = Color(0xFFFFFFFF);
+
+  // --- Sobre el azul de SEVENTRA: las portadas del dinero ---
+  static const sobreAzulRotulo = Color(0xFFC4D8F5);
+  static const sobreAzulTexto = Color(0xFFD5E2F5);
+  static const sobreAzulBarra = Color(0xFF9CC4FA);
+  static const sobreAzulVerde = Color(0xFF8FF0B8);
 }

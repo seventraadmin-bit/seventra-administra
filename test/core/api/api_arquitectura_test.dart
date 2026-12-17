@@ -189,6 +189,10 @@ void main() {
       'lib/features/finanzas/web/datos/reportes_repositorio_http.dart',
       'lib/features/finanzas/web/datos/festivos_repositorio_http.dart',
 
+      // FINANZAS 1 — LAS CUENTAS, LOS INGRESOS, LOS EGRESOS, LAS TRANSFERENCIAS Y LAS
+      // CATEGORÍAS: leer, registrar, corregir y cancelar, con sus comprobantes.
+      'lib/features/finanzas/web/datos/finanzas_repositorio_http.dart',
+
       // Cómo se lee lo que contestan las dos de arriba. No pide nada: sólo lo interpreta.
       'lib/features/finanzas/web/datos/leer_respuesta.dart',
 
