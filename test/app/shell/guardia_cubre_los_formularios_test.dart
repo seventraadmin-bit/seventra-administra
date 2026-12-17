@@ -262,9 +262,14 @@ void main() {
       // **Tres archivos que son seis**: los cuadros de una cuenta —saldo inicial, nombre y
       // transferencia—, los de un ingreso o un egreso —registrar y corregir— y el de una
       // categoría. Los tres usan la base común de `cuadro_que_guarda.dart`.
+      //
+      // ## 39 → 41, el 16 de diciembre de 2026 (Finanzas 2 · deudas y crédito)
+      //
+      // **Dos archivos que son cinco**: registrar, corregir y cancelar una deuda, y pagarla,
+      // agregarle intereses a una tarjeta y cancelar uno de esos. Usan la misma base común.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(39),
+        lessThanOrEqualTo(41),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

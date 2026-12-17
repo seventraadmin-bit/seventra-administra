@@ -246,6 +246,8 @@ http.Response respuestaDeFinanzas(http.Request p) {
             'inflowMinor': 8399000,
             'fromClientsMinor': 8249000,
             'outflowMinor': 1895000,
+            // FINANZAS 2 — lo cargado a una tarjeta, aparte.
+            'cardMinor': 0,
             'inflows': [
               {'name': 'Residencial Los Encinos', 'amountMinor': 8249000},
               {'name': null, 'amountMinor': 150000},
@@ -272,6 +274,8 @@ http.Response respuestaDeFinanzas(http.Request p) {
           'services': [_nombre('s1', 'Vigilancia 24h')],
           'branches': [_nombre('m1', 'Matriz')],
           'areas': [_nombre('a1', 'Operación')],
+          // FINANZAS 2 — con qué tarjetas se puede pagar un egreso.
+          'cards': [],
         },
       });
     case 'categories' when lee:
@@ -286,6 +290,7 @@ http.Response respuestaDeFinanzas(http.Request p) {
               ],
         'collection': [importeEnJson(entro: 8249000)],
         'uncategorized': [importeEnJson(salio: 125000)],
+        'interest': [],
       });
     case 'categories' when ruta.endsWith('/recommended'):
       return enJson({'added': 8});

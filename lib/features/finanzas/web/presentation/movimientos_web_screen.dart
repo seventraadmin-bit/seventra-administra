@@ -31,6 +31,7 @@ class MovimientosWebScreen extends StatefulWidget {
     required this.alCambiarVista,
     required this.alAbrir,
     required this.alAbrirPago,
+    this.alAbrirDeuda,
     this.elegir = elegirArchivo,
     super.key,
   });
@@ -44,6 +45,10 @@ class MovimientosWebScreen extends StatefulWidget {
   final ValueChanged<VistaDeMovimientos> alCambiarVista;
   final ValueChanged<String> alAbrir;
   final ValueChanged<String> alAbrirPago;
+
+  /// FINANZAS 2 — el folio de una deuda en la columna Origen la abre.
+  final ValueChanged<String>? alAbrirDeuda;
+
   final SelectorDeArchivo elegir;
 
   @override
@@ -236,6 +241,11 @@ class _MovimientosWebScreenState extends State<MovimientosWebScreen> {
           _portada(),
           _filtros(),
           _lista(),
+          if (_egreso && _movimientos.any((m) => m.deUnaDeuda))
+            Text(
+              'Un pago de deuda se corrige o cancela desde esa deuda.',
+              style: AppTypography.caption.copyWith(color: context.colors.textMuted),
+            ),
           if (!_egreso && _movimientos.any((m) => m.deUnPago))
             Text(
               'Los que vienen de un pago se corrigen o cancelan desde ese pago.',
@@ -271,6 +281,16 @@ class _MovimientosWebScreenState extends State<MovimientosWebScreen> {
         if (pesos != null) ...[
           const SizedBox(height: AppSpacing.xxs),
           _egreso ? _contraLoQueEntro(pesos) : TextoClaro(_deQuien(pesos)),
+        ],
+        // FINANZAS 2 — LO DE LA TARJETA NO SALE DE TUS CUENTAS hasta que la pagas: va aparte.
+        if (_egreso && (pesos?.conTarjetaMenores ?? 0) > 0) ...[
+          const SizedBox(height: AppSpacing.md),
+          Vidrio(
+            'Además, cargado a tu tarjeta',
+            valor: importeEnPantalla(pesos!.conTarjetaMenores),
+            nota: 'Todavía no sale de tus cuentas',
+            grande: true,
+          ),
         ],
         if (widget.puedeRegistrar) ...[
           const SizedBox(height: AppSpacing.lg),
@@ -346,7 +366,12 @@ class _MovimientosWebScreenState extends State<MovimientosWebScreen> {
       for (final c in _opciones?.cuentas ?? const <CuentaFinanciera>[])
         // EL BANCO, AUNQUE NO TENGA SALDO INICIAL: ya pudo recibir pagos.
         if (c.bancoId ?? c.id case final id?) (id: id, nombre: c.etiqueta),
+      // FINANZAS 2 — en un egreso, también se filtra por tarjeta.
+      if (_egreso)
+        for (final t in _opciones?.tarjetas ?? const <TarjetaParaPagar>[])
+          (id: t.id, nombre: t.etiqueta),
     ];
+    final conTarjetas = _egreso && (_opciones?.tarjetas.isNotEmpty ?? false);
 
     RisegSelect<T?> filtro<T extends Object>(
       String llave,
@@ -396,11 +421,11 @@ class _MovimientosWebScreenState extends State<MovimientosWebScreen> {
           ),
         ),
         SizedBox(
-          width: 220,
+          width: conTarjetas ? 260 : 220,
           child: filtro<String>(
             'cuenta',
-            'Cuenta',
-            'Todas las cuentas',
+            conTarjetas ? 'Cuenta o tarjeta' : 'Cuenta',
+            conTarjetas ? 'Todas las cuentas y tarjetas' : 'Todas las cuentas',
             _vista.cuentaId,
             [for (final c in cuentas) (c.id, c.nombre)],
             'La cuenta elegida',
@@ -504,7 +529,13 @@ class _MovimientosWebScreenState extends State<MovimientosWebScreen> {
       label: 'CONCEPTO',
       cellBuilder: (m) => DosRenglones(
         m.concepto,
-        '${m.folio} · ${m.aQuien ?? m.forma.nombre}',
+        '${m.folio} · ${switch (m.deuda) {
+          DeudaDelMovimiento(papel: PapelEnLaDeuda.pago, :final interesesMenores)
+              when interesesMenores > 0 =>
+            '${importeEnPantalla(interesesMenores, m.moneda)} de intereses',
+          DeudaDelMovimiento(papel: PapelEnLaDeuda.interes, :final nombre) => nombre,
+          _ => m.aQuien ?? m.forma.nombre,
+        }}',
         estilo: AppTypography.bodyStrong,
       ),
     ),
@@ -519,46 +550,71 @@ class _MovimientosWebScreenState extends State<MovimientosWebScreen> {
       cellBuilder: (m) => EtiquetaDeCategoria(m.nombreDeCategoria),
     ),
     RisegColumn(
-      label: _egreso ? 'SALIÓ DE' : 'ENTRÓ A',
+      label: _egreso ? 'SE PAGÓ CON' : 'ENTRÓ A',
       width: 150,
       cellBuilder: (m) => Text(
-        m.cuenta?.nombre ?? 'Sin cuenta',
+        m.conTarjeta ? m.deuda!.corta : m.cuenta?.nombre ?? 'Sin cuenta',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: AppTypography.body.copyWith(color: m.cuenta == null ? colors.textMuted : null),
+        style: AppTypography.body.copyWith(
+          color: m.conTarjeta
+              ? colors.success
+              : m.cuenta == null
+              ? colors.textMuted
+              : null,
+        ),
       ),
     ),
     RisegColumn(
       label: 'ORIGEN',
       width: 120,
-      cellBuilder: (m) => switch (m.pagoId) {
-        final pago? => Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            key: Key('ingreso-pago-${m.id}'),
-            style: TextButton.styleFrom(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(0, 32),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            onPressed: () => widget.alAbrirPago(pago),
-            child: Text(m.folioDelPago!),
-          ),
-        ),
-        null => const Text('A mano', style: AppTypography.body),
+      cellBuilder: (m) => switch ((m.pagoId, m.deuda)) {
+        (final pago?, _) => _enlace(Key('ingreso-pago-${m.id}'), m.folioDelPago!, () {
+          widget.alAbrirPago(pago);
+        }),
+        // UN GASTO CON TARJETA ES A MANO; un pago o unos intereses nacieron en la deuda.
+        (_, final d?) when m.deUnaDeuda => switch (widget.alAbrirDeuda) {
+          final abrir? => _enlace(Key('egreso-deuda-${m.id}'), d.folio, () => abrir(d.id)),
+          null => Text(d.folio, style: AppTypography.body),
+        },
+        _ => const Text('A mano', style: AppTypography.body),
       },
     ),
     RisegColumn(
       label: 'IMPORTE',
       width: 150,
       alignment: TextAlign.right,
-      cellBuilder: (m) => ImporteConSigno(
-        _egreso ? -m.importeMenores : m.importeMenores,
-        m.moneda,
-        apagado: m.cancelado,
-      ),
+      // CON TARJETA, SIN SIGNO Y APAGADO: todavía no sale de ninguna cuenta.
+      cellBuilder: (m) => m.conTarjeta && !m.cancelado
+          ? Text(
+              importeEnPantalla(m.importeMenores, m.moneda),
+              textAlign: TextAlign.right,
+              style: AppTypography.bodyStrong.copyWith(
+                color: colors.textMuted,
+                fontFeatures: AppTypography.dataFeatures,
+              ),
+            )
+          : ImporteConSigno(
+              _egreso ? -m.importeMenores : m.importeMenores,
+              m.moneda,
+              apagado: m.cancelado,
+            ),
     ),
   ];
+
+  static Widget _enlace(Key llave, String texto, VoidCallback alPulsar) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton(
+      key: llave,
+      style: TextButton.styleFrom(
+        padding: EdgeInsets.zero,
+        minimumSize: const Size(0, 32),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: alPulsar,
+      child: Text(texto),
+    ),
+  );
 
   Widget _vacio() {
     if (_vista.conFiltros || _vista.mes != null) {
@@ -614,15 +670,22 @@ class IconoDeMovimiento extends StatelessWidget {
     final m = movimiento;
 
     return IconoDeDinero(
-      egreso
+      switch (m.deuda?.papel) {
+        PapelEnLaDeuda.pago => m.deuda!.esTarjeta ? Icons.credit_card : Icons.account_balance,
+        PapelEnLaDeuda.interes => Icons.percent,
+        _ => null,
+      } ??
+      (egreso
           ? m.categoria == null
                 ? Icons.north_east
                 : iconoDeCategoria(m.categoria?.nombre)
           : m.deUnPago
           ? Icons.south_west
-          : Icons.payments_outlined,
-      tono: m.cancelado
+          : Icons.payments_outlined),
+      tono: m.cancelado || m.deuda?.papel == PapelEnLaDeuda.interes
           ? TonoDeDinero.gris
+          : m.deuda?.papel == PapelEnLaDeuda.pago
+          ? (m.deuda!.esTarjeta ? TonoDeDinero.verde : TonoDeDinero.azul)
           : egreso
           ? TonoDeDinero.naranja
           : TonoDeDinero.verde,

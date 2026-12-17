@@ -33,13 +33,24 @@ class RisegMenuAction {
 /// de tabla angostas, para consolidar todas las acciones de la fila
 /// cuando no hay espacio para íconos sueltos.
 class RisegActionsMenu extends StatelessWidget {
-  const RisegActionsMenu({required this.actions, this.tooltip, this.texto, this.menuKey, super.key});
+  const RisegActionsMenu({
+    required this.actions,
+    this.tooltip,
+    this.texto,
+    this.boton,
+    this.menuKey,
+    super.key,
+  });
 
   final List<RisegMenuAction> actions;
   final String? tooltip;
 
   /// Con él, el botón dice «Más ▾» en vez de los tres puntos.
   final String? texto;
+
+  /// Cómo se ve el botón, cuando [texto] no alcanza: sobre el azul de una portada. **Sólo se
+  /// pinta**: quien abre el menú es este componente.
+  final Widget? boton;
 
   /// `Key` del `PopupMenuButton` en sí (no de sus items) — cada acción
   /// ya lleva la suya propia vía `RisegMenuAction.key`.
@@ -52,7 +63,7 @@ class RisegActionsMenu extends StatelessWidget {
     return PopupMenuButton<VoidCallback>(
       key: menuKey,
       tooltip: tooltip,
-      icon: texto == null ? const Icon(Icons.more_vert) : null,
+      icon: texto == null && boton == null ? const Icon(Icons.more_vert) : null,
       // Diferida al siguiente frame — bug real encontrado en
       // producción (Agenda > Mirabilia > Eliminar físicamente):
       // `showMenu()` (el mecanismo interno de `PopupMenuButton`)
@@ -89,6 +100,7 @@ class RisegActionsMenu extends StatelessWidget {
           ),
       ],
       child: switch (texto) {
+        _ when boton != null => boton,
         null => null,
         final t => Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: AppSpacing.xxs),

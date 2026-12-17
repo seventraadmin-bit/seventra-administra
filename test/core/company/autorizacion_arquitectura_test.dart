@@ -107,7 +107,7 @@ void main() {
 
       expect(
         soloRemotos,
-        hasLength(PermisoCompany.todos.length - 15),
+        hasLength(PermisoCompany.todos.length - 18),
         reason: 'el solape cambió: revisa la prueba que lo enumera',
       );
 
@@ -408,6 +408,10 @@ void main() {
       // Y LOS SEIS DE INGRESOS Y EGRESOS, EN FINANZAS 1 (16-dic-2026): registrar, corregir y
       // cancelar son los mismos actos que en RISEG One.
       //
+      // Y TRES DE DEUDAS, EN FINANZAS 2 (16-dic-2026): registrar, corregir y cancelar una
+      // deuda son los mismos actos que en RISEG One. Los de sus pagos no coinciden: allá son
+      // `deudas.registrarPago`, `.corregirPago` y `.cancelarPago`.
+      //
       // LO QUE SIGUE VIGILANDO: que el solape no crezca por accidente. Otro código
       // compartido sin que nadie lo decida rompe aquí.
       const deliberados = {
@@ -422,6 +426,9 @@ void main() {
         'pagos.registrar',
         'pagos.corregir',
         'pagos.cancelar',
+        'deudas.crear',
+        'deudas.corregir',
+        'deudas.cancelar',
         'organizacion.ver',
         'organizacion.crear',
         'organizacion.modificar',

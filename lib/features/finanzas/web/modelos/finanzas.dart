@@ -156,7 +156,10 @@ enum OrigenDeLinea {
   pago('pago'),
   ingreso('ingreso'),
   egreso('egreso'),
-  transferencia('transferencia');
+  transferencia('transferencia'),
+
+  /// El dinero de un préstamo, que entró y no es un ingreso.
+  deuda('deuda');
 
   const OrigenDeLinea(this.codigo);
 
@@ -189,7 +192,7 @@ class LineaDeCuenta {
 
   final OrigenDeLinea origen;
 
-  /// El del pago, del ingreso, del egreso o de la transferencia.
+  /// El del pago, del ingreso, del egreso, de la transferencia o de la deuda.
   final String origenId;
 
   final String folio;
@@ -204,9 +207,11 @@ class LineaDeCuenta {
   /// Nulo en uno cancelado: no movió nada.
   final int? quedoEnMenores;
 
-  String get titulo => origen == OrigenDeLinea.transferencia
-      ? '${menores < 0 ? 'A' : 'De'} $otraCuenta'
-      : concepto ?? folio;
+  String get titulo => switch (origen) {
+    OrigenDeLinea.transferencia => '${menores < 0 ? 'A' : 'De'} $otraCuenta',
+    OrigenDeLinea.deuda => 'Dinero de $concepto',
+    _ => concepto ?? folio,
+  };
 }
 
 class DetalleDeCuenta {
@@ -331,6 +336,95 @@ NombreConId? _referencia(Object? json) => json is Map<String, dynamic>
     ? (id: json['id'] as String, nombre: json['name'] as String)
     : null;
 
+/// Qué le hace un egreso a una deuda (Finanzas 2).
+enum PapelEnLaDeuda {
+  /// Un gasto que se pagó con la tarjeta. Se corrige como cualquier egreso.
+  cargo('cargo'),
+
+  /// Intereses o una comisión que el banco cargó a la tarjeta.
+  interes('interes'),
+
+  pago('pago');
+
+  const PapelEnLaDeuda(this.codigo);
+
+  final String codigo;
+}
+
+/// De qué deuda es un egreso, y qué le hizo.
+class DeudaDelMovimiento {
+  const DeudaDelMovimiento({
+    required this.id,
+    required this.folio,
+    required this.nombre,
+    required this.esTarjeta,
+    required this.ultimosCuatro,
+    required this.papel,
+    required this.interesesMenores,
+  });
+
+  static DeudaDelMovimiento? deJson(Map<String, dynamic> movimiento) =>
+      switch (movimiento['debt']) {
+        final Map<String, dynamic> d => DeudaDelMovimiento(
+          id: d['id'] as String,
+          folio: d['code'] as String,
+          nombre: d['name'] as String,
+          esTarjeta: d['kind'] == 'tarjeta',
+          ultimosCuatro: d['lastFour'] as String?,
+          papel: PapelEnLaDeuda.values.firstWhere((p) => p.codigo == movimiento['debtRole']),
+          interesesMenores: movimiento['interestMinor'] as int? ?? 0,
+        ),
+        _ => null,
+      };
+
+  final String id;
+  final String folio;
+  final String nombre;
+  final bool esTarjeta;
+  final String? ultimosCuatro;
+  final PapelEnLaDeuda papel;
+
+  /// Cuánto de un pago se fue en intereses.
+  final int interesesMenores;
+
+  /// «Tarjeta •• 7734», para una columna.
+  String get corta => ultimosCuatro == null ? nombre : 'Tarjeta •• $ultimosCuatro';
+}
+
+/// Una tarjeta con la que se puede pagar un egreso.
+class TarjetaParaPagar {
+  const TarjetaParaPagar({
+    required this.id,
+    required this.nombre,
+    required this.ultimosCuatro,
+    required this.moneda,
+    required this.disponibleMenores,
+    required this.desde,
+  });
+
+  factory TarjetaParaPagar.deJson(Map<String, dynamic> json) => TarjetaParaPagar(
+    id: json['id'] as String,
+    nombre: json['name'] as String,
+    ultimosCuatro: json['lastFour'] as String?,
+    moneda: json['currency'] as String,
+    disponibleMenores: json['availableMinor'] as int,
+    desde: _dia(json['openingOn']),
+  );
+
+  final String id;
+  final String nombre;
+  final String? ultimosCuatro;
+  final String moneda;
+
+  /// Crédito, **no dinero propio**.
+  final int disponibleMenores;
+
+  /// Lo de antes ya está en lo que se debía al registrarla.
+  final DiaDeNegocio desde;
+
+  String get etiqueta => ultimosCuatro == null ? nombre : '$nombre · termina en $ultimosCuatro';
+}
+
 /// Un ingreso o un egreso.
 class Movimiento {
   const Movimiento({
@@ -351,6 +445,8 @@ class Movimiento {
     required this.sucursal,
     required this.area,
     required this.observaciones,
+    required this.referencia,
+    required this.deuda,
     required this.cancelacion,
   });
 
@@ -375,6 +471,8 @@ class Movimiento {
     sucursal: _referencia(json['branch']),
     area: _referencia(json['area']),
     observaciones: json['notes'] as String?,
+    referencia: json['reference'] as String?,
+    deuda: DeudaDelMovimiento.deJson(json),
     cancelacion: CancelacionDePago.deJson(json['cancellation']),
   );
 
@@ -386,7 +484,7 @@ class Movimiento {
   final String? pagoId;
   final String? folioDelPago;
 
-  /// Nula en un pago de antes de que fuera obligatoria.
+  /// Nula en un pago de antes de que fuera obligatoria, y en lo cargado a una tarjeta.
   final CuentaCorta? cuenta;
 
   final String moneda;
@@ -403,13 +501,30 @@ class Movimiento {
   final NombreConId? sucursal;
   final NombreConId? area;
   final String? observaciones;
+
+  /// La del pago de una deuda.
+  final String? referencia;
+
+  /// Nula si no tiene que ver con ninguna.
+  final DeudaDelMovimiento? deuda;
+
   final CancelacionDePago? cancelacion;
 
   bool get deUnPago => pagoId != null;
   bool get cancelado => cancelacion != null;
 
-  /// Lo de un cliente es «Cobranza», sin que nadie la elija.
-  String? get nombreDeCategoria => deUnPago ? 'Cobranza' : categoria?.nombre;
+  /// **Nació en una deuda**: se corrige y se cancela desde ella. Un gasto con tarjeta, no.
+  bool get deUnaDeuda => deuda != null && deuda!.papel != PapelEnLaDeuda.cargo;
+
+  /// Lo que se le cargó a una tarjeta: todavía no sale de ninguna cuenta.
+  bool get conTarjeta => deuda != null && deuda!.papel != PapelEnLaDeuda.pago;
+
+  /// Lo de un cliente y lo de una deuda tienen la suya, sin que nadie la elija.
+  String? get nombreDeCategoria => switch (deuda?.papel) {
+    PapelEnLaDeuda.pago => 'Pago de deuda',
+    PapelEnLaDeuda.interes => 'Intereses y comisiones',
+    _ => deUnPago ? 'Cobranza' : categoria?.nombre,
+  };
 }
 
 class DetalleDeMovimiento {
@@ -438,10 +553,14 @@ class PaginaDeMovimientos {
 
 /// Los datos de un ingreso o de un egreso como se capturan. Al corregir van todos.
 typedef DatosDeMovimiento = ({
-  String cuentaId,
+  /// O cuenta, o tarjeta: **nunca las dos**.
+  String? cuentaId,
+  String? tarjetaId,
   int importeMenores,
   DiaDeNegocio fecha,
-  FormaDePago forma,
+
+  /// Nula con tarjeta: ya se sabe cómo se pagó.
+  FormaDePago? forma,
   String concepto,
   String? aQuien,
   String? categoriaId,
@@ -455,6 +574,7 @@ typedef DatosDeMovimiento = ({
 class OpcionesDeMovimiento {
   const OpcionesDeMovimiento({
     required this.cuentas,
+    required this.tarjetas,
     required this.categorias,
     required this.servicios,
     required this.sucursales,
@@ -467,6 +587,7 @@ class OpcionesDeMovimiento {
 
     return OpcionesDeMovimiento(
       cuentas: _lista(json['accounts'], CuentaFinanciera.deJson),
+      tarjetas: _lista(json['cards'], TarjetaParaPagar.deJson),
       categorias: _lista(
         json['categories'],
         (c) => (
@@ -482,6 +603,10 @@ class OpcionesDeMovimiento {
   }
 
   final List<CuentaFinanciera> cuentas;
+
+  /// Las de crédito que siguen activas.
+  final List<TarjetaParaPagar> tarjetas;
+
   final List<({String id, String nombre, UsoDeCategoria uso})> categorias;
   final List<NombreConId> servicios;
   final List<NombreConId> sucursales;
@@ -506,6 +631,7 @@ class DineroDelMes {
     required this.entroMenores,
     required this.deClientesMenores,
     required this.salioMenores,
+    required this.conTarjetaMenores,
     required this.deDonde,
     required this.enQue,
   });
@@ -521,6 +647,7 @@ class DineroDelMes {
       entroMenores: json['inflowMinor'] as int,
       deClientesMenores: json['fromClientsMinor'] as int,
       salioMenores: json['outflowMinor'] as int,
+      conTarjetaMenores: json['cardMinor'] as int,
       deDonde: partes('inflows'),
       enQue: partes('outflows'),
     );
@@ -530,6 +657,10 @@ class DineroDelMes {
   final int entroMenores;
   final int deClientesMenores;
   final int salioMenores;
+
+  /// Además, lo cargado a tarjetas: **todavía no sale de ninguna cuenta**.
+  final int conTarjetaMenores;
+
   final List<ParteDelDinero> deDonde;
   final List<ParteDelDinero> enQue;
 
@@ -713,6 +844,7 @@ class CategoriasDelAnio {
     required this.categorias,
     required this.cobranza,
     required this.sinCategoria,
+    required this.intereses,
   });
 
   factory CategoriasDelAnio.deJson(Map<String, dynamic> json) => CategoriasDelAnio(
@@ -720,6 +852,7 @@ class CategoriasDelAnio {
     categorias: _lista(json['categories'], CategoriaFinanciera.deJson),
     cobranza: _lista(json['collection'], CategoriaFinanciera._importe),
     sinCategoria: _lista(json['uncategorized'], CategoriaFinanciera._importe),
+    intereses: _lista(json['interest'], CategoriaFinanciera._importe),
   );
 
   final int anio;
@@ -730,4 +863,8 @@ class CategoriasDelAnio {
 
   /// Lo registrado a mano sin decir para qué.
   final List<ImporteDeCategoria> sinCategoria;
+
+  /// Los intereses y las comisiones de las deudas. **Pagar una deuda no es un gasto**: lo que
+  /// se gastó con la tarjeta ya se contó en su categoría.
+  final List<ImporteDeCategoria> intereses;
 }

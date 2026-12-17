@@ -212,6 +212,15 @@ class PermisoCompany {
   /// Archivar una categoría, y volver a usarla.
   static const String categoriasFinancierasArchivar = 'categorias_financieras.archivar';
 
+  // FINANZAS 2 · DEUDAS Y CRÉDITO: cada acto por separado, como en RISEG One. Consultarlas
+  // es `finanzas.ver`; cargar un gasto a una tarjeta es `egresos.crear`.
+  static const String deudasCrear = 'deudas.crear';
+  static const String deudasCorregir = 'deudas.corregir';
+  static const String deudasCancelar = 'deudas.cancelar';
+  static const String deudasRegistrarPago = 'deudas.registrar_pago';
+  static const String deudasCorregirPago = 'deudas.corregir_pago';
+  static const String deudasCancelarPago = 'deudas.cancelar_pago';
+
   // --- Core (sin módulo) -------------------------------------------------
   //
   // ⚠️ AQUÍ FALTABAN CINCO, y el hueco costó un agujero de lectura. Este espejo
@@ -299,6 +308,12 @@ class PermisoCompany {
     categoriasFinancierasCrear,
     categoriasFinancierasCorregir,
     categoriasFinancierasArchivar,
+    deudasCrear,
+    deudasCorregir,
+    deudasCancelar,
+    deudasRegistrarPago,
+    deudasCorregirPago,
+    deudasCancelarPago,
     organizacionVer,
     organizacionCrear,
     organizacionModificar,

@@ -13,6 +13,7 @@ import '../datos/finanzas_repositorio_http.dart';
 import '../modelos/finanzas.dart';
 import '../modelos/pago.dart';
 import 'archivos_e_historial.dart';
+import 'deudas_web_screen.dart' show PermisosDeDeudas;
 import 'dialogos_de_movimiento.dart';
 import 'dialogos_de_pago.dart' show extensionesDelComprobante;
 import 'piezas_de_documento.dart';
@@ -36,6 +37,8 @@ class MovimientoWebScreen extends StatefulWidget {
     required this.alConocerElNombre,
     required this.alAbrirPago,
     required this.alAbrirCuenta,
+    this.alAbrirDeuda,
+    this.permisosDeDeudas,
     this.elegir = elegirArchivo,
     this.abrir = abrirArchivo,
     super.key,
@@ -51,6 +54,13 @@ class MovimientoWebScreen extends StatefulWidget {
   final void Function(String id, String nombre) alConocerElNombre;
   final ValueChanged<String> alAbrirPago;
   final ValueChanged<String> alAbrirCuenta;
+
+  /// Nulo si no puede ver Deudas y crédito: la tarjeta o la deuda se nombran sin enlace.
+  final ValueChanged<String>? alAbrirDeuda;
+
+  /// **El comprobante de un pago de deuda** se sube con los permisos de deudas.
+  final PermisosDeDeudas? permisosDeDeudas;
+
   final SelectorDeArchivo elegir;
   final AbridorDeArchivo abrir;
 
@@ -139,7 +149,10 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
     final motivo = await mostrarDialogoMotivo(
       context,
       titulo: '¿Cancelar este ${_clase.nombre}?',
-      advertencia: _clase.esEgreso
+      advertencia: m.conTarjeta
+          ? 'Los $importe se quitan de lo que debes en ${m.deuda!.corta}. Queda en la '
+                'pestaña Cancelados.'
+          : _clase.esEgreso
           ? 'Los $importe regresan a ${m.cuenta?.nombre}. Queda en la pestaña Cancelados.'
           : 'Los $importe salen de ${m.cuenta?.nombre}. Queda en la pestaña Cancelados.',
       etiquetaMotivo: '¿Por qué?',
@@ -167,14 +180,24 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
 
     if (archivo == null || !mounted) return;
 
+    final deuda = _detalle!.movimiento.deUnaDeuda ? _detalle!.movimiento.deuda : null;
+
     await _mandar(
-      () => widget.repositorio.subirComprobante(
-        empresaId: widget.empresaId,
-        clase: _clase,
-        movimientoId: widget.movimientoId,
-        archivo: archivo,
-        reemplaza: reemplaza,
-      ),
+      () => deuda == null
+          ? widget.repositorio.subirComprobante(
+              empresaId: widget.empresaId,
+              clase: _clase,
+              movimientoId: widget.movimientoId,
+              archivo: archivo,
+              reemplaza: reemplaza,
+            )
+          : widget.repositorio.subirComprobanteDeDeuda(
+              empresaId: widget.empresaId,
+              deudaId: deuda.id,
+              movimientoId: widget.movimientoId,
+              archivo: archivo,
+              reemplaza: reemplaza,
+            ),
       'Se guardó ${archivo.nombre}.',
     );
   }
@@ -268,6 +291,15 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
                   'Nació solo con el pago ${m.folioDelPago}: se corrige y se cancela desde ese '
                   'pago.',
             ),
+          if (m.deUnaDeuda)
+            CajaDeAviso(
+              key: const Key('movimiento-de-una-deuda'),
+              tono: TonoDeAviso.info,
+              mensaje: m.deuda!.papel == PapelEnLaDeuda.pago
+                  ? 'Es un pago de ${m.deuda!.nombre}: se corrige o se cancela desde esa deuda.'
+                  : 'Es un cargo de ${m.deuda!.nombre}: se corrige o se cancela desde esa '
+                        'tarjeta.',
+            ),
           _datos(d),
           HistorialDeLoQuePaso(
             key: const Key('movimiento-historial'),
@@ -296,6 +328,7 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
           children: [
             RotuloClaro(switch ((m.cancelado, _clase.esEgreso)) {
               (true, _) => 'Cancelado',
+              _ when m.conTarjeta => 'Se cargó a la tarjeta',
               (_, true) => 'Salió',
               (_, false) => 'Entró',
             }),
@@ -317,7 +350,15 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
                 icono: Icons.payments_outlined,
                 alPulsar: () => widget.alAbrirPago(pago),
               )
-            else if (!m.cancelado) ...[
+            else if (m.deUnaDeuda) ...[
+              if (widget.alAbrirDeuda case final abrir?)
+                BotonDePortada(
+                  key: const Key('movimiento-ver-deuda'),
+                  texto: 'Abrir la deuda',
+                  icono: Icons.credit_card,
+                  alPulsar: () => abrir(m.deuda!.id),
+                ),
+            ] else if (!m.cancelado) ...[
               if (widget.permisos.cancelar)
                 BotonDePortada(
                   key: const Key('movimiento-cancelar'),
@@ -347,8 +388,24 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
         children: [
           for (final (i, (que, valor)) in [
             ('Folio', TarjetaDeDatos.fuerte(m.folio)),
-            (_clase.esEgreso ? 'Salió de' : 'Entró a', _cuenta(m)),
-            (_clase.esEgreso ? 'Forma de pago' : 'Cómo entró', TarjetaDeDatos.fuerte(m.forma.nombre)),
+            if (m.conTarjeta)
+              ('Se pagó con', _deuda(m.deuda!, m.deuda!.corta))
+            else ...[
+              (_clase.esEgreso ? 'Salió de' : 'Entró a', _cuenta(m)),
+              (
+                _clase.esEgreso ? 'Forma de pago' : 'Cómo entró',
+                TarjetaDeDatos.fuerte(m.forma.nombre),
+              ),
+            ],
+            if (m.deUnaDeuda) ...[
+              ('Deuda', _deuda(m.deuda!, '${m.deuda!.nombre} · ${m.deuda!.folio}')),
+              if ((m.deuda?.interesesMenores ?? 0) > 0)
+                (
+                  'De eso, intereses',
+                  TarjetaDeDatos.fuerte(importeEnPantalla(m.deuda!.interesesMenores, m.moneda)),
+                ),
+            ],
+            if (m.referencia case final r?) ('Referencia', TarjetaDeDatos.fuerte(r)),
             if (m.aQuien case final a?) ('Se le pagó a', TarjetaDeDatos.fuerte(a)),
             ('Categoría', TarjetaDeDatos.fuerte(m.nombreDeCategoria ?? 'Sin categoría')),
             if (m.servicio case final s?) ('Servicio', TarjetaDeDatos.fuerte(s.nombre)),
@@ -390,11 +447,22 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
     final c => TarjetaDeDatos.fuerte(c.nombre),
   };
 
+  Widget _deuda(DeudaDelMovimiento deuda, String texto) => switch (widget.alAbrirDeuda) {
+    final abrir? => TextButton(
+      key: const Key('movimiento-ver-tarjeta'),
+      onPressed: () => abrir(deuda.id),
+      child: Text(texto),
+    ),
+    null => TarjetaDeDatos.fuerte(texto),
+  };
+
   Widget _comprobante(DetalleDeMovimiento d) {
     final vigente = d.comprobantes.where((c) => c.vigente).firstOrNull;
-    final puedeSubir =
-        !d.movimiento.cancelado &&
-        (vigente == null ? widget.permisos.registrar : widget.permisos.corregir);
+    final deDeudas = widget.permisosDeDeudas;
+    final (registrar, corregir) = d.movimiento.deUnaDeuda
+        ? (deDeudas?.pagar ?? false, deDeudas?.corregirPago ?? false)
+        : (widget.permisos.registrar, widget.permisos.corregir);
+    final puedeSubir = !d.movimiento.cancelado && (vigente == null ? registrar : corregir);
 
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,

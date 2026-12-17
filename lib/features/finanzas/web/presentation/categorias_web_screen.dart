@@ -283,6 +283,9 @@ class _CategoriasWebScreenState extends State<CategoriasWebScreen> {
         if (c.uso.sirveEn(clase)) (nombre: c.nombre, importes: c.importes, categoria: c),
       if (!_archivadas && todas.sinCategoria.enPesos(clase) > 0)
         (nombre: 'Sin categoría', importes: todas.sinCategoria, categoria: null),
+      // FINANZAS 2 — LO QUE COBRAN LAS DEUDAS sí es un gasto; lo que baja la deuda, no.
+      if (clase.esEgreso && !_archivadas && todas.intereses.enPesos(clase) > 0)
+        (nombre: 'Intereses y comisiones', importes: todas.intereses, categoria: null),
     ]..sort((a, b) => b.importes.enPesos(clase).compareTo(a.importes.enPesos(clase)));
     final total = renglones.fold(0, (suma, r) => suma + r.importes.enPesos(clase));
     final color = clase.esEgreso ? colors.warning : colors.success;

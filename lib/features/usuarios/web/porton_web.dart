@@ -63,6 +63,8 @@ import '../../finanzas/web/presentation/complemento_web_screen.dart';
 import '../../finanzas/web/presentation/complementos_web_screen.dart';
 import '../../finanzas/web/presentation/cuenta_financiera_web_screen.dart';
 import '../../finanzas/web/presentation/cuenta_por_cobrar_web_screen.dart';
+import '../../finanzas/web/presentation/deuda_web_screen.dart';
+import '../../finanzas/web/presentation/deudas_web_screen.dart';
 import '../../finanzas/web/presentation/cuentas_por_cobrar_web_screen.dart';
 import '../../finanzas/web/presentation/documento_web_screen.dart';
 import '../../finanzas/web/presentation/festivos_web_screen.dart';
@@ -1764,6 +1766,7 @@ class _PortonWebState extends State<PortonWeb> {
       'ingresos' => _movimientos(ClaseDeMovimiento.ingreso, idDeDentro, contexto),
       'egresos' => _movimientos(ClaseDeMovimiento.egreso, idDeDentro, contexto),
       'bancos-y-efectivo' => _bancosYEfectivo(deLaPestana, idDeDentro, contexto),
+      'deudas-y-credito' => _deudas(deLaPestana, idDeDentro, contexto),
       'categorias' => CategoriasWebScreen(
         repositorio: widget.repositorioDeFinanzas,
         empresaId: contexto.companyId,
@@ -2008,6 +2011,7 @@ class _PortonWebState extends State<PortonWeb> {
         alCambiarVista: (v) => context.go(_enFinanzas(clase.pestana, v.enDireccion)),
         alAbrir: (id) => context.go(_enFinanzas('${clase.pestana}/$id')),
         alAbrirPago: abrirPago,
+        alAbrirDeuda: (id) => context.go(_enFinanzas('deudas-y-credito/$id')),
       );
     }
 
@@ -2029,6 +2033,36 @@ class _PortonWebState extends State<PortonWeb> {
       alConocerElNombre: _conocerElNombre,
       alAbrirPago: abrirPago,
       alAbrirCuenta: (id) => context.go(_enFinanzas('bancos-y-efectivo/$id')),
+      // FINANZAS 2 — quien ve un egreso ve Finanzas, y con eso, las deudas.
+      alAbrirDeuda: (id) => context.go(_enFinanzas('deudas-y-credito/$id')),
+      permisosDeDeudas: apartados.loQuePuedeConLasDeudas(contexto.effectivePermissions),
+    );
+  }
+
+  /// FINANZAS 2 — las deudas, y `…/deudas-y-credito/<id>` una.
+  Widget _deudas(String deLaPestana, String? deudaId, CompanyContext contexto) {
+    final permisos = apartados.loQuePuedeConLasDeudas(contexto.effectivePermissions);
+
+    if (deudaId == null) {
+      return DeudasWebScreen(
+        repositorio: widget.repositorioDeFinanzas,
+        empresaId: contexto.companyId,
+        permisos: permisos,
+        guardia: widget.guardia,
+        alAbrir: (id) => context.go('$deLaPestana/$id'),
+      );
+    }
+
+    return DeudaWebScreen(
+      key: ValueKey(deudaId),
+      repositorio: widget.repositorioDeFinanzas,
+      empresaId: contexto.companyId,
+      deudaId: deudaId,
+      permisos: permisos,
+      guardia: widget.guardia,
+      alVolver: () => context.go(deLaPestana),
+      alConocerElNombre: _conocerElNombre,
+      alAbrirMovimiento: (id) => context.go(_enFinanzas('egresos/$id')),
     );
   }
 
@@ -2078,6 +2112,8 @@ class _PortonWebState extends State<PortonWeb> {
             OrigenDeLinea.pago => 'pagos',
             OrigenDeLinea.egreso => 'egresos',
             OrigenDeLinea.ingreso || OrigenDeLinea.transferencia => 'ingresos',
+            // FINANZAS 2 — el dinero de un préstamo: se abre la deuda.
+            OrigenDeLinea.deuda => 'deudas-y-credito',
           }}/${linea.origenId}',
         ),
       ),
