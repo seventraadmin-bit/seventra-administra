@@ -70,6 +70,23 @@ void main() {
   }
 
   // =========================================================================
+  test('el domicilio no repite «Col.» si ya lo escribieron', () {
+    Domicilio en(String colonia) => Domicilio(
+      calle: 'Calle 5 de Mayo',
+      exterior: '214',
+      colonia: colonia,
+      municipio: 'Puebla',
+      estado: 'Puebla',
+      codigoPostal: '72000',
+    );
+
+    expect(en('Centro').renglones[1], 'Col. Centro');
+    expect(en('Col. Centro').renglones[1], 'Col. Centro');
+    expect(en('colonia Centro').renglones[1], 'colonia Centro');
+    expect(en('Colinas del Sur').renglones[1], 'Col. Colinas del Sur');
+  });
+
+  // =========================================================================
   group('el tiempo', () {
     test('antigüedad y duración cuentan el primer y el último día', () {
       expect(antiguedad(const DiaDeNegocio(2026, 12, 2), const DiaDeNegocio(2026, 12, 17)), '16 días');

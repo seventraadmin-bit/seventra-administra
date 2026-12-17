@@ -550,21 +550,21 @@ class _EmpleadosState extends State<EmpleadosWebScreen> {
     ),
     RisegColumn(
       label: 'PUESTO',
-      width: 200,
+      width: 190,
       cellBuilder: (e) => switch (e.puesto) {
         final p? => Etiqueta(p),
         null => const Text('—'),
       },
     ),
-    const RisegColumn(label: 'DÓNDE TRABAJA', width: 230, cellBuilder: dondeTrabajaEnLista),
+    const RisegColumn(label: 'DÓNDE TRABAJA', width: 210, cellBuilder: dondeTrabajaEnLista),
     RisegColumn(
       label: 'TURNO',
       width: 150,
-      cellBuilder: (e) => Text(e.turno ?? '—', maxLines: 1, overflow: TextOverflow.ellipsis),
+      cellBuilder: (e) => Text(e.turno ?? '—', maxLines: 2, overflow: TextOverflow.ellipsis),
     ),
     RisegColumn(
       label: 'INGRESÓ',
-      width: 120,
+      width: 110,
       cellBuilder: (e) => Text(switch (e.ingreso) {
         final d? => fechaDeNegocioCorta(d),
         null => '—',
@@ -572,7 +572,7 @@ class _EmpleadosState extends State<EmpleadosWebScreen> {
     ),
     RisegColumn(
       label: 'ANTIGÜEDAD',
-      width: 150,
+      width: 140,
       cellBuilder: (e) => Text(switch (e.ingreso) {
         final d? => antiguedad(d, _hoy),
         null => '—',
