@@ -598,7 +598,7 @@ class _EmpleadosState extends State<EmpleadosWebScreen> {
     return const RisegEmptyState(
       icon: Icons.people_outline,
       title: 'Todavía no hay empleados',
-      message: 'Las altas se capturan en la siguiente etapa. Aquí verás a quién trabaja hoy, '
+      message: 'Cuando des de alta a tu gente, aquí verás quién trabaja hoy, '
           'dónde y desde cuándo.',
     );
   }
