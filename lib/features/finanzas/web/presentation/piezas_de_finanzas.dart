@@ -1,5 +1,5 @@
-/// **Las piezas de las pantallas del dinero** (Finanzas 1): la portada azul con la cifra en
-/// grande, los vidrios, las barras, la gráfica del saldo y los iconos de color.
+/// **Las piezas de las pantallas del dinero** (Finanzas 1 y 2): la portada azul con la cifra
+/// en grande, los vidrios, las barras, la gráfica del saldo y los iconos de color.
 library;
 
 import 'dart:math' as math;
@@ -142,6 +142,51 @@ class BotonDePortada extends StatelessWidget {
     icon: icono == null ? null : Icon(icono, size: 19),
     label: Text(texto),
   );
+}
+
+/// El mismo botón cuando abre una lista de opciones: «Más ▾» y «Registrar deuda».
+class MenuDePortada extends StatelessWidget {
+  const MenuDePortada({
+    required this.texto,
+    required this.acciones,
+    this.icono,
+    this.contorno = false,
+    super.key,
+  });
+
+  final String texto;
+  final List<RisegMenuAction> acciones;
+
+  /// Sin él, una flecha a la derecha dice que abre.
+  final IconData? icono;
+  final bool contorno;
+
+  @override
+  Widget build(BuildContext context) {
+    final tinta = contorno ? Colors.white : AppColors.accent600;
+
+    return RisegActionsMenu(
+      tooltip: '',
+      actions: acciones,
+      boton: Container(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 10),
+        decoration: BoxDecoration(
+          color: contorno ? Colors.transparent : Colors.white,
+          borderRadius: const BorderRadius.all(Radius.circular(10)),
+          border: contorno ? Border.all(color: Colors.white.withValues(alpha: 0.5)) : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.xs,
+          children: [
+            if (icono case final i?) Icon(i, size: 19, color: tinta),
+            Text(texto, style: AppTypography.bodyStrong.copyWith(color: tinta)),
+            if (icono == null) Icon(Icons.arrow_drop_down, size: 20, color: tinta),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// «↗ $65,040.00 más que al empezar enero». **Sólo lo bueno va en verde.**
@@ -561,6 +606,7 @@ IconData iconoDeCategoria(String? nombre) {
 
   for (final (palabras, icono) in const [
     (['cobranza'], Icons.handshake_outlined),
+    (['intereses'], Icons.percent_outlined),
     (['renta'], Icons.home_work_outlined),
     (['vehículo', 'vehiculo', 'gasolina'], Icons.local_gas_station_outlined),
     (['oficina', 'papelería', 'papeleria'], Icons.print_outlined),
@@ -753,6 +799,8 @@ class CampoDeFecha extends StatelessWidget {
     required this.dia,
     required this.alElegir,
     this.falta,
+    this.puedeSerFuturo = false,
+    this.alLimpiar,
     super.key,
   });
 
@@ -761,12 +809,19 @@ class CampoDeFecha extends StatelessWidget {
   final ValueChanged<DiaDeNegocio> alElegir;
   final String? falta;
 
+  /// Para lo que todavía no pasa: el próximo pago de una deuda.
+  final bool puedeSerFuturo;
+
+  /// Donde no poner fecha también vale.
+  final VoidCallback? alLimpiar;
+
   @override
   Widget build(BuildContext context) => RisegDateField(
     label: etiqueta,
     value: dia?.comoFechaLocal,
     errorText: falta,
-    lastDate: DiaDeNegocio.hoy().comoFechaLocal,
+    lastDate: puedeSerFuturo ? null : DiaDeNegocio.hoy().comoFechaLocal,
+    alLimpiar: alLimpiar,
     onChanged: (v) => alElegir(DiaDeNegocio.deFechaLocal(v)),
   );
 }
@@ -783,6 +838,24 @@ String? siNoAlcanza(CuentaFinanciera cuenta, int sale, {int yaSalia = 0}) {
 
   return '${cuenta.nombre} tiene ${dinero(hay)}: faltan ${dinero(sale - hay)}.';
 }
+
+/// Las cuentas que se pueden elegir, cada una con lo que tiene. [laQueTenia] sigue ahí al
+/// corregir, aunque hoy esté inactiva.
+List<RisegSelectItem<String>> cuentasPorElegir(
+  List<CuentaFinanciera> cuentas, {
+  CuentaCorta? laQueTenia,
+}) => [
+  for (final c in cuentas)
+    RisegSelectItem(
+      value: c.id!,
+      label: c.etiqueta,
+      icono: c.esCaja ? Icons.payments_outlined : Icons.account_balance_outlined,
+      detalle: 'Tiene ${importeEnPantalla(c.saldoMenores, c.moneda)}',
+    ),
+  if (laQueTenia case CuentaCorta(id: final id?, :final nombre)
+      when !cuentas.any((c) => c.id == id))
+    RisegSelectItem(value: id, label: '$nombre · inactiva'),
+];
 
 /// Lo de antes de empezar ya está en el saldo inicial. Nulo si la fecha vale.
 String? siEsAntesDeEmpezar(CuentaFinanciera? cuenta, DiaDeNegocio? dia) =>

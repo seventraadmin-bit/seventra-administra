@@ -1,15 +1,21 @@
 import 'package:flutter/material.dart';
 
 import '../theme_context.dart';
+import '../tokens/app_color_scheme.dart';
 import '../tokens/app_spacing.dart';
 import '../tokens/app_typography.dart';
 
 /// Una opción seleccionable de [RisegSelect].
 class RisegSelectItem<T> {
-  const RisegSelectItem({required this.value, required this.label});
+  const RisegSelectItem({required this.value, required this.label, this.icono, this.detalle});
 
   final T value;
   final String label;
+
+  /// Con [detalle], lo que ayuda a escoger: «Tiene $7,250.00». **Sólo con la lista abierta**;
+  /// ya elegida se ve su nombre.
+  final IconData? icono;
+  final String? detalle;
 }
 
 /// Selector oficial de RISEG ONE — reemplaza cualquier necesidad futura de
@@ -60,9 +66,20 @@ class RisegSelect<T> extends StatelessWidget {
   final String? errorText;
   final bool enabled;
 
+  Widget _renglon(AppColorScheme colors, RisegSelectItem<T> item) => Row(
+    spacing: AppSpacing.xs,
+    children: [
+      if (item.icono case final i?) Icon(i, size: 19, color: colors.textMuted),
+      Expanded(child: Text(item.label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      if (item.detalle case final d?)
+        Text(d, style: AppTypography.caption.copyWith(color: colors.textMuted)),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final conDetalle = items.any((i) => i.icono != null || i.detalle != null);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -84,8 +101,21 @@ class RisegSelect<T> extends StatelessWidget {
             errorMaxLines: 3,
           ),
           items: [
-            for (final item in items) DropdownMenuItem(value: item.value, child: Text(item.label)),
+            for (final item in items)
+              DropdownMenuItem(
+                value: item.value,
+                child: conDetalle ? _renglon(colors, item) : Text(item.label),
+              ),
           ],
+          selectedItemBuilder: conDetalle
+              ? (_) => [
+                  for (final item in items)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(item.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                ]
+              : null,
           onChanged: enabled ? onChanged : null,
         ),
       ],

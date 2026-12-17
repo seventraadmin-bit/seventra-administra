@@ -4,13 +4,14 @@ import '../../../../core/archivos/elegir_archivo.dart';
 import '../../../../core/company/company_ruta.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
+import '../modelos/deudas.dart';
 import '../modelos/emision.dart';
 import '../modelos/finanzas.dart';
 import '../modelos/pago.dart';
 import 'leer_respuesta.dart';
 
-/// Las cuentas, los ingresos, los egresos y sus categorías, contra la API. **Devuelve
-/// `Result`, nunca lanza.**
+/// Las cuentas, los ingresos, los egresos, las deudas y las categorías, contra la API.
+/// **Devuelve `Result`, nunca lanza.**
 ///
 /// No hay borrado: un movimiento se cancela, una categoría se archiva. Cada acto manda la
 /// versión que se vio y contesta cómo quedó.
@@ -265,10 +266,10 @@ class FinanzasRepositorioHttp {
   );
 
   static Map<String, Object?> _datos(ClaseDeMovimiento clase, DatosDeMovimiento d) => {
-    'accountId': d.cuentaId,
+    if (d.tarjetaId case final t?) 'cardId': t else 'accountId': d.cuentaId,
     'amountMinor': d.importeMenores,
     'occurredOn': d.fecha.enTexto,
-    'form': d.forma.codigo,
+    if (d.forma case final f?) 'form': f.codigo,
     'concept': d.concepto,
     if (clase.esEgreso) 'payee': d.aQuien,
     'categoryId': d.categoriaId,
@@ -314,20 +315,30 @@ class FinanzasRepositorioHttp {
     required String movimientoId,
     required ArchivoElegido archivo,
     String? reemplaza,
-  }) async {
-    final comprobantes = '/${clase.enLaApi}/$movimientoId/receipt';
+  }) => _subir(
+    empresaId,
+    '/${clase.enLaApi}/$movimientoId/receipt',
+    archivo,
+    reemplaza,
+    'el ${clase.nombre}',
+  );
 
-    return leerUno(
-      await _api.postMultipart(
-        _ruta(empresaId, reemplaza == null ? comprobantes : '$comprobantes/$reemplaza/replace'),
-        campo: 'file',
-        nombreDeArchivo: archivo.nombre,
-        bytes: archivo.bytes,
-      ),
-      'el ${clase.nombre}',
-      DetalleDeMovimiento.deJson,
-    );
-  }
+  Future<Result<DetalleDeMovimiento>> _subir(
+    String empresaId,
+    String comprobantes,
+    ArchivoElegido archivo,
+    String? reemplaza,
+    String que,
+  ) async => leerUno(
+    await _api.postMultipart(
+      _ruta(empresaId, reemplaza == null ? comprobantes : '$comprobantes/$reemplaza/replace'),
+      campo: 'file',
+      nombreDeArchivo: archivo.nombre,
+      bytes: archivo.bytes,
+    ),
+    que,
+    DetalleDeMovimiento.deJson,
+  );
 
   Future<Result<ArchivoParaAbrir>> bajarComprobante({
     required String empresaId,
@@ -340,6 +351,139 @@ class FinanzasRepositorioHttp {
     ),
     nombre: comprobante.nombre,
     tipo: comprobante.tipo,
+  );
+
+  // =========================================================================
+  // Deudas y crédito
+  // =========================================================================
+
+  /// Todas: las activas, las liquidadas y las canceladas.
+  Future<Result<DeudasDeLaEmpresa>> deudas({required String empresaId}) =>
+      _ver(empresaId, '/debts', 'las deudas', DeudasDeLaEmpresa.deJson);
+
+  Future<Result<DetalleDeDeuda>> deuda({
+    required String empresaId,
+    required String deudaId,
+  }) => _ver(empresaId, '/debts/$deudaId', 'la deuda', DetalleDeDeuda.deJson);
+
+  Future<Result<List<SucesoDelDocumento>>> historialDeDeuda({
+    required String empresaId,
+    required String deudaId,
+  }) async => leerLista(
+    await _api.get(_ruta(empresaId, '/debts/$deudaId/history')),
+    'lo que ha pasado con la deuda',
+    SucesoDelDocumento.deJson,
+  );
+
+  Future<Result<Deuda>> _deuda(
+    String empresaId,
+    String resto,
+    Map<String, Object?> cuerpo,
+  ) => _mandar(empresaId, '/debts$resto', cuerpo, 'la deuda', Deuda.deJson);
+
+  Future<Result<Deuda>> registrarDeuda({
+    required String empresaId,
+    required NuevaDeuda deuda,
+  }) => _deuda(empresaId, '', deuda.enJson);
+
+  /// Su tipo, su importe y con cuánto empezó no cambian. [datos] va completo.
+  Future<Result<Deuda>> corregirDeuda({
+    required String empresaId,
+    required Deuda deuda,
+    required DatosDeDeuda datos,
+    required String motivo,
+  }) => _deuda(empresaId, '/${deuda.id}/correct', {
+    'expectedVersion': deuda.version,
+    'reason': motivo,
+    ...datos.enJson,
+  });
+
+  Future<Result<Deuda>> cancelarDeuda({
+    required String empresaId,
+    required Deuda deuda,
+    required PorQueSeCancela porque,
+    required String motivo,
+  }) => _deuda(empresaId, '/${deuda.id}/cancel', {
+    'expectedVersion': deuda.version,
+    'reason': motivo,
+    'kind': porque.codigo,
+  });
+
+  Future<Result<DetalleDeMovimiento>> _enLaDeuda(
+    String empresaId,
+    String deudaId,
+    String que,
+    Movimiento? corrige,
+    String? motivo,
+    Map<String, Object?> datos,
+  ) => _mandar(
+    empresaId,
+    '/debts/$deudaId/$que${corrige == null ? '' : '/${corrige.id}/correct'}',
+    {
+      if (corrige != null) ...{'expectedVersion': corrige.version, 'reason': motivo},
+      ...datos,
+    },
+    'el movimiento',
+    DetalleDeMovimiento.deJson,
+  );
+
+  /// Crea también su egreso. Con [corrige], lo cambia, y el egreso cambia con él.
+  Future<Result<DetalleDeMovimiento>> pagarDeuda({
+    required String empresaId,
+    required String deudaId,
+    required DatosDePagoDeDeuda datos,
+    Movimiento? corrige,
+    String? motivo,
+  }) => _enLaDeuda(empresaId, deudaId, 'payments', corrige, motivo, {
+    'accountId': datos.cuentaId,
+    'amountMinor': datos.importeMenores,
+    'interestMinor': datos.interesesMenores,
+    'occurredOn': datos.fecha.enTexto,
+    'form': datos.forma.codigo,
+    'reference': datos.referencia,
+    'notes': datos.observaciones,
+  });
+
+  /// Los intereses o la comisión que el banco cargó a una tarjeta.
+  Future<Result<DetalleDeMovimiento>> agregarIntereses({
+    required String empresaId,
+    required String deudaId,
+    required DatosDeIntereses datos,
+    Movimiento? corrige,
+    String? motivo,
+  }) => _enLaDeuda(empresaId, deudaId, 'interest', corrige, motivo, {
+    'concept': datos.concepto,
+    'amountMinor': datos.importeMenores,
+    'occurredOn': datos.fecha.enTexto,
+    'notes': datos.observaciones,
+  });
+
+  Future<Result<DetalleDeMovimiento>> cancelarEnLaDeuda({
+    required String empresaId,
+    required String deudaId,
+    required Movimiento movimiento,
+    required String motivo,
+  }) => _mandar(
+    empresaId,
+    '/debts/$deudaId/movements/${movimiento.id}/cancel',
+    {'expectedVersion': movimiento.version, 'reason': motivo},
+    'el movimiento',
+    DetalleDeMovimiento.deJson,
+  );
+
+  /// El de un pago de deuda. Se abre desde su egreso, con [bajarComprobante].
+  Future<Result<DetalleDeMovimiento>> subirComprobanteDeDeuda({
+    required String empresaId,
+    required String deudaId,
+    required String movimientoId,
+    required ArchivoElegido archivo,
+    String? reemplaza,
+  }) => _subir(
+    empresaId,
+    '/debts/$deudaId/movements/$movimientoId/receipt',
+    archivo,
+    reemplaza,
+    'el movimiento',
   );
 
   // =========================================================================

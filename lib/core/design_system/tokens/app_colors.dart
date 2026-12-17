@@ -167,4 +167,8 @@ abstract final class AppColors {
   static const sobreAzulTexto = Color(0xFFD5E2F5);
   static const sobreAzulBarra = Color(0xFF9CC4FA);
   static const sobreAzulVerde = Color(0xFF8FF0B8);
+
+  // --- La tarjeta de crédito dibujada (Finanzas 2) ---
+  static const tarjetaDeVerde = [verdeMarcaSobreTinta, verdeMarca, Color(0xFF0F3D2A)];
+  static const chipDeTarjeta = [Color(0xFFF3DFA6), Color(0xFFC9A24E)];
 }

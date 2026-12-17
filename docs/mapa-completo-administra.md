@@ -5,7 +5,7 @@ dejando todo de lado»*. Sale del router del escritorio (`lib/app/router/app_rou
 nueve inventarios de `seventra-backend/docs/inventario-riseg-one/`. El **orden** sigue viviendo en
 [mudanza-a-la-nube.md](mudanza-a-la-nube.md); aquí está **qué cabe en cada menú y en qué etapa llega**.
 
-**39 pestañas:** 16 hechas, 21 por hacer y 2 que no se mudan. Los nueve menús son los de
+**39 pestañas:** 17 hechas, 20 por hacer y 2 que no se mudan. Los nueve menús son los de
 `lib/app/shell/apartados_web.dart`.
 
 🚫 **Una etapa no se cierra** sin comparar sus renglones de aquí contra su inventario. Y antes de
@@ -28,7 +28,7 @@ dibujar una pantalla se mira en qué menú va.
 | Finanzas | **Ingresos** | Los que vienen de un pago y los manuales | ✅ hecha |
 | Finanzas | **Egresos** | Los manuales. Los que nacen en nómina, tiempos extra, compras, vehículos, telefonía, préstamos, eventuales y deudas llegan con cada módulo | ✅ hecha |
 | Finanzas | **Categorías** | Las que clasifican ingresos y egresos | ✅ hecha |
-| Finanzas | **Deudas y crédito** | Deudas, tarjetas de crédito y sus pagos | 11 |
+| Finanzas | **Deudas y crédito** | Deudas, tarjetas de crédito y sus pagos. Los intereses se anotan al pagar; a la tarjeta se le agregan intereses y comisiones. Un préstamo nuevo dice a qué cuenta entró el dinero, sin contarlo como ingreso. Un egreso se puede pagar con tarjeta | ✅ hecha |
 | Finanzas | **Bancos y efectivo** (las cuentas financieras de RISEG One) | Saldos y transferencias. Los bancos son los de Organización › Cuentas bancarias, sin capturarlos otra vez; se suma el efectivo | ✅ hecha |
 | Finanzas | **Planeación** | Proyección de caja | 11 |
 | Finanzas | **Resumen** | Posición de caja, por cobrar, deuda y alertas | 11 |

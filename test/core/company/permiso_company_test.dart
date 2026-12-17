@@ -91,6 +91,14 @@ void main() {
         'categorias_financieras.corregir',
         'categorias_financieras.archivar',
 
+        // FINANZAS 2 · DEUDAS Y CRÉDITO, cada acto por separado.
+        'deudas.crear',
+        'deudas.corregir',
+        'deudas.cancelar',
+        'deudas.registrar_pago',
+        'deudas.corregir_pago',
+        'deudas.cancelar_pago',
+
         // F7 · LOS REPORTES, que piden además el de lo que enseñan.
         'reportes.ver',
 
@@ -338,6 +346,12 @@ void main() {
         'categorias_financieras.crear',
         'categorias_financieras.corregir',
         'categorias_financieras.archivar',
+        'deudas.crear',
+        'deudas.corregir',
+        'deudas.cancelar',
+        'deudas.registrar_pago',
+        'deudas.corregir_pago',
+        'deudas.cancelar_pago',
         // En `collections`.
         'cuenta_por_cobrar.corregir',
         'cuenta_por_cobrar.reprogramar_cobro',

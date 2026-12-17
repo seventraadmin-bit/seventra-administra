@@ -559,6 +559,7 @@ void main() {
                   'services': <Object>[],
                   'branches': <Object>[],
                   'areas': <Object>[],
+                  'cards': <Object>[],
                 },
               })
             : null,

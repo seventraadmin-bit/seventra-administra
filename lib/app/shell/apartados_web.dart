@@ -332,6 +332,14 @@ const List<ApartadoDeAdministra> apartados = [
         icono: Icons.savings_outlined,
         permiso: PermisoCompany.finanzasVer,
       ),
+      // FINANZAS 2 — tarjetas de crédito, préstamos, financiamientos y otros adeudos.
+      PestanaDeApartado(
+        id: 'deudas-y-credito',
+        nombre: 'Deudas y crédito',
+        mudada: true,
+        icono: Icons.credit_card,
+        permiso: PermisoCompany.finanzasVer,
+      ),
       PestanaDeApartado(
         id: 'categorias',
         nombre: 'Categorías',
@@ -656,6 +664,24 @@ loQuePuedeConLasCuentas(Set<String> permisos) => (
   crear: permisos.contains(PermisoCompany.categoriasFinancierasCrear),
   corregir: permisos.contains(PermisoCompany.categoriasFinancierasCorregir),
   archivar: permisos.contains(PermisoCompany.categoriasFinancierasArchivar),
+);
+
+/// Lo que puede hacer en Deudas y crédito (Finanzas 2). Consultar es `finanzas.ver`.
+({
+  bool registrar,
+  bool corregir,
+  bool cancelar,
+  bool pagar,
+  bool corregirPago,
+  bool cancelarPago,
+})
+loQuePuedeConLasDeudas(Set<String> permisos) => (
+  registrar: permisos.contains(PermisoCompany.deudasCrear),
+  corregir: permisos.contains(PermisoCompany.deudasCorregir),
+  cancelar: permisos.contains(PermisoCompany.deudasCancelar),
+  pagar: permisos.contains(PermisoCompany.deudasRegistrarPago),
+  corregirPago: permisos.contains(PermisoCompany.deudasCorregirPago),
+  cancelarPago: permisos.contains(PermisoCompany.deudasCancelarPago),
 );
 
 /// ¿Puede abrir Cuentas bancarias, en Organización? Para no ofrecerle un enlace que le

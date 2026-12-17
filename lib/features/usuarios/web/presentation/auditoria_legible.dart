@@ -234,6 +234,9 @@ class AuditoriaLegible {
       ('financial_category', 'disabled') => 'Archivó ${_de('la categoría', nombre)}',
       ('financial_category', 'enabled') => 'Restauró ${_de('la categoría', nombre)}',
 
+      // LAS DEUDAS (Finanzas 2). Sus pagos y cargos son egresos, con los suyos.
+      ('debt', 'created') => 'Registró ${_de('la deuda', nombre)}',
+
       _ => null,
     };
   }
@@ -870,7 +873,8 @@ class AuditoriaLegible {
     'issued_on': 'Se emitió el',
     'issued_amount_minor': 'Importe emitido',
     'sent_on': 'Se envió el',
-    'original_minor': 'Importe por cobrar',
+    // LO USAN UNA CUENTA POR COBRAR y una deuda (Finanzas 2): en las dos es con cuánto empezó.
+    'original_minor': 'Importe original',
     'balance_minor': 'Saldo pendiente',
     'due_on': 'Vence el',
 
@@ -915,6 +919,27 @@ class AuditoriaLegible {
     'from_account': 'Salió de',
     'to_account': 'Entró a',
     'applies_to': 'Sirve para',
+
+    // Finanzas 2: las deudas y lo que se les hace.
+    'creditor': 'A quién se le debe',
+    'originated_on': 'Empezó el',
+    'last_four': 'Últimos 4 dígitos',
+    'credit_limit_minor': 'Límite de crédito',
+    'cut_day': 'Día de corte',
+    'due_rule': 'Cuándo se paga',
+    'due_days': 'Día o días para pagar',
+    'first_paid': 'Ya estaba pagado el mes en que se registró',
+    'payment_frequency': 'Cada cuánto se paga',
+    'installment_minor': 'Cuánto cada vez',
+    'first_due_on': 'Primer pago',
+    'last_due_on': 'Último pago',
+    'rate': 'Tasa anual',
+    'cat': 'CAT',
+    'reference': 'Referencia',
+    'cancel_kind': 'Por qué se canceló',
+    'debt': 'Deuda',
+    'debt_role': 'Qué es en la deuda',
+    'interest_minor': 'De eso, intereses',
   };
 
   /// Los verbos. Vocabulario **cerrado y corto** —los de `AuditAction`—, así que
@@ -1037,6 +1062,12 @@ class AuditoriaLegible {
     },
 
     'financial_account': {'banco': 'Cuenta bancaria', 'efectivo': 'Caja'},
+    'debt': {
+      'tarjeta': 'Tarjeta de crédito',
+      'prestamo': 'Préstamo',
+      'financiamiento': 'Financiamiento',
+      'otro': 'Otro adeudo',
+    },
   };
 
   /// Para qué sirve un archivo: los códigos de `purpose`.
@@ -1058,6 +1089,23 @@ class AuditoriaLegible {
 
   /// Vocabularios de valor que **sólo dependen de la clave**, no de la entidad.
   static const Map<String, Map<String, String>> _valoresPorClave = {
+    // Finanzas 2: con las mismas palabras que los cuadros de las deudas.
+    'due_rule': {
+      'dia_fijo': 'Un día fijo del mes',
+      'dias_despues': 'Unos días después del corte',
+    },
+    'payment_frequency': {
+      'semanal': 'Cada semana',
+      'quincenal': 'Cada quincena',
+      'mensual': 'Cada mes',
+      'anual': 'Cada año',
+    },
+    'cancel_kind': {
+      'perdonada': 'Ya no se va a pagar',
+      'error': 'Se registró por error',
+    },
+    'debt_role': {'cargo': 'Gasto con tarjeta', 'interes': 'Intereses o comisión', 'pago': 'Pago'},
+
     'pricing_mode': {
       'por_persona': 'Por persona',
       'total_mensual': 'Total mensual',
@@ -1368,6 +1416,7 @@ class _ObjetoDeAuditoria {
     'cash_inflow': _ObjetoDeAuditoria('el ingreso', 'un ingreso'),
     'cash_outflow': _ObjetoDeAuditoria('el egreso', 'un egreso'),
     'account_transfer': _ObjetoDeAuditoria('la transferencia', 'una transferencia'),
+    'debt': _ObjetoDeAuditoria('la deuda', 'una deuda'),
   };
 
   /// Una entidad que todavía no tiene frase. **Se nombra legible, nunca con su código
