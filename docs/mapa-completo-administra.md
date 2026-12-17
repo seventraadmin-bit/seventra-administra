@@ -29,7 +29,7 @@ dibujar una pantalla se mira en qué menú va.
 | Finanzas | **Egresos** | Manuales y los que nacen en nómina, tiempos extra, compras, vehículos, telefonía, préstamos, eventuales y deudas | 11 |
 | Finanzas | **Categorías** | Las que clasifican ingresos y egresos | 11 |
 | Finanzas | **Deudas y crédito** | Deudas, tarjetas de crédito y sus pagos | 11 |
-| Finanzas | **Cuentas financieras** | Bancos y efectivo, saldos y transferencias entre cuentas | 11 |
+| Finanzas | **Cuentas financieras** | Saldos y transferencias. Los bancos son los de Organización › Cuentas bancarias, sin capturarlos otra vez; se suma el efectivo | 11 |
 | Finanzas | **Planeación** | Proyección de caja | 11 |
 | Finanzas | **Resumen** | Posición de caja, por cobrar, deuda y alertas | 11 |
 | Personal | **Empleados** | Plantilla activa y bajas. Alta, expediente, foto, documentos, evaluaciones, domicilio, banco, asignación a servicio, sueldo y bono, vacantes, baja, reingreso, rotación y ficha técnica en PDF | 6 y 7 |
@@ -63,5 +63,5 @@ y tenencia de vehículos en la 9.
 |---|---|---|
 | **Ingresos manuales, categorías, deudas y tarjetas, transferencias entre cuentas, planeación y resumen** | El plan sólo decía «egresos y cuentas» | Etapa 11 |
 | **Bienes pendientes al dar de baja a alguien** | Personal se construye antes que Activos e Inventario. La baja hará la parte laboral y avisará; al llegar esos módulos **se regresa a la pantalla de baja** para que bloquee con bienes sin devolver, como RISEG One | Etapas 9 y 10 |
-| **El egreso de tiempos extra, nómina, préstamos, vehículos, telefonía y compras** | Nacen en las etapas 7 a 10 y Finanzas es la 11. Ningún gasto puede quedarse sin registro: cada una deja guardado su gasto, y la 11 lo convierte en egreso **sin volver a capturarlo**. Cómo se guarda se diseña en la 7 | Etapas 7 a 11 |
+| **El egreso de tiempos extra, nómina, préstamos, vehículos, telefonía y compras** | Finanzas (11) se adelantó a Personal (6) el 16-dic-2026, por decisión del dueño: cada módulo crea su egreso directamente, **sin volver a capturarlo**. Planeación y Resumen empiezan con lo que exista, y cada módulo **regresa** a sumarles lo suyo | Etapas 7 a 10 y 12 |
 | **Finiquito y recibo de nómina por empleado** | **RISEG ONE no tiene ninguno de los dos.** Lo que allá se llama «conciliación de baja» es la devolución de bienes, no dinero, y el único PDF de nómina es el de dispersión (inventario 06 §5.14). Documentos anteriores los daban por existentes. Si se quieren, son funciones nuevas: lo decide el dueño al empezar Nómina | Etapa 8, por decidir |
