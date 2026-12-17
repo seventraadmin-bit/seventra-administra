@@ -182,6 +182,36 @@ class PermisoCompany {
   /// Cancelarlo. No tiene regreso.
   static const String pagosCancelar = 'pagos.cancelar';
 
+  // --- El dinero de la empresa (Finanzas 1) -------------------------------
+  //
+  // Del módulo `finance`. Consultarlo todo es [finanzasVer], y ningún acto trae a otro.
+
+  /// Poner el saldo inicial de un banco y agregar una caja.
+  static const String cuentasFinancierasCrear = 'cuentas_financieras.crear';
+
+  static const String cuentasFinancierasCorregir = 'cuentas_financieras.corregir';
+
+  /// Dejar de usar una caja, y volver a usarla.
+  static const String cuentasFinancierasCambiarEstatus =
+      'cuentas_financieras.cambiar_estatus';
+
+  /// Transferir entre cuentas, y corregir o cancelar una transferencia.
+  static const String cuentasFinancierasTransferir = 'cuentas_financieras.transferir';
+
+  static const String ingresosCrear = 'ingresos.crear';
+  static const String ingresosCorregir = 'ingresos.corregir';
+  static const String ingresosCancelar = 'ingresos.cancelar';
+
+  static const String egresosCrear = 'egresos.crear';
+  static const String egresosCorregir = 'egresos.corregir';
+  static const String egresosCancelar = 'egresos.cancelar';
+
+  static const String categoriasFinancierasCrear = 'categorias_financieras.crear';
+  static const String categoriasFinancierasCorregir = 'categorias_financieras.corregir';
+
+  /// Archivar una categoría, y volver a usarla.
+  static const String categoriasFinancierasArchivar = 'categorias_financieras.archivar';
+
   // --- Core (sin módulo) -------------------------------------------------
   //
   // ⚠️ AQUÍ FALTABAN CINCO, y el hueco costó un agujero de lectura. Este espejo
@@ -256,6 +286,19 @@ class PermisoCompany {
     pagosCorregir,
     pagosCancelarAplicacion,
     pagosCancelar,
+    cuentasFinancierasCrear,
+    cuentasFinancierasCorregir,
+    cuentasFinancierasCambiarEstatus,
+    cuentasFinancierasTransferir,
+    ingresosCrear,
+    ingresosCorregir,
+    ingresosCancelar,
+    egresosCrear,
+    egresosCorregir,
+    egresosCancelar,
+    categoriasFinancierasCrear,
+    categoriasFinancierasCorregir,
+    categoriasFinancierasArchivar,
     organizacionVer,
     organizacionCrear,
     organizacionModificar,

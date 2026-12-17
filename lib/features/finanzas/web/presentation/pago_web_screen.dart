@@ -480,7 +480,7 @@ class _PagoWebScreenState extends State<PagoWebScreen> {
             [p.forma.nombre, if (p.referencia case final r?) 'ref. $r'].join(' · '),
           ),
         ),
-        ('Entró a', TarjetaDeDatos.fuerte(p.entroA?.etiqueta ?? 'Ninguna cuenta bancaria')),
+        ('Entró a', TarjetaDeDatos.fuerte(p.entroA?.etiqueta ?? 'No se dijo')),
         (
           'Ingreso',
           TarjetaDeDatos.fuerte(

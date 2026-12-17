@@ -45,6 +45,7 @@ class RisegTableBase<T> extends StatelessWidget {
     this.hoverColor,
     this.franjaDeLaFila,
     this.rowVerticalPadding,
+    this.conLineas = false,
     super.key,
   });
 
@@ -82,6 +83,10 @@ class RisegTableBase<T> extends StatelessWidget {
   /// Etapa 16, evolución visual: filas con `RisegEntityIdentity` (avatar)
   /// necesitan un poco más de aire vertical que una fila de solo texto.
   final double? rowVerticalPadding;
+
+  /// Una línea tenue entre fila y fila (diseño de Finanzas aprobado el 16 de diciembre de
+  /// 2026). `false` por omisión: ninguna tabla anterior cambia.
+  final bool conLineas;
 
   /// Ancho de la columna de acciones cuando `rowActionsBuilder` no es
   /// nulo — 96px por defecto (sin cambio para ningún uso existente).
@@ -186,7 +191,8 @@ class RisegTableBase<T> extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final row in rows)
+          for (final (i, row) in rows.indexed) ...[
+            if (conLineas && i > 0) const Divider(height: 1),
             _RisegTableRow<T>(
               row: row,
               columns: columns,
@@ -198,6 +204,7 @@ class RisegTableBase<T> extends StatelessWidget {
               franja: franjaDeLaFila?.call(row),
               verticalPadding: rowVerticalPadding,
             ),
+          ],
         ],
       ),
     );

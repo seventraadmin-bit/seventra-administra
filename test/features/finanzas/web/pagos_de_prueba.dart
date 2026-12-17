@@ -22,6 +22,8 @@ const banorte = {
   'status': 'activa',
 };
 
+const cajaChica = {'id': 'f2', 'name': 'Caja chica', 'currency': 'MXN', 'status': 'activa'};
+
 Map<String, dynamic> pagoEnJson({
   String id = 'p1',
   String folio = 'PAG-000012',
@@ -48,6 +50,7 @@ Map<String, dynamic> pagoEnJson({
   'receivedOn': '2026-12-10',
   'form': 'transferencia',
   'bankAccount': bbva,
+  'cashAccount': null,
   'reference': referencia,
   'notes': null,
   'inflowCode': 'ING-000012',
@@ -112,6 +115,7 @@ Map<String, dynamic> loQueDebeEnJson({
   ],
   'unapplied': sinAplicar,
   'bankAccounts': [bbva, banorte],
+  'cashAccounts': [cajaChica],
 };
 
 Map<String, dynamic> comprobanteEnJson({String id = 'k1', bool vigente = true}) => {

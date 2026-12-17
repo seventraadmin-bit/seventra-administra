@@ -221,9 +221,25 @@ class AuditoriaLegible {
       ('holiday', 'disabled') => 'Quitó ${_elFestivo(nombre)}',
       ('holiday', 'enabled') => 'Volvió a poner ${_elFestivo(nombre)}',
 
+      // EL DINERO (Finanzas 1). Una cuenta nace al poner su saldo inicial; lo demás se
+      // registra, y una categoría se archiva y se restaura.
+      ('financial_account', 'created') => 'Puso el saldo inicial de ${_de('la cuenta', nombre)}',
+      ('cash_inflow', 'created') => 'Registró ${_de('el ingreso', nombre)}',
+      ('cash_outflow', 'created') => 'Registró ${_de('el egreso', nombre)}',
+      ('account_transfer', 'created') => 'Registró ${_de('la transferencia', nombre)}',
+      ('cash_inflow', 'attached') => 'Subió el comprobante de ${_de('un ingreso', nombre)}',
+      ('cash_inflow', 'replaced') => 'Reemplazó el comprobante de ${_de('un ingreso', nombre)}',
+      ('cash_outflow', 'attached') => 'Subió el comprobante de ${_de('un egreso', nombre)}',
+      ('cash_outflow', 'replaced') => 'Reemplazó el comprobante de ${_de('un egreso', nombre)}',
+      ('financial_category', 'disabled') => 'Archivó ${_de('la categoría', nombre)}',
+      ('financial_category', 'enabled') => 'Restauró ${_de('la categoría', nombre)}',
+
       _ => null,
     };
   }
+
+  static String _de(String objeto, String? nombre) =>
+      nombre == null ? objeto : '$objeto $nombre';
 
   static String _elFestivo(String? nombre) =>
       nombre == null ? 'un día festivo' : 'el día festivo $nombre';
@@ -309,7 +325,10 @@ class AuditoriaLegible {
         _texto(despues['commercial_name']) ??
         _texto(antes['commercial_name']) ??
         _texto(despues['legal_name']) ??
-        _texto(antes['legal_name']);
+        _texto(antes['legal_name']) ??
+        // UN INGRESO O UN EGRESO SE RECONOCE POR SU CONCEPTO: «EGR-000004 · Gasolina».
+        _texto(despues['concept']) ??
+        _texto(antes['concept']);
 
     // UN COMPLEMENTO SE CONOCE POR SU FOLIO, «CP-231», y no lleva código propio.
     final suCodigo = e.tipoDeEntidad == 'payment_complement' ? 'complement' : 'code';
@@ -880,6 +899,22 @@ class AuditoriaLegible {
 
     // Cobranza F7.
     'holiday_when': 'Cuándo es',
+
+    // Finanzas 1: las cuentas, los ingresos, los egresos, las transferencias y las categorías.
+    'opening_minor': 'Saldo inicial',
+    'opening_on': 'Cuenta desde el',
+    'amount_minor': 'Importe',
+    'occurred_on': 'Fecha',
+    'concept': 'Concepto',
+    'payee': 'A quién se le pagó',
+    'category': 'Categoría',
+    'service': 'Servicio',
+    'branch': 'Sucursal',
+    'area': 'Área',
+    'account': 'Cuenta',
+    'from_account': 'Salió de',
+    'to_account': 'Entró a',
+    'applies_to': 'Sirve para',
   };
 
   /// Los verbos. Vocabulario **cerrado y corto** —los de `AuditAction`—, así que
@@ -1000,6 +1035,8 @@ class AuditoriaLegible {
       'operativo': 'Operativo',
       'cobranza': 'Cobranza',
     },
+
+    'financial_account': {'banco': 'Cuenta bancaria', 'efectivo': 'Caja'},
   };
 
   /// Para qué sirve un archivo: los códigos de `purpose`.
@@ -1016,6 +1053,7 @@ class AuditoriaLegible {
     'payment.receipt': 'Comprobante de pago',
     'payment_complement.pdf': 'Complemento en PDF',
     'payment_complement.xml': 'Complemento en XML',
+    'finance.receipt': 'Comprobante',
   };
 
   /// Vocabularios de valor que **sólo dependen de la clave**, no de la entidad.
@@ -1060,6 +1098,13 @@ class AuditoriaLegible {
       'cheque': 'Cheque',
       'tarjeta': 'Tarjeta',
       'otro': 'Otra forma',
+    },
+
+    // Finanzas 1: para qué sirve una categoría.
+    'applies_to': {
+      'ingreso': 'Ingresos',
+      'egreso': 'Egresos',
+      'ambos': 'Ingresos y egresos',
     },
   };
 
@@ -1316,6 +1361,13 @@ class _ObjetoDeAuditoria {
       'un complemento de pago',
     ),
     'holiday': _ObjetoDeAuditoria('el día festivo', 'un día festivo'),
+
+    // --- Finanzas ------------------------------------------------------------
+    'financial_account': _ObjetoDeAuditoria('la cuenta', 'una cuenta'),
+    'financial_category': _ObjetoDeAuditoria('la categoría', 'una categoría'),
+    'cash_inflow': _ObjetoDeAuditoria('el ingreso', 'un ingreso'),
+    'cash_outflow': _ObjetoDeAuditoria('el egreso', 'un egreso'),
+    'account_transfer': _ObjetoDeAuditoria('la transferencia', 'una transferencia'),
   };
 
   /// Una entidad que todavía no tiene frase. **Se nombra legible, nunca con su código

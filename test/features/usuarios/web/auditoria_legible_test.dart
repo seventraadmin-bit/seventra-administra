@@ -761,7 +761,76 @@ void main() {
 
       // Cobranza F7.
       'holiday': ['name', 'holiday_when'],
+
+      // Finanzas 1.
+      'financial_account': [
+        'name',
+        'kind',
+        'currency',
+        'status',
+        'opening_minor',
+        'opening_on',
+      ],
+      'financial_category': ['name', 'applies_to'],
+      'cash_inflow': ['code', 'concept', 'amount_minor', 'purpose', 'original_file_name'],
+      'cash_outflow': [
+        'code',
+        'concept',
+        'amount_minor',
+        'currency',
+        'occurred_on',
+        'payment_form',
+        'account',
+        'payee',
+        'category',
+        'service',
+        'branch',
+        'area',
+        'has_notes',
+      ],
+      'account_transfer': [
+        'code',
+        'from_account',
+        'to_account',
+        'amount_minor',
+        'currency',
+        'occurred_on',
+        'concept',
+      ],
     };
+
+    test('el dinero se lee por su folio y su concepto, y con su verbo', () {
+      String titulo(String entidad, String accion, String despues) => pelado.titulo(
+        evento(entidad: entidad, accion: accion, antes: null, despues: despues),
+      );
+
+      const egreso = '{"code":"EGR-000004","concept":"Gasolina"}';
+
+      expect(
+        titulo('cash_outflow', 'created', egreso),
+        contains('Registró el egreso EGR-000004 · Gasolina'),
+      );
+      expect(
+        titulo('cash_outflow', 'cancelled', egreso),
+        contains('Canceló el egreso EGR-000004 · Gasolina'),
+      );
+      expect(
+        titulo('cash_inflow', 'attached', '{"purpose":"finance.receipt"}'),
+        contains('Subió el comprobante de un ingreso'),
+      );
+      expect(
+        titulo('financial_account', 'created', '{"name":"Caja chica"}'),
+        contains('Puso el saldo inicial de la cuenta Caja chica'),
+      );
+      expect(
+        titulo('financial_category', 'disabled', '{"name":"Renta"}'),
+        contains('Archivó la categoría Renta'),
+      );
+      expect(
+        titulo('account_transfer', 'corrected', '{"code":"TRF-000002"}'),
+        contains('Corrigió la transferencia TRF-000002'),
+      );
+    });
 
     test('un día festivo se agrega, se quita y se vuelve a poner', () {
       String titulo(String accion) => pelado.titulo(
