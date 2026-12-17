@@ -387,4 +387,24 @@ void main() {
       expect(mandado.containsKey('form'), isFalse);
     });
   });
+
+  // Ronda en copia, 17-dic-2026: registrada el 1 de diciembre, corte el 5 y pago el 25, decía que
+  // se tenía que pagar el 25 de noviembre. Ese pago ya había vencido: no se pregunta por él.
+  test('«Ya hice el pago…» sólo pregunta por un pago que todavía no vencía', () {
+    DiaDeNegocio? deAntes(DiaDeNegocio desde) =>
+        pagoDelCorteDeAntes(diaDeCorte: 5, regla: ReglaDeLimite.diaFijo, dias: 25, desde: desde);
+
+    expect(deAntes(const DiaDeNegocio(2026, 12, 1)), isNull);
+    expect(deAntes(const DiaDeNegocio(2026, 12, 10)), const DiaDeNegocio(2026, 12, 25));
+    expect(deAntes(const DiaDeNegocio(2027, 1, 3)), isNull);
+    expect(
+      pagoDelCorteDeAntes(
+        diaDeCorte: 20,
+        regla: ReglaDeLimite.diasDespues,
+        dias: 20,
+        desde: const DiaDeNegocio(2027, 1, 5),
+      ),
+      const DiaDeNegocio(2027, 1, 9),
+    );
+  });
 }

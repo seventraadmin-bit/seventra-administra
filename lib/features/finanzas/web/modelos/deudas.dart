@@ -649,14 +649,28 @@ DiaDeNegocio _elDia(int anio, int mes, int dia) {
       ? deEsteMes
       : _elDia(hoy.anio, hoy.mes + 1, diaDeCorte);
 
-  if (regla == ReglaDeLimite.diasDespues) return (corte: corte, limite: corte.masDias(dias));
+  return (corte: corte, limite: _limiteDePago(corte, regla, dias));
+}
+
+/// **El pago del corte anterior** al día en que se empieza a llevar la tarjeta, si todavía no
+/// vencía ese día: es el que «Ya hice el pago…» pregunta. Nulo si ya había vencido, y entonces no
+/// se pregunta. La misma regla que el servidor.
+DiaDeNegocio? pagoDelCorteDeAntes({
+  required int diaDeCorte,
+  required ReglaDeLimite regla,
+  required int dias,
+  required DiaDeNegocio desde,
+}) {
+  final primero = proximasFechasDeTarjeta(diaDeCorte: diaDeCorte, regla: regla, dias: dias, hoy: desde);
+  final limite = _limiteDePago(_elDia(primero.corte.anio, primero.corte.mes - 1, diaDeCorte), regla, dias);
+
+  return limite.diasDesde(desde) >= 0 ? limite : null;
+}
+
+DiaDeNegocio _limiteDePago(DiaDeNegocio corte, ReglaDeLimite regla, int dias) {
+  if (regla == ReglaDeLimite.diasDespues) return corte.masDias(dias);
 
   final elMismoMes = _elDia(corte.anio, corte.mes, dias);
 
-  return (
-    corte: corte,
-    limite: elMismoMes.diasDesde(corte) > 0
-        ? elMismoMes
-        : _elDia(corte.anio, corte.mes + 1, dias),
-  );
+  return elMismoMes.diasDesde(corte) > 0 ? elMismoMes : _elDia(corte.anio, corte.mes + 1, dias);
 }

@@ -354,6 +354,28 @@ class _DeudaState extends State<_Deuda> with DeclaraSuTrabajoSinGuardar<_Deuda>,
   @override
   bool get listo => _faltas.isEmpty && (_registra || _motivo.text.trim().isNotEmpty);
 
+  /// Al registrarla, cuándo vence el pago que «Ya hice el pago…» pregunta. Nulo mientras falten
+  /// datos para saberlo, o si ese pago ya había vencido el día en que se empieza a llevar.
+  DiaDeNegocio? get _elPagoDeAntes {
+    final (corte, dias, desde) = (_entero(_corte), _entero(_dias), _desde);
+    if (corte == null || corte < 1 || corte > 31 || _regla == null || dias == null || dias < 1) return null;
+    if (desde == null) return null;
+
+    return pagoDelCorteDeAntes(diaDeCorte: corte, regla: _regla!, dias: dias, desde: desde);
+  }
+
+  /// Ronda en copia, 17-dic-2026: si el pago del corte anterior ya había vencido, preguntar si
+  /// ya se hizo no cambia nada, así que no se pregunta. Mientras falten datos sí aparece.
+  bool get _preguntaSiYaPago {
+    if (!_registra || _elPagoDeAntes != null) return true;
+
+    final (corte, dias) = (_entero(_corte), _entero(_dias));
+    final sabeLasFechas =
+        corte != null && corte >= 1 && corte <= 31 && _regla != null && dias != null && dias > 0 && _desde != null;
+
+    return !sabeLasFechas;
+  }
+
   DatosDeDeuda get _datos {
     final tasa = _porcentaje(_tasa.text);
     final cat = _porcentaje(_cat.text);
@@ -369,7 +391,7 @@ class _DeudaState extends State<_Deuda> with DeclaraSuTrabajoSinGuardar<_Deuda>,
               diaDeCorte: _entero(_corte)!,
               regla: _regla!,
               dias: _entero(_dias)!,
-              pagoDelMesHecho: _yaPague,
+              pagoDelMesHecho: _yaPague && _preguntaSiYaPago,
             )
           : null,
       plan: switch (_comoSePaga) {
@@ -554,14 +576,17 @@ class _DeudaState extends State<_Deuda> with DeclaraSuTrabajoSinGuardar<_Deuda>,
               numero: true,
             ),
           ]),
-          RisegCheckbox(
-            key: const Key('deuda-ya-pague'),
-            label: _registra
-                ? 'Ya hice el pago de este mes'
-                : 'Cuando la registré, ya había hecho el pago de ese mes',
-            value: _yaPague,
-            onChanged: (v) => setState(() => _yaPague = v),
-          ),
+          if (_preguntaSiYaPago)
+            RisegCheckbox(
+              key: const Key('deuda-ya-pague'),
+              label: switch ((_registra, _elPagoDeAntes)) {
+                (true, final vence?) => 'Ya hice el pago que vence el ${fechaDeNegocioCorta(vence)}',
+                (true, _) => 'Ya hice el pago de este mes',
+                _ => 'Cuando la registré, ya había hecho el pago de ese mes',
+              },
+              value: _yaPague,
+              onChanged: (v) => setState(() => _yaPague = v),
+            ),
         ] else ...[
           EnFila([
             texto('nombre', '¿Cómo lo llamas?', _nombre),
