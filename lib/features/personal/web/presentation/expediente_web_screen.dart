@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/archivos/abrir_archivo.dart';
+import '../../../../core/archivos/elegir_archivo.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
+import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../../../finanzas/web/presentation/piezas_de_documento.dart';
 import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
 import '../../../finanzas/web/presentation/piezas_de_planeacion.dart';
 import '../datos/personal_repositorio_http.dart';
+import '../modelos/captura.dart';
 import '../modelos/plantilla.dart';
+import 'alta_de_empleado.dart';
+import 'dialogos_del_expediente.dart';
+import 'piezas_de_captura.dart';
 import 'piezas_de_personal.dart';
 
 /// Lo que quien mira puede ver aparte de `personal.read`.
@@ -20,7 +26,9 @@ typedef PermisosDelExpediente = ({bool protegidos, bool sueldo});
 /// **EXPEDIENTE** (Personal 6): todo de una persona en una pantalla. Azul si trabaja aquí;
 /// **gris** si ya se fue, con su baja y los antecedentes que conviene revisar.
 ///
-/// Sólo lee. Capturar, asignar, dar de baja y generar la ficha técnica llegan en la etapa 7.
+/// **Personal 7A** le agrega la captura: corregir datos, domicilio, banco, documentos,
+/// evaluaciones y la foto, cada uno con su permiso. Sin [captura] ni [guardia], sólo lee.
+/// Asignar, dar de baja y la ficha técnica llegan en 7B.
 class ExpedienteWebScreen extends StatefulWidget {
   const ExpedienteWebScreen({
     required this.repositorio,
@@ -31,8 +39,23 @@ class ExpedienteWebScreen extends StatefulWidget {
     required this.alVolver,
     required this.alConocerElNombre,
     this.abrir = abrirArchivo,
+    this.captura,
+    this.guardia,
+    this.elegir = elegirArchivo,
+    this.recienDadoDeAlta,
     super.key,
   });
+
+  /// PERSONAL 7A — lo que quien mira puede capturar. Nulo: sólo consulta.
+  final PermisosDeCaptura? captura;
+
+  /// Donde se registran las ventanas de captura. Sin él, no se captura.
+  final GuardiaDeSalida? guardia;
+
+  final SelectorDeArchivo elegir;
+
+  /// Si se acaba de dar de alta aquí mismo: el aviso verde de arriba.
+  final AltaHecha? recienDadoDeAlta;
 
   final PersonalRepositorioHttp repositorio;
   final String empresaId;
@@ -64,8 +87,15 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
   Result<List<Evaluacion>>? _evaluaciones;
   Result<DatosBancarios>? _banco;
 
+  List<TipoDeDocumento> _listaDeTipos = const [];
+
   bool _todosLosDocumentos = false;
   String? _abriendo;
+
+  /// El aviso verde del alta, hasta que se cierra.
+  bool _sinAvisoDeAlta = false;
+
+  bool _subiendoFoto = false;
 
   final _hoy = DiaDeNegocio.hoy();
 
@@ -109,6 +139,10 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
     cuando(_r.documentos(_e, _id), (r) => _documentos = r);
     cuando(_r.tiposDeDocumento(_e), (r) {
       _tipos = r.when(ok: (t) => {for (final x in t) x.codigo: x.nombre}, failure: (_) => {});
+      _listaDeTipos = r.when(
+        ok: (t) => [...t]..sort((a, b) => a.orden.compareTo(b.orden)),
+        failure: (_) => const [],
+      );
     });
     cuando(_r.fichas(_e, _id), (r) => _fichas = r);
     if (widget.permisos.sueldo) cuando(_r.sueldos(_e, _id), (r) => _sueldos = r);
@@ -116,6 +150,160 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
       cuando(_r.evaluaciones(_e, _id), (r) => _evaluaciones = r);
       cuando(_r.banco(_e, _id), (r) => _banco = r);
     }
+  }
+
+  // =========================================================================
+  // Capturar (Personal 7A)
+  // =========================================================================
+
+  PermisosDeCaptura? get _captura => widget.guardia == null ? null : widget.captura;
+
+  bool get _administra => _captura?.administra ?? false;
+  bool get _administraProtegidos => _captura?.administraProtegidos ?? false;
+
+  DondeCaptura _donde(EmpleadoDeLaLista e) => (
+    repositorio: _r,
+    empresaId: _e,
+    guardia: widget.guardia!,
+    empleadoId: e.id,
+    personaId: e.personaId,
+    nombre: e.nombreCompleto,
+    rotulo: ['No. ${e.numero}', if (e.puesto case final p?) p].join(' · '),
+  );
+
+  /// Lo que cambió se vuelve a leer entero: es una persona, no una lista.
+  Future<void> _trasCapturar(Future<bool?> ventana) async {
+    if (await ventana != true || !mounted) return;
+
+    setState(() {
+      _persona = null;
+      _trayectoria = null;
+      _antecedentes = null;
+      _documentos = null;
+      _fichas = null;
+      _sueldos = null;
+      _evaluaciones = null;
+      _banco = null;
+    });
+    await _cargar();
+  }
+
+  Future<void> _subirFoto(EmpleadoDeLaLista e) async {
+    final f = await widget.elegir(const ['jpg', 'jpeg', 'png']);
+
+    if (f == null || !mounted) return;
+
+    setState(() => _subiendoFoto = true);
+
+    final r = await _r.subirFoto(_e, e.id, nombre: f.nombre, bytes: f.bytes);
+
+    if (!mounted) return;
+
+    setState(() => _subiendoFoto = false);
+
+    switch (r) {
+      case Ok():
+        await _trasCapturar(Future.value(true));
+      case Err(:final failure):
+        RisegFeedback.showError(
+          context,
+          'No se pudo guardar la foto. ${MensajesHumanos.deMutacion(failure)}',
+        );
+    }
+  }
+
+  void _adjuntar(EmpleadoDeLaLista e) => _trasCapturar(
+    mostrarAdjuntarDocumento(
+      context,
+      donde: _donde(e),
+      tipos: _listaDeTipos,
+      vigentes: _documentos?.when(ok: (d) => d, failure: (_) => null) ?? const [],
+      elegir: widget.elegir,
+    ),
+  );
+
+  void _evaluar(EmpleadoDeLaLista e, TipoDeEvaluacion tipo) => _trasCapturar(
+    mostrarEvaluacion(context, donde: _donde(e), tipo: tipo, elegir: widget.elegir),
+  );
+
+  void _domicilioNuevo(EmpleadoDeLaLista e) => _trasCapturar(
+    mostrarDomicilio(
+      context,
+      donde: _donde(e),
+      actual: _persona?.when(ok: (p) => p.domicilio, failure: (_) => null),
+    ),
+  );
+
+  /// Lo que le falta a su expediente, en orden. Vacío mientras no se sepa.
+  List<({String nombre, bool hecho, VoidCallback? capturar})> _paraCompletar(
+    EmpleadoDeLaLista e,
+  ) {
+    final persona = _persona?.when(ok: (p) => p, failure: (_) => null);
+    final documentos = _documentos?.when(ok: (d) => d, failure: (_) => null);
+
+    if (persona == null || documentos == null) return const [];
+
+    bool tiene(String tipo) => documentos.any((d) => d.tipo == tipo && d.vigente);
+    final evaluaciones = widget.permisos.protegidos
+        ? _evaluaciones?.when(ok: (x) => x, failure: (_) => null)
+        : null;
+
+    return [
+      (nombre: 'Datos personales', hecho: true, capturar: null),
+      (nombre: 'Foto', hecho: e.fotoId != null, capturar: () => _subirFoto(e)),
+      (
+        nombre: 'INE y comprobante de domicilio',
+        hecho: tiene('ine') && tiene('comprobante_domicilio'),
+        capturar: () => _adjuntar(e),
+      ),
+      (nombre: 'Domicilio', hecho: persona.domicilio != null, capturar: () => _domicilioNuevo(e)),
+      if (evaluaciones != null)
+        for (final t in TipoDeEvaluacion.values)
+          (
+            nombre: t.nombre,
+            hecho: evaluaciones.any((x) => x.tipo == t.codigo && x.activa),
+            capturar: _administraProtegidos ? () => _evaluar(e, t) : null,
+          ),
+    ];
+  }
+
+  Widget? _avisosDelAlta() {
+    final alta = widget.recienDadoDeAlta;
+
+    if (alta == null || _sinAvisoDeAlta) return null;
+
+    final primerNombre = alta.nombre.split(' ').first;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.sm,
+      children: [
+        AvisoVerde(
+          key: const Key('expediente-recien-dado-de-alta'),
+          titulo: '$primerNombre ya es el No. ${alta.numero}',
+          detalle: alta.sinGuardar.isEmpty
+              ? 'Quedó dado de alta. Lo que falte de su expediente lo capturas aquí abajo.'
+              : 'Quedó dado de alta.',
+          alCerrar: () => setState(() => _sinAvisoDeAlta = true),
+        ),
+        if (alta.sinGuardar.isNotEmpty)
+          AvisoDeDinero(
+            key: const Key('expediente-alta-sin-guardar'),
+            tono: TonoDelAviso.ambar,
+            titulo: 'No se pudo guardar: ${alta.sinGuardar.join(', ')}',
+            detalle: 'El empleado ya existe. Vuelve a subirlo desde aquí.',
+          ),
+        if (alta.parecidos.isNotEmpty)
+          AvisoDeDinero(
+            key: const Key('expediente-alta-parecidos'),
+            tono: TonoDelAviso.ambar,
+            titulo: 'Hay alguien con el mismo nombre y fecha de nacimiento',
+            detalle:
+                '${alta.parecidos.map((p) => p.nombre).join(', ')}. Pueden ser dos personas '
+                'distintas: sólo te avisamos.',
+          ),
+      ],
+    );
   }
 
   Future<void> _abrirArchivo(String clave, Future<Result<ArchivoParaAbrir>> lectura) async {
@@ -169,6 +357,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
                 label: Text(widget.volverA),
               ),
             ),
+            if (_avisosDelAlta() case final a?) a,
             _portada(e),
             if (!e.estaActivo)
               if (_aviso() case final a?) a,
@@ -254,6 +443,11 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
     );
 
     final abierto = _abierto;
+
+    // PERSONAL 7A — mientras le falte algo, en lugar del aniversario va cuánto lleva.
+    final completar = _administra && !deBaja ? _paraCompletar(e) : const [];
+    final hechas = completar.where((x) => x.hecho).length;
+
     final vidrios = deBaja || e.ingreso == null
         ? null
         : SizedBox(
@@ -261,12 +455,21 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
             child: Column(
               spacing: AppSpacing.sm,
               children: [
-                Vidrio(
-                  'Próximo aniversario',
-                  valor: diaEnPalabras(proximoAniversario(e.ingreso!, _hoy)),
-                  nota: 'faltan ${tiempoEntre(_hoy, proximoAniversario(e.ingreso!, _hoy))}',
-                  grande: true,
-                ),
+                if (completar.isNotEmpty && hechas < completar.length)
+                  Vidrio(
+                    'Su expediente va en',
+                    key: const Key('expediente-va-en'),
+                    valor: '$hechas de ${completar.length}',
+                    nota: 'lo que falta está abajo',
+                    grande: true,
+                  )
+                else
+                  Vidrio(
+                    'Próximo aniversario',
+                    valor: diaEnPalabras(proximoAniversario(e.ingreso!, _hoy)),
+                    nota: 'faltan ${tiempoEntre(_hoy, proximoAniversario(e.ingreso!, _hoy))}',
+                    grande: true,
+                  ),
                 Vidrio(
                   'Días laborados',
                   valor: abierto == null ? '…' : '${abierto.dias}',
@@ -314,18 +517,20 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
 
   Widget _cuerpo(EmpleadoDeLaLista e) {
     final izquierda = [
-      _datos(),
       if (e.estaActivo)
-        if (_domicilio() case final d?) d,
+        if (_completarTarjeta(e) case final c?) c,
+      _datos(e),
+      if (e.estaActivo)
+        if (_domicilio(e) case final d?) d,
       _historial(),
     ];
     final derecha = [
       if (e.estaActivo) ...[
         _dondeTrabaja(e),
-        if (_evaluacionesTarjeta() case final t?) t,
+        if (_evaluacionesTarjeta(e) case final t?) t,
       ] else
         _laBaja(),
-      _documentosTarjeta(),
+      _documentosTarjeta(e),
       _fichasTarjeta(),
     ];
 
@@ -376,8 +581,68 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
 
   String _o(String? valor) => valor == null || valor.isEmpty ? '—' : valor;
 
-  Widget _datos() {
+  /// «Para completar su expediente»: lo hecho con palomita y lo que falta con su botón.
+  Widget? _completarTarjeta(EmpleadoDeLaLista e) {
+    if (!_administra) return null;
+
+    final completar = _paraCompletar(e);
+
+    if (completar.isEmpty || completar.every((x) => x.hecho)) return null;
+
+    final colors = context.colors;
+
+    return TarjetaConIcono(
+      key: const Key('expediente-completar'),
+      icono: Icons.task_alt,
+      titulo: 'Para completar su expediente',
+      subtitulo: 'Toca cada uno para capturarlo',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, x) in completar.indexed) ...[
+            if (i > 0) Divider(height: AppSpacing.md, color: colors.borderSubtle),
+            Row(
+              key: Key('completar-${x.nombre}'),
+              spacing: AppSpacing.sm,
+              children: [
+                Icon(
+                  x.hecho ? Icons.check_circle_outline : Icons.radio_button_unchecked,
+                  size: 21,
+                  color: x.hecho ? colors.success : colors.textDisabled,
+                ),
+                Expanded(
+                  child: Text(
+                    x.nombre,
+                    style: x.hecho
+                        ? AppTypography.body.copyWith(color: colors.textMuted)
+                        : AppTypography.bodyStrong,
+                  ),
+                ),
+                if (!x.hecho)
+                  if (x.capturar case final c?)
+                    TextButton.icon(
+                      key: Key('completar-capturar-${x.nombre}'),
+                      onPressed: _subiendoFoto ? null : c,
+                      iconAlignment: IconAlignment.end,
+                      icon: const Icon(Icons.chevron_right, size: 18),
+                      label: const Text('Capturar'),
+                    )
+                  else
+                    Text(
+                      'Con permiso de datos protegidos',
+                      style: AppTypography.caption.copyWith(color: colors.textMuted),
+                    ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _datos(EmpleadoDeLaLista e) {
     final r = _persona;
+    final persona = r?.when(ok: (p) => p, failure: (_) => null);
 
     // CURP, RFC, NSS, teléfono, correo y banco los ve SÓLO quien tiene el permiso de datos
     // protegidos (decisión del dueño, 17-dic-2026). El servidor ya los manda vacíos sin él;
@@ -397,6 +662,22 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
       key: const Key('expediente-datos'),
       icono: Icons.badge_outlined,
       titulo: 'Datos personales y contacto',
+      derecha: _administra && e.estaActivo && (persona?.sePuedeCorregir ?? false)
+          ? RisegButton(
+              key: const Key('expediente-corregir'),
+              label: 'Corregir',
+              icon: Icons.edit_outlined,
+              variant: RisegButtonVariant.secondary,
+              onPressed: () => _trasCapturar(
+                mostrarCorregirDatos(
+                  context,
+                  donde: _donde(e),
+                  persona: persona!,
+                  protegidos: protegidos,
+                ),
+              ),
+            )
+          : null,
       child:
           _estado(r, 'los datos personales') ??
           switch (r!) {
@@ -432,6 +713,20 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
                     'datos protegidos.',
                     key: Key('expediente-datos-protegidos'),
                   ),
+                if (_administraProtegidos && e.estaActivo)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: const Key('expediente-banco'),
+                      onPressed: () => _trasCapturar(mostrarBanco(context, donde: _donde(e))),
+                      icon: const Icon(Icons.account_balance_outlined, size: 18),
+                      label: Text(
+                        _banco is Ok<DatosBancarios>
+                            ? 'Cambiar dónde le depositas'
+                            : 'Capturar dónde le depositas',
+                      ),
+                    ),
+                  ),
               ],
             ),
             Err() => const SizedBox.shrink(),
@@ -439,15 +734,45 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
     );
   }
 
-  Widget? _domicilio() {
-    final d = _persona?.when(ok: (p) => p.domicilio, failure: (_) => null);
+  Widget? _domicilio(EmpleadoDeLaLista e) {
+    final leida = _persona?.when(ok: (p) => p, failure: (_) => null);
+    final d = leida?.domicilio;
 
-    if (d == null) return null;
+    // SIN DOMICILIO, la tarjeta sólo aparece para quien puede capturarlo.
+    if (d == null && !(_administra && leida != null)) return null;
+
+    final boton = _administra
+        ? TextButton(
+            key: const Key('expediente-domicilio-capturar'),
+            onPressed: () => _domicilioNuevo(e),
+            child: Text(d == null ? 'Capturar' : 'Corregir'),
+          )
+        : null;
+
+    if (d == null) {
+      return TarjetaConIcono(
+        key: const Key('expediente-domicilio'),
+        icono: Icons.place_outlined,
+        titulo: 'Domicilio',
+        derecha: boton,
+        child: Row(
+          spacing: AppSpacing.sm,
+          children: [
+            Icon(Icons.home_outlined, color: context.colors.textDisabled),
+            Text(
+              'Todavía no lo capturas.',
+              style: AppTypography.body.copyWith(color: context.colors.textMuted),
+            ),
+          ],
+        ),
+      );
+    }
 
     return TarjetaConIcono(
       key: const Key('expediente-domicilio'),
       icono: Icons.place_outlined,
       titulo: 'Domicilio',
+      derecha: boton,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -579,11 +904,23 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
     );
   }
 
-  Widget? _evaluacionesTarjeta() {
+  Widget? _evaluacionesTarjeta(EmpleadoDeLaLista e) {
     if (!widget.permisos.protegidos) return null;
 
     final r = _evaluaciones;
     final colors = context.colors;
+
+    Widget? capturar(String tipo, {required bool hay}) {
+      if (!_administraProtegidos) return null;
+
+      final t = TipoDeEvaluacion.values.firstWhere((x) => x.codigo == tipo);
+
+      return TextButton(
+        key: Key('evaluacion-capturar-$tipo'),
+        onPressed: () => _evaluar(e, t),
+        child: Text(hay ? 'Actualizar' : 'Capturar'),
+      );
+    }
 
     Widget renglon(String tipo, String nombre, List<Evaluacion> todas) {
       final ultima = todas.where((x) => x.tipo == tipo && x.activa).firstOrNull;
@@ -593,6 +930,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
           children: [
             Expanded(child: ArribaYAbajo(nombre, 'Sin capturar')),
             const Etiqueta('Pendiente', tono: TonoDeEtiqueta.ambar),
+            if (capturar(tipo, hay: false) case final b?) b,
           ],
         );
       }
@@ -609,6 +947,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
                   fechaDeNegocioCorta(ultima.dia),
                   style: AppTypography.caption.copyWith(color: colors.textMuted),
                 ),
+                if (capturar(tipo, hay: true) case final b?) b,
               ],
             ),
             Wrap(
@@ -645,6 +984,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
             ),
           ),
           const Etiqueta('Capturado', tono: TonoDeEtiqueta.verde),
+          if (capturar(tipo, hay: true) case final b?) b,
         ],
       );
     }
@@ -742,7 +1082,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
     ),
   );
 
-  Widget _documentosTarjeta() {
+  Widget _documentosTarjeta(EmpleadoDeLaLista e) {
     final r = _documentos;
     final todos = r?.when(ok: (d) => d, failure: (_) => null) ?? const [];
     final visibles = _todosLosDocumentos ? todos : todos.take(4).toList();
@@ -755,6 +1095,15 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
       icono: Icons.folder_outlined,
       titulo: 'Documentos',
       subtitulo: r == null ? null : cuantos(todos.length, 'archivo', 'archivos'),
+      derecha: _administra && e.estaActivo && _listaDeTipos.isNotEmpty
+          ? RisegButton(
+              key: const Key('expediente-adjuntar'),
+              label: 'Adjuntar',
+              icon: Icons.cloud_upload_outlined,
+              variant: RisegButtonVariant.secondary,
+              onPressed: () => _adjuntar(e),
+            )
+          : null,
       child:
           _estado(r, 'los documentos') ??
           (todos.isEmpty

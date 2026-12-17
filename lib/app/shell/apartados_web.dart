@@ -500,6 +500,18 @@ final ApartadoDeAdministra apartadoPersonal = apartados.firstWhere(
   sueldo: permisos.contains(PermisoCompany.personalSueldoVer),
 );
 
+/// PERSONAL 7A — qué puede **capturar** quien mira (el `PermisosDeCaptura` de Personal).
+///
+/// `personal.manage` da el alta y lo común; los datos protegidos piden los suyos, y
+/// **administrarlos no implica verlos**: quien sólo los administra los escribe en blanco.
+({bool administra, bool protegidos, bool administraProtegidos, bool sueldo})
+loQuePuedeCapturar(Set<String> permisos) => (
+  administra: permisos.contains(PermisoCompany.personalManage),
+  protegidos: permisos.contains(PermisoCompany.personalSensitiveRead),
+  administraProtegidos: permisos.contains(PermisoCompany.personalSensitiveManage),
+  sueldo: permisos.contains(PermisoCompany.personalSueldoVer),
+);
+
 /// **El apartado Organización**, por lo mismo: de ahí vienen los bancos.
 final ApartadoDeAdministra apartadoOrganizacion = apartados.firstWhere(
   (a) => a.ruta == '/organizacion',

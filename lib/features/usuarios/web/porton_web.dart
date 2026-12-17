@@ -78,6 +78,7 @@ import '../../finanzas/web/presentation/reportes_web_screen.dart';
 import '../../finanzas/web/presentation/resumen_web_screen.dart';
 import '../../personal/web/datos/empleados_repositorio_http.dart';
 import '../../personal/web/datos/personal_repositorio_http.dart';
+import '../../personal/web/presentation/alta_de_empleado.dart';
 import '../../personal/web/presentation/bajas_web_screen.dart';
 import '../../personal/web/presentation/empleados_web_screen.dart';
 import '../../personal/web/presentation/expediente_web_screen.dart';
@@ -323,6 +324,10 @@ class _PortonWebState extends State<PortonWeb> {
   /// Y para volver de un ingreso o de un egreso, cada uno a lo suyo.
   final Map<ClaseDeMovimiento, ({String empresaId, VistaDeMovimientos vista})>
   _ultimosMovimientos = {};
+
+  /// PERSONAL 7A — el alta que se acaba de hacer: su expediente abre con el aviso verde.
+  /// Sólo sirve a ese expediente; al abrir otro ya no aplica.
+  AltaHecha? _altaReciente;
 
   /// **Cuándo tiene que volver a preguntar la campana de avisos.**
   ///
@@ -2083,8 +2088,11 @@ class _PortonWebState extends State<PortonWeb> {
     CompanyContext contexto,
   ) {
     final enBajas = pestanaId == 'bajas';
+    final captura = apartados.loQuePuedeCapturar(contexto.effectivePermissions);
 
     if (empleadoId != null) {
+      final alta = _altaReciente;
+
       return ExpedienteWebScreen(
         key: ValueKey('expediente-$empleadoId'),
         repositorio: widget.repositorioDePersonal,
@@ -2094,6 +2102,9 @@ class _PortonWebState extends State<PortonWeb> {
         volverA: enBajas ? 'Bajas' : 'Empleados',
         alVolver: () => context.go(deLaPestana),
         alConocerElNombre: _conocerElNombre,
+        captura: captura,
+        guardia: widget.guardia,
+        recienDadoDeAlta: alta != null && alta.empleadoId == empleadoId ? alta : null,
       );
     }
 
@@ -2111,6 +2122,12 @@ class _PortonWebState extends State<PortonWeb> {
       alAbrir: (id) => context.go('$deLaPestana/$id'),
       alVerBajas: () =>
           context.go(rutas.direccionDe(apartados.apartadoPersonal.ruta, 'bajas')),
+      captura: captura,
+      guardia: widget.guardia,
+      alDarDeAlta: (hecha) {
+        _altaReciente = hecha;
+        context.go('$deLaPestana/${hecha.empleadoId}');
+      },
     );
   }
 

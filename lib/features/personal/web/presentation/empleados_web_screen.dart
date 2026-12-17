@@ -2,15 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/archivos/elegir_archivo.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
+import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
 import '../../../finanzas/web/presentation/piezas_de_planeacion.dart';
 import '../datos/personal_repositorio_http.dart';
+import '../modelos/captura.dart';
 import '../modelos/plantilla.dart';
+import 'alta_de_empleado.dart';
 import 'piezas_de_personal.dart';
 
 /// **EMPLEADOS** (Personal 6): quién trabaja hoy, dónde, con qué turno y desde cuándo.
@@ -22,6 +26,10 @@ class EmpleadosWebScreen extends StatefulWidget {
     required this.empresaId,
     required this.alAbrir,
     required this.alVerBajas,
+    this.captura,
+    this.guardia,
+    this.alDarDeAlta,
+    this.elegir = elegirArchivo,
     super.key,
   });
 
@@ -29,6 +37,14 @@ class EmpleadosWebScreen extends StatefulWidget {
   final String empresaId;
   final ValueChanged<String> alAbrir;
   final VoidCallback alVerBajas;
+
+  /// PERSONAL 7A — con permiso de administrar Personal aparece «Dar de alta».
+  final PermisosDeCaptura? captura;
+  final GuardiaDeSalida? guardia;
+
+  /// Tras el alta: el portón abre el expediente nuevo.
+  final ValueChanged<AltaHecha>? alDarDeAlta;
+  final SelectorDeArchivo elegir;
 
   @override
   State<EmpleadosWebScreen> createState() => _EmpleadosState();
@@ -276,6 +292,15 @@ class _EmpleadosState extends State<EmpleadosWebScreen> {
               ),
           ],
         ),
+        if (_puedeDarDeAlta) ...[
+          const SizedBox(height: AppSpacing.lg),
+          BotonDePortada(
+            key: const Key('empleados-dar-de-alta'),
+            texto: 'Dar de alta',
+            icono: Icons.person_add_alt_1_outlined,
+            alPulsar: _darDeAlta,
+          ),
+        ],
       ],
     );
 
@@ -367,6 +392,28 @@ class _EmpleadosState extends State<EmpleadosWebScreen> {
               ),
       ),
     );
+  }
+
+  bool get _puedeDarDeAlta =>
+      widget.guardia != null && (widget.captura?.administra ?? false);
+
+  Future<void> _darDeAlta() async {
+    final hecha = await mostrarAltaDeEmpleado(
+      context,
+      repositorio: widget.repositorio,
+      empresaId: widget.empresaId,
+      guardia: widget.guardia!,
+      permisos: widget.captura!,
+      elegir: widget.elegir,
+    );
+
+    if (hecha == null || !mounted) return;
+
+    if (widget.alDarDeAlta case final abrir?) {
+      abrir(hecha);
+    } else {
+      _todo();
+    }
   }
 
   /// «Héctor Navarro»: el primer nombre y el primer apellido. Con dos palabras, las dos.
@@ -595,11 +642,18 @@ class _EmpleadosState extends State<EmpleadosWebScreen> {
       );
     }
 
-    return const RisegEmptyState(
+    return RisegEmptyState(
       icon: Icons.people_outline,
       title: 'Todavía no hay empleados',
       message: 'Cuando des de alta a tu gente, aquí verás quién trabaja hoy, '
           'dónde y desde cuándo.',
+      primaryAction: _puedeDarDeAlta
+          ? RisegButton(
+              key: const Key('empleados-vacio-dar-de-alta'),
+              label: 'Dar de alta al primero',
+              onPressed: _darDeAlta,
+            )
+          : null,
     );
   }
 }
