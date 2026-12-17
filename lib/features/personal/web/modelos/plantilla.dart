@@ -509,6 +509,10 @@ class DatosDeLaPersona {
     this.emergenciaNombre,
     this.emergenciaTelefono,
     this.emergenciaParentesco,
+    this.nombres,
+    this.apellidoPaterno,
+    this.apellidoMaterno,
+    this.notas,
   });
 
   factory DatosDeLaPersona.deJson(Map<String, dynamic> j) {
@@ -535,6 +539,12 @@ class DatosDeLaPersona {
       emergenciaNombre: p['emergencyContactName'] as String?,
       emergenciaTelefono: p['emergencyContactPhone'] as String?,
       emergenciaParentesco: p['emergencyContactRelation'] as String?,
+      // PERSONAL 7A — para corregir. TOLERANTE: un motor anterior no los manda, y sin ellos
+      // el botón Corregir no aparece.
+      nombres: p['firstNames'] as String?,
+      apellidoPaterno: p['lastNamePaternal'] as String?,
+      apellidoMaterno: p['lastNameMaternal'] as String?,
+      notas: p['notes'] as String?,
     );
   }
 
@@ -556,6 +566,15 @@ class DatosDeLaPersona {
   final String? emergenciaNombre;
   final String? emergenciaTelefono;
   final String? emergenciaParentesco;
+
+  /// Cada parte del nombre y las notas, tal como están: corregir manda la persona entera.
+  final String? nombres;
+  final String? apellidoPaterno;
+  final String? apellidoMaterno;
+  final String? notas;
+
+  /// Sin las partes del nombre no se puede corregir sin inventarlas.
+  bool get sePuedeCorregir => nombres != null && apellidoPaterno != null;
 
   /// «Martha Lugo (madre) · 8198765432»; nulo si no se capturó.
   String? get enCasoDeEmergencia {
@@ -779,12 +798,20 @@ typedef OpcionDeFiltro = ({String id, String nombre});
 
 /// El catálogo de tipos de documento: «ine» → «INE».
 class TipoDeDocumento {
-  const TipoDeDocumento(this.codigo, this.nombre, this.orden);
+  const TipoDeDocumento(this.codigo, this.nombre, this.orden, {this.variasCopias = false});
 
-  factory TipoDeDocumento.deJson(Map<String, dynamic> j) =>
-      TipoDeDocumento(j['code'] as String, j['name'] as String, j['sortOrder'] as int);
+  factory TipoDeDocumento.deJson(Map<String, dynamic> j) => TipoDeDocumento(
+    j['code'] as String,
+    j['name'] as String,
+    j['sortOrder'] as int,
+    variasCopias: j['allowsMultiple'] as bool? ?? false,
+  );
 
   final String codigo;
   final String nombre;
   final int orden;
+
+  /// PERSONAL 7A — una INE sólo hay una vigente: subir otra la **reemplaza**. De un
+  /// certificado o una constancia puede haber varias.
+  final bool variasCopias;
 }

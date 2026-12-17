@@ -267,9 +267,15 @@ void main() {
       //
       // **Dos archivos que son cinco**: registrar, corregir y cancelar una deuda, y pagarla,
       // agregarle intereses a una tarjeta y cancelar uno de esos. Usan la misma base común.
+      //
+      // ## 41 → 42, el 17 de diciembre de 2026 (Personal 7A · capturar el expediente)
+      //
+      // **Un archivo que son cinco**: corregir los datos, el domicilio, una evaluación, un
+      // documento y el banco, sobre la misma base común. El alta usa «Dar de alta», no
+      // «Guardar», y aun así declara lo que se pierde.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(41),
+        lessThanOrEqualTo(42),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '
