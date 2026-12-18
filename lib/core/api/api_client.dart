@@ -151,6 +151,22 @@ class ApiClient {
     conservarBytes: true,
   );
 
+  /// Como [getBytes], pero **mandando un JSON**: la vista previa de la ficha técnica se pide
+  /// con las secciones elegidas y contesta un PDF.
+  Future<Result<ApiRespuesta>> postBytes(
+    String ruta, {
+    Object? json,
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) => _enviar(
+    'POST',
+    ruta,
+    json: json,
+    headers: headers,
+    timeout: timeout,
+    conservarBytes: true,
+  );
+
   /// Sube **un archivo** como `multipart/form-data`.
   ///
   /// ## Por qué recibe BYTES y no un flujo

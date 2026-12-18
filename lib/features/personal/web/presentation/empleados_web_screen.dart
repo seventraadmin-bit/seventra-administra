@@ -13,6 +13,7 @@ import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
 import '../../../finanzas/web/presentation/piezas_de_planeacion.dart';
 import '../datos/personal_repositorio_http.dart';
 import '../modelos/captura.dart';
+import '../modelos/movimientos.dart';
 import '../modelos/plantilla.dart';
 import 'alta_de_empleado.dart';
 import 'piezas_de_personal.dart';
@@ -102,7 +103,22 @@ class _EmpleadosState extends State<EmpleadosWebScreen> {
   void _todo() {
     _cargarResumen();
     _cargarCatalogos();
+    _cargarVacantes();
     _cargar();
+  }
+
+  /// PERSONAL 7B — las posiciones contratadas con menos gente de la que pide el cliente.
+  /// Si no se pueden leer, la sección no aparece: no es lo principal de esta pantalla.
+  List<Vacante> _vacantes = const [];
+  bool _todasLasVacantes = false;
+
+  Future<void> _cargarVacantes() async {
+    final empresaId = widget.empresaId;
+    final leidas = await widget.repositorio.vacantes(empresaId);
+
+    if (!mounted || empresaId != widget.empresaId) return;
+
+    setState(() => _vacantes = leidas.when(ok: (v) => v, failure: (_) => const []));
   }
 
   Future<void> _cargarResumen() async {
@@ -222,7 +238,12 @@ class _EmpleadosState extends State<EmpleadosWebScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.md,
-        children: [_portada(), _barra(), _lista()],
+        children: [
+          _portada(),
+          if (_vacantes.isNotEmpty) _sinCubrir(),
+          _barra(),
+          _lista(),
+        ],
       ),
     ),
   );
@@ -524,6 +545,97 @@ class _EmpleadosState extends State<EmpleadosWebScreen> {
             ),
           ),
       ],
+    );
+  }
+
+  /// «Posiciones sin cubrir»: cuántas faltan, dónde y desde cuándo, con a quién ponerle.
+  Widget _sinCubrir() {
+    final colors = context.colors;
+    final faltan = _vacantes.fold(0, (s, v) => s + v.faltan);
+    final sinAsignar = _resumen?.sinAsignar ?? 0;
+    final visibles = _todasLasVacantes ? _vacantes : _vacantes.take(5).toList();
+
+    return RisegTarjeta(
+      key: const Key('empleados-sin-cubrir'),
+      hijo: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.md,
+        children: [
+          Row(
+            spacing: AppSpacing.md,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                decoration: BoxDecoration(color: colors.warningBg, borderRadius: AppRadius.mdRadius),
+                child: Text(
+                  cuantos(faltan, 'vacante', 'vacantes'),
+                  key: const Key('empleados-vacantes'),
+                  style: AppTypography.heading2.copyWith(color: colors.warning),
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Posiciones sin cubrir', style: AppTypography.heading3),
+                    Text(
+                      'Lo que el cliente contrató y hoy no tiene a nadie. '
+                      '${sinAsignar > 0 ? 'Tienes ${cuantos(sinAsignar, 'persona', 'personas')} sin asignar.' : ''}',
+                      style: AppTypography.body.copyWith(color: colors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              if (sinAsignar > 0)
+                RisegButton(
+                  key: const Key('empleados-ver-sin-asignar'),
+                  label: 'Ver a los sin asignar',
+                  variant: RisegButtonVariant.secondary,
+                  onPressed: () => _filtrar(_filtros.con(asignacion: () => 'unassigned')),
+                ),
+            ],
+          ),
+          for (final (i, v) in visibles.indexed) ...[
+            if (i > 0) Divider(height: 1, color: colors.borderSubtle),
+            Row(
+              key: Key('vacante-${v.lineaId}'),
+              spacing: AppSpacing.md,
+              children: [
+                Icon(Icons.shield_outlined, color: colors.warning),
+                Expanded(
+                  flex: 3,
+                  child: ArribaYAbajo(
+                    [v.servicio, if (v.cliente case final c?) c].join(' · '),
+                    [v.puesto ?? v.linea, if (v.turno case final t?) t].join(' · '),
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: ArribaYAbajo(
+                    'Faltan ${v.faltan} de ${v.plazas}',
+                    'desde el ${fechaDeNegocioCorta(v.desde)} · '
+                        '${cuantos(_hoy.diasDesde(v.desde), 'día', 'días')}',
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (_vacantes.length > visibles.length)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                key: const Key('vacantes-ver-todas'),
+                onPressed: () => setState(() => _todasLasVacantes = true),
+                child: Text('Ver las ${_vacantes.length}'),
+              ),
+            ),
+          Text(
+            'Para cubrir una: abre el expediente de alguien sin asignar y usa «Asignar», o '
+            'da de alta a alguien nuevo.',
+            style: AppTypography.caption.copyWith(color: colors.textMuted),
+          ),
+        ],
+      ),
     );
   }
 

@@ -767,6 +767,9 @@ class TramoDeSueldo {
     required this.desde,
     required this.valido,
     this.hasta,
+    this.id,
+    this.notas,
+    this.porQueSeAnulo,
   });
 
   factory TramoDeSueldo.deJson(Map<String, dynamic> j) => TramoDeSueldo(
@@ -776,6 +779,9 @@ class TramoDeSueldo {
     desde: _dia(j['startsOn']),
     hasta: _diaONulo(j['endsOn']),
     valido: j['isValid'] as bool,
+    id: j['id'] as String?,
+    notas: j['notes'] as String?,
+    porQueSeAnulo: j['invalidationReason'] as String?,
   );
 
   final int mensualMenores;
@@ -784,6 +790,13 @@ class TramoDeSueldo {
   final DiaDeNegocio desde;
   final DiaDeNegocio? hasta;
   final bool valido;
+
+  /// PERSONAL 7B — para anular un tramo mal capturado.
+  final String? id;
+  final String? notas;
+  final String? porQueSeAnulo;
+
+  int get totalMenores => mensualMenores + bonoMenores;
 
   bool aplicaEl(DiaDeNegocio dia) =>
       valido && dia.diasDesde(desde) >= 0 && (hasta == null || hasta!.diasDesde(dia) >= 0);

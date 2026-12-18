@@ -273,9 +273,14 @@ void main() {
       // **Un archivo que son cinco**: corregir los datos, el domicilio, una evaluación, un
       // documento y el banco, sobre la misma base común. El alta usa «Dar de alta», no
       // «Guardar», y aun así declara lo que se pierde.
+      //
+      // ## 42 → 43, el 17 de diciembre de 2026 (Personal 7B · mover)
+      //
+      // **Un archivo que son seis**: cambiar de servicio, retirar del servicio, cambiar el
+      // sueldo, dar de baja, reingresar y la ficha técnica, sobre la misma base común.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(42),
+        lessThanOrEqualTo(43),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

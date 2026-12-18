@@ -2104,6 +2104,7 @@ class _PortonWebState extends State<PortonWeb> {
         alConocerElNombre: _conocerElNombre,
         captura: captura,
         guardia: widget.guardia,
+        cambiaSueldo: apartados.puedeCambiarSueldo(contexto.effectivePermissions),
         recienDadoDeAlta: alta != null && alta.empleadoId == empleadoId ? alta : null,
       );
     }

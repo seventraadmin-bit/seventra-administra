@@ -512,6 +512,12 @@ loQuePuedeCapturar(Set<String> permisos) => (
   sueldo: permisos.contains(PermisoCompany.personalSueldoVer),
 );
 
+/// PERSONAL 7B — cambiar el sueldo y el bono. **Pide los dos**: quien no ve cuánto gana no
+/// tiene con qué compararlo.
+bool puedeCambiarSueldo(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.personalSueldoCambiar) &&
+    permisos.contains(PermisoCompany.personalSueldoVer);
+
 /// **El apartado Organización**, por lo mismo: de ahí vienen los bancos.
 final ApartadoDeAdministra apartadoOrganizacion = apartados.firstWhere(
   (a) => a.ruta == '/organizacion',

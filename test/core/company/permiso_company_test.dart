@@ -33,6 +33,9 @@ void main() {
         // que quién lo ve lo decide Personal. Quien administra precios no lo ve por eso.
         'personal.sueldo.ver',
 
+        // PERSONAL 7B · cambiar el sueldo y el bono. Ver cuánto gana no da para cambiarlo.
+        'personal.sueldo.cambiar',
+
         'payroll.read',
         'payroll.close',
         'clients_services.read',

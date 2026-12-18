@@ -10,6 +10,7 @@ import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../comercial/web/modelos/condicion_comercial.dart';
 import '../../../finanzas/web/datos/leer_respuesta.dart';
 import '../modelos/captura.dart';
+import '../modelos/movimientos.dart';
 import '../modelos/plantilla.dart';
 
 /// **PERSONAL · consultar** (etapa 6), contra la API. **Devuelve `Result`, nunca lanza.**
@@ -398,6 +399,135 @@ class PersonalRepositorioHttp {
   static Result<void> _sinCuerpo(Result<ApiRespuesta> respuesta) => respuesta.when(
     failure: Result.failure,
     ok: (r) => r.esExitosa ? const Result.ok(null) : Result.failure(ApiErrorParser.interpretar(r)),
+  );
+
+  // =========================================================================
+  // Mover (Personal 7B)
+  // =========================================================================
+
+  /// Dónde ha estado, el más nuevo primero. Pide `personal.read`.
+  Future<Result<List<DestinoDelHistorial>>> destinos(String empresaId, String empleadoId) async =>
+      leerLista(
+        await _api.get(_ruta(empresaId, '/employees/$empleadoId/assignment-history')),
+        'sus destinos',
+        DestinoDelHistorial.deJson,
+      );
+
+  /// Las posiciones contratadas que hoy tienen menos gente de la que pide el cliente.
+  Future<Result<List<Vacante>>> vacantes(String empresaId) async => leerLista(
+    await _api.get(_ruta(empresaId, '/personnel/vacancies')),
+    'las posiciones sin cubrir',
+    Vacante.deJson,
+  );
+
+  /// Abre su destino nuevo; el servidor cierra el anterior **el día antes**. Sin destino
+  /// abierto, sólo lo asigna. Pide `personal.manage`.
+  Future<Result<void>> cambiarDeServicio(
+    String empresaId,
+    String empleadoId,
+    ContratacionPorGuardar destino,
+  ) async => _sinCuerpo(
+    await _api.post(
+      _ruta(empresaId, '/employees/$empleadoId/assignments'),
+      json: destino.enJson,
+    ),
+  );
+
+  /// Lo saca del servicio **sin darlo de baja**: queda «Sin asignar». Pide `personal.manage`.
+  Future<Result<void>> retirar(String empresaId, String empleadoId, RetiroPorGuardar r) async =>
+      _sinCuerpo(
+        await _api.post(
+          _ruta(empresaId, '/employees/$empleadoId/assignments/current/end'),
+          json: r.enJson,
+        ),
+      );
+
+  /// Un tramo nuevo de sueldo y bono. Con fecha futura queda **programado**. Pide
+  /// `personal.sueldo.cambiar`.
+  Future<Result<void>> cambiarSueldo(
+    String empresaId,
+    String empleadoId,
+    SueldoPorGuardar s,
+  ) async => _sinCuerpo(
+    await _api.post(_ruta(empresaId, '/employees/$empleadoId/salary-terms'), json: s.enJson),
+  );
+
+  /// Corrige un tramo mal capturado: queda anulado, con su motivo, y en su lugar el bueno
+  /// con las mismas fechas. Pide `personal.sueldo.cambiar`.
+  Future<Result<void>> anularSueldo(
+    String empresaId,
+    String empleadoId,
+    String tramoId, {
+    required int sueldoMenores,
+    required int bonoMenores,
+    required String motivo,
+    String moneda = 'MXN',
+  }) async => _sinCuerpo(
+    await _api.post(
+      _ruta(empresaId, '/employees/$empleadoId/salary-terms/$tramoId/invalidate'),
+      json: {
+        'monthlySalaryMinor': sueldoMenores,
+        'monthlyBonusMinor': bonoMenores,
+        'currency': moneda,
+        'reason': motivo.trim(),
+      },
+    ),
+  );
+
+  Future<Result<List<MotivoDeBaja>>> motivosDeBaja(String empresaId) async => leerLista(
+    await _api.get(_ruta(empresaId, '/termination-reasons')),
+    'los motivos de baja',
+    MotivoDeBaja.deJson,
+  );
+
+  /// Cierra su periodo y su destino. Pide `personal.manage`.
+  Future<Result<void>> darDeBaja(String empresaId, String empleadoId, BajaPorGuardar b) async =>
+      _sinCuerpo(
+        await _api.post(_ruta(empresaId, '/employees/$empleadoId/terminate'), json: b.enJson),
+      );
+
+  /// Le abre un periodo nuevo con el **mismo número**. Pide `personal.manage`.
+  Future<Result<void>> reingresar(
+    String empresaId,
+    String empleadoId,
+    ReingresoPorGuardar r,
+  ) async => _sinCuerpo(
+    await _api.post(_ruta(empresaId, '/employees/$empleadoId/rehire'), json: r.enJson),
+  );
+
+  /// Qué secciones puede llevar su ficha y con qué evaluaciones.
+  Future<Result<OpcionesDeFicha>> opcionesDeFicha(String empresaId, String empleadoId) async =>
+      leerUno(
+        await _api.get(
+          _ruta(empresaId, '/employees/$empleadoId/technical-sheet/available-fields'),
+        ),
+        'las secciones de la ficha',
+        OpcionesDeFicha.deJson,
+      );
+
+  /// El PDF como quedaría, **sin folio y sin guardarlo**.
+  Future<Result<ArchivoParaAbrir>> vistaPreviaDeFicha(
+    String empresaId,
+    String empleadoId,
+    FichaPorPedir f,
+  ) async => leerArchivo(
+    await _api.postBytes(
+      _ruta(empresaId, '/employees/$empleadoId/technical-sheet/preview'),
+      json: f.enJson,
+    ),
+    nombre: 'vista-previa-ficha.pdf',
+    tipo: 'application/pdf',
+  );
+
+  /// La genera con su folio y queda en «Fichas técnicas». Pide `personal.manage`.
+  Future<Result<FichaGenerada>> generarFicha(
+    String empresaId,
+    String empleadoId,
+    FichaPorPedir f,
+  ) async => leerUno(
+    await _api.post(_ruta(empresaId, '/employees/$empleadoId/technical-sheets'), json: f.enJson),
+    'la ficha técnica',
+    (j) => (id: j['id'] as String, folio: j['folio'] as String),
   );
 
   // =========================================================================

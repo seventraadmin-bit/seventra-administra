@@ -1,0 +1,1533 @@
+/// **Mover en el expediente** (Personal 7B): cambiar de servicio, retirar del servicio,
+/// cambiar el sueldo y el bono, dar de baja, reingresar y generar la ficha técnica. Cada uno
+/// devuelve `true` si quedó, y el expediente vuelve a leer lo que cambió.
+///
+/// Las imágenes aprobadas el 17-dic-2026 son la referencia: a la izquierda, sobre el azul,
+/// **cómo va a quedar**; a la derecha, lo que se captura.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../../core/archivos/abrir_archivo.dart';
+import '../../../../core/design_system/design_system_web.dart';
+import '../../../../core/dinero/dinero_en_pantalla.dart';
+import '../../../../core/error/mensajes_humanos.dart';
+import '../../../../core/error/result.dart';
+import '../../../../core/fechas/dia_de_negocio.dart';
+import '../../../../core/fechas/fecha_en_pantalla.dart';
+import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
+import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
+import '../../../finanzas/web/presentation/cuadro_que_guarda.dart';
+import '../../../finanzas/web/presentation/piezas_de_documento.dart';
+import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
+import '../../../finanzas/web/presentation/piezas_de_planeacion.dart';
+import '../modelos/captura.dart';
+import '../modelos/movimientos.dart';
+import '../modelos/plantilla.dart';
+import 'dialogos_del_expediente.dart';
+import 'piezas_de_captura.dart';
+import 'piezas_de_personal.dart';
+
+/// Dónde está hoy, para decirlo sobre el azul.
+typedef DondeEsta = ({String? lugar, DiaDeNegocio? desde});
+
+Future<bool?> mostrarCambiarDeServicio(
+  BuildContext context, {
+  required DondeCaptura donde,
+  required DondeEsta actual,
+  required bool veSueldo,
+  TramoDeSueldo? sueldoActual,
+}) => mostrarCuadro(
+  context,
+  _Cambiar(donde: donde, actual: actual, veSueldo: veSueldo, sueldoActual: sueldoActual),
+);
+
+Future<bool?> mostrarRetirar(
+  BuildContext context, {
+  required DondeCaptura donde,
+  required DondeEsta actual,
+}) => mostrarCuadro(context, _Retirar(donde: donde, actual: actual));
+
+Future<bool?> mostrarCambiarSueldo(
+  BuildContext context, {
+  required DondeCaptura donde,
+  required TramoDeSueldo? actual,
+}) => mostrarCuadro(context, _Sueldo(donde: donde, actual: actual));
+
+Future<bool?> mostrarDarDeBaja(
+  BuildContext context, {
+  required DondeCaptura donde,
+  required DondeEsta actual,
+  required DiaDeNegocio? ingreso,
+}) => mostrarCuadro(context, _Baja(donde: donde, actual: actual, ingreso: ingreso));
+
+Future<bool?> mostrarReingresar(
+  BuildContext context, {
+  required DondeCaptura donde,
+  required int numero,
+  required List<Antecedente> antecedentes,
+  required bool veSueldo,
+}) => mostrarCuadro(
+  context,
+  _Reingreso(donde: donde, numero: numero, antecedentes: antecedentes, veSueldo: veSueldo),
+);
+
+Future<bool?> mostrarFichaTecnica(
+  BuildContext context, {
+  required DondeCaptura donde,
+  required bool protegidos,
+  required AbridorDeArchivo abrir,
+}) => mostrarCuadro(context, _Ficha(donde: donde, protegidos: protegidos, abrir: abrir));
+
+// ===========================================================================
+// Piezas comunes
+// ===========================================================================
+
+/// El encabezado del lado azul: sus iniciales, qué se hace y de quién.
+List<Widget> _quien(DondeCaptura d, String que) => [
+  InicialesRedondas(id: d.empleadoId, nombre: d.nombre, lado: 64),
+  const SizedBox(height: AppSpacing.lg),
+  RotuloClaro(que),
+  Text(d.nombre, style: AppTypography.heading2.copyWith(color: Colors.white)),
+  TextoClaro(d.rotulo),
+  const SizedBox(height: AppSpacing.lg),
+];
+
+class _Falta extends StatelessWidget {
+  const _Falta(this.texto);
+
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(texto, style: AppTypography.caption.copyWith(color: context.colors.error));
+}
+
+/// Una opción para elegir con un toque: un motivo de retiro o de baja. El triángulo dice que
+/// quien lo recontrate va a ver un aviso.
+class _Opcion extends StatelessWidget {
+  const _Opcion({
+    required this.texto,
+    required this.elegida,
+    required this.alElegir,
+    this.avisa = false,
+    super.key,
+  });
+
+  final String texto;
+  final bool elegida;
+  final bool avisa;
+  final VoidCallback alElegir;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Semantics(
+      button: true,
+      selected: elegida,
+      child: Material(
+        color: elegida ? colors.accentSoftBg : colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.fullRadius,
+          side: BorderSide(color: elegida ? colors.accent : colors.borderSubtle, width: elegida ? 2 : 1),
+        ),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: alElegir,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [
+                if (avisa) Icon(Icons.warning_amber_rounded, size: 18, color: colors.warning),
+                Text(
+                  texto,
+                  style: (elegida ? AppTypography.bodyStrong : AppTypography.body).copyWith(
+                    color: elegida ? colors.accentText : colors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Widget _campoDeNotas(
+  String llave,
+  String etiqueta,
+  TextEditingController c,
+  VoidCallback alCambiar, {
+  String? falta,
+}) => RisegTextField(
+  key: Key(llave),
+  label: etiqueta,
+  controller: c,
+  errorText: falta,
+  maxLines: 3,
+  helperMaxLines: 3,
+  inputFormatters: [LengthLimitingTextInputFormatter(observacionesMaximas)],
+  onChanged: (_) => alCambiar(),
+);
+
+/// **Elegir un destino**, igual que en el alta: un servicio con su posición o una sucursal
+/// con su puesto, y el sueldo y el bono. Lo usan cambiar de servicio y reingresar.
+mixin _EligeDestino<W extends StatefulWidget> on State<W> {
+  DondeCaptura get dc;
+  bool get veSueldo;
+
+  /// Con qué empiezan sus llaves: `cambiar-servicio`.
+  String get prefijo;
+
+  DondeTrabaja dondeVa = DondeTrabaja.servicio;
+  Result<List<ServicioParaElegir>>? servicios;
+  String? servicioId;
+  Result<List<PosicionDelServicio>>? posiciones;
+  String? lineaId;
+  Map<String, String> puestos = const {};
+  Map<String, String> modalidades = const {};
+  Result<List<OpcionParaElegir>>? sucursales;
+  String? sucursalId;
+  String? puestoId;
+  final sueldo = TextEditingController();
+  final bono = TextEditingController();
+
+  Future<void> leerDestinos() async {
+    final r = dc.repositorio;
+    final e = dc.empresaId;
+    final leidos = await r.serviciosActivos(e);
+    final suc = await r.sucursales(e);
+    final pue = await r.puestosActivos(e);
+    final tur = await r.turnos(e);
+
+    if (!mounted) return;
+
+    setState(() {
+      servicios = leidos;
+      sucursales = suc;
+      puestos = pue.when(ok: (p) => {for (final x in p) x.id: x.nombre}, failure: (_) => {});
+      modalidades = tur.when(ok: (t) => {for (final x in t) x.id: x.nombre}, failure: (_) => {});
+      // SIN PERMISO DE COMERCIAL NO HAY SERVICIOS: se abre en sucursal.
+      if (leidos.isFailure && dondeVa == DondeTrabaja.servicio) dondeVa = DondeTrabaja.sucursal;
+    });
+  }
+
+  Future<void> elegirServicio(String? id) async {
+    setState(() {
+      servicioId = id;
+      posiciones = null;
+      lineaId = null;
+    });
+
+    if (id == null) return;
+
+    final leidas = await dc.repositorio.posiciones(dc.empresaId, id, conSueldo: veSueldo);
+
+    if (!mounted || servicioId != id) return;
+
+    setState(() => posiciones = leidas);
+  }
+
+  void elegirPosicion(PosicionDelServicio p) => setState(() {
+    lineaId = p.lineaId;
+
+    if (p.sueldo case final s?) {
+      sueldo.text = textoDeMenores(s.sueldoMenores);
+      bono.text = textoDeMenores(s.bonoMenores ?? 0);
+    }
+  });
+
+  PosicionDelServicio? get posicion => posiciones
+      ?.when(ok: (p) => p, failure: (_) => const <PosicionDelServicio>[])
+      .where((p) => p.lineaId == lineaId)
+      .firstOrNull;
+
+  String? get nombreDelServicio => servicios
+      ?.when(ok: (s) => s, failure: (_) => const <ServicioParaElegir>[])
+      .where((s) => s.id == servicioId)
+      .firstOrNull
+      ?.nombre;
+
+  String? get nombreDeLaSucursal => sucursales
+      ?.when(ok: (s) => s, failure: (_) => const <OpcionParaElegir>[])
+      .where((s) => s.id == sucursalId)
+      .firstOrNull
+      ?.nombre;
+
+  /// «Hospital San Rafael», o nulo si todavía no se elige.
+  String? get adondeVa => switch (dondeVa) {
+    DondeTrabaja.servicio => nombreDelServicio,
+    DondeTrabaja.sucursal => nombreDeLaSucursal,
+    DondeTrabaja.todaviaNo => 'Sin asignar',
+  };
+
+  Map<String, String> faltasDelDestino({required bool conFaltas}) {
+    final f = <String, String>{};
+    final s = menoresDeTexto(sueldo.text);
+
+    if (conFaltas) {
+      switch (dondeVa) {
+        case DondeTrabaja.servicio:
+          if (servicioId == null) {
+            f['servicio'] = 'Elige el servicio.';
+          } else if (posicion == null) {
+            f['posicion'] = 'Elige en qué posición.';
+          } else if (posicion!.puestoId == null) {
+            f['posicion'] = 'Esta posición no tiene puesto: corrígela en Comercial o elige otra.';
+          }
+        case DondeTrabaja.sucursal:
+          if (sucursalId == null) f['sucursal'] = 'Elige la sucursal.';
+          if (puestoId == null) f['puesto'] = 'Elige su puesto.';
+        case DondeTrabaja.todaviaNo:
+          break;
+      }
+
+      if (dondeVa != DondeTrabaja.todaviaNo && (s ?? 0) <= 0) {
+        f['sueldo'] = 'Escribe cuánto gana al mes.';
+      }
+    }
+
+    if (bono.text.trim().isNotEmpty && menoresDeTexto(bono.text) == null) {
+      f['bono'] = 'Escribe una cantidad.';
+    }
+
+    return f;
+  }
+
+  ContratacionPorGuardar destino(DiaDeNegocio desde) {
+    final p = posicion;
+
+    return switch (dondeVa) {
+      DondeTrabaja.servicio => ContratacionPorGuardar(
+        ingreso: desde,
+        puestoId: p?.puestoId,
+        servicioId: servicioId,
+        lineaId: p?.lineaId,
+        modalidadId: p?.modalidadId,
+        turno: p?.turno,
+        sueldoMenores: menoresDeTexto(sueldo.text),
+        bonoMenores: menoresDeTexto(bono.text),
+        moneda: p?.sueldo?.moneda ?? 'MXN',
+      ),
+      DondeTrabaja.sucursal => ContratacionPorGuardar(
+        ingreso: desde,
+        puestoId: puestoId,
+        sucursalId: sucursalId,
+        sueldoMenores: menoresDeTexto(sueldo.text),
+        bonoMenores: menoresDeTexto(bono.text),
+      ),
+      DondeTrabaja.todaviaNo => ContratacionPorGuardar(ingreso: desde),
+    };
+  }
+
+  Widget selectorDeDonde({required bool conTodaviaNo}) {
+    final sinServicios = servicios?.isFailure ?? false;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: AppSpacing.sm,
+      children: [
+        Segmentos(
+          children: [
+            for (final (d, texto) in [
+              (DondeTrabaja.servicio, 'En un servicio'),
+              (DondeTrabaja.sucursal, 'En una sucursal'),
+              if (conTodaviaNo) (DondeTrabaja.todaviaNo, 'Todavía no sé'),
+            ])
+              Segmento(
+                key: Key('$prefijo-donde-${d.name}'),
+                texto: texto,
+                marcado: dondeVa == d,
+                alPulsar: d == DondeTrabaja.servicio && sinServicios
+                    ? null
+                    : () => setState(() => dondeVa = d),
+              ),
+          ],
+        ),
+        if (sinServicios)
+          const NotaConCandado('Para elegir un servicio hace falta el permiso de Comercial.'),
+      ],
+    );
+  }
+
+  List<Widget> sueldoYBono(Map<String, String> f, {String? nota}) => [
+    EnFila([
+      CampoDeImporte(
+        key: Key('$prefijo-sueldo'),
+        etiqueta: 'Sueldo al mes',
+        campo: sueldo,
+        falta: f['sueldo'],
+        alCambiar: () => setState(() {}),
+      ),
+      CampoDeImporte(
+        key: Key('$prefijo-bono'),
+        etiqueta: 'Bono al mes',
+        campo: bono,
+        falta: f['bono'],
+        alCambiar: () => setState(() {}),
+      ),
+    ]),
+    if (nota case final n?) NotaConCandado(n),
+  ];
+
+  List<Widget> enServicio(Map<String, String> f) {
+    final leidos = servicios;
+
+    if (leidos == null) return const [Center(child: CircularProgressIndicator())];
+
+    final lista = leidos.when(ok: (s) => s, failure: (_) => const <ServicioParaElegir>[]);
+    final p = posicion;
+
+    return [
+      RisegSearchSelect<String>(
+        key: Key('$prefijo-servicio'),
+        label: 'Servicio',
+        hint: 'Escribe el nombre del servicio o del cliente',
+        textoSinResultados: 'Ningún servicio activo se llama así.',
+        value: servicioId,
+        opciones: [
+          for (final s in lista) RisegSearchOption(value: s.id, etiqueta: s.nombre, detalle: s.cliente),
+        ],
+        onChanged: elegirServicio,
+      ),
+      if (f['servicio'] case final x?) _Falta(x),
+      if (servicioId != null) ...[
+        const TituloDeSeccion('¿En qué posición?'),
+        switch (posiciones) {
+          null => const Center(child: CircularProgressIndicator()),
+          Err(:final failure) => _Falta(
+            'No se pudieron leer sus posiciones. ${MensajesHumanos.deEmpresa(failure)}',
+          ),
+          Ok(:final value) when value.isEmpty => const _Falta(
+            'Este servicio no tiene posiciones contratadas vigentes. Elige otro.',
+          ),
+          Ok(:final value) => Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final x in value)
+                TarjetaDePosicion(
+                  key: Key('$prefijo-posicion-${x.lineaId}'),
+                  posicion: x,
+                  puesto: puestos[x.puestoId],
+                  turno: modalidades[x.modalidadId],
+                  elegida: x.lineaId == lineaId,
+                  alElegir: () => elegirPosicion(x),
+                ),
+            ],
+          ),
+        },
+        if (f['posicion'] case final x?) _Falta(x),
+        if (p != null && p.llena)
+          AvisoDeDinero(
+            key: Key('$prefijo-llena'),
+            tono: TonoDelAviso.ambar,
+            titulo: 'Esta posición ya está llena: ${p.asignados} de ${p.plazas}',
+            detalle: 'Puedes seguir si es una cobertura o una suplencia. Sólo te avisamos.',
+          ),
+      ],
+    ];
+  }
+
+  List<Widget> enSucursal(Map<String, String> f) {
+    final leidas = sucursales;
+
+    if (leidas == null) return const [Center(child: CircularProgressIndicator())];
+
+    if (leidas case Err()) {
+      return const [NotaConCandado('Para elegir una sucursal hace falta el permiso de Organización.')];
+    }
+
+    return [
+      EnFila([
+        RisegSelect<String>(
+          key: Key('$prefijo-sucursal'),
+          label: 'Sucursal',
+          value: sucursalId,
+          errorText: f['sucursal'],
+          items: [
+            for (final s in leidas.when(ok: (s) => s, failure: (_) => const <OpcionParaElegir>[]))
+              RisegSelectItem(value: s.id, label: s.nombre),
+          ],
+          onChanged: (v) => setState(() => sucursalId = v),
+        ),
+        RisegSelect<String>(
+          key: Key('$prefijo-puesto'),
+          label: 'Puesto',
+          value: puestoId,
+          errorText: f['puesto'],
+          items: [
+            for (final MapEntry(:key, :value) in puestos.entries)
+              RisegSelectItem(value: key, label: value),
+          ],
+          onChanged: (v) => setState(() => puestoId = v),
+        ),
+      ]),
+    ];
+  }
+}
+
+// ===========================================================================
+// Cambiar de servicio
+// ===========================================================================
+
+class _Cambiar extends StatefulWidget {
+  const _Cambiar({
+    required this.donde,
+    required this.actual,
+    required this.veSueldo,
+    required this.sueldoActual,
+  });
+
+  final DondeCaptura donde;
+  final DondeEsta actual;
+  final bool veSueldo;
+  final TramoDeSueldo? sueldoActual;
+
+  @override
+  State<_Cambiar> createState() => _CambiarState();
+}
+
+class _CambiarState extends State<_Cambiar>
+    with DeclaraSuTrabajoSinGuardar<_Cambiar>, CuadroQueGuarda, _EligeDestino<_Cambiar> {
+  final _hoy = DiaDeNegocio.hoy();
+  late DiaDeNegocio _desde = _hoy;
+  final _notas = TextEditingController();
+
+  @override
+  DondeCaptura get dc => widget.donde;
+
+  @override
+  bool get veSueldo => widget.veSueldo;
+
+  @override
+  String get prefijo => 'cambiar';
+
+  @override
+  String get llave => 'cambiar';
+
+  @override
+  GuardiaDeSalida get guardia => widget.donde.guardia;
+
+  @override
+  String get queSePierde => 'el cambio de servicio de ${widget.donde.nombre}';
+
+  @override
+  bool get hayCambiosSinGuardar =>
+      !yaQuedo && (servicioId != null || sucursalId != null || _notas.text.trim().isNotEmpty);
+
+  @override
+  void initState() {
+    super.initState();
+
+    // CON LO QUE GANA HOY: si a dónde va tiene referencia, la posición la cambia.
+    if (widget.sueldoActual case final s?) {
+      sueldo.text = textoDeMenores(s.mensualMenores);
+      bono.text = textoDeMenores(s.bonoMenores);
+    }
+
+    leerDestinos();
+  }
+
+  @override
+  void dispose() {
+    sueldo.dispose();
+    bono.dispose();
+    _notas.dispose();
+    super.dispose();
+  }
+
+  String? get _faltaLaFecha =>
+      faltaEnElCambio(_desde, hoy: _hoy, desdeActual: widget.actual.desde);
+
+  Map<String, String> get _faltas => {
+    ...faltasDelDestino(conFaltas: conFaltas),
+    if (_faltaLaFecha case final x?) 'fecha': x,
+  };
+
+  @override
+  bool get listo => faltasDelDestino(conFaltas: true).isEmpty && _faltaLaFecha == null;
+
+  @override
+  Future<void> mandar() async {
+    final d = widget.donde;
+    final r = await d.repositorio.cambiarDeServicio(d.empresaId, d.empleadoId, destino(_desde));
+
+    if (!mounted) return;
+
+    r.when(ok: (_) => cerrarCon(true), failure: seRechazo);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = _faltas;
+    final antes = widget.actual;
+    final total = (menoresDeTexto(sueldo.text) ?? 0) + (menoresDeTexto(bono.text) ?? 0);
+
+    return cuadroDeDosLados(
+      titulo: 'Cambiar de servicio',
+      boton: 'Guardar el cambio',
+      alAzul: [
+        ..._quien(widget.donde, 'Cambiar de servicio a'),
+        Vidrio(
+          'Hoy está en',
+          key: const Key('cambiar-antes'),
+          valor: antes.lugar ?? 'Sin asignar',
+          nota: antes.desde == null ? null : 'desde el ${fechaDeNegocioCorta(antes.desde!)}',
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        const Icon(Icons.arrow_downward, color: Colors.white70),
+        const SizedBox(height: AppSpacing.sm),
+        Vidrio(
+          'Va a estar en',
+          key: const Key('cambiar-despues'),
+          valor: adondeVa ?? 'Elige a dónde',
+          nota: 'desde el ${fechaDeNegocioCorta(_desde)}',
+          bueno: adondeVa != null,
+          grande: true,
+        ),
+        if (antes.lugar != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          TextoClaro(
+            'En ${antes.lugar} queda hasta el ${fechaDeNegocioCorta(_desde.masDias(-1))}, '
+            'el día antes del cambio.',
+          ),
+        ],
+        if (total > 0) ...[
+          const SizedBox(height: AppSpacing.lg),
+          const RotuloClaro('Va a ganar al mes'),
+          DineroEnGrande(total, tamano: 32),
+        ],
+      ],
+      cuerpo: [
+        const TituloDeSeccion('¿A dónde va?'),
+        selectorDeDonde(conTodaviaNo: false),
+        ...switch (dondeVa) {
+          DondeTrabaja.sucursal => enSucursal(f),
+          _ => enServicio(f),
+        },
+        CampoDeFecha(
+          key: const Key('cambiar-fecha'),
+          etiqueta: 'Empieza ahí el',
+          dia: _desde,
+          falta: f['fecha'],
+          alElegir: (d) => setState(() => _desde = d),
+        ),
+        const TituloDeSeccion('Su sueldo ahí'),
+        ...sueldoYBono(
+          f,
+          nota: posicion?.sueldo != null
+              ? 'Ya viene con el sueldo de referencia de esa posición. Si a él le toca '
+                    'distinto, cámbialo aquí.'
+              : widget.sueldoActual != null
+              ? 'Viene con lo que gana hoy. Si en el servicio nuevo gana distinto, cámbialo.'
+              : null,
+        ),
+        _campoDeNotas('cambiar-notas', 'Notas (si quieres)', _notas, () => setState(() {})),
+      ],
+    );
+  }
+}
+
+// ===========================================================================
+// Retirar del servicio
+// ===========================================================================
+
+class _Retirar extends StatefulWidget {
+  const _Retirar({required this.donde, required this.actual});
+
+  final DondeCaptura donde;
+  final DondeEsta actual;
+
+  @override
+  State<_Retirar> createState() => _RetirarState();
+}
+
+class _RetirarState extends State<_Retirar>
+    with DeclaraSuTrabajoSinGuardar<_Retirar>, CuadroQueGuarda {
+  final _hoy = DiaDeNegocio.hoy();
+  late DiaDeNegocio _ultimoDia = _hoy;
+  String? _motivo;
+  final _notas = TextEditingController();
+
+  @override
+  String get llave => 'retirar';
+
+  @override
+  GuardiaDeSalida get guardia => widget.donde.guardia;
+
+  @override
+  String get queSePierde => 'el retiro de ${widget.donde.nombre}';
+
+  @override
+  bool get hayCambiosSinGuardar => !yaQuedo && (_motivo != null || _notas.text.trim().isNotEmpty);
+
+  @override
+  void dispose() {
+    _notas.dispose();
+    super.dispose();
+  }
+
+  Map<String, String> _faltasCon({required bool todas}) {
+    final f = <String, String>{};
+
+    if (_ultimoDia.diasDesde(_hoy) > 0) f['fecha'] = 'No puede ser en el futuro.';
+    if (widget.actual.desde case final d? when _ultimoDia.diasDesde(d) < 0) {
+      f['fecha'] = 'Empezó ahí el ${fechaDeNegocioCorta(d)}: no puede salir antes.';
+    }
+
+    if (todas) {
+      if (_motivo == null) f['motivo'] = 'Elige por qué sale del servicio.';
+      if (_motivo == retiroOtro && _notas.text.trim().isEmpty) {
+        f['notas'] = 'Con «Otro» escribe por qué sale, para que se entienda después.';
+      }
+    }
+
+    return f;
+  }
+
+  @override
+  bool get listo => _faltasCon(todas: true).isEmpty;
+
+  @override
+  Future<void> mandar() async {
+    final d = widget.donde;
+    final r = await d.repositorio.retirar(
+      d.empresaId,
+      d.empleadoId,
+      RetiroPorGuardar(ultimoDia: _ultimoDia, motivo: _motivo!, notas: _notas.text),
+    );
+
+    if (!mounted) return;
+
+    r.when(ok: (_) => cerrarCon(true), failure: seRechazo);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = _faltasCon(todas: conFaltas);
+
+    return cuadroDeDosLados(
+      titulo: 'Retirar del servicio',
+      boton: 'Retirar del servicio',
+      alAzul: [
+        ..._quien(widget.donde, 'Retirar del servicio a'),
+        Vidrio(
+          'Sale de',
+          key: const Key('retirar-de'),
+          valor: widget.actual.lugar ?? 'Sin asignar',
+          nota: 'su último día ahí es el ${fechaDeNegocioCorta(_ultimoDia)}',
+          grande: true,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        const Vidrio(
+          'Y queda',
+          valor: 'Sin asignar',
+          nota: 'No es una baja: sigue siendo empleado y conserva su número.',
+          bueno: true,
+        ),
+      ],
+      cuerpo: [
+        CampoDeFecha(
+          key: const Key('retirar-fecha'),
+          etiqueta: 'Último día en el servicio',
+          dia: _ultimoDia,
+          falta: f['fecha'],
+          alElegir: (d) => setState(() => _ultimoDia = d),
+        ),
+        const TituloDeSeccion('¿Por qué sale del servicio?'),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            for (final MapEntry(:key, :value) in motivosDeRetiro.entries)
+              _Opcion(
+                key: Key('retirar-motivo-$key'),
+                texto: value,
+                elegida: _motivo == key,
+                alElegir: () => setState(() => _motivo = key),
+              ),
+          ],
+        ),
+        if (f['motivo'] case final x?) _Falta(x),
+        _campoDeNotas(
+          'retirar-notas',
+          _motivo == retiroOtro ? 'Escribe por qué sale' : 'Observaciones (si quieres)',
+          _notas,
+          () => setState(() {}),
+          falta: f['notas'],
+        ),
+      ],
+    );
+  }
+}
+
+// ===========================================================================
+// Sueldo y bono
+// ===========================================================================
+
+class _Sueldo extends StatefulWidget {
+  const _Sueldo({required this.donde, required this.actual});
+
+  final DondeCaptura donde;
+  final TramoDeSueldo? actual;
+
+  @override
+  State<_Sueldo> createState() => _SueldoState();
+}
+
+class _SueldoState extends State<_Sueldo>
+    with DeclaraSuTrabajoSinGuardar<_Sueldo>, CuadroQueGuarda {
+  final _hoy = DiaDeNegocio.hoy();
+  late DiaDeNegocio _desde = _hoy;
+  late final _sueldo = TextEditingController(
+    text: widget.actual == null ? null : textoDeMenores(widget.actual!.mensualMenores),
+  );
+  late final _bono = TextEditingController(
+    text: widget.actual == null ? null : textoDeMenores(widget.actual!.bonoMenores),
+  );
+  final _notas = TextEditingController();
+  late final String _alAbrir = '${_sueldo.text}|${_bono.text}';
+
+  @override
+  void initState() {
+    super.initState();
+    _alAbrir;
+  }
+
+  @override
+  String get llave => 'sueldo';
+
+  @override
+  GuardiaDeSalida get guardia => widget.donde.guardia;
+
+  @override
+  String get queSePierde => 'el cambio de sueldo de ${widget.donde.nombre}';
+
+  @override
+  bool get hayCambiosSinGuardar =>
+      !yaQuedo && ('${_sueldo.text}|${_bono.text}' != _alAbrir || _notas.text.trim().isNotEmpty);
+
+  @override
+  void dispose() {
+    _sueldo.dispose();
+    _bono.dispose();
+    _notas.dispose();
+    super.dispose();
+  }
+
+  bool get _programado => _desde.diasDesde(_hoy) > 0;
+
+  Map<String, String> get _faltas {
+    final f = <String, String>{};
+    final s = menoresDeTexto(_sueldo.text);
+
+    if (conFaltas && (s ?? 0) <= 0) f['sueldo'] = 'Escribe cuánto gana al mes.';
+    if (_bono.text.trim().isNotEmpty && menoresDeTexto(_bono.text) == null) {
+      f['bono'] = 'Escribe una cantidad.';
+    }
+    if (widget.actual case final a? when _desde.diasDesde(a.desde) <= 0) {
+      f['fecha'] = 'Lo que gana hoy empezó el ${fechaDeNegocioCorta(a.desde)}: elige un día después.';
+    }
+
+    return f;
+  }
+
+  @override
+  bool get listo =>
+      (menoresDeTexto(_sueldo.text) ?? 0) > 0 &&
+      !_faltas.containsKey('bono') &&
+      !_faltas.containsKey('fecha');
+
+  @override
+  Future<void> mandar() async {
+    final d = widget.donde;
+    final r = await d.repositorio.cambiarSueldo(
+      d.empresaId,
+      d.empleadoId,
+      SueldoPorGuardar(
+        desde: _desde,
+        sueldoMenores: menoresDeTexto(_sueldo.text)!,
+        bonoMenores: menoresDeTexto(_bono.text) ?? 0,
+        notas: _notas.text,
+        moneda: widget.actual?.moneda ?? 'MXN',
+      ),
+    );
+
+    if (!mounted) return;
+
+    r.when(ok: (_) => cerrarCon(true), failure: seRechazo);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = _faltas;
+    final a = widget.actual;
+    final nuevo = menoresDeTexto(_sueldo.text) ?? 0;
+    final nuevoBono = menoresDeTexto(_bono.text) ?? 0;
+
+    return cuadroDeDosLados(
+      titulo: 'Cambiar sueldo y bono',
+      boton: _programado ? 'Programar el cambio' : 'Guardar el cambio',
+      alAzul: [
+        ..._quien(widget.donde, 'Cambiar el sueldo de'),
+        if (a != null)
+          Vidrio(
+            'Gana hoy',
+            key: const Key('sueldo-hoy'),
+            valor: importeEnPantalla(a.totalMenores, a.moneda),
+            nota:
+                '${importeEnPantalla(a.mensualMenores, a.moneda)} + '
+                '${importeEnPantalla(a.bonoMenores, a.moneda)} de bono',
+          ),
+        const SizedBox(height: AppSpacing.md),
+        RotuloClaro(_programado ? 'Desde el ${fechaDeNegocioCorta(_desde)} va a ganar' : 'Va a ganar'),
+        DineroEnGrande(nuevo + nuevoBono, tamano: 36),
+        TextoClaro('${importeEnPantalla(nuevo)} + ${importeEnPantalla(nuevoBono)} de bono'),
+        const SizedBox(height: AppSpacing.md),
+        Vidrio(
+          'Su día de sueldo',
+          key: const Key('sueldo-dia'),
+          valor: a == null
+              ? importeEnPantalla(sueldoDelDia(nuevo + nuevoBono))
+              : 'pasa de ${importeEnPantalla(sueldoDelDia(a.totalMenores))} a '
+                    '${importeEnPantalla(sueldoDelDia(nuevo + nuevoBono))}',
+          nota: 'lo del mes entre 30',
+        ),
+      ],
+      cuerpo: [
+        EnFila([
+          CampoDeImporte(
+            key: const Key('sueldo-sueldo'),
+            etiqueta: 'Sueldo al mes',
+            campo: _sueldo,
+            falta: f['sueldo'],
+            alCambiar: () => setState(() {}),
+          ),
+          CampoDeImporte(
+            key: const Key('sueldo-bono'),
+            etiqueta: 'Bono al mes',
+            campo: _bono,
+            falta: f['bono'],
+            alCambiar: () => setState(() {}),
+          ),
+        ]),
+        CampoDeFecha(
+          key: const Key('sueldo-fecha'),
+          etiqueta: 'Desde el',
+          dia: _desde,
+          falta: f['fecha'],
+          puedeSerFuturo: true,
+          alElegir: (d) => setState(() => _desde = d),
+        ),
+        if (_programado)
+          AvisoVerde(
+            key: const Key('sueldo-programado'),
+            titulo: 'Queda programado',
+            detalle:
+                'Hasta el ${fechaDeNegocioCorta(_desde.masDias(-1))} sigue ganando lo de hoy. '
+                'El ${fechaDeNegocioCorta(_desde)} cambia solo.',
+          ),
+        _campoDeNotas('sueldo-notas', '¿Por qué cambia? (si quieres)', _notas, () => setState(() {})),
+        const NotaConCandado(
+          'Lo que ya ganó no se toca: el cambio cuenta desde la fecha que elijas.',
+        ),
+      ],
+    );
+  }
+}
+
+// ===========================================================================
+// Dar de baja
+// ===========================================================================
+
+class _Baja extends StatefulWidget {
+  const _Baja({required this.donde, required this.actual, required this.ingreso});
+
+  final DondeCaptura donde;
+  final DondeEsta actual;
+  final DiaDeNegocio? ingreso;
+
+  @override
+  State<_Baja> createState() => _BajaState();
+}
+
+class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, CuadroQueGuarda {
+  final _hoy = DiaDeNegocio.hoy();
+  late DiaDeNegocio _ultimoDia = _hoy;
+  Result<List<MotivoDeBaja>>? _motivos;
+  String? _motivo;
+  final _notas = TextEditingController();
+
+  @override
+  String get llave => 'baja';
+
+  @override
+  GuardiaDeSalida get guardia => widget.donde.guardia;
+
+  @override
+  String get queSePierde => 'la baja de ${widget.donde.nombre}';
+
+  @override
+  bool get hayCambiosSinGuardar => !yaQuedo && (_motivo != null || _notas.text.trim().isNotEmpty);
+
+  @override
+  void initState() {
+    super.initState();
+    _leer();
+  }
+
+  Future<void> _leer() async {
+    final d = widget.donde;
+    final r = await d.repositorio.motivosDeBaja(d.empresaId);
+
+    if (mounted) setState(() => _motivos = r);
+  }
+
+  @override
+  void dispose() {
+    _notas.dispose();
+    super.dispose();
+  }
+
+  MotivoDeBaja? get _elegido => _motivos
+      ?.when(ok: (m) => m, failure: (_) => const <MotivoDeBaja>[])
+      .where((m) => m.codigo == _motivo)
+      .firstOrNull;
+
+  Map<String, String> _faltasCon({required bool todas}) {
+    final f = <String, String>{};
+
+    if (_ultimoDia.diasDesde(_hoy) > 0) f['fecha'] = 'No puede ser en el futuro.';
+    if (widget.ingreso case final i? when _ultimoDia.diasDesde(i) < 0) {
+      f['fecha'] = 'Entró el ${fechaDeNegocioCorta(i)}: no puede salir antes.';
+    }
+
+    if (todas) {
+      if (_motivo == null) f['motivo'] = 'Elige el motivo de la baja.';
+      if ((_elegido?.pideObservaciones ?? false) && _notas.text.trim().isEmpty) {
+        f['notas'] = 'Con este motivo escribe qué pasó, para que se entienda después.';
+      }
+    }
+
+    return f;
+  }
+
+  @override
+  bool get listo => _faltasCon(todas: true).isEmpty;
+
+  @override
+  Future<void> mandar() async {
+    final d = widget.donde;
+    final r = await d.repositorio.darDeBaja(
+      d.empresaId,
+      d.empleadoId,
+      BajaPorGuardar(ultimoDia: _ultimoDia, motivo: _motivo!, notas: _notas.text),
+    );
+
+    if (!mounted) return;
+
+    r.when(ok: (_) => cerrarCon(true), failure: seRechazo);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = _faltasCon(todas: conFaltas);
+    final ingreso = widget.ingreso;
+    final elegido = _elegido;
+
+    return cuadroDeDosLados(
+      titulo: 'Dar de baja',
+      boton: 'Dar de baja',
+      destruye: true,
+      alAzul: [
+        ..._quien(widget.donde, 'Dar de baja a'),
+        if (ingreso != null)
+          Vidrio(
+            'Trabajó con nosotros',
+            key: const Key('baja-permanencia'),
+            valor: duracion(ingreso, _ultimoDia),
+            nota:
+                'del ${fechaDeNegocioCorta(ingreso)} al ${fechaDeNegocioCorta(_ultimoDia)} · '
+                '${cuantos(_ultimoDia.diasDesde(ingreso) + 1, 'día', 'días')}',
+            grande: true,
+          ),
+        const SizedBox(height: AppSpacing.md),
+        Vidrio('Sale de', valor: widget.actual.lugar ?? 'Sin asignar'),
+        const SizedBox(height: AppSpacing.md),
+        const TextoClaro(
+          'Su expediente se queda: lo encuentras en Bajas y se puede reingresar con el mismo '
+          'número.',
+        ),
+      ],
+      cuerpo: [
+        CampoDeFecha(
+          key: const Key('baja-fecha'),
+          etiqueta: 'Último día que trabajó',
+          dia: _ultimoDia,
+          falta: f['fecha'],
+          alElegir: (d) => setState(() => _ultimoDia = d),
+        ),
+        const TituloDeSeccion('Motivo'),
+        switch (_motivos) {
+          null => const Center(child: CircularProgressIndicator()),
+          Err(:final failure) => _Falta(
+            'No se pudieron leer los motivos. ${MensajesHumanos.deEmpresa(failure)}',
+          ),
+          Ok(:final value) => Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final m in value)
+                _Opcion(
+                  key: Key('baja-motivo-${m.codigo}'),
+                  texto: m.nombre,
+                  avisa: m.avisaAlRecontratar,
+                  elegida: _motivo == m.codigo,
+                  alElegir: () => setState(() => _motivo = m.codigo),
+                ),
+            ],
+          ),
+        },
+        if (f['motivo'] case final x?) _Falta(x),
+        if (elegido != null && elegido.avisaAlRecontratar)
+          const AvisoDeDinero(
+            key: Key('baja-avisa'),
+            tono: TonoDelAviso.ambar,
+            titulo: 'Este motivo deja un aviso',
+            detalle: 'Si alguien lo quiere recontratar, va a ver este antecedente antes.',
+          )
+        else
+          Row(
+            spacing: 6,
+            children: [
+              Icon(Icons.warning_amber_rounded, size: 16, color: context.colors.warning),
+              Expanded(
+                child: Text(
+                  'Los del triángulo dejan un aviso para quien lo quiera recontratar.',
+                  style: AppTypography.caption.copyWith(color: context.colors.textMuted),
+                ),
+              ),
+            ],
+          ),
+        _campoDeNotas(
+          'baja-notas',
+          (elegido?.pideObservaciones ?? false) ? 'Escribe qué pasó' : 'Observaciones (si quieres)',
+          _notas,
+          () => setState(() {}),
+          falta: f['notas'],
+        ),
+      ],
+    );
+  }
+}
+
+// ===========================================================================
+// Reingresar
+// ===========================================================================
+
+class _Reingreso extends StatefulWidget {
+  const _Reingreso({
+    required this.donde,
+    required this.numero,
+    required this.antecedentes,
+    required this.veSueldo,
+  });
+
+  final DondeCaptura donde;
+  final int numero;
+  final List<Antecedente> antecedentes;
+  final bool veSueldo;
+
+  @override
+  State<_Reingreso> createState() => _ReingresoState();
+}
+
+class _ReingresoState extends State<_Reingreso>
+    with DeclaraSuTrabajoSinGuardar<_Reingreso>, CuadroQueGuarda, _EligeDestino<_Reingreso> {
+  DiaDeNegocio _ingreso = DiaDeNegocio.hoy();
+  bool _reviso = false;
+
+  @override
+  DondeCaptura get dc => widget.donde;
+
+  @override
+  bool get veSueldo => widget.veSueldo;
+
+  @override
+  String get prefijo => 'reingreso';
+
+  @override
+  String get llave => 'reingreso';
+
+  @override
+  GuardiaDeSalida get guardia => widget.donde.guardia;
+
+  @override
+  String get queSePierde => 'el reingreso de ${widget.donde.nombre}';
+
+  @override
+  bool get hayCambiosSinGuardar =>
+      !yaQuedo && (servicioId != null || sucursalId != null || sueldo.text.trim().isNotEmpty);
+
+  @override
+  void initState() {
+    super.initState();
+    leerDestinos();
+  }
+
+  @override
+  void dispose() {
+    sueldo.dispose();
+    bono.dispose();
+    super.dispose();
+  }
+
+  bool get _conAntecedentes => widget.antecedentes.isNotEmpty;
+
+  Map<String, String> _faltasCon({required bool todas}) => {
+    ...faltasDelDestino(conFaltas: todas),
+    if (todas && _conAntecedentes && !_reviso)
+      'reviso': 'Marca que revisaste sus antecedentes para poder reingresarlo.',
+  };
+
+  @override
+  bool get listo => _faltasCon(todas: true).isEmpty;
+
+  @override
+  Future<void> mandar() async {
+    final d = widget.donde;
+    final c = destino(_ingreso);
+    final r = await d.repositorio.reingresar(
+      d.empresaId,
+      d.empleadoId,
+      ReingresoPorGuardar(
+        ingreso: _ingreso,
+        revisoAntecedentes: _reviso,
+        puestoId: c.puestoId,
+        servicioId: c.servicioId,
+        lineaId: c.lineaId,
+        modalidadId: c.modalidadId,
+        turno: c.turno,
+        sucursalId: c.sucursalId,
+        sueldoMenores: c.sueldoMenores,
+        bonoMenores: c.bonoMenores,
+        moneda: c.moneda,
+      ),
+    );
+
+    if (!mounted) return;
+
+    r.when(ok: (_) => cerrarCon(true), failure: seRechazo);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = _faltasCon(todas: conFaltas);
+
+    return cuadroDeDosLados(
+      titulo: 'Reingresar',
+      boton: 'Reingresar',
+      alAzul: [
+        ..._quien(widget.donde, 'Reingresar a'),
+        Vidrio(
+          'Conserva su número',
+          key: const Key('reingreso-numero'),
+          valor: 'No. ${widget.numero}',
+          nota: 'y todo su expediente: lo de antes se queda en su historial',
+          grande: true,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Vidrio(
+          'Entra a trabajar el',
+          valor: fechaDeNegocioCorta(_ingreso),
+          nota: adondeVa ?? 'elige a dónde',
+          bueno: adondeVa != null,
+        ),
+      ],
+      cuerpo: [
+        if (_conAntecedentes) ...[
+          AvisoDeDinero(
+            key: const Key('reingreso-antecedentes'),
+            tono: TonoDelAviso.ambar,
+            titulo: 'Tiene antecedentes que conviene revisar',
+            detalle: [
+              for (final a in widget.antecedentes)
+                '${a.motivo} (${fechaDeNegocioCorta(a.dia)})'
+                    '${a.observaciones == null ? '' : ': ${a.observaciones}'}',
+            ].join(' · '),
+          ),
+          RisegCheckbox(
+            key: const Key('reingreso-reviso'),
+            label: 'Lo revisé y aun así lo quiero recontratar',
+            value: _reviso,
+            onChanged: (v) => setState(() => _reviso = v),
+          ),
+          if (f['reviso'] case final x?) _Falta(x),
+        ],
+        const TituloDeSeccion('¿Dónde va a trabajar?'),
+        selectorDeDonde(conTodaviaNo: true),
+        ...switch (dondeVa) {
+          DondeTrabaja.servicio => enServicio(f),
+          DondeTrabaja.sucursal => enSucursal(f),
+          DondeTrabaja.todaviaNo => [
+            Text(
+              'Queda como «Sin asignar». Su servicio o su sucursal se le dan después, desde su '
+              'expediente.',
+              style: AppTypography.body.copyWith(color: context.colors.textMuted),
+            ),
+          ],
+        },
+        CampoDeFecha(
+          key: const Key('reingreso-fecha'),
+          etiqueta: 'Entra a trabajar el',
+          dia: _ingreso,
+          puedeSerFuturo: true,
+          alElegir: (d) => setState(() => _ingreso = d),
+        ),
+        if (dondeVa != DondeTrabaja.todaviaNo) ...[
+          const TituloDeSeccion('Su sueldo'),
+          ...sueldoYBono(f),
+        ],
+      ],
+    );
+  }
+}
+
+// ===========================================================================
+// Ficha técnica
+// ===========================================================================
+
+class _Ficha extends StatefulWidget {
+  const _Ficha({required this.donde, required this.protegidos, required this.abrir});
+
+  final DondeCaptura donde;
+  final bool protegidos;
+  final AbridorDeArchivo abrir;
+
+  @override
+  State<_Ficha> createState() => _FichaState();
+}
+
+class _FichaState extends State<_Ficha> with DeclaraSuTrabajoSinGuardar<_Ficha> {
+  Result<OpcionesDeFicha>? _opciones;
+  final Set<String> _marcadas = {};
+  final Map<String, String> _evaluaciones = {};
+  bool _viendo = false;
+  bool _generando = false;
+  bool _yaQuedo = false;
+  String? _rechazo;
+
+  @override
+  GuardiaDeSalida get guardia => widget.donde.guardia;
+
+  @override
+  String get queSePierde => 'la ficha técnica de ${widget.donde.nombre}';
+
+  /// Elegir secciones no es trabajo escrito: cerrar no pierde nada que costara.
+  @override
+  bool get hayCambiosSinGuardar => false;
+
+  @override
+  void initState() {
+    super.initState();
+    _leer();
+  }
+
+  Future<void> _leer() async {
+    final d = widget.donde;
+    final r = await d.repositorio.opcionesDeFicha(d.empresaId, d.empleadoId);
+
+    if (!mounted) return;
+
+    setState(() {
+      _opciones = r;
+
+      if (r case Ok(:final value)) {
+        for (final s in value.secciones) {
+          if (s.fija || (s.disponible && _sePuede(s))) _marcadas.add(s.codigo);
+        }
+        for (final tipo in evaluacionDeLaSeccion.values) {
+          if (value.de(tipo).firstOrNull case final e?) _evaluaciones[tipo] = e.id;
+        }
+      }
+    });
+  }
+
+  /// Lo sensible —teléfono y correo, las evaluaciones— sólo con el permiso de datos protegidos.
+  bool _sePuede(SeccionDisponible s) => !s.sensible || widget.protegidos;
+
+  FichaPorPedir get _pedido {
+    final secciones = _opciones?.when(ok: (o) => o.secciones, failure: (_) => null) ?? const [];
+
+    return FichaPorPedir(
+      secciones: [
+        for (final s in secciones)
+          if (_marcadas.contains(s.codigo)) s.codigo,
+      ],
+      evaluaciones: _evaluaciones,
+    );
+  }
+
+  Future<void> _verComoQueda() async {
+    setState(() {
+      _viendo = true;
+      _rechazo = null;
+    });
+
+    final d = widget.donde;
+    final r = await d.repositorio.vistaPreviaDeFicha(d.empresaId, d.empleadoId, _pedido);
+
+    if (!mounted) return;
+
+    setState(() => _viendo = false);
+
+    switch (r) {
+      case Ok(:final value):
+        widget.abrir(value);
+      case Err(:final failure):
+        setState(() => _rechazo = MensajesHumanos.deMutacion(failure));
+    }
+  }
+
+  Future<void> _generar() async {
+    setState(() {
+      _generando = true;
+      _rechazo = null;
+    });
+
+    final d = widget.donde;
+    final r = await d.repositorio.generarFicha(d.empresaId, d.empleadoId, _pedido);
+
+    if (!mounted) return;
+
+    switch (r) {
+      case Ok(:final value):
+        final pdf = await d.repositorio.bajarFicha(
+          d.empresaId,
+          d.empleadoId,
+          FichaEmitida(value.id, value.folio, DateTime.now()),
+        );
+        if (pdf case Ok(value: final archivo)) widget.abrir(archivo);
+        if (!mounted) return;
+        _yaQuedo = true;
+        Navigator.of(context).pop(true);
+      case Err(:final failure):
+        setState(() {
+          _generando = false;
+          _rechazo = MensajesHumanos.deMutacion(failure);
+        });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ocupado = _viendo || _generando;
+    final opciones = _opciones;
+    final colors = context.colors;
+    final cuantas = _marcadas.length;
+
+    return CuadroDeDosLados(
+      key: const Key('ficha'),
+      titulo: 'Generar ficha técnica',
+      aviso: _rechazo,
+      alAzul: [
+        ..._quien(widget.donde, 'Ficha técnica de'),
+        Vidrio(
+          'Va a llevar',
+          key: const Key('ficha-cuantas'),
+          valor: cuantos(cuantas, 'sección', 'secciones'),
+          nota: 'nombre, edad y experiencia van siempre',
+          grande: true,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        const Vidrio(
+          'Nunca lleva',
+          valor: 'CURP, RFC ni NSS',
+          nota: 'Es para el cliente: sus datos protegidos no salen.',
+        ),
+        const SizedBox(height: AppSpacing.md),
+        const TextoClaro(
+          'Al generarla se le da un folio y queda en su expediente. «Ver cómo queda» no la '
+          'guarda.',
+        ),
+      ],
+      cuerpo: switch (opciones) {
+        null => const [Center(child: CircularProgressIndicator())],
+        Err(:final failure) => [
+          _Falta('No se pudieron leer las secciones. ${MensajesHumanos.deEmpresa(failure)}'),
+        ],
+        Ok(:final value) => [
+          const TituloDeSeccion('¿Qué secciones lleva?'),
+          for (final s in value.secciones) ...[
+            RisegCheckbox(
+              key: Key('ficha-seccion-${s.codigo}'),
+              label: s.nombre,
+              value: _marcadas.contains(s.codigo),
+              enabled: !s.fija && s.disponible && _sePuede(s) && !ocupado,
+              nota: s.fija
+                  ? 'Va siempre'
+                  : !s.disponible
+                  ? 'No lo tiene capturado'
+                  : !_sePuede(s)
+                  ? 'Con permiso de datos protegidos'
+                  : null,
+              onChanged: (v) => setState(() => v ? _marcadas.add(s.codigo) : _marcadas.remove(s.codigo)),
+            ),
+            if (evaluacionDeLaSeccion[s.codigo] case final tipo?
+                when _marcadas.contains(s.codigo) && value.de(tipo).length > 1)
+              Padding(
+                padding: const EdgeInsets.only(left: 40, bottom: AppSpacing.sm),
+                child: RisegSelect<String>(
+                  key: Key('ficha-evaluacion-$tipo'),
+                  label: '¿Cuál?',
+                  value: _evaluaciones[tipo],
+                  items: [
+                    for (final e in value.de(tipo))
+                      RisegSelectItem(
+                        value: e.id,
+                        label: 'La del ${fechaDeNegocioCorta(e.dia)}${e.esLaUltima ? ' (la última)' : ''}',
+                      ),
+                  ],
+                  onChanged: (v) => setState(() {
+                    if (v != null) _evaluaciones[tipo] = v;
+                  }),
+                ),
+              ),
+          ],
+          Text(
+            'CURP, RFC y NSS nunca salen en la ficha.',
+            style: AppTypography.caption.copyWith(color: colors.textMuted),
+          ),
+        ],
+      },
+      botones: [
+        RisegButton(
+          label: 'Cancelar',
+          variant: RisegButtonVariant.ghost,
+          onPressed: ocupado || _yaQuedo ? null : () => Navigator.of(context).pop(),
+        ),
+        RisegButton(
+          key: const Key('ficha-ver'),
+          label: 'Ver cómo queda',
+          icon: Icons.visibility_outlined,
+          variant: RisegButtonVariant.secondary,
+          loading: _viendo,
+          onPressed: opciones is Ok<OpcionesDeFicha> && !ocupado ? _verComoQueda : null,
+        ),
+        RisegButton(
+          key: const Key('ficha-generar'),
+          label: 'Generar PDF',
+          icon: Icons.picture_as_pdf_outlined,
+          loading: _generando,
+          onPressed: opciones is Ok<OpcionesDeFicha> && !ocupado ? _generar : null,
+        ),
+      ],
+    );
+  }
+}

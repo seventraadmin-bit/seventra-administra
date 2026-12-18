@@ -238,6 +238,15 @@ class VigilanteDeContexto implements ApiClientAutenticado {
     _cliente.getBytes(ruta, query: query, headers: headers, timeout: timeout),
   );
 
+  /// Pide un PDF y no cambia nada: se vigila como una lectura.
+  @override
+  Future<Result<ApiRespuesta>> postBytes(
+    String ruta, {
+    Object? json,
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) => _vigilar(_cliente.postBytes(ruta, json: json, headers: headers, timeout: timeout));
+
   @override
   Future<Result<ApiRespuesta>> postMultipart(
     String ruta, {
