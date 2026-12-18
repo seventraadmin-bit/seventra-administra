@@ -256,9 +256,16 @@ class _Panel<T> extends StatelessWidget {
 
   static const _altoRenglon = 44.0;
 
+  /// Con el cliente debajo del nombre el renglón lleva dos líneas y necesita más alto.
+  static const _altoRenglonConDetalle = 56.0;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // El alto crece con la letra: con el texto agrandado en el navegador, un alto fijo
+    // cortaba la segunda línea (lo encontró el dueño en «Cambiar de servicio», 18-dic).
+    final escala = MediaQuery.textScalerOf(context).scale(1);
+    final alto = (opciones.any((o) => o.detalle != null) ? _altoRenglonConDetalle : _altoRenglon) * escala;
 
     return Material(
       elevation: 4,
@@ -268,7 +275,7 @@ class _Panel<T> extends StatelessWidget {
         constraints: BoxConstraints(
           minWidth: 240,
           maxWidth: 340,
-          maxHeight: _altoRenglon * maxVisibles,
+          maxHeight: alto * maxVisibles,
         ),
         child: opciones.isEmpty
             ? Padding(
@@ -288,7 +295,7 @@ class _Panel<T> extends StatelessWidget {
                   return InkWell(
                     onTap: () => onElegir(opcion),
                     child: Container(
-                      height: _altoRenglon,
+                      constraints: BoxConstraints(minHeight: alto),
                       width: double.infinity,
                       color: esActual ? colors.accentSoftBg : null,
                       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xxs),
