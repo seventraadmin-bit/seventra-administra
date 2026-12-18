@@ -288,9 +288,14 @@ void main() {
       //
       // **Un archivo que son cinco**: el calendario en tres pasos, cancelarlo, cambiar a varias
       // personas de calendario y generar una nómina, sobre la misma base común.
+      //
+      // ## 45 → 46, el 18 de diciembre de 2026 (Nómina 8B)
+      //
+      // **Un archivo que son cuatro**: el renglón de una persona, actualizar desde Personal,
+      // cerrar y cancelar una nómina, sobre la misma base común.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(45),
+        lessThanOrEqualTo(46),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

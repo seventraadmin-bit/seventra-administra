@@ -5,10 +5,12 @@ import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../finanzas/web/datos/leer_respuesta.dart';
 import '../modelos/nomina.dart';
 
-/// **NÓMINA 8A**, contra la API. **Devuelve `Result`, nunca lanza.**
+/// **NÓMINA 8A y 8B**, contra la API. **Devuelve `Result`, nunca lanza.**
 ///
 /// Ver pide `payroll.read`; cambiar cómo se paga y quién va en cada calendario,
-/// `nomina.configurar`; generar una nómina, `nomina.crear`.
+/// `nomina.configurar`; generar una nómina, `nomina.crear`; revisarla y actualizarla desde
+/// Personal, `nomina.modificar`; cerrarla, `payroll.close`; corregir una cerrada,
+/// `nomina.corregir`; cancelarla, `nomina.cancelar`.
 class NominaRepositorioHttp {
   const NominaRepositorioHttp(this._api);
 
@@ -171,5 +173,100 @@ class NominaRepositorioHttp {
     ),
     'la nómina',
     DetalleDeNomina.deJson,
+  );
+
+  // --- Revisar, cerrar, corregir y cancelar (8B) ---------------------------
+
+  /// Cómo quedaría el renglón con lo capturado, sin guardar nada. Los importes los calcula el motor.
+  Future<Result<RenglonDeNomina>> probarRenglon(
+    String empresaId,
+    String nominaId,
+    String empleadoId,
+    CapturaDelRenglon captura,
+  ) async => leerUno(
+    await _api.post(
+      _ruta(empresaId, '/payrolls/$nominaId/lines/$empleadoId/preview'),
+      json: captura.enJson,
+    ),
+    'el renglón',
+    RenglonDeNomina.deJson,
+  );
+
+  /// En borrador guarda; en una cerrada ([CapturaDelRenglon.motivo] lleno) corrige.
+  Future<Result<DetalleDeNomina>> guardarRenglon(
+    String empresaId,
+    String nominaId,
+    String empleadoId,
+    CapturaDelRenglon captura,
+  ) async => leerUno(
+    await _api.post(
+      _ruta(
+        empresaId,
+        '/payrolls/$nominaId/lines/$empleadoId${captura.motivo == null ? '' : '/correct'}',
+      ),
+      json: captura.enJson,
+    ),
+    'el renglón',
+    DetalleDeNomina.deJson,
+  );
+
+  /// Sólo a quien quedó por revisar.
+  Future<Result<DetalleDeNomina>> quitarRenglon(
+    String empresaId,
+    String nominaId,
+    String empleadoId, {
+    required int version,
+  }) async => leerUno(
+    await _api.post(
+      _ruta(empresaId, '/payrolls/$nominaId/lines/$empleadoId/remove'),
+      json: {'version': version},
+    ),
+    'la nómina',
+    DetalleDeNomina.deJson,
+  );
+
+  Future<Result<CambiosDesdePersonal>> verQueCambiaDesdePersonal(String empresaId, String nominaId) async =>
+      leerUno(
+        await _api.get(_ruta(empresaId, '/payrolls/$nominaId/refresh-preview')),
+        'los cambios de Personal',
+        CambiosDesdePersonal.deJson,
+      );
+
+  Future<Result<DetalleDeNomina>> actualizarDesdePersonal(
+    String empresaId,
+    String nominaId, {
+    required int version,
+  }) async => leerUno(
+    await _api.post(_ruta(empresaId, '/payrolls/$nominaId/refresh'), json: {'version': version}),
+    'la nómina',
+    DetalleDeNomina.deJson,
+  );
+
+  Future<Result<DetalleDeNomina>> cerrar(String empresaId, String nominaId, {required int version}) async =>
+      leerUno(
+        await _api.post(_ruta(empresaId, '/payrolls/$nominaId/close'), json: {'version': version}),
+        'la nómina',
+        DetalleDeNomina.deJson,
+      );
+
+  Future<Result<DetalleDeNomina>> cancelarNomina(
+    String empresaId,
+    String nominaId, {
+    required int version,
+    required String motivo,
+  }) async => leerUno(
+    await _api.post(
+      _ruta(empresaId, '/payrolls/$nominaId/cancel'),
+      json: {'version': version, 'reason': motivo.trim()},
+    ),
+    'la nómina',
+    DetalleDeNomina.deJson,
+  );
+
+  /// Del primer paso al último.
+  Future<Result<List<SucesoDeNomina>>> historial(String empresaId, String nominaId) async => leerLista(
+    await _api.get(_ruta(empresaId, '/payrolls/$nominaId/history')),
+    'el historial',
+    SucesoDeNomina.deJson,
   );
 }

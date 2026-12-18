@@ -91,6 +91,15 @@ class PermisoCompany {
   /// NÓMINA 8A — generar una nómina de un periodo.
   static const String nominaCrear = 'nomina.crear';
 
+  /// NÓMINA 8B — revisar una nómina en borrador y actualizarla desde Personal.
+  static const String nominaModificar = 'nomina.modificar';
+
+  /// NÓMINA 8B — cambiar una nómina ya cerrada, siempre con motivo.
+  static const String nominaCorregir = 'nomina.corregir';
+
+  /// NÓMINA 8B — cancelar una nómina, con motivo.
+  static const String nominaCancelar = 'nomina.cancelar';
+
   // --- Módulo clients_services -------------------------------------------
 
   static const String clientsServicesRead = 'clients_services.read';
@@ -305,6 +314,9 @@ class PermisoCompany {
     payrollClose,
     nominaConfigurar,
     nominaCrear,
+    nominaModificar,
+    nominaCorregir,
+    nominaCancelar,
     clientsServicesRead,
     clientsServicesManage,
     clientsServicesPricingManage,

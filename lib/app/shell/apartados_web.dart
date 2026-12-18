@@ -546,10 +546,15 @@ bool puedeCambiarSueldo(Set<String> permisos) =>
   cancelar: permisos.contains(PermisoCompany.tiempoExtraCancelar),
 );
 
-/// NÓMINA 8A — qué puede hacer en la pestaña Nómina, además de verla.
-({bool configurar, bool generar}) loQuePuedeConLaNomina(Set<String> permisos) => (
+/// NÓMINA 8A y 8B — qué puede hacer en la pestaña Nómina, además de verla.
+({bool configurar, bool generar, bool modificar, bool cerrar, bool corregir, bool cancelar})
+loQuePuedeConLaNomina(Set<String> permisos) => (
   configurar: permisos.contains(PermisoCompany.nominaConfigurar),
   generar: permisos.contains(PermisoCompany.nominaCrear),
+  modificar: permisos.contains(PermisoCompany.nominaModificar),
+  cerrar: permisos.contains(PermisoCompany.payrollClose),
+  corregir: permisos.contains(PermisoCompany.nominaCorregir),
+  cancelar: permisos.contains(PermisoCompany.nominaCancelar),
 );
 
 /// ¿Puede abrir un tiempo extra desde un egreso? Pide ver Personal.

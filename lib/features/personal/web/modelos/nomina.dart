@@ -508,27 +508,87 @@ class CambioDeCalendario {
 // Las nóminas
 // ===========================================================================
 
+/// Un bono de un renglón, con su regla y lo que valía antes de faltas.
 class BonoDelRenglon {
-  const BonoDelRenglon({required this.nombre, required this.montoMenores, required this.acordado});
+  const BonoDelRenglon({
+    required this.nombre,
+    required this.montoMenores,
+    required this.acordado,
+    this.nominalMenores = 0,
+    this.cuando = '',
+    this.conFaltas = '',
+    this.aMano,
+    this.motivoAMano,
+  });
 
   factory BonoDelRenglon.deJson(Map<String, dynamic> j) => BonoDelRenglon(
     nombre: j['name'] as String? ?? '',
     montoMenores: _entero(j['amountMinor']),
     acordado: j['kind'] == 'acordado',
+    nominalMenores: _entero(j['nominalMinor']),
+    cuando: j['when'] as String? ?? '',
+    conFaltas: j['absences'] as String? ?? '',
+    aMano: j['override'] as String?,
+    motivoAMano: j['overrideReason'] as String?,
   );
 
   final String nombre;
+
+  /// Lo que toca, ya con faltas y lo hecho a mano.
   final int montoMenores;
   final bool acordado;
+
+  /// Lo que valía antes de faltas: lo que se devuelve a mano.
+  final int nominalMenores;
+
+  /// `cada_pago`, `cada_pago_proporcional`, `ultimo_pago_mes` o `primer_pago_mes`.
+  final String cuando;
+
+  /// `no_se_pierde`, `pierde_1`, `pierde_2` o `descuenta_dias`.
+  final String conFaltas;
+
+  /// `devuelto` o `quitado` a mano, con [motivoAMano]; nulo si sigue su regla.
+  final String? aMano;
+  final String? motivoAMano;
+
+  bool get devuelto => aMano == 'devuelto';
+  bool get quitado => aMano == 'quitado';
+  bool get mensual => cuando == 'ultimo_pago_mes' || cuando == 'primer_pago_mes';
+
+  /// Lo perdió por sus faltas (no a mano).
+  bool get loPerdio => aMano == null && nominalMenores > 0 && montoMenores < nominalMenores;
+
+  /// «Se pierde con 1 falta», «Descuenta los días que faltó».
+  String get reglaEnPalabras => switch (conFaltas) {
+    'pierde_1' => 'Se pierde con 1 falta',
+    'pierde_2' => 'Se pierde con 2 faltas',
+    'descuenta_dias' => 'Descuenta los días que faltó',
+    _ => 'No se pierde con faltas',
+  };
 }
 
+/// Una falta cubierta con tiempo extra: alguien decide si se descuenta. Nunca sola.
 class FaltaCubierta {
-  const FaltaCubierta({required this.folio, required this.dia, required this.decision});
+  const FaltaCubierta({
+    required this.folio,
+    required this.dia,
+    required this.decision,
+    this.tiempoExtraId = '',
+    this.otroMenores,
+    this.motivo,
+    this.descuentoMenores = 0,
+    this.cubrio,
+  });
 
   factory FaltaCubierta.deJson(Map<String, dynamic> j) => FaltaCubierta(
     folio: j['overtimeCode'] as String? ?? '',
     dia: _dia(j['occurredOn']),
     decision: j['decision'] as String? ?? 'pendiente',
+    tiempoExtraId: j['overtimeId'] as String? ?? '',
+    otroMenores: _enteroONada(j['amountMinor']),
+    motivo: j['reason'] as String?,
+    descuentoMenores: _entero(j['deductionMinor']),
+    cubrio: j['coveredBy'] as String?,
   );
 
   final String folio;
@@ -536,6 +596,62 @@ class FaltaCubierta {
 
   /// `pendiente`, `descontar` o `no_descontar`. Nunca se descuenta sola.
   final String decision;
+  final String tiempoExtraId;
+
+  /// «Otro»: lo que se descuenta en vez de un día de sueldo, con su [motivo].
+  final int? otroMenores;
+  final String? motivo;
+
+  /// Lo que se descuenta por ella: cero mientras no se decida descontarla.
+  final int descuentoMenores;
+
+  /// Quién la cubrió: una persona de la empresa o alguien de fuera.
+  final String? cubrio;
+
+  bool get pendiente => decision == 'pendiente';
+  bool get seDescuenta => decision == 'descontar';
+}
+
+/// Un pago o un descuento que no es sueldo ni bono.
+class AjusteDelRenglon {
+  const AjusteDelRenglon({
+    required this.esPago,
+    required this.concepto,
+    required this.montoMenores,
+    this.agregadoPor,
+    this.agregadoEl,
+  });
+
+  factory AjusteDelRenglon.deJson(Map<String, dynamic> j) => AjusteDelRenglon(
+    esPago: j['kind'] == 'pago',
+    concepto: j['concept'] as String? ?? '',
+    montoMenores: _entero(j['amountMinor']),
+    agregadoPor: j['addedBy'] as String?,
+    agregadoEl: DateTime.tryParse(j['addedAt'] as String? ?? '')?.toLocal(),
+  );
+
+  final bool esPago;
+  final String concepto;
+  final int montoMenores;
+  final String? agregadoPor;
+  final DateTime? agregadoEl;
+
+  Map<String, dynamic> get enJson => {
+    'kind': esPago ? 'pago' : 'descuento',
+    'concept': concepto,
+    'amountMinor': montoMenores,
+  };
+}
+
+/// Cómo está el renglón: lo que dice su pastilla en la lista (p8c-1).
+enum EstadoDelRenglon {
+  lista('Lista'),
+  porDecidir('Por decidir'),
+  porRevisar('Por revisar');
+
+  const EstadoDelRenglon(this.nombre);
+
+  final String nombre;
 }
 
 class RenglonDeNomina {
@@ -554,6 +670,17 @@ class RenglonDeNomina {
     required this.moneda,
     required this.bonos,
     required this.faltasCubiertas,
+    this.diaDeSueldoMenores = 0,
+    this.otrosPagosMenores = 0,
+    this.faltas = 0,
+    this.faltasOtroMenores,
+    this.faltasMotivo,
+    this.diasTrabajados,
+    this.diasAMano = false,
+    this.porRevisar,
+    this.notas,
+    this.ajustes = const [],
+    this.unaFaltaMenores = 0,
   });
 
   factory RenglonDeNomina.deJson(Map<String, dynamic> j) => RenglonDeNomina(
@@ -571,13 +698,24 @@ class RenglonDeNomina {
     moneda: j['currency'] as String? ?? 'MXN',
     bonos: _lista(j['bonuses'], BonoDelRenglon.deJson),
     faltasCubiertas: _lista(j['coveredAbsences'], FaltaCubierta.deJson),
+    diaDeSueldoMenores: _entero(j['dayRateMinor']),
+    otrosPagosMenores: _entero(j['otherPaymentsMinor']),
+    faltas: _entero(j['absences']),
+    faltasOtroMenores: _enteroONada(j['absencesAmountMinor']),
+    faltasMotivo: j['absencesReason'] as String?,
+    diasTrabajados: _enteroONada(j['workedDays']),
+    diasAMano: j['workedDaysManual'] == true,
+    porRevisar: j['needsReview'] as String?,
+    notas: j['notes'] as String?,
+    ajustes: _lista(j['adjustments'], AjusteDelRenglon.deJson),
+    unaFaltaMenores: _entero(j['oneAbsenceMinor']),
   );
 
   final String empleadoId;
   final int numero;
   final String nombre;
 
-  /// Quien cobra por día: su sueldo es días trabajados × tarifa, y los días se capturan (8B).
+  /// Quien cobra por día: su sueldo es días trabajados × tarifa, y los días se corrigen al revisar.
   final bool porDia;
   final int diasPagables;
   final int sueldoMenores;
@@ -589,6 +727,41 @@ class RenglonDeNomina {
   final String moneda;
   final List<BonoDelRenglon> bonos;
   final List<FaltaCubierta> faltasCubiertas;
+
+  /// Su día de sueldo, para descontar faltas.
+  final int diaDeSueldoMenores;
+  final int otrosPagosMenores;
+
+  /// Las faltas sin cubrir. Con «Otro», [faltasOtroMenores] y su [faltasMotivo].
+  final int faltas;
+  final int? faltasOtroMenores;
+  final String? faltasMotivo;
+
+  /// Sólo de quien cobra por día.
+  final int? diasTrabajados;
+  final bool diasAMano;
+
+  /// Por qué está por revisar: ya no tiene días en Personal y algo se le capturó a mano.
+  final String? porRevisar;
+  final String? notas;
+  final List<AjusteDelRenglon> ajustes;
+
+  /// La sugerencia del día: lo que se descuenta por una falta con la regla de la nómina.
+  final int unaFaltaMenores;
+
+  int get pendientes => faltasCubiertas.where((f) => f.pendiente).length;
+
+  /// Las faltas que cuentan: las sin cubrir y las cubiertas que se descuentan.
+  int get faltasQueCuentan => faltas + faltasCubiertas.where((f) => f.seDescuenta).length;
+
+  int get bonosYPagosMenores => bonosMenores + otrosPagosMenores;
+  int get descuentosMenores => descuentoPorFaltasMenores + otrosDescuentosMenores;
+
+  EstadoDelRenglon get estado => porRevisar != null
+      ? EstadoDelRenglon.porRevisar
+      : pendientes > 0
+      ? EstadoDelRenglon.porDecidir
+      : EstadoDelRenglon.lista;
 }
 
 class FueraDeLaNomina {
@@ -702,6 +875,20 @@ class NominaDeLaLista {
   final EstadoDeNomina estado;
 }
 
+class CancelacionDeNomina {
+  const CancelacionDeNomina({required this.cuando, required this.quien, required this.motivo});
+
+  factory CancelacionDeNomina.deJson(Map<String, dynamic> j) => CancelacionDeNomina(
+    cuando: DateTime.tryParse(j['at'] as String? ?? '')?.toLocal(),
+    quien: j['by'] as String?,
+    motivo: j['reason'] as String? ?? '',
+  );
+
+  final DateTime? cuando;
+  final String? quien;
+  final String motivo;
+}
+
 class DetalleDeNomina {
   const DetalleDeNomina({
     required this.id,
@@ -716,6 +903,14 @@ class DetalleDeNomina {
     required this.fuera,
     required this.totalMenores,
     required this.moneda,
+    this.version = 1,
+    this.calendarioId = '',
+    this.creadaEl,
+    this.creadaPor,
+    this.cerradaEl,
+    this.cerradaPor,
+    this.correcciones = 0,
+    this.cancelacion,
   });
 
   factory DetalleDeNomina.deJson(Map<String, dynamic> j) => DetalleDeNomina(
@@ -731,6 +926,17 @@ class DetalleDeNomina {
     fuera: _lista(j['excluded'], FueraDeLaNomina.deJson),
     totalMenores: _entero(j['totalMinor']),
     moneda: j['currency'] as String? ?? 'MXN',
+    version: _entero(j['version']),
+    calendarioId: j['calendarId'] as String? ?? '',
+    creadaEl: DateTime.tryParse(j['createdAt'] as String? ?? '')?.toLocal(),
+    creadaPor: j['createdBy'] as String?,
+    cerradaEl: DateTime.tryParse(j['closedAt'] as String? ?? '')?.toLocal(),
+    cerradaPor: j['closedBy'] as String?,
+    correcciones: _entero(j['corrections']),
+    cancelacion: switch (j['cancellation']) {
+      final Map<String, dynamic> c => CancelacionDeNomina.deJson(c),
+      _ => null,
+    },
   );
 
   final String id;
@@ -745,6 +951,177 @@ class DetalleDeNomina {
   final List<FueraDeLaNomina> fuera;
   final int totalMenores;
   final String moneda;
+
+  /// La que se leyó: va en cada cambio, y si alguien más la cambió el motor dice 409.
+  final int version;
+  final String calendarioId;
+  final DateTime? creadaEl;
+  final String? creadaPor;
+  final DateTime? cerradaEl;
+  final String? cerradaPor;
+  final int correcciones;
+  final CancelacionDeNomina? cancelacion;
+
+  int get sueldosMenores => renglones.fold(0, (s, r) => s + r.sueldoMenores);
+  int get bonosYPagosMenores => renglones.fold(0, (s, r) => s + r.bonosYPagosMenores);
+  int get descuentosMenores => renglones.fold(0, (s, r) => s + r.descuentosMenores);
+  int get pendientes => renglones.fold(0, (s, r) => s + r.pendientes);
+  int get porRevisar => renglones.where((r) => r.porRevisar != null).length;
+  bool get enBorrador => estado == EstadoDeNomina.borrador;
+  bool get cerrada => estado == EstadoDeNomina.cerrada;
+}
+
+/// Un paso en la vida de una nómina (p8c-8).
+class SucesoDeNomina {
+  const SucesoDeNomina({
+    required this.tipo,
+    required this.cuando,
+    required this.quien,
+    required this.motivo,
+    required this.cambios,
+    required this.totalMenores,
+  });
+
+  factory SucesoDeNomina.deJson(Map<String, dynamic> j) => SucesoDeNomina(
+    tipo: j['kind'] as String? ?? '',
+    cuando: DateTime.tryParse(j['at'] as String? ?? '')?.toLocal(),
+    quien: j['by'] as String?,
+    motivo: j['reason'] as String?,
+    cambios: [for (final c in (j['changes'] as List? ?? const [])) if (c is String) c],
+    totalMenores: _enteroONada(j['totalMinor']),
+  );
+
+  /// `generada`, `actualizada`, `modificada`, `quitada`, `cerrada`, `corregida` o `cancelada`.
+  final String tipo;
+  final DateTime? cuando;
+  final String? quien;
+  final String? motivo;
+  final List<String> cambios;
+  final int? totalMenores;
+
+  String get titulo => switch (tipo) {
+    'generada' => 'Generada',
+    'actualizada' => 'Actualizada desde Personal',
+    'modificada' => 'Modificada',
+    'quitada' => 'Se quitó a alguien',
+    'cerrada' => 'Cerrada',
+    'corregida' => 'Corregida',
+    'cancelada' => 'Cancelada',
+    _ => tipo,
+  };
+}
+
+/// Qué cambiaría al actualizar desde Personal (p8c-5).
+class CambioDesdePersonal {
+  const CambioDesdePersonal({
+    required this.tipo,
+    required this.numero,
+    required this.nombre,
+    required this.antesMenores,
+    required this.despuesMenores,
+    required this.detalle,
+  });
+
+  factory CambioDesdePersonal.deJson(Map<String, dynamic> j) => CambioDesdePersonal(
+    tipo: j['kind'] as String? ?? '',
+    numero: _entero(j['number']),
+    nombre: j['fullName'] as String? ?? '',
+    antesMenores: _enteroONada(j['beforeMinor']),
+    despuesMenores: _enteroONada(j['afterMinor']),
+    detalle: j['detail'] as String? ?? '',
+  );
+
+  /// `entra`, `cambia`, `sale` o `por_revisar`.
+  final String tipo;
+  final int numero;
+  final String nombre;
+  final int? antesMenores;
+  final int? despuesMenores;
+  final String detalle;
+}
+
+class CambiosDesdePersonal {
+  const CambiosDesdePersonal({
+    required this.cambios,
+    required this.personasAntes,
+    required this.personasDespues,
+    required this.totalAntesMenores,
+    required this.totalDespuesMenores,
+  });
+
+  factory CambiosDesdePersonal.deJson(Map<String, dynamic> j) => CambiosDesdePersonal(
+    cambios: _lista(j['changes'], CambioDesdePersonal.deJson),
+    personasAntes: _entero(j['peopleBefore']),
+    personasDespues: _entero(j['peopleAfter']),
+    totalAntesMenores: _entero(j['totalBeforeMinor']),
+    totalDespuesMenores: _entero(j['totalAfterMinor']),
+  );
+
+  final List<CambioDesdePersonal> cambios;
+  final int personasAntes;
+  final int personasDespues;
+  final int totalAntesMenores;
+  final int totalDespuesMenores;
+}
+
+/// Lo capturado en un renglón, como lo pide el motor. Lo que va nulo no cambia.
+class CapturaDelRenglon {
+  const CapturaDelRenglon({
+    required this.version,
+    this.decisiones,
+    this.faltas,
+    this.faltasOtroMenores,
+    this.faltasMotivo,
+    this.diasTrabajados,
+    this.bonos,
+    this.ajustes,
+    this.notas,
+    this.motivo,
+  });
+
+  final int version;
+
+  /// Por falta cubierta: (id del tiempo extra, decisión, «Otro» y su motivo).
+  final List<({String tiempoExtraId, String decision, int? otroMenores, String? motivo})>? decisiones;
+  final int? faltas;
+  final int? faltasOtroMenores;
+  final String? faltasMotivo;
+  final int? diasTrabajados;
+
+  /// Por bono: (posición, `devuelto`/`quitado` o nulo, motivo).
+  final List<({int posicion, String? aMano, String? motivo})>? bonos;
+  final List<AjusteDelRenglon>? ajustes;
+
+  /// Vacío quita las notas.
+  final String? notas;
+
+  /// Sólo al corregir una cerrada.
+  final String? motivo;
+
+  Map<String, dynamic> get enJson => {
+    'version': version,
+    if (decisiones case final ds?)
+      'coveredAbsences': [
+        for (final d in ds)
+          {
+            'overtimeId': d.tiempoExtraId,
+            'decision': d.decision,
+            if (d.otroMenores case final o?) 'amountMinor': o,
+            if (d.motivo case final m?) 'reason': m,
+          },
+      ],
+    if (faltas case final f?) 'absences': f,
+    if (faltasOtroMenores case final o?) 'absencesAmountMinor': o,
+    if (faltasMotivo case final m?) 'absencesReason': m,
+    if (diasTrabajados case final d?) 'workedDays': d,
+    if (bonos case final bs?)
+      'bonuses': [
+        for (final b in bs) {'position': b.posicion, 'override': b.aMano, 'reason': b.motivo},
+      ],
+    if (ajustes case final aj?) 'adjustments': [for (final a in aj) a.enJson],
+    if (notas case final n?) 'notes': n,
+    if (motivo case final m?) 'reason': m,
+  };
 }
 
 class ProximaDeUnCalendario {

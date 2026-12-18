@@ -22,9 +22,17 @@ import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
 import '../datos/nomina_repositorio_http.dart';
 import '../modelos/nomina.dart';
 import 'dialogos_de_nomina.dart';
+import 'nomina_detalle_web.dart';
 import 'piezas_de_personal.dart';
 
-typedef PermisosDeNomina = ({bool configurar, bool generar});
+typedef PermisosDeNomina = ({
+  bool configurar,
+  bool generar,
+  bool modificar,
+  bool cerrar,
+  bool corregir,
+  bool cancelar,
+});
 
 class NominaWebScreen extends StatefulWidget {
   const NominaWebScreen({
@@ -33,6 +41,10 @@ class NominaWebScreen extends StatefulWidget {
     required this.permisos,
     required this.guardia,
     this.alVerExpediente,
+    this.nominaId,
+    this.alAbrir,
+    this.alVolver,
+    this.alConocerElNombre,
     super.key,
   });
 
@@ -44,12 +56,40 @@ class NominaWebScreen extends StatefulWidget {
   /// Abre el expediente de una persona.
   final ValueChanged<String>? alVerExpediente;
 
+  /// NÓMINA 8B — la que está abierta (`…/nomina/<id>`). Nula, la lista.
+  final String? nominaId;
+
+  /// Abrir una y volver a la lista, por la dirección. Sin ellos se abre aquí mismo.
+  final ValueChanged<String>? alAbrir;
+  final VoidCallback? alVolver;
+  final void Function(String id, String nombre)? alConocerElNombre;
+
   @override
   State<NominaWebScreen> createState() => _NominaState();
 }
 
 class _NominaState extends State<NominaWebScreen> {
   bool _comoPagas = false;
+
+  /// La abierta cuando nadie lleva la dirección.
+  String? _abiertaAqui;
+
+  String? get _abierta => widget.nominaId ?? _abiertaAqui;
+
+  void _abrir(String id) {
+    if (widget.alAbrir case final abrir?) return abrir(id);
+    setState(() => _abiertaAqui = id);
+  }
+
+  void _volver() {
+    if (widget.nominaId != null) return widget.alVolver?.call();
+    setState(() => _abiertaAqui = null);
+  }
+
+  void _elegirParte(bool comoPagas) {
+    if (_abierta != null) _volver();
+    setState(() => _comoPagas = comoPagas);
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -65,17 +105,35 @@ class _NominaState extends State<NominaWebScreen> {
             child: Pildoras<bool>(
               llave: 'nomina-parte',
               opciones: const [(false, 'Nóminas'), (true, 'Cómo pagas')],
-              elegida: _comoPagas,
-              alElegir: (v) => setState(() => _comoPagas = v),
+              elegida: _abierta == null && _comoPagas,
+              alElegir: _elegirParte,
             ),
           ),
-          if (_comoPagas)
+          if (_abierta case final id?)
+            NominaDetalleWeb(
+              key: ValueKey('nomina-${widget.empresaId}-$id'),
+              repositorio: widget.repositorio,
+              empresaId: widget.empresaId,
+              nominaId: id,
+              permisos: (
+                modificar: widget.permisos.modificar,
+                cerrar: widget.permisos.cerrar,
+                corregir: widget.permisos.corregir,
+                cancelar: widget.permisos.cancelar,
+              ),
+              guardia: widget.guardia,
+              alVolver: _volver,
+              alConocerElNombre: widget.alConocerElNombre,
+              alVerExpediente: widget.alVerExpediente,
+            )
+          else if (_comoPagas)
             _ComoPagas(key: ValueKey('como-${widget.empresaId}'), pantalla: widget)
           else
             _Nominas(
               key: ValueKey('nominas-${widget.empresaId}'),
               pantalla: widget,
               alIrAComoPagas: () => setState(() => _comoPagas = true),
+              alAbrir: _abrir,
             ),
         ],
       ),
@@ -93,10 +151,11 @@ DondeDeNomina? _donde(NominaWebScreen p) => switch (p.guardia) {
 // ===========================================================================
 
 class _Nominas extends StatefulWidget {
-  const _Nominas({required this.pantalla, required this.alIrAComoPagas, super.key});
+  const _Nominas({required this.pantalla, required this.alIrAComoPagas, required this.alAbrir, super.key});
 
   final NominaWebScreen pantalla;
   final VoidCallback alIrAComoPagas;
+  final ValueChanged<String> alAbrir;
 
   @override
   State<_Nominas> createState() => _NominasState();
@@ -173,7 +232,8 @@ class _NominasState extends State<_Nominas> {
     if (hecha == null || !mounted) return;
 
     RisegFeedback.showSuccess(context, 'Se generó la nómina ${hecha.folio}, en borrador.');
-    await _cargar();
+    // SE ABRE PARA REVISARLA: es lo siguiente que toca (p8c-1).
+    widget.alAbrir(hecha.id);
   }
 
   @override
@@ -370,7 +430,7 @@ class _NominasState extends State<_Nominas> {
             hoverColor: colors.accentSoftBg,
             rowVerticalPadding: AppSpacing.sm,
             conLineas: true,
-            onRowTap: (n) => mostrarNomina(context, repositorio: _p.repositorio, empresaId: _p.empresaId, nominaId: n.id),
+            onRowTap: (n) => widget.alAbrir(n.id),
             emptyState: _canceladas
                 ? const RisegEmptyState(
                     icon: Icons.inbox_outlined,

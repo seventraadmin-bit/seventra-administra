@@ -90,10 +90,10 @@ void main() {
         'lib/core/permissions/vocabulario_permisos.dart',
       ];
 
-      // ⚠️ LOS QUINCE COMPARTIDOS NO SE PUEDEN VIGILAR AQUÍ, y hay que decir por qué.
+      // ⚠️ LOS VEINTIDÓS COMPARTIDOS NO SE PUEDEN VIGILAR AQUÍ, y hay que decir por qué.
       //
       // `reportes.ver`, `finanzas.ver`, `pagos.registrar`, `.corregir` y `.cancelar`, los
-      // tres de `ingresos`, los tres de `egresos`, `nomina.crear` y `organizacion.ver`, `.crear`, `.modificar` y `.archivar` son el
+      // tres de `ingresos`, los tres de `egresos`, `nomina.crear`, `.modificar`, `.corregir` y `.cancelar`, y `organizacion.ver`, `.crear`, `.modificar` y `.archivar` son el
       // MISMO código en el catálogo local y en el remoto —la 0022 los llevó al servidor— así que un
       // literal suelto en `lib/` es ambiguo: casi siempre es el código LOCAL, usado
       // legítimamente por el producto de escritorio, que es su dueño.
@@ -107,7 +107,7 @@ void main() {
 
       expect(
         soloRemotos,
-        hasLength(PermisoCompany.todos.length - 19),
+        hasLength(PermisoCompany.todos.length - 22),
         reason: 'el solape cambió: revisa la prueba que lo enumera',
       );
 
@@ -415,6 +415,10 @@ void main() {
       // Y `nomina.crear`, EN NÓMINA 8A (18-dic-2026): generar una nómina es el mismo acto que en
       // RISEG One. `nomina.configurar` no existe allá: sus reglas eran fijas.
       //
+      // Y `nomina.modificar`, `.corregir` y `.cancelar`, EN NÓMINA 8B (18-dic-2026): revisar un
+      // borrador, corregir una cerrada y cancelarla son los mismos actos que en RISEG One. Cerrar
+      // NO coincide: allá es `nomina.cerrar`, aquí `payroll.close`.
+      //
       // LO QUE SIGUE VIGILANDO: que el solape no crezca por accidente. Otro código
       // compartido sin que nadie lo decida rompe aquí.
       const deliberados = {
@@ -433,6 +437,9 @@ void main() {
         'deudas.corregir',
         'deudas.cancelar',
         'nomina.crear',
+        'nomina.modificar',
+        'nomina.corregir',
+        'nomina.cancelar',
         'organizacion.ver',
         'organizacion.crear',
         'organizacion.modificar',

@@ -1855,6 +1855,11 @@ class _PortonWebState extends State<PortonWeb> {
         alVerExpediente: (id) => context.go(
           '${rutas.direccionDe(apartados.apartadoPersonal.ruta, 'empleados')}/$id',
         ),
+        // NÓMINA 8B — `…/nomina/<id>` es una, como página propia.
+        nominaId: idDeDentro,
+        alAbrir: (id) => context.go('$deLaPestana/$id'),
+        alVolver: () => context.go(deLaPestana),
+        alConocerElNombre: _conocerElNombre,
       ),
       // UNA PESTAÑA MARCADA COMO MUDADA SIN PANTALLA ES UN ERROR DE PROGRAMACIÓN, no un
       // estado del sistema: alguien puso `mudada: true` y olvidó el `case`. Se dice
