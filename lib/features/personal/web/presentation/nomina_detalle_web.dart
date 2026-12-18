@@ -249,6 +249,7 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
   Widget _portada(DetalleDeNomina n) {
     final porDia = n.renglones.where((r) => r.porDia).length;
     final faltas = n.renglones.fold(0, (s, r) => s + r.faltasQueCuentan);
+    final descuentosExtra = n.renglones.fold(0, (s, r) => s + r.ajustes.where((a) => !a.esPago).length);
     final pagosExtra = n.renglones.fold(0, (s, r) => s + r.ajustes.where((a) => a.esPago).length);
     final conBonos = {
       for (final r in n.renglones)
@@ -286,7 +287,14 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
               'Descuentos',
               key: const Key('nomina-vidrio-descuentos'),
               valor: importeEnPantalla(n.descuentosMenores, n.moneda),
-              nota: faltas == 0 ? 'Sin faltas' : (faltas == 1 ? '1 falta' : '$faltas faltas'),
+              // LO QUE SUMA, dicho completo: una falta y un uniforme no son «1 falta».
+              nota: switch ((faltas, descuentosExtra)) {
+                (0, 0) => 'Sin faltas ni descuentos',
+                _ => [
+                  if (faltas > 0) faltas == 1 ? '1 falta' : '$faltas faltas',
+                  if (descuentosExtra > 0) descuentosExtra == 1 ? '1 descuento más' : '$descuentosExtra descuentos más',
+                ].join(' y '),
+              },
               grande: true,
             ),
           ]
