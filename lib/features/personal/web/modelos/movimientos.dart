@@ -8,6 +8,7 @@ library;
 
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
+import 'captura.dart';
 
 DiaDeNegocio _dia(Object? texto) => DiaDeNegocio.deTexto(texto as String?)!;
 DiaDeNegocio? _diaONulo(Object? texto) => DiaDeNegocio.deTexto(texto as String?);
@@ -126,19 +127,21 @@ class SueldoPorGuardar {
     required this.bonoMenores,
     required this.notas,
     this.moneda = 'MXN',
+    this.porDia = false,
   });
 
   final DiaDeNegocio desde;
+
+  /// Por día, lo de un día.
   final int sueldoMenores;
+  final bool porDia;
   final int bonoMenores;
   final String notas;
   final String moneda;
 
   Map<String, Object?> get enJson => {
     'startsOn': desde.enTexto,
-    'monthlySalaryMinor': sueldoMenores,
-    'monthlyBonusMinor': bonoMenores,
-    'currency': moneda,
+    ...sueldoEnJson(porDia: porDia, menores: sueldoMenores, bonoMenores: bonoMenores, moneda: moneda),
     'notes': _texto(notas),
   };
 }
@@ -207,10 +210,12 @@ class ReingresoPorGuardar {
     this.sueldoMenores,
     this.bonoMenores,
     this.moneda = 'MXN',
+    this.porDia = false,
   });
 
   final DiaDeNegocio ingreso;
   final bool revisoAntecedentes;
+  final bool porDia;
   final String? puestoId;
   final String? servicioId;
   final String? lineaId;
@@ -233,9 +238,7 @@ class ReingresoPorGuardar {
       'shiftModalityId': modalidadId,
       'shiftNotes': turno,
       'branchId': sucursalId,
-      'monthlySalaryMinor': sueldoMenores,
-      'monthlyBonusMinor': bonoMenores ?? 0,
-      'currency': moneda,
+      ...sueldoEnJson(porDia: porDia, menores: sueldoMenores, bonoMenores: bonoMenores, moneda: moneda),
     },
   };
 }

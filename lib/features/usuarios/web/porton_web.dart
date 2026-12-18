@@ -83,6 +83,7 @@ import '../../personal/web/presentation/bajas_web_screen.dart';
 import '../../personal/web/presentation/empleados_web_screen.dart';
 import '../../personal/web/presentation/expediente_web_screen.dart';
 import '../../personal/web/presentation/tiempo_extra_web_screen.dart';
+import '../../personal/web/presentation/nomina_web_screen.dart';
 import '../../personal/web/presentation/tiempos_extra_web_screen.dart';
 import '../../organizacion/web/datos/areas_repositorio_http.dart';
 import '../../organizacion/web/datos/cuentas_bancarias_repositorio_http.dart';
@@ -1845,6 +1846,16 @@ class _PortonWebState extends State<PortonWeb> {
       'empleados' || 'bajas' => _personal(pestana.id, deLaPestana, idDeDentro, contexto),
       // PERSONAL 7C — `…/tiempos-extra/<id>` es uno.
       'tiempos-extra' => _tiemposExtra(deLaPestana, idDeDentro, contexto),
+      // NÓMINA 8A — sus dos partes, Nóminas y Cómo pagas.
+      'nomina' => NominaWebScreen(
+        repositorio: widget.repositorioDePersonal.nomina,
+        empresaId: contexto.companyId,
+        permisos: apartados.loQuePuedeConLaNomina(contexto.effectivePermissions),
+        guardia: widget.guardia,
+        alVerExpediente: (id) => context.go(
+          '${rutas.direccionDe(apartados.apartadoPersonal.ruta, 'empleados')}/$id',
+        ),
+      ),
       // UNA PESTAÑA MARCADA COMO MUDADA SIN PANTALLA ES UN ERROR DE PROGRAMACIÓN, no un
       // estado del sistema: alguien puso `mudada: true` y olvidó el `case`. Se dice
       // así, en vez de caer en el aviso amable y parecer una decisión.

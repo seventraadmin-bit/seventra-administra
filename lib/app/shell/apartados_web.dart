@@ -398,6 +398,15 @@ const List<ApartadoDeAdministra> apartados = [
         icono: Icons.more_time,
         permiso: PermisoCompany.personalRead,
       ),
+      // NÓMINA 8A — cómo paga cada empresa, la lista de nóminas y generarlas. Verla pide el
+      // permiso de ver la nómina; configurar y generar, cada uno el suyo.
+      PestanaDeApartado(
+        id: 'nomina',
+        nombre: 'Nómina',
+        mudada: true,
+        icono: Icons.receipt_long_outlined,
+        permiso: PermisoCompany.payrollRead,
+      ),
     ],
   ),
 
@@ -535,6 +544,12 @@ bool puedeCambiarSueldo(Set<String> permisos) =>
   registrar: permisos.contains(PermisoCompany.tiempoExtraCrear),
   corregir: permisos.contains(PermisoCompany.tiempoExtraCorregir),
   cancelar: permisos.contains(PermisoCompany.tiempoExtraCancelar),
+);
+
+/// NÓMINA 8A — qué puede hacer en la pestaña Nómina, además de verla.
+({bool configurar, bool generar}) loQuePuedeConLaNomina(Set<String> permisos) => (
+  configurar: permisos.contains(PermisoCompany.nominaConfigurar),
+  generar: permisos.contains(PermisoCompany.nominaCrear),
 );
 
 /// ¿Puede abrir un tiempo extra desde un egreso? Pide ver Personal.

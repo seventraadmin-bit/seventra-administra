@@ -216,6 +216,9 @@ mixin _EligeDestino<W extends StatefulWidget> on State<W> {
   final sueldo = TextEditingController();
   final bono = TextEditingController();
 
+  /// Con él, [sueldo] es lo de un día.
+  bool porDia = false;
+
   Future<void> leerDestinos() async {
     final r = dc.repositorio;
     final e = dc.empresaId;
@@ -256,6 +259,7 @@ mixin _EligeDestino<W extends StatefulWidget> on State<W> {
     lineaId = p.lineaId;
 
     if (p.sueldo case final s?) {
+      porDia = false;
       sueldo.text = textoDeMenores(s.sueldoMenores);
       bono.text = textoDeMenores(s.bonoMenores ?? 0);
     }
@@ -307,7 +311,7 @@ mixin _EligeDestino<W extends StatefulWidget> on State<W> {
       }
 
       if (poneSueldo && dondeVa != DondeTrabaja.todaviaNo && (s ?? 0) <= 0) {
-        f['sueldo'] = 'Escribe cuánto gana al mes.';
+        f['sueldo'] = faltaElSueldo(porDia);
       }
     }
 
@@ -333,6 +337,7 @@ mixin _EligeDestino<W extends StatefulWidget> on State<W> {
         bonoMenores: menoresDeTexto(bono.text),
         moneda: p?.sueldo?.moneda ?? 'MXN',
         conservaSueldo: !poneSueldo,
+        porDia: porDia,
       ),
       DondeTrabaja.sucursal => ContratacionPorGuardar(
         ingreso: desde,
@@ -341,6 +346,7 @@ mixin _EligeDestino<W extends StatefulWidget> on State<W> {
         sueldoMenores: menoresDeTexto(sueldo.text),
         bonoMenores: menoresDeTexto(bono.text),
         conservaSueldo: !poneSueldo,
+        porDia: porDia,
       ),
       DondeTrabaja.todaviaNo => ContratacionPorGuardar(ingreso: desde),
     };
@@ -377,10 +383,11 @@ mixin _EligeDestino<W extends StatefulWidget> on State<W> {
   }
 
   List<Widget> sueldoYBono(Map<String, String> f, {String? nota}) => [
+    ComoSeLePaga(prefijo: '$prefijo-sueldo', porDia: porDia, alCambiar: (v) => setState(() => porDia = v)),
     EnFila([
       CampoDeImporte(
         key: Key('$prefijo-sueldo'),
-        etiqueta: 'Sueldo al mes',
+        etiqueta: etiquetaDelSueldo(porDia),
         campo: sueldo,
         falta: f['sueldo'],
         alCambiar: () => setState(() {}),
@@ -553,7 +560,8 @@ class _CambiarState extends State<_Cambiar>
 
     // CON LO QUE GANA HOY: si a dónde va tiene referencia, la posición la cambia.
     if (widget.sueldoActual case final s?) {
-      sueldo.text = textoDeMenores(s.mensualMenores);
+      porDia = s.porDia;
+      sueldo.text = textoDeMenores(s.diarioMenores ?? s.mensualMenores);
       bono.text = textoDeMenores(s.bonoMenores);
     }
 
@@ -816,14 +824,15 @@ class _SueldoState extends State<_Sueldo>
     with DeclaraSuTrabajoSinGuardar<_Sueldo>, CuadroQueGuarda {
   final _hoy = DiaDeNegocio.hoy();
   late DiaDeNegocio _desde = _hoy;
+  late bool _porDia = widget.actual?.porDia ?? false;
   late final _sueldo = TextEditingController(
-    text: widget.actual == null ? null : textoDeMenores(widget.actual!.mensualMenores),
+    text: widget.actual == null ? null : textoDeMenores(widget.actual!.diarioMenores ?? widget.actual!.mensualMenores),
   );
   late final _bono = TextEditingController(
     text: widget.actual == null ? null : textoDeMenores(widget.actual!.bonoMenores),
   );
   final _notas = TextEditingController();
-  late final String _alAbrir = '${_sueldo.text}|${_bono.text}';
+  late final String _alAbrir = '$_porDia|${_sueldo.text}|${_bono.text}';
 
   @override
   void initState() {
@@ -842,7 +851,7 @@ class _SueldoState extends State<_Sueldo>
 
   @override
   bool get hayCambiosSinGuardar =>
-      !yaQuedo && ('${_sueldo.text}|${_bono.text}' != _alAbrir || _notas.text.trim().isNotEmpty);
+      !yaQuedo && ('$_porDia|${_sueldo.text}|${_bono.text}' != _alAbrir || _notas.text.trim().isNotEmpty);
 
   @override
   void dispose() {
@@ -858,7 +867,7 @@ class _SueldoState extends State<_Sueldo>
     final f = <String, String>{};
     final s = menoresDeTexto(_sueldo.text);
 
-    if (conFaltas && (s ?? 0) <= 0) f['sueldo'] = 'Escribe cuánto gana al mes.';
+    if (conFaltas && (s ?? 0) <= 0) f['sueldo'] = faltaElSueldo(_porDia);
     if (_bono.text.trim().isNotEmpty && menoresDeTexto(_bono.text) == null) {
       f['bono'] = 'Escribe una cantidad.';
     }
@@ -887,6 +896,7 @@ class _SueldoState extends State<_Sueldo>
         bonoMenores: menoresDeTexto(_bono.text) ?? 0,
         notas: _notas.text,
         moneda: widget.actual?.moneda ?? 'MXN',
+        porDia: _porDia,
       ),
     );
 
@@ -911,16 +921,24 @@ class _SueldoState extends State<_Sueldo>
           Vidrio(
             'Gana hoy',
             key: const Key('sueldo-hoy'),
-            valor: importeEnPantalla(a.totalMenores, a.moneda),
-            nota:
-                '${importeEnPantalla(a.mensualMenores, a.moneda)} + '
-                '${importeEnPantalla(a.bonoMenores, a.moneda)} de bono',
+            valor: a.porDia ? sueldoDelTramo(a) : importeEnPantalla(a.totalMenores, a.moneda),
+            nota: a.porDia
+                ? 'más ${importeEnPantalla(a.bonoMenores, a.moneda)} de bono al mes'
+                : '${importeEnPantalla(a.mensualMenores, a.moneda)} + '
+                      '${importeEnPantalla(a.bonoMenores, a.moneda)} de bono',
           ),
         const SizedBox(height: AppSpacing.md),
-        RotuloClaro(_programado ? 'Desde el ${fechaDeNegocioCorta(_desde)} va a ganar' : 'Va a ganar'),
-        DineroEnGrande(nuevo + nuevoBono, tamano: 36),
-        TextoClaro('${importeEnPantalla(nuevo)} + ${importeEnPantalla(nuevoBono)} de bono'),
+        RotuloClaro(
+          '${_programado ? 'Desde el ${fechaDeNegocioCorta(_desde)} va a ganar' : 'Va a ganar'}${_porDia ? ' por día' : ''}',
+        ),
+        DineroEnGrande(_porDia ? nuevo : nuevo + nuevoBono, tamano: 36),
+        TextoClaro(
+          _porDia
+              ? 'por cada día que trabaje · más ${importeEnPantalla(nuevoBono)} de bono al mes'
+              : '${importeEnPantalla(nuevo)} + ${importeEnPantalla(nuevoBono)} de bono',
+        ),
         const SizedBox(height: AppSpacing.md),
+        if (!_porDia && !(a?.porDia ?? false))
         Vidrio(
           'Su día de sueldo',
           key: const Key('sueldo-dia'),
@@ -934,10 +952,11 @@ class _SueldoState extends State<_Sueldo>
         ),
       ],
       cuerpo: [
+        ComoSeLePaga(prefijo: 'sueldo-sueldo', porDia: _porDia, alCambiar: (v) => setState(() => _porDia = v)),
         EnFila([
           CampoDeImporte(
             key: const Key('sueldo-sueldo'),
-            etiqueta: 'Sueldo al mes',
+            etiqueta: etiquetaDelSueldo(_porDia),
             campo: _sueldo,
             falta: f['sueldo'],
             alCambiar: () => setState(() {}),
@@ -991,7 +1010,10 @@ class _Anular extends StatefulWidget {
 
 class _AnularState extends State<_Anular>
     with DeclaraSuTrabajoSinGuardar<_Anular>, CuadroQueGuarda {
-  late final _sueldo = TextEditingController(text: textoDeMenores(widget.tramo.mensualMenores));
+  late bool _porDia = widget.tramo.porDia;
+  late final _sueldo = TextEditingController(
+    text: textoDeMenores(widget.tramo.diarioMenores ?? widget.tramo.mensualMenores),
+  );
   late final _bono = TextEditingController(text: textoDeMenores(widget.tramo.bonoMenores));
   final _motivo = TextEditingController();
 
@@ -1032,6 +1054,7 @@ class _AnularState extends State<_Anular>
       bonoMenores: menoresDeTexto(_bono.text) ?? 0,
       motivo: _motivo.text,
       moneda: widget.tramo.moneda,
+      porDia: _porDia,
     );
 
     if (!mounted) return;
@@ -1052,9 +1075,9 @@ class _AnularState extends State<_Anular>
         Vidrio(
           'Se anula',
           key: const Key('anular-el-malo'),
-          valor: importeEnPantalla(t.totalMenores, t.moneda),
+          valor: t.porDia ? sueldoDelTramo(t) : importeEnPantalla(t.totalMenores, t.moneda),
           nota:
-              '${importeEnPantalla(t.mensualMenores, t.moneda)} + '
+              '${sueldoDelTramo(t)} + '
               '${importeEnPantalla(t.bonoMenores, t.moneda)} de bono, desde el '
               '${fechaDeNegocioCorta(t.desde)}',
         ),
@@ -1065,12 +1088,13 @@ class _AnularState extends State<_Anular>
         ),
       ],
       cuerpo: [
+        ComoSeLePaga(prefijo: 'anular-sueldo', porDia: _porDia, alCambiar: (v) => setState(() => _porDia = v)),
         EnFila([
           CampoDeImporte(
             key: const Key('anular-sueldo'),
-            etiqueta: 'El sueldo bueno al mes',
+            etiqueta: _porDia ? 'El pago bueno por día' : 'El sueldo bueno al mes',
             campo: _sueldo,
-            falta: sinSueldo ? 'Escribe cuánto gana al mes.' : null,
+            falta: sinSueldo ? faltaElSueldo(_porDia) : null,
             alCambiar: () => setState(() {}),
           ),
           CampoDeImporte(
@@ -1362,6 +1386,7 @@ class _ReingresoState extends State<_Reingreso>
         sueldoMenores: c.sueldoMenores,
         bonoMenores: c.bonoMenores,
         moneda: c.moneda,
+        porDia: c.porDia,
       ),
     );
 

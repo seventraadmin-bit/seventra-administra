@@ -12,6 +12,7 @@ import '../../../finanzas/web/datos/leer_respuesta.dart';
 import '../modelos/captura.dart';
 import '../modelos/movimientos.dart';
 import '../modelos/plantilla.dart';
+import 'nomina_repositorio_http.dart';
 import 'tiempos_extra_repositorio_http.dart';
 
 /// **PERSONAL · consultar** (etapa 6), contra la API. **Devuelve `Result`, nunca lanza.**
@@ -29,6 +30,8 @@ class PersonalRepositorioHttp {
 
   /// PERSONAL 7C — los tiempos extra, con la misma conexión.
   TiemposExtraRepositorioHttp get tiemposExtra => TiemposExtraRepositorioHttp(_api);
+
+  NominaRepositorioHttp get nomina => NominaRepositorioHttp(_api);
 
   /// Una página no se pide de más: con 50 se ve la pantalla llena y «Cargar más» trae el resto.
   static const tamanoDePagina = 50;
@@ -466,13 +469,12 @@ class PersonalRepositorioHttp {
     required int bonoMenores,
     required String motivo,
     String moneda = 'MXN',
+    bool porDia = false,
   }) async => _sinCuerpo(
     await _api.post(
       _ruta(empresaId, '/employees/$empleadoId/salary-terms/$tramoId/invalidate'),
       json: {
-        'monthlySalaryMinor': sueldoMenores,
-        'monthlyBonusMinor': bonoMenores,
-        'currency': moneda,
+        ...sueldoEnJson(porDia: porDia, menores: sueldoMenores, bonoMenores: bonoMenores, moneda: moneda),
         'reason': motivo.trim(),
       },
     ),

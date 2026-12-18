@@ -215,6 +215,9 @@ void main() {
         // Personal 7C — los tiempos extra. Igual: recibe el `empresaId` en cada método.
         'lib/features/personal/web/datos/tiempos_extra_repositorio_http.dart',
 
+        // Nómina 8A — los calendarios y las nóminas. Igual: recibe el `empresaId` en cada método.
+        'lib/features/personal/web/datos/nomina_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. Igual que los dos de
         // arriba: **recibe** el `empresaId` y lo compone con `CompanyRuta`. No resuelve
         // ninguna empresa, no lee la preferencia recordada, no pide `GET /companies` y

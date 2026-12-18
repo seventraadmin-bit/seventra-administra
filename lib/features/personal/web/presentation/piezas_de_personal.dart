@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/branding/fondo_azul_seventra.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
+import '../../../finanzas/web/presentation/piezas_de_documento.dart';
 import '../datos/personal_repositorio_http.dart';
 import '../modelos/plantilla.dart';
 
@@ -552,3 +553,47 @@ Widget dondeTrabajaEnLista(EmpleadoDeLaLista e) => switch (e.dondeTrabaja) {
   ),
   null => const Etiqueta('Sin asignar', tono: TonoDeEtiqueta.ambar),
 };
+
+// ===========================================================================
+// Al mes o por día
+// ===========================================================================
+
+/// «$12,000.00» o «$500.00 por día»: el sueldo de un tramo, sin el bono.
+String sueldoDelTramo(TramoDeSueldo t) => t.porDia
+    ? '${importeEnPantalla(t.diarioMenores, t.moneda)} por día'
+    : importeEnPantalla(t.mensualMenores, t.moneda);
+
+/// **Al mes o por día** (dueño, 18-dic-2026): casi siempre se acuerda al mes; a quien trabaja
+/// fines de semana se le puede pagar por día. Va arriba del campo del sueldo.
+class ComoSeLePaga extends StatelessWidget {
+  const ComoSeLePaga({required this.prefijo, required this.porDia, required this.alCambiar, super.key});
+
+  final String prefijo;
+  final bool porDia;
+  final ValueChanged<bool> alCambiar;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: Segmentos(
+      children: [
+        Segmento(
+          key: Key('$prefijo-al-mes'),
+          texto: 'Sueldo al mes',
+          marcado: !porDia,
+          alPulsar: () => alCambiar(false),
+        ),
+        Segmento(
+          key: Key('$prefijo-por-dia'),
+          texto: 'Pago por día',
+          marcado: porDia,
+          alPulsar: () => alCambiar(true),
+        ),
+      ],
+    ),
+  );
+}
+
+/// La etiqueta del campo y lo que dice si falta.
+String etiquetaDelSueldo(bool porDia) => porDia ? 'Pago por día' : 'Sueldo al mes';
+String faltaElSueldo(bool porDia) => porDia ? 'Escribe cuánto gana por día.' : 'Escribe cuánto gana al mes.';

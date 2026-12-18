@@ -43,6 +43,12 @@ void main() {
         'tiempo_extra.cancelar',
 
         'payroll.read',
+
+        // NÓMINA 8A · decir cómo paga la empresa (sus calendarios y quién va en cada uno) y
+        // generar una nómina, cada uno aparte. Verla es `payroll.read`.
+        'nomina.configurar',
+        'nomina.crear',
+
         'payroll.close',
         'clients_services.read',
         'clients_services.manage',
@@ -373,6 +379,9 @@ void main() {
         'tiempo_extra.crear',
         'tiempo_extra.corregir',
         'tiempo_extra.cancelar',
+        // En `payroll` (Nómina 8A).
+        'nomina.configurar',
+        'nomina.crear',
       };
       expect(deModulo, containsAll(sinPrefijo));
 
