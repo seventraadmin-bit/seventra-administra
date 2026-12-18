@@ -16,7 +16,8 @@ que se sube en Organización › Empresa y su nombre; si no subió logotipo, va 
 logotipo de reemplazo. Administra es para cualquier empresa de servicios, así que tampoco se usan
 los colores de RISEG ONE: los PDF que se traigan de allá (dispersión de nómina, resguardos,
 reportes) se ajustan a esta regla al mudarse. Ya la cumplen el recibo de cobro y la ficha técnica.
-Lo pidió el dueño el 18 de diciembre de 2026.
+Lo pidió el dueño el 18 de diciembre de 2026. **SEVENTRA sólo va al final, como publicidad:** un pie
+pequeño «Hecho con SEVENTRA», nunca en el encabezado ni en lugar del logotipo de la empresa.
 
 | Menú | Pestaña | Qué trae | Etapa |
 |---|---|---|---|
