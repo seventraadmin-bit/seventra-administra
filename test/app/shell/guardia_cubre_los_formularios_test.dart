@@ -278,9 +278,14 @@ void main() {
       //
       // **Un archivo que son seis**: cambiar de servicio, retirar del servicio, cambiar el
       // sueldo, dar de baja, reingresar y la ficha técnica, sobre la misma base común.
+      //
+      // ## 43 → 44, el 18 de diciembre de 2026 (Personal 7C · tiempos extra)
+      //
+      // **Un archivo que son tres**: registrar, corregir y cancelar un tiempo extra, sobre la
+      // misma base común que Finanzas.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(43),
+        lessThanOrEqualTo(44),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

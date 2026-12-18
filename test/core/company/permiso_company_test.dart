@@ -36,6 +36,12 @@ void main() {
         // PERSONAL 7B · cambiar el sueldo y el bono. Ver cuánto gana no da para cambiarlo.
         'personal.sueldo.cambiar',
 
+        // PERSONAL 7C · los tiempos extra: registrar, corregir y cancelar, cada uno aparte.
+        // Verlos es `personal.read`.
+        'tiempo_extra.crear',
+        'tiempo_extra.corregir',
+        'tiempo_extra.cancelar',
+
         'payroll.read',
         'payroll.close',
         'clients_services.read',
@@ -363,6 +369,10 @@ void main() {
         'pagos.corregir',
         'pagos.cancelar_aplicacion',
         'pagos.cancelar',
+        // En `personal` (Personal 7C).
+        'tiempo_extra.crear',
+        'tiempo_extra.corregir',
+        'tiempo_extra.cancelar',
       };
       expect(deModulo, containsAll(sinPrefijo));
 

@@ -157,6 +157,7 @@ class CuadroDeDosLados extends StatelessWidget {
     required this.cuerpo,
     required this.botones,
     this.aviso,
+    this.altoMinimo = 440,
     super.key,
   });
 
@@ -167,6 +168,9 @@ class CuadroDeDosLados extends StatelessWidget {
 
   /// Lo que se rechazó, en rojo y junto a los botones.
   final String? aviso;
+
+  /// El alto mínimo con el azul al lado: súbelo si el azul trae más que los campos.
+  final double altoMinimo;
 
   static const _anchoDelAzul = 320.0;
 
@@ -258,7 +262,7 @@ class CuadroDeDosLados extends StatelessWidget {
                     child: azul,
                   ),
                   ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 440),
+                    constraints: BoxConstraints(minHeight: altoMinimo),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(
                         _anchoDelAzul + AppSpacing.xxl,

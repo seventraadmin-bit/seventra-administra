@@ -12,6 +12,7 @@ import '../../../finanzas/web/datos/leer_respuesta.dart';
 import '../modelos/captura.dart';
 import '../modelos/movimientos.dart';
 import '../modelos/plantilla.dart';
+import 'tiempos_extra_repositorio_http.dart';
 
 /// **PERSONAL · consultar** (etapa 6), contra la API. **Devuelve `Result`, nunca lanza.**
 ///
@@ -25,6 +26,9 @@ class PersonalRepositorioHttp {
   const PersonalRepositorioHttp(this._api);
 
   final ApiClientAutenticado _api;
+
+  /// PERSONAL 7C — los tiempos extra, con la misma conexión.
+  TiemposExtraRepositorioHttp get tiemposExtra => TiemposExtraRepositorioHttp(_api);
 
   /// Una página no se pide de más: con 50 se ve la pantalla llena y «Cargar más» trae el resto.
   static const tamanoDePagina = 50;

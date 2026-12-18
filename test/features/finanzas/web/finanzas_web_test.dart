@@ -622,6 +622,7 @@ void main() {
         alConocerElNombre: (_, _) {},
         alAbrirPago: (id) => abiertos.add('pago $id'),
         alAbrirCuenta: (id) => abiertos.add('cuenta $id'),
+        alAbrirTiempoExtra: (id) => abiertos.add('tiempo extra $id'),
         elegir: unArchivo,
         abrir: (a) async => abiertos.add(a.nombre),
       ),
@@ -629,6 +630,29 @@ void main() {
           ? enJson(detalle)
           : null,
     );
+
+    // PERSONAL 7C — el egreso de un tiempo extra se corrige o se cancela desde él.
+    testWidgets('el egreso de un tiempo extra no se corrige ni se cancela aquí', (tester) async {
+      await abrir(
+        tester,
+        detalle: detalleDeMovimientoEnJson(
+          movimiento: {
+            ...movimientoEnJson(folio: 'EGR-000231', concepto: 'Tiempo extra TEX-000016'),
+            'category': null,
+            'overtime': {'id': 'tex-16', 'code': 'TEX-000016'},
+          },
+        ),
+      );
+
+      expect(find.byKey(const Key('movimiento-de-un-tiempo-extra')), findsOneWidget);
+      expect(find.textContaining('Viene del tiempo extra'), findsOneWidget);
+      expect(find.byKey(const Key('movimiento-corregir')), findsNothing);
+      expect(find.byKey(const Key('movimiento-cancelar')), findsNothing);
+
+      await tocar(tester, 'movimiento-enlace-tiempo-extra');
+      await tocar(tester, 'movimiento-ver-tiempo-extra');
+      expect(abiertos, ['tiempo extra tex-16', 'tiempo extra tex-16']);
+    });
 
     testWidgets('corregir pide el motivo y no cuenta dos veces lo que ya salió', (tester) async {
       await abrir(tester);

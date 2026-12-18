@@ -39,6 +39,7 @@ class MovimientoWebScreen extends StatefulWidget {
     required this.alAbrirCuenta,
     this.alAbrirDeuda,
     this.permisosDeDeudas,
+    this.alAbrirTiempoExtra,
     this.elegir = elegirArchivo,
     this.abrir = abrirArchivo,
     super.key,
@@ -60,6 +61,9 @@ class MovimientoWebScreen extends StatefulWidget {
 
   /// **El comprobante de un pago de deuda** se sube con los permisos de deudas.
   final PermisosDeDeudas? permisosDeDeudas;
+
+  /// PERSONAL 7C — nulo si no puede ver Personal: el tiempo extra se nombra sin enlace.
+  final ValueChanged<String>? alAbrirTiempoExtra;
 
   final SelectorDeArchivo elegir;
   final AbridorDeArchivo abrir;
@@ -291,6 +295,8 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
                   'Nació solo con el pago ${m.folioDelPago}: se corrige y se cancela desde ese '
                   'pago.',
             ),
+          if (m.tiempoExtra case final t?)
+            _delTiempoExtra(t),
           if (m.deUnaDeuda)
             CajaDeAviso(
               key: const Key('movimiento-de-una-deuda'),
@@ -350,7 +356,16 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
                 icono: Icons.payments_outlined,
                 alPulsar: () => widget.alAbrirPago(pago),
               )
-            else if (m.deUnaDeuda) ...[
+            // PERSONAL 7C — LO DE UN TIEMPO EXTRA se corrige o se cancela desde él.
+            else if (m.tiempoExtra case final t?) ...[
+              if (widget.alAbrirTiempoExtra case final abrir?)
+                BotonDePortada(
+                  key: const Key('movimiento-ver-tiempo-extra'),
+                  texto: 'Abrir el tiempo extra',
+                  icono: Icons.more_time,
+                  alPulsar: () => abrir(t.id),
+                ),
+            ] else if (m.deUnaDeuda) ...[
               if (widget.alAbrirDeuda case final abrir?)
                 BotonDePortada(
                   key: const Key('movimiento-ver-deuda'),
@@ -379,6 +394,43 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
       ],
     ),
   );
+
+  /// «Viene del tiempo extra TEX-000016»: con enlace si puede ver Personal.
+  Widget _delTiempoExtra(({String id, String folio}) t) {
+    final colors = context.colors;
+    final abrir = widget.alAbrirTiempoExtra;
+
+    return RecuadroAzul(
+      key: const Key('movimiento-de-un-tiempo-extra'),
+      hijo: Row(
+        spacing: AppSpacing.sm,
+        children: [
+          Icon(Icons.more_time, color: colors.accentText),
+          Expanded(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text('Viene del tiempo extra '),
+                if (abrir != null)
+                  TextButton(
+                    key: const Key('movimiento-enlace-tiempo-extra'),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      minimumSize: Size.zero,
+                    ),
+                    onPressed: () => abrir(t.id),
+                    child: Text(t.folio),
+                  )
+                else
+                  Text(t.folio, style: AppTypography.bodyStrong),
+                const Text(': se corrige o se cancela desde ahí.'),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _datos(DetalleDeMovimiento d) {
     final m = d.movimiento;

@@ -16,6 +16,7 @@ import '../datos/personal_repositorio_http.dart';
 import '../modelos/captura.dart';
 import '../modelos/movimientos.dart';
 import '../modelos/plantilla.dart';
+import '../modelos/tiempo_extra.dart';
 import 'alta_de_empleado.dart';
 import 'dialogos_del_expediente.dart';
 import 'movimientos_del_expediente.dart';
@@ -48,8 +49,12 @@ class ExpedienteWebScreen extends StatefulWidget {
     this.elegir = elegirArchivo,
     this.recienDadoDeAlta,
     this.cambiaSueldo = false,
+    this.alAbrirTiempoExtra,
     super.key,
   });
+
+  /// PERSONAL 7C — abrir el tiempo extra de una falta cubierta. Nulo: el folio, sin enlace.
+  final ValueChanged<String>? alAbrirTiempoExtra;
 
   /// PERSONAL 7A — lo que quien mira puede capturar. Nulo: sólo consulta.
   final PermisosDeCaptura? captura;
@@ -95,6 +100,9 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
   Result<List<Evaluacion>>? _evaluaciones;
   Result<DatosBancarios>? _banco;
   Result<List<DestinoDelHistorial>>? _destinos;
+
+  /// PERSONAL 7C — los tiempos extra en los que faltó.
+  Result<PaginaDeTiemposExtra>? _faltas;
 
   List<TipoDeDocumento> _listaDeTipos = const [];
 
@@ -155,6 +163,10 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
       );
     });
     cuando(_r.fichas(_e, _id), (r) => _fichas = r);
+    cuando(
+      _r.tiemposExtra.lista(_e, ausenteId: _id, estado: EstadoDeTiempoExtra.registrado),
+      (r) => _faltas = r,
+    );
     if (widget.permisos.sueldo) cuando(_r.sueldos(_e, _id), (r) => _sueldos = r);
     if (widget.permisos.protegidos) {
       cuando(_r.evaluaciones(_e, _id), (r) => _evaluaciones = r);
@@ -195,6 +207,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
       _sueldos = null;
       _evaluaciones = null;
       _banco = null;
+      _faltas = null;
     });
     await _cargar();
   }
@@ -665,6 +678,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
         if (_evaluacionesTarjeta(e) case final t?) t,
       ] else
         _laBaja(),
+      if (_faltasTarjeta() case final f?) f,
       _documentosTarjeta(e),
       _fichasTarjeta(),
     ];
@@ -940,8 +954,11 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
             ),
             Ok(value: final periodos) => Column(
               children: [
-                for (final (i, p) in periodos.indexed) ...[
+                for (final (i, (dia: _, :periodo, :falta)) in _renglonesDelHistorial(periodos).indexed) ...[
                   if (i > 0) Divider(height: AppSpacing.lg, color: colors.borderSubtle),
+                  if (falta != null)
+                    _faltaEnElHistorial(falta)
+                  else if (periodo case (final orden, final p))
                   Row(
                     key: Key('periodo-${p.id}'),
                     spacing: AppSpacing.md,
@@ -953,7 +970,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
                           shape: BoxShape.circle,
                           color: p.estaAbierto
                               ? colors.success
-                              : i == 0
+                              : orden == 0
                               ? colors.error
                               : colors.textDisabled,
                         ),
@@ -988,6 +1005,120 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
             ),
             Err() => const SizedBox.shrink(),
           },
+    );
+  }
+
+  /// PERSONAL 7C — las faltas cubiertas con tiempo extra; nulo mientras se leen, o si no se
+  /// pudieron leer (el resto del expediente no se detiene por ellas).
+  List<TiempoExtraDeLaLista> get _faltasCubiertas => switch (_faltas) {
+    Ok(value: final p) => [
+      for (final t in p.filas)
+        if (t.origen == OrigenDeTiempoExtra.ausencia && !t.cancelado) t,
+    ],
+    _ => const [],
+  };
+
+  /// Los periodos y las faltas, del más reciente al primero.
+  List<
+    ({DiaDeNegocio dia, (int, PeriodoLaboral)? periodo, TiempoExtraDeLaLista? falta})
+  >
+  _renglonesDelHistorial(List<PeriodoLaboral> periodos) => [
+    for (final (i, p) in periodos.indexed)
+      (dia: p.salida ?? _hoy, periodo: (i, p), falta: null),
+    for (final t in _faltasCubiertas) (dia: t.fecha, periodo: null, falta: t),
+  ]..sort((a, b) => b.dia.diasDesde(a.dia));
+
+  /// «Faltó · 17/dic/2026 · Problemas médicos · cubierto con TEX-000016».
+  Widget _faltaEnElHistorial(TiempoExtraDeLaLista t) {
+    final colors = context.colors;
+
+    return Row(
+      key: Key('falta-${t.id}'),
+      spacing: AppSpacing.md,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: colors.warning),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Faltó · ${fechaDeNegocioCorta(t.fecha)}', style: AppTypography.bodyStrong),
+              Text(
+                [
+                  if (t.motivoDeFalta case final m?) m.nombre,
+                  'cubierto con ${t.folio}',
+                ].join(' · '),
+                style: AppTypography.caption.copyWith(color: colors.textMuted),
+              ),
+            ],
+          ),
+        ),
+        const Etiqueta('Falta', tono: TonoDeEtiqueta.ambar),
+      ],
+    );
+  }
+
+  /// PERSONAL 7C — «Faltas cubiertas»: sólo si hay alguna.
+  Widget? _faltasTarjeta() {
+    final faltas = _faltasCubiertas;
+    if (faltas.isEmpty) return null;
+
+    final colors = context.colors;
+    final abrir = widget.alAbrirTiempoExtra;
+
+    return TarjetaConIcono(
+      key: const Key('expediente-faltas'),
+      icono: Icons.event_busy_outlined,
+      titulo: 'Faltas cubiertas',
+      subtitulo: 'Las que se cubrieron con tiempo extra · las tomará la nómina',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, t) in faltas.indexed) ...[
+            if (i > 0) Divider(height: AppSpacing.lg, color: colors.borderSubtle),
+            Row(
+              spacing: AppSpacing.md,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        [
+                          fechaDeNegocioCorta(t.fecha),
+                          if (t.motivoDeFalta case final m?) m.nombre,
+                        ].join(' · '),
+                        style: AppTypography.bodyStrong,
+                      ),
+                      Text(
+                        'Lo cubrió ${t.cubre.nombre} en ${t.servicio.nombre}',
+                        style: AppTypography.caption.copyWith(color: colors.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                if (abrir != null)
+                  TextButton(
+                    key: Key('expediente-falta-${t.id}'),
+                    onPressed: () => abrir(t.id),
+                    child: Text(t.folio),
+                  )
+                else
+                  Text(t.folio, style: AppTypography.caption.copyWith(color: colors.textMuted)),
+              ],
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Sólo se anotan las faltas. Si el turno se cubrió por una vacante u otro motivo, '
+            'aquí no aparece.',
+            style: AppTypography.caption.copyWith(color: colors.textMuted),
+          ),
+        ],
+      ),
     );
   }
 
