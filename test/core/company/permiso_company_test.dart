@@ -49,6 +49,12 @@ void main() {
         'nomina.configurar',
         'nomina.crear',
 
+        // NÓMINA 8B · revisar un borrador, corregir una cerrada y cancelar, cada uno aparte.
+        // Cerrar es `payroll.close`.
+        'nomina.modificar',
+        'nomina.corregir',
+        'nomina.cancelar',
+
         'payroll.close',
         'clients_services.read',
         'clients_services.manage',
@@ -379,9 +385,12 @@ void main() {
         'tiempo_extra.crear',
         'tiempo_extra.corregir',
         'tiempo_extra.cancelar',
-        // En `payroll` (Nómina 8A).
+        // En `payroll` (Nómina 8A y 8B).
         'nomina.configurar',
         'nomina.crear',
+        'nomina.modificar',
+        'nomina.corregir',
+        'nomina.cancelar',
       };
       expect(deModulo, containsAll(sinPrefijo));
 

@@ -18,8 +18,15 @@ import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 
 import '../../comercial/web/cobro_de_prueba.dart';
 
-const _todo = (configurar: true, generar: true);
-const _soloVer = (configurar: false, generar: false);
+const _todo = (configurar: true, generar: true, modificar: true, cerrar: true, corregir: true, cancelar: true);
+const _soloVer = (
+  configurar: false,
+  generar: false,
+  modificar: false,
+  cerrar: false,
+  corregir: false,
+  cancelar: false,
+);
 
 Map<String, dynamic> _calendarioEnJson({
   String id = 'cal-q',
@@ -250,6 +257,9 @@ http.Response _respuestaDeNomina(http.Request p) {
     ]);
   }
   if (p.method == 'GET' && ruta.endsWith('/payroll/payrolls/nom-1')) return enJson(_detalleEnJson());
+  if (p.method == 'GET' && ruta.endsWith('/payroll/payrolls/nom-2')) {
+    return enJson(_detalleEnJson(id: 'nom-2', folio: 'NOM-000002'));
+  }
   if (p.method == 'POST' && ruta.endsWith('/payroll/payrolls')) {
     return enJson(_detalleEnJson(id: 'nom-2', folio: 'NOM-000002'), 201);
   }
@@ -334,16 +344,22 @@ void main() {
       expect(find.text('NOM-000001'), findsNothing);
     });
 
-    testWidgets('al tocar una abre su detalle con cada persona', (tester) async {
+    testWidgets('al tocar una abre su página con cada persona, y se vuelve a la lista', (tester) async {
       await montar(tester);
 
       await tester.tap(find.text('NOM-000001'));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('nomina-detalle')), findsOneWidget);
+      expect(find.byKey(const Key('nomina-tabla')), findsNothing);
       expect(find.byKey(const Key('nomina-renglon-17')), findsOneWidget);
-      expect(find.textContaining('Carlos Ruiz · No. 17'), findsOneWidget);
-      expect(find.textContaining('16 días · sueldo'), findsOneWidget);
+      expect(find.text('Carlos Ruiz'), findsOneWidget);
+      expect(find.text('No. 17'), findsOneWidget);
+
+      await tocar(tester, 'nomina-parte-0');
+
+      expect(find.byKey(const Key('nomina-detalle')), findsNothing);
+      expect(find.byKey(const Key('nomina-tabla')), findsOneWidget);
     });
 
     testWidgets('generar toma el primer periodo sin nómina, avisa y la manda', (tester) async {
@@ -369,6 +385,7 @@ void main() {
       final mandado = cuerpo(con('POST', '/payroll/payrolls').single);
       expect(mandado, {'calendarId': 'cal-q', 'periodStart': '2026-12-16'});
       expect(find.text('Se generó la nómina NOM-000002, en borrador.'), findsOneWidget);
+      expect(find.byKey(const Key('nomina-detalle')), findsOneWidget, reason: 'Se abre para revisarla.');
     });
 
     testWidgets('desde quien queda fuera se abre su expediente', (tester) async {
