@@ -449,6 +449,7 @@ class Movimiento {
     required this.deuda,
     required this.cancelacion,
     this.tiempoExtra,
+    this.nomina,
   });
 
   factory Movimiento.deJson(Map<String, dynamic> json) => Movimiento(
@@ -479,6 +480,11 @@ class Movimiento {
       {'id': final String id, 'code': final String folio} => (id: id, folio: folio),
       _ => null,
     },
+    nomina: switch (json['payrollPayment']) {
+      {'code': final String folio, 'payrollId': final String id, 'payrollCode': final String deLaNomina} =>
+        (pago: folio, nominaId: id, nomina: deLaNomina),
+      _ => null,
+    },
   );
 
   final String id;
@@ -488,6 +494,11 @@ class Movimiento {
   final ({String id, String folio})? tiempoExtra;
 
   bool get deUnTiempoExtra => tiempoExtra != null;
+
+  /// NÓMINA 8C — **el pago de nómina del que nació**: se corrige y se cancela desde la nómina.
+  final ({String pago, String nominaId, String nomina})? nomina;
+
+  bool get deUnaNomina => nomina != null;
   final String folio;
 
   /// **El pago del que nació.** Con él se corrige y se cancela desde ese pago, no desde aquí.
@@ -534,6 +545,7 @@ class Movimiento {
     PapelEnLaDeuda.pago => 'Pago de deuda',
     PapelEnLaDeuda.interes => 'Intereses y comisiones',
     _ when deUnPago => 'Cobranza',
+    _ when deUnaNomina => 'Nómina',
     _ => categoria?.nombre ?? (deUnTiempoExtra ? 'Tiempo extra' : null),
   };
 }

@@ -18,7 +18,17 @@ import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 
 import '../../comercial/web/cobro_de_prueba.dart';
 
-const _todo = (configurar: true, generar: true, modificar: true, cerrar: true, corregir: true, cancelar: true);
+const _todo = (
+  configurar: true,
+  generar: true,
+  modificar: true,
+  cerrar: true,
+  corregir: true,
+  cancelar: true,
+  registrarPago: true,
+  corregirPago: true,
+  cancelarPago: true,
+);
 const _soloVer = (
   configurar: false,
   generar: false,
@@ -26,6 +36,9 @@ const _soloVer = (
   cerrar: false,
   corregir: false,
   cancelar: false,
+  registrarPago: false,
+  corregirPago: false,
+  cancelarPago: false,
 );
 
 Map<String, dynamic> _calendarioEnJson({

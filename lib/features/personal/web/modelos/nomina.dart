@@ -681,6 +681,8 @@ class RenglonDeNomina {
     this.notas,
     this.ajustes = const [],
     this.unaFaltaMenores = 0,
+    this.pagadoMenores = 0,
+    this.cuentaEnPantalla,
   });
 
   factory RenglonDeNomina.deJson(Map<String, dynamic> j) => RenglonDeNomina(
@@ -709,6 +711,8 @@ class RenglonDeNomina {
     notas: j['notes'] as String?,
     ajustes: _lista(j['adjustments'], AjusteDelRenglon.deJson),
     unaFaltaMenores: _entero(j['oneAbsenceMinor']),
+    pagadoMenores: _entero(j['paidMinor']),
+    cuentaEnPantalla: j['bankLabel'] as String?,
   );
 
   final String empleadoId;
@@ -748,6 +752,15 @@ class RenglonDeNomina {
 
   /// La sugerencia del día: lo que se descuenta por una falta con la regla de la nómina.
   final int unaFaltaMenores;
+
+  /// NÓMINA 8C — lo que ya se le pagó, en pagos no cancelados.
+  final int pagadoMenores;
+
+  /// Su cuenta en Personal, como se ve: «BBVA •••• 3307». Nula sin datos bancarios.
+  final String? cuentaEnPantalla;
+
+  int get porPagarMenores => totalMenores - pagadoMenores;
+  bool get pagado => pagadoMenores >= totalMenores;
 
   int get pendientes => faltasCubiertas.where((f) => f.pendiente).length;
 
@@ -969,6 +982,14 @@ class DetalleDeNomina {
   int get porRevisar => renglones.where((r) => r.porRevisar != null).length;
   bool get enBorrador => estado == EstadoDeNomina.borrador;
   bool get cerrada => estado == EstadoDeNomina.cerrada;
+
+  /// NÓMINA 8C — lo pagado y lo que falta, en pagos no cancelados.
+  int get pagadoMenores => renglones.fold(0, (s, r) => s + r.pagadoMenores);
+  int get porPagarMenores => totalMenores - pagadoMenores;
+  int get personasPagadas => renglones.where((r) => r.pagado).length;
+
+  /// Desde que se cierra se paga, y una pagada se sigue consultando.
+  bool get sePaga => estado == EstadoDeNomina.cerrada || estado == EstadoDeNomina.pagada;
 }
 
 /// Un paso en la vida de una nómina (p8c-8).

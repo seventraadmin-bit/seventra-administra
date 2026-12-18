@@ -623,6 +623,7 @@ void main() {
         alAbrirPago: (id) => abiertos.add('pago $id'),
         alAbrirCuenta: (id) => abiertos.add('cuenta $id'),
         alAbrirTiempoExtra: (id) => abiertos.add('tiempo extra $id'),
+        alAbrirNomina: (id) => abiertos.add('nómina $id'),
         elegir: unArchivo,
         abrir: (a) async => abiertos.add(a.nombre),
       ),
@@ -652,6 +653,29 @@ void main() {
       await tocar(tester, 'movimiento-enlace-tiempo-extra');
       await tocar(tester, 'movimiento-ver-tiempo-extra');
       expect(abiertos, ['tiempo extra tex-16', 'tiempo extra tex-16']);
+    });
+
+    // NÓMINA 8C — el egreso de un pago de nómina se corrige o se cancela desde la nómina.
+    testWidgets('el egreso de un pago de nómina no se corrige ni se cancela aquí', (tester) async {
+      await abrir(
+        tester,
+        detalle: detalleDeMovimientoEnJson(
+          movimiento: {
+            ...movimientoEnJson(folio: 'EGR-000214', concepto: 'Nómina NOM-000061'),
+            'category': null,
+            'payrollPayment': {'id': 'pag-1', 'code': 'PAGN-000001', 'payrollId': 'nom-61', 'payrollCode': 'NOM-000061'},
+          },
+        ),
+      );
+
+      expect(find.byKey(const Key('movimiento-de-una-nomina')), findsOneWidget);
+      expect(find.textContaining('Es el pago PAGN-000001 de la nómina NOM-000061'), findsOneWidget);
+      expect(find.text('Nómina'), findsWidgets, reason: 'Su categoría es la nómina, sin que nadie la elija.');
+      expect(find.byKey(const Key('movimiento-corregir')), findsNothing);
+      expect(find.byKey(const Key('movimiento-cancelar')), findsNothing);
+
+      await tocar(tester, 'movimiento-ver-nomina');
+      expect(abiertos, ['nómina nom-61']);
     });
 
     testWidgets('corregir pide el motivo y no cuenta dos veces lo que ya salió', (tester) async {
