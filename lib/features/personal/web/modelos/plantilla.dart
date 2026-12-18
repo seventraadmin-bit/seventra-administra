@@ -801,9 +801,17 @@ class TramoDeSueldo {
   bool aplicaEl(DiaDeNegocio dia) =>
       valido && dia.diasDesde(desde) >= 0 && (hasta == null || hasta!.diasDesde(dia) >= 0);
 
-  /// El que aplica [hoy]; si ninguno, nulo.
-  static TramoDeSueldo? vigente(List<TramoDeSueldo> tramos, DiaDeNegocio hoy) =>
-      tramos.where((t) => t.aplicaEl(hoy)).firstOrNull;
+  /// El que aplica [hoy]; si ninguno, nulo. Si aplican varios (el de antes llega sin fecha de
+  /// fin), manda el que empezó después: el motor los da así, pero no depende de ese orden.
+  static TramoDeSueldo? vigente(List<TramoDeSueldo> tramos, DiaDeNegocio hoy) {
+    TramoDeSueldo? elegido;
+    for (final t in tramos) {
+      if (t.aplicaEl(hoy) && (elegido == null || t.desde.diasDesde(elegido.desde) > 0)) {
+        elegido = t;
+      }
+    }
+    return elegido;
+  }
 }
 
 /// Una opción de un filtro: un puesto, una modalidad de turno.

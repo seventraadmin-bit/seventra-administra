@@ -323,6 +323,8 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
 
     ButtonStyle estilo({Color? fondo}) => OutlinedButton.styleFrom(
       foregroundColor: Colors.white,
+      // EL TEMA PINTA EL ÍCONO DE AZUL: sobre la portada azul casi no se veía.
+      iconColor: Colors.white,
       backgroundColor: fondo,
       side: fondo == null ? borde : BorderSide.none,
       textStyle: claro,
@@ -1037,6 +1039,25 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
               const <TramoDeSueldo>[])
         : const <TramoDeSueldo>[];
 
+    // UN TRAMO DE ANTES SIN FECHA DE FIN se acabó cuando empezó el siguiente bueno: el día
+    // antes. Sin esto un sueldo viejo se leía «desde el …», como si siguiera.
+    final buenos = [
+      for (final x in _sueldos?.when(ok: (t) => t, failure: (_) => null) ?? const <TramoDeSueldo>[])
+        if (x.valido) x,
+    ];
+    DiaDeNegocio? hastaDe(TramoDeSueldo t) {
+      if (t.hasta case final h?) return h;
+      if (!t.valido) return null;
+      DiaDeNegocio? siguiente;
+      for (final x in buenos) {
+        if (x.desde.diasDesde(t.desde) > 0 &&
+            (siguiente == null || x.desde.diasDesde(siguiente) < 0)) {
+          siguiente = x.desde;
+        }
+      }
+      return siguiente?.masDias(-1);
+    }
+
     return TarjetaConIcono(
       key: const Key('expediente-donde'),
       icono: Icons.work_outline,
@@ -1105,10 +1126,10 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
                         ),
                         Text(
                           [
-                            if (t.hasta == null)
-                              'desde el ${fechaDeNegocioCorta(t.desde)}'
+                            if (hastaDe(t) case final h?)
+                              'del ${fechaDeNegocioCorta(t.desde)} al ${fechaDeNegocioCorta(h)}'
                             else
-                              'del ${fechaDeNegocioCorta(t.desde)} al ${fechaDeNegocioCorta(t.hasta!)}',
+                              'desde el ${fechaDeNegocioCorta(t.desde)}',
                             if (!t.valido)
                               if (t.porQueSeAnulo case final m?) 'anulado: $m',
                           ].join(' · '),

@@ -28,9 +28,16 @@ import 'personal_de_prueba.dart';
 
 const _todo = (administra: true, protegidos: true, administraProtegidos: true, sueldo: true);
 
+/// Si una prueba quiere otros tramos de sueldo que el de Personal 6.
+List<Map<String, Object?>>? _sueldos;
+
 /// Lo que 7B lee y escribe; lo demás, lo de Personal 6.
 http.Response? _respuestaDe7B(http.Request p) {
   final ruta = p.url.path;
+
+  if (p.method == 'GET' && ruta.endsWith('/salary-terms')) {
+    if (_sueldos case final s?) return enJson(s);
+  }
 
   if (ruta.endsWith('/assignment-history')) {
     return enJson([
@@ -142,6 +149,7 @@ void main() {
   setUp(() {
     pedidos.clear();
     archivos.clear();
+    _sueldos = null;
   });
 
   Iterable<http.Request> con(String metodo, String fin) =>
@@ -356,12 +364,40 @@ void main() {
 
       await escribirEnClave(tester, const Key('sueldo-sueldo'), '12400');
       await escribirEnClave(tester, const Key('sueldo-bono'), '600');
+
+      // EL DÍA ES DEL SUELDO, SIN EL BONO: 11,400 / 30 y 12,400 / 30.
+      final dia = tester.widget<Vidrio>(find.byKey(const Key('sueldo-dia'))).valor;
+      expect(dia, contains('380.00'));
+      expect(dia, contains('413.33'));
       await pulsarClave(tester, const Key('sueldo-guardar'));
 
       final mandado = cuerpo(con('POST', '/employees/$carlosId/salary-terms').single);
       expect(mandado['startsOn'], enero.enTexto);
       expect(mandado['monthlySalaryMinor'], 1240000);
       expect(mandado['monthlyBonusMinor'], 60000);
+    });
+
+    testWidgets('un sueldo de antes dice hasta cuándo duró: el día antes del siguiente', (
+      tester,
+    ) async {
+      Map<String, Object?> tramo(String id, int sueldo, String desde) => {
+        'id': id,
+        'assignmentId': 'asg-1',
+        'monthlySalaryMinor': sueldo,
+        'monthlyBonusMinor': 80000,
+        'currency': 'MXN',
+        'startsOn': desde,
+        'endsOn': null,
+        'notes': null,
+        'isValid': true,
+        'invalidatedAt': null,
+        'invalidationReason': null,
+      };
+      _sueldos = [tramo('s0', 1000000, '2024-05-02'), tramo('s1', 1140000, '2025-03-01')];
+
+      await montar(tester, (r) => expediente(r));
+
+      expect(find.textContaining('del 2/may/2024 al 28/feb/2025'), findsOneWidget);
     });
 
     testWidgets('un sueldo mal capturado se anula con motivo, no se edita', (tester) async {

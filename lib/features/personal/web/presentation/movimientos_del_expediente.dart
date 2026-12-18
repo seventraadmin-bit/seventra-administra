@@ -901,11 +901,13 @@ class _SueldoState extends State<_Sueldo>
         Vidrio(
           'Su día de sueldo',
           key: const Key('sueldo-dia'),
+          // EL DÍA ES DEL SUELDO, SIN EL BONO: igual que en el alta («el sueldo del mes entre
+          // 30»). El bono no se reparte por día.
           valor: a == null
-              ? importeEnPantalla(sueldoDelDia(nuevo + nuevoBono))
-              : 'pasa de ${importeEnPantalla(sueldoDelDia(a.totalMenores))} a '
-                    '${importeEnPantalla(sueldoDelDia(nuevo + nuevoBono))}',
-          nota: 'lo del mes entre 30',
+              ? importeEnPantalla(sueldoDelDia(nuevo))
+              : 'pasa de ${importeEnPantalla(sueldoDelDia(a.mensualMenores))} a '
+                    '${importeEnPantalla(sueldoDelDia(nuevo))}',
+          nota: 'el sueldo del mes entre 30, sin el bono',
         ),
       ],
       cuerpo: [
