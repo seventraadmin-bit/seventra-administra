@@ -52,6 +52,7 @@ void main() {
   late Map<String, int> pagado;
   late List<Map<String, dynamic>> pagos;
   late int version;
+  String? sinBancoSeFue;
 
   setUp(() {
     pedidos.clear();
@@ -60,6 +61,7 @@ void main() {
     pagado = {};
     pagos = [];
     version = 6;
+    sinBancoSeFue = null;
   });
 
   Iterable<http.Request> con(String metodo, String fin) =>
@@ -160,7 +162,14 @@ void main() {
             'bankChangedAt': '2025-01-10T15:00:00Z',
             'leftOn': null,
           },
-          {'employeeId': 'emp-26', 'bank': null, 'accountNumber': null, 'clabe': null, 'bankChangedAt': null, 'leftOn': null},
+          {
+            'employeeId': 'emp-26',
+            'bank': null,
+            'accountNumber': null,
+            'clabe': null,
+            'bankChangedAt': null,
+            'leftOn': sinBancoSeFue,
+          },
           {
             'employeeId': 'emp-31',
             'bank': 'Banorte',
@@ -328,6 +337,19 @@ void main() {
 
     await tocar(tester, 'uno-por-uno-forma-efectivo');
     expect(find.byKey(const Key('uno-por-uno-26-pagado')), findsOneWidget);
+  });
+
+  testWidgets('sin datos bancarios y ya no está: también avisa, y en efectivo se le puede pagar una parte', (tester) async {
+    sinBancoSeFue = '2026-12-15';
+    await montar(tester);
+    await tocar(tester, 'nomina-pagar');
+
+    expect(find.byKey(const Key('uno-por-uno-26-baja')), findsOneWidget);
+    expect(find.byKey(const Key('uno-por-uno-26-parte')), findsNothing);
+
+    await tocar(tester, 'uno-por-uno-forma-efectivo');
+    expect(find.byKey(const Key('uno-por-uno-26-parte')), findsOneWidget);
+    expect(find.byKey(const Key('uno-por-uno-26-baja')), findsOneWidget);
   });
 
   testWidgets('a quien ya no está se le pide confirmar antes de registrarlo', (tester) async {

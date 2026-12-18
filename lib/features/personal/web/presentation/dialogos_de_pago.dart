@@ -165,7 +165,10 @@ class _UnoPorUnoState extends State<_UnoPorUno> {
     switch (r) {
       case Ok(:final value):
         setState(() {
-          _para = value;
+          // Al volver a leer (tras capturar datos bancarios) se toman las personas nuevas, pero se
+          // conservan los saldos con que abrió la ventana: lo que ya salió se lleva aparte, en _salio.
+          final antes = _para;
+          _para = antes == null ? value : ParaPagar(hoy: value.hoy, personas: value.personas, cuentas: antes.cuentas);
           _fecha ??= value.hoy;
           _cuentaId ??= (value.cuentas.where((c) => !c.esCaja && c.id != null).firstOrNull ??
                   value.cuentas.where((c) => c.id != null).firstOrNull)
@@ -497,6 +500,24 @@ class _UnoPorUnoState extends State<_UnoPorUno> {
       loading: _pagando == r.empleadoId,
       onPressed: sePuede ? () => _yaLePague(r, p) : null,
     );
+    final parte = widget.permisos.registrar
+        ? TextButton(
+            key: Key('uno-por-uno-${r.numero}-parte'),
+            onPressed: _pagando == null ? () => _unaParte(r) : null,
+            child: const Text('Pagar una parte'),
+          )
+        : null;
+    final deBaja = switch (p?.bajaEl) {
+      final baja? => _Franja(
+        llave: 'uno-por-uno-${r.numero}-baja',
+        icono: Icons.person_off_outlined,
+        texto: 'Ya no está: baja el ${diaDePagoCorto(baja)}. Lo que trabajó se le debe; al darle '
+            '«Ya le pagué» te pide confirmarlo.',
+        fondo: colors.errorBg,
+        tinta: colors.error,
+      ),
+      _ => null,
+    };
 
     if (!tieneBanco) {
       return Container(
@@ -507,7 +528,11 @@ class _UnoPorUnoState extends State<_UnoPorUno> {
           borderRadius: AppRadius.mdRadius,
           border: Border.all(color: colors.warning.withValues(alpha: 0.6)),
         ),
-        child: Wrap(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.sm,
+          children: [
+        Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: AppSpacing.md,
@@ -526,9 +551,12 @@ class _UnoPorUnoState extends State<_UnoPorUno> {
                     icon: const Icon(Icons.edit_outlined, size: 18),
                     label: const Text('Capturar sus datos'),
                   ),
-                if (_forma != FormaDePagoDeNomina.transferencia) boton,
+                if (_forma != FormaDePagoDeNomina.transferencia) ...[if (parte case final b?) b, boton],
               ],
             ),
+          ],
+        ),
+            if (deBaja case final f?) f,
           ],
         ),
       );
@@ -589,12 +617,7 @@ class _UnoPorUnoState extends State<_UnoPorUno> {
                 mainAxisSize: MainAxisSize.min,
                 spacing: AppSpacing.sm,
                 children: [
-                  if (widget.permisos.registrar)
-                    TextButton(
-                      key: Key('uno-por-uno-${r.numero}-parte'),
-                      onPressed: _pagando == null ? () => _unaParte(r) : null,
-                      child: const Text('Pagar una parte'),
-                    ),
+                  if (parte case final b?) b,
                   boton,
                 ],
               ),
@@ -608,15 +631,7 @@ class _UnoPorUnoState extends State<_UnoPorUno> {
               fondo: colors.warningBg,
               tinta: colors.warning,
             ),
-          if (p.bajaEl case final baja?)
-            _Franja(
-              llave: 'uno-por-uno-${r.numero}-baja',
-              icono: Icons.person_off_outlined,
-              texto: 'Ya no está: baja el ${diaDePagoCorto(baja)}. Lo que trabajó se le debe; al darle '
-                  '«Ya le pagué» te pide confirmarlo.',
-              fondo: colors.errorBg,
-              tinta: colors.error,
-            ),
+          if (deBaja case final f?) f,
         ],
       ),
     );
