@@ -269,6 +269,8 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
       donde: _donde(e),
       actual: e.estaAsignado ? _dondeEsta(e) : (lugar: null, desde: _destinoAbierto?.desde),
       veSueldo: _captura?.sueldo ?? false,
+      // SIN PERMISO DE CAMBIAR SUELDOS, mover conserva el que tiene (dueño, 17-dic-2026).
+      poneSueldo: widget.cambiaSueldo && widget.permisos.sueldo,
       sueldoActual: _sueldoDeHoy,
     ),
   );

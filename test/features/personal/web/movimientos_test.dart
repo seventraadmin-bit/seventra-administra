@@ -234,6 +234,31 @@ void main() {
       expect(j, {'startedOn': '2027-01-04', 'acknowledgedWarnings': true});
     });
 
+    test('mover conservando el sueldo no manda sueldo, bono ni moneda', () {
+      const dia = DiaDeNegocio(2026, 12, 17);
+      final conserva = const ContratacionPorGuardar(
+        ingreso: dia,
+        puestoId: 'pue-1',
+        sucursalId: 'suc-1',
+        conservaSueldo: true,
+      ).enJson;
+
+      expect(conserva['branchId'], 'suc-1');
+      for (final k in ['monthlySalaryMinor', 'monthlyBonusMinor', 'currency']) {
+        expect(conserva.containsKey(k), isFalse, reason: k);
+      }
+
+      // Con el permiso, sí: el bono va en cero explícito.
+      final pone = const ContratacionPorGuardar(
+        ingreso: dia,
+        puestoId: 'pue-1',
+        sucursalId: 'suc-1',
+        sueldoMenores: 1140000,
+      ).enJson;
+      expect(pone['monthlySalaryMinor'], 1140000);
+      expect(pone['monthlyBonusMinor'], 0);
+    });
+
     test('la ficha sólo manda la evaluación de una sección elegida', () {
       const f = FichaPorPedir(
         secciones: ['full_name', 'age', 'experience', 'drug_test'],
@@ -276,6 +301,19 @@ void main() {
 
       // SIN personal.sueldo.cambiar no se cambia el sueldo, aunque se vea.
       expect(find.byKey(const Key('expediente-cambiar-sueldo')), findsNothing);
+
+      // Y MOVERLO NO PIDE SUELDO: conserva el que tiene (dueño, 17-dic-2026).
+      await pulsarClave(tester, const Key('expediente-cambiar-servicio'));
+      expect(find.byKey(const Key('cambiar-conserva-sueldo')), findsOneWidget);
+      expect(find.byKey(const Key('cambiar-sueldo')), findsNothing);
+    });
+
+    testWidgets('con permiso de cambiar sueldos, mover sí pide el sueldo', (tester) async {
+      await montar(tester, (r) => expediente(r, cambiaSueldo: true));
+
+      await pulsarClave(tester, const Key('expediente-cambiar-servicio'));
+      expect(find.byKey(const Key('cambiar-sueldo')), findsOneWidget);
+      expect(find.byKey(const Key('cambiar-conserva-sueldo')), findsNothing);
     });
 
     testWidgets('sólo consultando: ningún botón de mover', (tester) async {

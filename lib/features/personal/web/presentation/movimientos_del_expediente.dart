@@ -37,10 +37,17 @@ Future<bool?> mostrarCambiarDeServicio(
   required DondeCaptura donde,
   required DondeEsta actual,
   required bool veSueldo,
+  required bool poneSueldo,
   TramoDeSueldo? sueldoActual,
 }) => mostrarCuadro(
   context,
-  _Cambiar(donde: donde, actual: actual, veSueldo: veSueldo, sueldoActual: sueldoActual),
+  _Cambiar(
+    donde: donde,
+    actual: actual,
+    veSueldo: veSueldo,
+    poneSueldo: poneSueldo,
+    sueldoActual: sueldoActual,
+  ),
 );
 
 Future<bool?> mostrarRetirar(
@@ -189,6 +196,10 @@ mixin _EligeDestino<W extends StatefulWidget> on State<W> {
   DondeCaptura get dc;
   bool get veSueldo;
 
+  /// Si se escribe el sueldo del destino. Sin el permiso de cambiar sueldos, no: se conserva
+  /// el que ya tiene (dueño, 17-dic-2026).
+  bool get poneSueldo => true;
+
   /// Con qué empiezan sus llaves: `cambiar-servicio`.
   String get prefijo;
 
@@ -295,7 +306,7 @@ mixin _EligeDestino<W extends StatefulWidget> on State<W> {
           break;
       }
 
-      if (dondeVa != DondeTrabaja.todaviaNo && (s ?? 0) <= 0) {
+      if (poneSueldo && dondeVa != DondeTrabaja.todaviaNo && (s ?? 0) <= 0) {
         f['sueldo'] = 'Escribe cuánto gana al mes.';
       }
     }
@@ -321,6 +332,7 @@ mixin _EligeDestino<W extends StatefulWidget> on State<W> {
         sueldoMenores: menoresDeTexto(sueldo.text),
         bonoMenores: menoresDeTexto(bono.text),
         moneda: p?.sueldo?.moneda ?? 'MXN',
+        conservaSueldo: !poneSueldo,
       ),
       DondeTrabaja.sucursal => ContratacionPorGuardar(
         ingreso: desde,
@@ -328,6 +340,7 @@ mixin _EligeDestino<W extends StatefulWidget> on State<W> {
         sucursalId: sucursalId,
         sueldoMenores: menoresDeTexto(sueldo.text),
         bonoMenores: menoresDeTexto(bono.text),
+        conservaSueldo: !poneSueldo,
       ),
       DondeTrabaja.todaviaNo => ContratacionPorGuardar(ingreso: desde),
     };
@@ -489,12 +502,14 @@ class _Cambiar extends StatefulWidget {
     required this.donde,
     required this.actual,
     required this.veSueldo,
+    required this.poneSueldo,
     required this.sueldoActual,
   });
 
   final DondeCaptura donde;
   final DondeEsta actual;
   final bool veSueldo;
+  final bool poneSueldo;
   final TramoDeSueldo? sueldoActual;
 
   @override
@@ -512,6 +527,9 @@ class _CambiarState extends State<_Cambiar>
 
   @override
   bool get veSueldo => widget.veSueldo;
+
+  @override
+  bool get poneSueldo => widget.poneSueldo;
 
   @override
   String get prefijo => 'cambiar';
@@ -606,7 +624,7 @@ class _CambiarState extends State<_Cambiar>
             'el día antes del cambio.',
           ),
         ],
-        if (total > 0) ...[
+        if (poneSueldo && total > 0) ...[
           const SizedBox(height: AppSpacing.lg),
           const RotuloClaro('Va a ganar al mes'),
           DineroEnGrande(total, tamano: 32),
@@ -627,7 +645,12 @@ class _CambiarState extends State<_Cambiar>
           alElegir: (d) => setState(() => _desde = d),
         ),
         const TituloDeSeccion('Su sueldo ahí'),
-        ...sueldoYBono(
+        if (!poneSueldo)
+          const NotaConCandado(
+            key: Key('cambiar-conserva-sueldo'),
+            'Conserva el sueldo que tiene hoy. Cambiarlo pide el permiso de sueldos.',
+          )
+        else ...sueldoYBono(
           f,
           nota: posicion?.sueldo != null
               ? 'Ya viene con el sueldo de referencia de esa posición. Si a él le toca '
