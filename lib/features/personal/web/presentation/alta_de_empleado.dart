@@ -128,6 +128,9 @@ class _AltaState extends State<_Alta> with DeclaraSuTrabajoSinGuardar<_Alta> {
   final _sueldo = TextEditingController();
   final _bono = TextEditingController();
 
+  /// Con él, [_sueldo] es lo de un día.
+  bool _porDia = false;
+
   // --- Paso 3 -------------------------------------------------------------
   ArchivoElegido? _foto;
   final List<DocumentoPorSubir> _documentos = [];
@@ -256,6 +259,7 @@ class _AltaState extends State<_Alta> with DeclaraSuTrabajoSinGuardar<_Alta> {
 
     // YA VIENEN CON LA REFERENCIA. Si a él le toca distinto, se cambia: queda como suya.
     if (p.sueldo case final s?) {
+      _porDia = false;
       _sueldo.text = textoDeMenores(s.sueldoMenores);
       _bono.text = textoDeMenores(s.bonoMenores ?? 0);
     }
@@ -339,7 +343,7 @@ class _AltaState extends State<_Alta> with DeclaraSuTrabajoSinGuardar<_Alta> {
       }
 
       if (_donde != DondeTrabaja.todaviaNo && (sueldo ?? 0) <= 0) {
-        f['sueldo'] = 'Escribe cuánto gana al mes.';
+        f['sueldo'] = faltaElSueldo(_porDia);
       }
     }
 
@@ -431,6 +435,7 @@ class _AltaState extends State<_Alta> with DeclaraSuTrabajoSinGuardar<_Alta> {
         sueldoMenores: menoresDeTexto(_sueldo.text),
         bonoMenores: menoresDeTexto(_bono.text),
         moneda: p?.sueldo?.moneda ?? 'MXN',
+        porDia: _porDia,
       ),
       DondeTrabaja.sucursal => ContratacionPorGuardar(
         ingreso: _ingreso,
@@ -438,6 +443,7 @@ class _AltaState extends State<_Alta> with DeclaraSuTrabajoSinGuardar<_Alta> {
         sucursalId: _sucursalId,
         sueldoMenores: menoresDeTexto(_sueldo.text),
         bonoMenores: menoresDeTexto(_bono.text),
+        porDia: _porDia,
       ),
       DondeTrabaja.todaviaNo => ContratacionPorGuardar(ingreso: _ingreso),
     };
@@ -647,6 +653,15 @@ class _AltaState extends State<_Alta> with DeclaraSuTrabajoSinGuardar<_Alta> {
             'consultamos al SAT ni al IMSS.',
           ),
         ],
+        2 when _donde != DondeTrabaja.todaviaNo && _porDia => [
+          const RotuloClaro('Se le paga por día'),
+          DineroEnGrande(sueldo, tamano: 36),
+          TextoClaro(
+            'por cada día que trabaje${bono > 0 ? ' · más ${importeEnPantalla(bono)} de bono al mes' : ''}',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const TextoClaro('En la nómina se capturan los días que trabajó en cada periodo.'),
+        ],
         2 when _donde != DondeTrabaja.todaviaNo => [
           const RotuloClaro('Va a ganar al mes'),
           DineroEnGrande(sueldo + bono, tamano: 36),
@@ -677,7 +692,7 @@ class _AltaState extends State<_Alta> with DeclaraSuTrabajoSinGuardar<_Alta> {
               DondeTrabaja.todaviaNo => 'Sin asignar',
             },
             nota: 'desde el ${fechaDeNegocioCorta(_ingreso)}'
-                '${_donde == DondeTrabaja.todaviaNo ? '' : ' · ${importeEnPantalla(sueldo)} + '
+                '${_donde == DondeTrabaja.todaviaNo ? '' : ' · ${importeEnPantalla(sueldo)}${_porDia ? ' por día' : ''} + '
                     '${importeEnPantalla(bono)} de bono'}',
           ),
           const SizedBox(height: AppSpacing.md),
@@ -866,10 +881,11 @@ class _AltaState extends State<_Alta> with DeclaraSuTrabajoSinGuardar<_Alta> {
   }
 
   List<Widget> _sueldoYBono(Map<String, String> f, {required bool conReferencia}) => [
+    ComoSeLePaga(prefijo: 'alta-sueldo', porDia: _porDia, alCambiar: (v) => setState(() => _porDia = v)),
     EnFila([
       CampoDeImporte(
         key: const Key('alta-sueldo'),
-        etiqueta: 'Sueldo al mes',
+        etiqueta: etiquetaDelSueldo(_porDia),
         campo: _sueldo,
         falta: f['sueldo'],
         alCambiar: () => setState(() {}),

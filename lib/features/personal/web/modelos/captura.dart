@@ -204,6 +204,23 @@ class PersonaCreada {
 // Contratar
 // ===========================================================================
 
+/// **Al mes o por día** (dueño, 18-dic-2026): el sueldo casi siempre se acuerda al mes, pero a
+/// quien trabaja fines de semana se le puede pagar por día. Por día, [menores] es lo de un día y
+/// el del mes va en cero; el bono sigue siendo al mes.
+Map<String, Object?> sueldoEnJson({
+  required bool porDia,
+  required int? menores,
+  required int? bonoMenores,
+  required String moneda,
+}) => {
+  'salaryBasis': porDia ? 'diario' : 'mensual',
+  'monthlySalaryMinor': porDia ? 0 : menores,
+  if (porDia) 'dailySalaryMinor': menores,
+  // EL SERVIDOR NO SUPONE CERO: sin bono se manda cero, explícito.
+  'monthlyBonusMinor': bonoMenores ?? 0,
+  'currency': moneda,
+};
+
 /// Dónde va a trabajar. «Todavía no sé» se manda sin destino.
 enum DondeTrabaja { servicio, sucursal, todaviaNo }
 
@@ -220,6 +237,7 @@ class ContratacionPorGuardar {
     this.bonoMenores,
     this.moneda = 'MXN',
     this.conservaSueldo = false,
+    this.porDia = false,
   });
 
   final DiaDeNegocio ingreso;
@@ -239,6 +257,9 @@ class ContratacionPorGuardar {
   /// sueldos no manda sueldo ni bono, y el servidor le deja el que ya tenía.
   final bool conservaSueldo;
 
+  /// [sueldoMenores] es lo de un día.
+  final bool porDia;
+
   bool get conDestino => servicioId != null || sucursalId != null;
 
   Map<String, Object?> get enJson => {
@@ -250,12 +271,8 @@ class ContratacionPorGuardar {
       'shiftModalityId': modalidadId,
       'shiftNotes': turno,
       'branchId': sucursalId,
-      if (!conservaSueldo) ...{
-        'monthlySalaryMinor': sueldoMenores,
-        // EL SERVIDOR NO SUPONE CERO: sin bono se manda cero, explícito.
-        'monthlyBonusMinor': bonoMenores ?? 0,
-        'currency': moneda,
-      },
+      if (!conservaSueldo)
+        ...sueldoEnJson(porDia: porDia, menores: sueldoMenores, bonoMenores: bonoMenores, moneda: moneda),
     },
   };
 }

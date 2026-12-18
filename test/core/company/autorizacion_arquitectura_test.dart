@@ -93,7 +93,7 @@ void main() {
       // ⚠️ LOS QUINCE COMPARTIDOS NO SE PUEDEN VIGILAR AQUÍ, y hay que decir por qué.
       //
       // `reportes.ver`, `finanzas.ver`, `pagos.registrar`, `.corregir` y `.cancelar`, los
-      // tres de `ingresos`, los tres de `egresos` y `organizacion.ver`, `.crear`, `.modificar` y `.archivar` son el
+      // tres de `ingresos`, los tres de `egresos`, `nomina.crear` y `organizacion.ver`, `.crear`, `.modificar` y `.archivar` son el
       // MISMO código en el catálogo local y en el remoto —la 0022 los llevó al servidor— así que un
       // literal suelto en `lib/` es ambiguo: casi siempre es el código LOCAL, usado
       // legítimamente por el producto de escritorio, que es su dueño.
@@ -107,7 +107,7 @@ void main() {
 
       expect(
         soloRemotos,
-        hasLength(PermisoCompany.todos.length - 18),
+        hasLength(PermisoCompany.todos.length - 19),
         reason: 'el solape cambió: revisa la prueba que lo enumera',
       );
 
@@ -412,6 +412,9 @@ void main() {
       // deuda son los mismos actos que en RISEG One. Los de sus pagos no coinciden: allá son
       // `deudas.registrarPago`, `.corregirPago` y `.cancelarPago`.
       //
+      // Y `nomina.crear`, EN NÓMINA 8A (18-dic-2026): generar una nómina es el mismo acto que en
+      // RISEG One. `nomina.configurar` no existe allá: sus reglas eran fijas.
+      //
       // LO QUE SIGUE VIGILANDO: que el solape no crezca por accidente. Otro código
       // compartido sin que nadie lo decida rompe aquí.
       const deliberados = {
@@ -429,6 +432,7 @@ void main() {
         'deudas.crear',
         'deudas.corregir',
         'deudas.cancelar',
+        'nomina.crear',
         'organizacion.ver',
         'organizacion.crear',
         'organizacion.modificar',

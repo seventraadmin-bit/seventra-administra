@@ -692,6 +692,9 @@ void main() {
         // Personal 7C — los tiempos extra. Lo mismo: **recibe** el cliente.
         'lib/features/personal/web/datos/tiempos_extra_repositorio_http.dart',
 
+        // Nómina 8A — los calendarios y las nóminas. Lo mismo: **recibe** el cliente.
+        'lib/features/personal/web/datos/nomina_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. **Recibe** el cliente
         // autenticado por constructor y no resuelve ninguna identidad. Una sola lectura,
         // con los verbos de siempre.

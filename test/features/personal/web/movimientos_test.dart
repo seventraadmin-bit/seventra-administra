@@ -415,6 +415,66 @@ void main() {
       expect(mandado['monthlyBonusMinor'], 60000);
     });
 
+    testWidgets('al que trabaja fines de semana se le puede pagar por día', (tester) async {
+      await montar(tester, (r) => expediente(r, cambiaSueldo: true));
+
+      await pulsarClave(tester, const Key('expediente-cambiar-sueldo'));
+      await pulsarClave(tester, const Key('sueldo-sueldo-por-dia'));
+      expect(find.text('Pago por día'), findsWidgets);
+      // POR DÍA NO HAY «DÍA DE SUELDO»: el día es lo que se le paga.
+      expect(find.byKey(const Key('sueldo-dia')), findsNothing);
+
+      await escribirEnClave(tester, const Key('sueldo-sueldo'), '');
+      await pulsarClave(tester, const Key('sueldo-guardar'));
+      expect(find.text('Escribe cuánto gana por día.'), findsOneWidget);
+
+      await escribirEnClave(tester, const Key('sueldo-sueldo'), '550');
+      await pulsarClave(tester, const Key('sueldo-guardar'));
+
+      final mandado = cuerpo(con('POST', '/employees/$carlosId/salary-terms').single);
+      expect(mandado['salaryBasis'], 'diario');
+      expect(mandado['dailySalaryMinor'], 55000);
+      expect(mandado['monthlySalaryMinor'], 0);
+      expect(mandado['monthlyBonusMinor'], 80000);
+    });
+
+    testWidgets('el expediente dice cuánto gana por día y así se corrige', (tester) async {
+      _sueldos = [
+        {
+          'id': 's1',
+          'assignmentId': 'asg-1',
+          'monthlySalaryMinor': 0,
+          'monthlyBonusMinor': 0,
+          'salaryBasis': 'diario',
+          'dailySalaryMinor': 50000,
+          'currency': 'MXN',
+          'startsOn': '2025-03-01',
+          'endsOn': null,
+          'notes': null,
+          'isValid': true,
+          'invalidatedAt': null,
+          'invalidationReason': null,
+        },
+      ];
+
+      await montar(tester, (r) => expediente(r, cambiaSueldo: true));
+
+      expect(find.text('Pago por día'), findsOneWidget);
+      expect(find.text('\$500.00'), findsOneWidget);
+
+      await pulsarClave(tester, const Key('expediente-corregir-sueldo'));
+      expect(find.text('El pago bueno por día'), findsOneWidget);
+
+      await escribirEnClave(tester, const Key('anular-sueldo'), '450');
+      await escribirEnClave(tester, const Key('anular-motivo'), 'Era 450 el día.');
+      await pulsarClave(tester, const Key('anular-guardar'));
+
+      final mandado = cuerpo(con('POST', '/employees/$carlosId/salary-terms/s1/invalidate').single);
+      expect(mandado['salaryBasis'], 'diario');
+      expect(mandado['dailySalaryMinor'], 45000);
+      expect(mandado['monthlySalaryMinor'], 0);
+    });
+
     testWidgets('un sueldo de antes dice hasta cuándo duró: el día antes del siguiente', (
       tester,
     ) async {

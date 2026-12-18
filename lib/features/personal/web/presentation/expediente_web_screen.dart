@@ -1141,10 +1141,10 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
       (nombre: 'Plantilla', valor: e.plantilla?.nombre ?? '—'),
       if (widget.permisos.sueldo) ...[
         (
-          nombre: 'Sueldo mensual',
+          nombre: sueldo?.porDia ?? false ? 'Pago por día' : 'Sueldo mensual',
           valor: switch ((_sueldos, sueldo)) {
             (null, _) => '…',
-            (_, final s?) => importeEnPantalla(s.mensualMenores, s.moneda),
+            (_, final s?) => importeEnPantalla(s.diarioMenores ?? s.mensualMenores, s.moneda),
             _ => 'Sin sueldo vigente',
           },
         ),
@@ -1249,7 +1249,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${importeEnPantalla(t.mensualMenores, t.moneda)} + '
+                          '${sueldoDelTramo(t)} + '
                           '${importeEnPantalla(t.bonoMenores, t.moneda)} de bono',
                           style: AppTypography.bodyStrong.copyWith(
                             // ANULADO: se ve, tachado, con su motivo. Nunca se borra.

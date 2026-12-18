@@ -84,6 +84,13 @@ class PermisoCompany {
   /// acción sensible merece su propio permiso en vez de caber en un «administrar».
   static const String payrollClose = 'payroll.close';
 
+  /// NÓMINA 8A — cambiar cómo paga la empresa: sus calendarios, los bonos y quién va en cada
+  /// uno. Cambia cuánto se paga, por eso es aparte de ver.
+  static const String nominaConfigurar = 'nomina.configurar';
+
+  /// NÓMINA 8A — generar una nómina de un periodo.
+  static const String nominaCrear = 'nomina.crear';
+
   // --- Módulo clients_services -------------------------------------------
 
   static const String clientsServicesRead = 'clients_services.read';
@@ -296,6 +303,8 @@ class PermisoCompany {
     tiempoExtraCancelar,
     payrollRead,
     payrollClose,
+    nominaConfigurar,
+    nominaCrear,
     clientsServicesRead,
     clientsServicesManage,
     clientsServicesPricingManage,

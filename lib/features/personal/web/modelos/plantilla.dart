@@ -770,10 +770,12 @@ class TramoDeSueldo {
     this.id,
     this.notas,
     this.porQueSeAnulo,
+    this.diarioMenores,
   });
 
   factory TramoDeSueldo.deJson(Map<String, dynamic> j) => TramoDeSueldo(
     mensualMenores: (j['monthlySalaryMinor'] as num).toInt(),
+    diarioMenores: j['salaryBasis'] == 'diario' ? (j['dailySalaryMinor'] as num?)?.toInt() : null,
     bonoMenores: (j['monthlyBonusMinor'] as num).toInt(),
     moneda: j['currency'] as String,
     desde: _dia(j['startsOn']),
@@ -795,6 +797,11 @@ class TramoDeSueldo {
   final String? id;
   final String? notas;
   final String? porQueSeAnulo;
+
+  /// Con valor, se le paga **por día** (y el del mes viene en cero).
+  final int? diarioMenores;
+  bool get porDia => diarioMenores != null;
+
 
   int get totalMenores => mensualMenores + bonoMenores;
 
