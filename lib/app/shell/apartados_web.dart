@@ -389,6 +389,15 @@ const List<ApartadoDeAdministra> apartados = [
         icono: Icons.person_off_outlined,
         permiso: PermisoCompany.personalRead,
       ),
+      // PERSONAL 7C — quién cubrió un turno y cuánto se pagó. Verlo es el mismo permiso de
+      // Empleados; registrar, corregir y cancelar piden cada uno el suyo.
+      PestanaDeApartado(
+        id: 'tiempos-extra',
+        nombre: 'Tiempos extra',
+        mudada: true,
+        icono: Icons.more_time,
+        permiso: PermisoCompany.personalRead,
+      ),
     ],
   ),
 
@@ -517,6 +526,20 @@ loQuePuedeCapturar(Set<String> permisos) => (
 bool puedeCambiarSueldo(Set<String> permisos) =>
     permisos.contains(PermisoCompany.personalSueldoCambiar) &&
     permisos.contains(PermisoCompany.personalSueldoVer);
+
+/// PERSONAL 7C — los tres actos de un tiempo extra, **cada uno con su permiso**: ninguno trae
+/// a otro. Verlos es `personal.read`, el de la pestaña.
+({bool registrar, bool corregir, bool cancelar}) loQuePuedeConLosTiemposExtra(
+  Set<String> permisos,
+) => (
+  registrar: permisos.contains(PermisoCompany.tiempoExtraCrear),
+  corregir: permisos.contains(PermisoCompany.tiempoExtraCorregir),
+  cancelar: permisos.contains(PermisoCompany.tiempoExtraCancelar),
+);
+
+/// ¿Puede abrir un tiempo extra desde un egreso? Pide ver Personal.
+bool puedeVerTiemposExtra(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.personalRead);
 
 /// **El apartado Organización**, por lo mismo: de ahí vienen los bancos.
 final ApartadoDeAdministra apartadoOrganizacion = apartados.firstWhere(

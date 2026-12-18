@@ -65,6 +65,17 @@ class PermisoCompany {
   /// capturado. Aparte de [personalSueldoVer]: ver cuánto gana no da para cambiarlo.
   static const String personalSueldoCambiar = 'personal.sueldo.cambiar';
 
+  /// PERSONAL 7C — registrar un tiempo extra, con su pago y sus costos. Verlos es
+  /// [personalRead]. Los tres están en el catálogo desde la migración 0022.
+  static const String tiempoExtraCrear = 'tiempo_extra.crear';
+
+  /// Corregir un tiempo extra registrado, con motivo. **Aparte de registrar.**
+  static const String tiempoExtraCorregir = 'tiempo_extra.corregir';
+
+  /// Cancelar un tiempo extra y todo su dinero. **Su propio permiso**: quien registra no
+  /// siempre puede cancelar.
+  static const String tiempoExtraCancelar = 'tiempo_extra.cancelar';
+
   // --- Módulo payroll ----------------------------------------------------
 
   static const String payrollRead = 'payroll.read';
@@ -280,6 +291,9 @@ class PermisoCompany {
     personalSensitiveManage,
     personalSueldoVer,
     personalSueldoCambiar,
+    tiempoExtraCrear,
+    tiempoExtraCorregir,
+    tiempoExtraCancelar,
     payrollRead,
     payrollClose,
     clientsServicesRead,

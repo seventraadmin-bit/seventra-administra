@@ -82,6 +82,8 @@ import '../../personal/web/presentation/alta_de_empleado.dart';
 import '../../personal/web/presentation/bajas_web_screen.dart';
 import '../../personal/web/presentation/empleados_web_screen.dart';
 import '../../personal/web/presentation/expediente_web_screen.dart';
+import '../../personal/web/presentation/tiempo_extra_web_screen.dart';
+import '../../personal/web/presentation/tiempos_extra_web_screen.dart';
 import '../../organizacion/web/datos/areas_repositorio_http.dart';
 import '../../organizacion/web/datos/cuentas_bancarias_repositorio_http.dart';
 import '../../organizacion/web/datos/empresas_repositorio_http.dart';
@@ -1841,6 +1843,8 @@ class _PortonWebState extends State<PortonWeb> {
       'finanzas' => _reportes(deLaPestana, contexto),
       // PERSONAL 6 — `…/empleados/<id>` y `…/bajas/<id>` son el expediente de una persona.
       'empleados' || 'bajas' => _personal(pestana.id, deLaPestana, idDeDentro, contexto),
+      // PERSONAL 7C — `…/tiempos-extra/<id>` es uno.
+      'tiempos-extra' => _tiemposExtra(deLaPestana, idDeDentro, contexto),
       // UNA PESTAÑA MARCADA COMO MUDADA SIN PANTALLA ES UN ERROR DE PROGRAMACIÓN, no un
       // estado del sistema: alguien puso `mudada: true` y olvidó el `case`. Se dice
       // así, en vez de caer en el aviso amable y parecer una decisión.
@@ -2077,6 +2081,45 @@ class _PortonWebState extends State<PortonWeb> {
       // FINANZAS 2 — quien ve un egreso ve Finanzas, y con eso, las deudas.
       alAbrirDeuda: (id) => context.go(_enFinanzas('deudas-y-credito/$id')),
       permisosDeDeudas: apartados.loQuePuedeConLasDeudas(contexto.effectivePermissions),
+      // PERSONAL 7C — el egreso de un tiempo extra se corrige desde él: el enlace, sólo si
+      // puede ver Personal.
+      alAbrirTiempoExtra: apartados.puedeVerTiemposExtra(contexto.effectivePermissions)
+          ? (id) => context.go(_enTiemposExtra(id))
+          : null,
+    );
+  }
+
+  String _enTiemposExtra(String id) =>
+      '${rutas.direccionDe(apartados.apartadoPersonal.ruta, 'tiempos-extra')}/$id';
+
+  /// PERSONAL 7C — Tiempos extra; con un id dentro, uno.
+  Widget _tiemposExtra(String deLaPestana, String? tiempoExtraId, CompanyContext contexto) {
+    final permisos = contexto.effectivePermissions;
+    final repositorio = widget.repositorioDePersonal.tiemposExtra;
+    final pueden = apartados.loQuePuedeConLosTiemposExtra(permisos);
+
+    if (tiempoExtraId == null) {
+      return TiemposExtraWebScreen(
+        repositorio: repositorio,
+        empresaId: contexto.companyId,
+        permisos: pueden,
+        guardia: widget.guardia,
+        alAbrir: (id) => context.go('$deLaPestana/$id'),
+      );
+    }
+
+    return TiempoExtraWebScreen(
+      key: ValueKey(tiempoExtraId),
+      repositorio: repositorio,
+      empresaId: contexto.companyId,
+      tiempoExtraId: tiempoExtraId,
+      permisos: pueden,
+      guardia: widget.guardia,
+      alVolver: () => context.go(deLaPestana),
+      alConocerElNombre: _conocerElNombre,
+      alAbrirEgreso: apartados.puedeVerCuentasPorCobrar(permisos)
+          ? (id) => context.go(_enFinanzas('egresos/$id'))
+          : null,
     );
   }
 
@@ -2102,6 +2145,7 @@ class _PortonWebState extends State<PortonWeb> {
         volverA: enBajas ? 'Bajas' : 'Empleados',
         alVolver: () => context.go(deLaPestana),
         alConocerElNombre: _conocerElNombre,
+        alAbrirTiempoExtra: (id) => context.go(_enTiemposExtra(id)),
         captura: captura,
         guardia: widget.guardia,
         cambiaSueldo: apartados.puedeCambiarSueldo(contexto.effectivePermissions),

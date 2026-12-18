@@ -272,7 +272,7 @@ class PortadaDePersona extends StatelessWidget {
 // Etiquetas
 // ===========================================================================
 
-enum TonoDeEtiqueta { azul, ambar, gris, verde }
+enum TonoDeEtiqueta { azul, ambar, gris, verde, rojo }
 
 /// «Guardia», «Sin asignar», «Renuncia».
 class Etiqueta extends StatelessWidget {
@@ -289,6 +289,7 @@ class Etiqueta extends StatelessWidget {
       TonoDeEtiqueta.ambar => (colors.warning, colors.warningBg),
       TonoDeEtiqueta.gris => (colors.neutralText, colors.neutralBg),
       TonoDeEtiqueta.verde => (colors.success, colors.successBg),
+      TonoDeEtiqueta.rojo => (colors.error, colors.errorBg),
     };
 
     return Align(

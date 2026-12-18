@@ -197,6 +197,9 @@ void main() {
       // archivos; dar de alta, de baja o cambiar algo llega con la captura.
       'lib/features/personal/web/datos/personal_repositorio_http.dart',
 
+      // PERSONAL 7C — los tiempos extra: la lista, el detalle, registrar, corregir y cancelar.
+      'lib/features/personal/web/datos/tiempos_extra_repositorio_http.dart',
+
       // Cómo se lee lo que contestan las dos de arriba. No pide nada: sólo lo interpreta.
       'lib/features/finanzas/web/datos/leer_respuesta.dart',
 
