@@ -11,6 +11,13 @@ nueve inventarios de `seventra-backend/docs/inventario-riseg-one/`. El **orden**
 🚫 **Una etapa no se cierra** sin comparar sus renglones de aquí contra su inventario. Y antes de
 dibujar una pantalla se mira en qué menú va.
 
+🏷️ **Todo PDF lleva la identidad de la empresa que lo emite, nunca la de SEVENTRA.** Usa el logotipo
+que se sube en Organización › Empresa y su nombre; si no subió logotipo, va su nombre solo, sin
+logotipo de reemplazo. Administra es para cualquier empresa de servicios, así que tampoco se usan
+los colores de RISEG ONE: los PDF que se traigan de allá (dispersión de nómina, resguardos,
+reportes) se ajustan a esta regla al mudarse. Ya la cumplen el recibo de cobro y la ficha técnica.
+Lo pidió el dueño el 18 de diciembre de 2026.
+
 | Menú | Pestaña | Qué trae | Etapa |
 |---|---|---|---|
 | Dashboard | **Dashboard** | Cobertura por servicio, requiere atención, personal operativo, tiempos extra, próxima nómina, resultado financiero, cobranza y actividad reciente | 13 |
