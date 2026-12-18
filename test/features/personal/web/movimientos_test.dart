@@ -70,6 +70,7 @@ http.Response? _respuestaDe7B(http.Request p) {
   if (p.method == 'POST' && ruta.endsWith('/terminate')) return enJson({'id': 'per-1'});
   if (p.method == 'POST' && ruta.endsWith('/rehire')) return enJson({'id': 'per-2'}, 201);
   if (p.method == 'POST' && ruta.endsWith('/salary-terms')) return enJson({'id': 's2'}, 201);
+  if (p.method == 'POST' && ruta.endsWith('/invalidate')) return enJson({'id': 's3'}, 201);
   if (ruta.endsWith('/termination-reasons')) {
     return enJson([
       {'code': 'renuncia', 'name': 'Renuncia', 'generatesRehireWarning': false, 'requiresNotes': false},
@@ -361,6 +362,26 @@ void main() {
       expect(mandado['startsOn'], enero.enTexto);
       expect(mandado['monthlySalaryMinor'], 1240000);
       expect(mandado['monthlyBonusMinor'], 60000);
+    });
+
+    testWidgets('un sueldo mal capturado se anula con motivo, no se edita', (tester) async {
+      await montar(tester, (r) => expediente(r, cambiaSueldo: true));
+
+      await pulsarClave(tester, const Key('expediente-corregir-sueldo'));
+      expect(find.byKey(const Key('anular-el-malo')), findsOneWidget);
+
+      // SIN MOTIVO NO SE ANULA.
+      await pulsarClave(tester, const Key('anular-guardar'));
+      expect(con('POST', '/invalidate'), isEmpty);
+
+      await escribirEnClave(tester, const Key('anular-sueldo'), '11000');
+      await escribirEnClave(tester, const Key('anular-motivo'), 'Se capturó con el de otro.');
+      await pulsarClave(tester, const Key('anular-guardar'));
+
+      final mandado = cuerpo(con('POST', '/employees/$carlosId/salary-terms/s1/invalidate').single);
+      expect(mandado['monthlySalaryMinor'], 1100000);
+      expect(mandado['monthlyBonusMinor'], 80000);
+      expect(mandado['reason'], 'Se capturó con el de otro.');
     });
 
     testWidgets('la vista previa de la ficha se pide por POST, sin datos protegidos', (

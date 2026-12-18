@@ -55,6 +55,14 @@ Future<bool?> mostrarCambiarSueldo(
   required TramoDeSueldo? actual,
 }) => mostrarCuadro(context, _Sueldo(donde: donde, actual: actual));
 
+/// Un tramo mal capturado **no se edita**: se anula con su motivo y en su lugar queda el
+/// bueno, con las mismas fechas. El anulado se sigue viendo, tachado.
+Future<bool?> mostrarAnularSueldo(
+  BuildContext context, {
+  required DondeCaptura donde,
+  required TramoDeSueldo tramo,
+}) => mostrarCuadro(context, _Anular(donde: donde, tramo: tramo));
+
 Future<bool?> mostrarDarDeBaja(
   BuildContext context, {
   required DondeCaptura donde,
@@ -937,6 +945,117 @@ class _SueldoState extends State<_Sueldo>
         const NotaConCandado(
           'Lo que ya ganó no se toca: el cambio cuenta desde la fecha que elijas.',
         ),
+      ],
+    );
+  }
+}
+
+// ===========================================================================
+// Anular un sueldo mal capturado
+// ===========================================================================
+
+class _Anular extends StatefulWidget {
+  const _Anular({required this.donde, required this.tramo});
+
+  final DondeCaptura donde;
+  final TramoDeSueldo tramo;
+
+  @override
+  State<_Anular> createState() => _AnularState();
+}
+
+class _AnularState extends State<_Anular>
+    with DeclaraSuTrabajoSinGuardar<_Anular>, CuadroQueGuarda {
+  late final _sueldo = TextEditingController(text: textoDeMenores(widget.tramo.mensualMenores));
+  late final _bono = TextEditingController(text: textoDeMenores(widget.tramo.bonoMenores));
+  final _motivo = TextEditingController();
+
+  @override
+  String get llave => 'anular';
+
+  @override
+  GuardiaDeSalida get guardia => widget.donde.guardia;
+
+  @override
+  String get queSePierde => 'la corrección del sueldo de ${widget.donde.nombre}';
+
+  @override
+  bool get hayCambiosSinGuardar => !yaQuedo && _motivo.text.trim().isNotEmpty;
+
+  @override
+  void dispose() {
+    _sueldo.dispose();
+    _bono.dispose();
+    _motivo.dispose();
+    super.dispose();
+  }
+
+  @override
+  bool get listo =>
+      (menoresDeTexto(_sueldo.text) ?? 0) > 0 &&
+      (_bono.text.trim().isEmpty || menoresDeTexto(_bono.text) != null) &&
+      _motivo.text.trim().isNotEmpty;
+
+  @override
+  Future<void> mandar() async {
+    final d = widget.donde;
+    final r = await d.repositorio.anularSueldo(
+      d.empresaId,
+      d.empleadoId,
+      widget.tramo.id!,
+      sueldoMenores: menoresDeTexto(_sueldo.text)!,
+      bonoMenores: menoresDeTexto(_bono.text) ?? 0,
+      motivo: _motivo.text,
+      moneda: widget.tramo.moneda,
+    );
+
+    if (!mounted) return;
+
+    r.when(ok: (_) => cerrarCon(true), failure: seRechazo);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.tramo;
+    final sinSueldo = conFaltas && (menoresDeTexto(_sueldo.text) ?? 0) <= 0;
+
+    return cuadroDeDosLados(
+      titulo: 'Corregir un sueldo mal capturado',
+      boton: 'Anular y guardar el bueno',
+      alAzul: [
+        ..._quien(widget.donde, 'Corregir el sueldo de'),
+        Vidrio(
+          'Se anula',
+          key: const Key('anular-el-malo'),
+          valor: importeEnPantalla(t.totalMenores, t.moneda),
+          nota:
+              '${importeEnPantalla(t.mensualMenores, t.moneda)} + '
+              '${importeEnPantalla(t.bonoMenores, t.moneda)} de bono, desde el '
+              '${fechaDeNegocioCorta(t.desde)}',
+        ),
+        const SizedBox(height: AppSpacing.md),
+        const TextoClaro(
+          'No se borra: se queda en su historial tachado, con el motivo que escribas. En su '
+          'lugar queda el bueno, con las mismas fechas.',
+        ),
+      ],
+      cuerpo: [
+        EnFila([
+          CampoDeImporte(
+            key: const Key('anular-sueldo'),
+            etiqueta: 'El sueldo bueno al mes',
+            campo: _sueldo,
+            falta: sinSueldo ? 'Escribe cuánto gana al mes.' : null,
+            alCambiar: () => setState(() {}),
+          ),
+          CampoDeImporte(
+            key: const Key('anular-bono'),
+            etiqueta: 'El bono bueno al mes',
+            campo: _bono,
+            alCambiar: () => setState(() {}),
+          ),
+        ]),
+        campoDelMotivo('¿Qué estaba mal?', _motivo),
       ],
     );
   }

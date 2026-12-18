@@ -617,6 +617,18 @@ class _EmpleadosState extends State<EmpleadosWebScreen> {
                         '${cuantos(_hoy.diasDesde(v.desde), 'día', 'días')}',
                   ),
                 ),
+                if (sinAsignar > 0)
+                  TextButton(
+                    key: Key('vacante-asignar-${v.lineaId}'),
+                    onPressed: () => _filtrar(_filtros.con(asignacion: () => 'unassigned')),
+                    child: const Text('Asignar a alguien'),
+                  ),
+                if (_puedeDarDeAlta)
+                  TextButton(
+                    key: Key('vacante-dar-de-alta-${v.lineaId}'),
+                    onPressed: _darDeAlta,
+                    child: const Text('Dar de alta'),
+                  ),
               ],
             ),
           ],
@@ -630,8 +642,8 @@ class _EmpleadosState extends State<EmpleadosWebScreen> {
               ),
             ),
           Text(
-            'Para cubrir una: abre el expediente de alguien sin asignar y usa «Asignar», o '
-            'da de alta a alguien nuevo.',
+            '«Asignar a alguien» te enseña a los sin asignar: abre su expediente y usa '
+            '«Asignar».',
             style: AppTypography.caption.copyWith(color: colors.textMuted),
           ),
         ],

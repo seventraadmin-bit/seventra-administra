@@ -279,6 +279,18 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
   void _cambiarSueldo(EmpleadoDeLaLista e) =>
       _trasCapturar(mostrarCambiarSueldo(context, donde: _donde(e), actual: _sueldoDeHoy));
 
+  /// Sólo quien cambia sueldos, y sólo un tramo vigente o programado que el servidor nombró.
+  bool _puedeCorregir(TramoDeSueldo? t) =>
+      widget.cambiaSueldo &&
+      widget.permisos.sueldo &&
+      t != null &&
+      t.valido &&
+      t.id != null &&
+      (t.hasta == null || t.hasta!.diasDesde(_hoy) >= 0);
+
+  void _anularSueldo(EmpleadoDeLaLista e, TramoDeSueldo t) =>
+      _trasCapturar(mostrarAnularSueldo(context, donde: _donde(e), tramo: t));
+
   void _darDeBaja(EmpleadoDeLaLista e) => _trasCapturar(
     mostrarDarDeBaja(context, donde: _donde(e), actual: _dondeEsta(e), ingreso: e.ingreso),
   );
@@ -1018,7 +1030,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
     // Los tramos que no son el de hoy: los programados y los de antes.
     final otrosSueldos = widget.permisos.sueldo
         ? (_sueldos?.when(
-                ok: (t) => [for (final x in t) if (x.valido && !identical(x, sueldo)) x]
+                ok: (t) => [for (final x in t) if (!identical(x, sueldo)) x]
                   ..sort((a, b) => b.desde.diasDesde(a.desde)),
                 failure: (_) => null,
               ) ??
@@ -1061,6 +1073,13 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
                     icon: const Icon(Icons.payments_outlined, size: 18),
                     label: const Text('Cambiar sueldo y bono'),
                   ),
+                if (_puedeCorregir(sueldo))
+                  TextButton.icon(
+                    key: const Key('expediente-corregir-sueldo'),
+                    onPressed: () => _anularSueldo(e, sueldo!),
+                    icon: const Icon(Icons.edit_note, size: 18),
+                    label: const Text('Corregir el de hoy'),
+                  ),
               ],
             ),
           if (otrosSueldos.isNotEmpty) ...[
@@ -1072,17 +1091,43 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
                 spacing: AppSpacing.sm,
                 children: [
                   Expanded(
-                    child: ArribaYAbajo(
-                      '${importeEnPantalla(t.mensualMenores, t.moneda)} + '
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${importeEnPantalla(t.mensualMenores, t.moneda)} + '
                           '${importeEnPantalla(t.bonoMenores, t.moneda)} de bono',
-                      t.hasta == null
-                          ? 'desde el ${fechaDeNegocioCorta(t.desde)}'
-                          : 'del ${fechaDeNegocioCorta(t.desde)} al ${fechaDeNegocioCorta(t.hasta!)}',
+                          style: AppTypography.bodyStrong.copyWith(
+                            // ANULADO: se ve, tachado, con su motivo. Nunca se borra.
+                            decoration: t.valido ? null : TextDecoration.lineThrough,
+                            color: t.valido ? null : colors.textMuted,
+                          ),
+                        ),
+                        Text(
+                          [
+                            if (t.hasta == null)
+                              'desde el ${fechaDeNegocioCorta(t.desde)}'
+                            else
+                              'del ${fechaDeNegocioCorta(t.desde)} al ${fechaDeNegocioCorta(t.hasta!)}',
+                            if (!t.valido)
+                              if (t.porQueSeAnulo case final m?) 'anulado: $m',
+                          ].join(' · '),
+                          style: AppTypography.caption.copyWith(color: colors.textMuted),
+                        ),
+                      ],
                     ),
                   ),
-                  if (t.desde.diasDesde(_hoy) > 0)
-                    const Etiqueta('Programado', tono: TonoDeEtiqueta.azul)
-                  else
+                  if (!t.valido)
+                    const Etiqueta('Anulado', tono: TonoDeEtiqueta.ambar)
+                  else if (t.desde.diasDesde(_hoy) > 0) ...[
+                    const Etiqueta('Programado', tono: TonoDeEtiqueta.azul),
+                    if (_puedeCorregir(t))
+                      TextButton(
+                        key: Key('sueldo-corregir-${t.desde.enTexto}'),
+                        onPressed: () => _anularSueldo(e, t),
+                        child: const Text('Corregir'),
+                      ),
+                  ] else
                     const Etiqueta('Antes', tono: TonoDeEtiqueta.gris),
                 ],
               ),
