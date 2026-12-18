@@ -51,7 +51,7 @@ Map<String, dynamic> _renglon({
       'when': 'cada_pago',
       'absences': 'pierde_1',
       'nominalMinor': 15000,
-      'amountMinor': 0,
+      'amountMinor': decision == 'descontar' ? 0 : 15000,
     },
   ],
   'coveredAbsences': [
@@ -207,10 +207,17 @@ void main() {
     expect(find.text('Su renglón'), findsOneWidget);
     expect(find.text('Nunca se descuentan solas'), findsOneWidget);
 
+    expect(find.byKey(const Key('renglon-bono-0-quitar')), findsOneWidget, reason: 'Sin descontar, la tiene.');
+
     await tocar(tester, 'renglon-falta-0-0');
     expect(find.textContaining('Un día de sueldo · \$400.00'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('renglon-bono-0-devolver')),
+      findsOneWidget,
+      reason: 'Al descontar la falta la pierde: se ofrece devolverla, como queda y no como se abrió.',
+    );
     expect(con('POST', '/lines/emp-17/preview'), isNotEmpty, reason: 'El lado azul lo calcula el motor.');
     expect(find.descendant(of: find.byKey(const Key('renglon-le-toca')), matching: find.text('\$7,000.00')), findsOneWidget);
 

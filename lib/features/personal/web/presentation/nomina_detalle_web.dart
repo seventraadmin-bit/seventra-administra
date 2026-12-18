@@ -263,8 +263,8 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
               key: const Key('nomina-vidrio-personas'),
               valor: '${n.renglones.length}',
               nota: porDia == 0
-                  ? 'al mes'
-                  : '${n.renglones.length - porDia} al mes · $porDia por día',
+                  ? 'Todas con sueldo mensual'
+                  : '${n.renglones.length - porDia} con sueldo mensual · $porDia por día',
               grande: true,
             ),
             Vidrio(

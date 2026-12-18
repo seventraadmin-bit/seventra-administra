@@ -622,7 +622,11 @@ class _RenglonState extends State<_Renglon>
   Widget _bono(int i, BonoDelRenglon b) {
     final captura = _bonos[i];
     final nombre = b.acordado ? 'Bono acordado' : b.nombre;
-    final sinFaltas = b.aMano == null && b.loPerdio;
+
+    // COMO VA A QUEDAR, no como se abrió: al descontar una falta, el bono se pierde y lo que se
+    // ofrece es devolverlo.
+    final v = i < _vista.bonos.length ? _vista.bonos[i] : b;
+    final sinFaltas = v.aMano == null && v.loPerdio;
     final queLePasa = switch (captura.aMano) {
       'devuelto' => 'Se le devuelve con motivo.',
       'quitado' => 'Se le quita con motivo.',
@@ -649,7 +653,7 @@ class _RenglonState extends State<_Renglon>
         },
         child: const Text('Devolverlo con motivo'),
       ),
-      null when b.montoMenores > 0 => TextButton(
+      null when v.montoMenores > 0 => TextButton(
         key: Key('renglon-bono-$i-quitar'),
         onPressed: () {
           captura.aMano = 'quitado';
