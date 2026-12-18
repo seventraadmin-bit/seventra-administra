@@ -677,6 +677,8 @@ class _TiempoExtraState extends State<_TiempoExtra>
     }
 
     return CuadroDeDosLados(
+      // CON VARIOS MOVIMIENTOS el azul trae más que los campos del pago: se ven todos sin desplazar.
+      altoMinimo: _paso == 1 ? 440 : 470 + 66.0 * _movimientosQueSeCrean.length,
       alAzul: _paso == 1 ? _azulDeLaCobertura() : _azulDelPago(),
       titulo: _paso == 1 ? '¿Qué turno se cubrió?' : '¿Cuánto y cómo se pagó?',
       aviso: rechazo,

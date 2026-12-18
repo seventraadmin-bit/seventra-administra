@@ -200,6 +200,15 @@ http.Response? _respuestaDe7C(http.Request p) {
         'reason': null,
         'changes': null,
       },
+      {
+        'kind': 'corregido',
+        'occurredAt': '2026-12-17T21:40:00Z',
+        'identityName': 'Laura Gómez',
+        'reason': 'Llegó antes',
+        'changes': [
+          {'field': 'Pago', 'before': '\$800.00', 'after': '\$850.00'},
+        ],
+      },
     ]);
   }
   if (p.method == 'GET' && ruta.endsWith('/overtime/tex-16')) return enJson(_tiempoExtraEnJson());
@@ -522,6 +531,11 @@ void main() {
       expect(find.text('Cargo en tarjeta'), findsOneWidget);
       expect(find.text('Estos movimientos sólo se corrigen o cancelan desde aquí.'), findsOneWidget);
       expect(find.text('Registrado por Laura Gómez'), findsOneWidget);
+      // Del más reciente al primero, aunque el motor los dé en el orden en que pasaron.
+      expect(
+        tester.getTopLeft(find.text('Corregido por Laura Gómez')).dy,
+        lessThan(tester.getTopLeft(find.text('Registrado por Laura Gómez')).dy),
+      );
 
       await tocar(tester, 'tiempo-extra-egreso-egr-231');
       expect(abiertos, ['egreso egr-231']);

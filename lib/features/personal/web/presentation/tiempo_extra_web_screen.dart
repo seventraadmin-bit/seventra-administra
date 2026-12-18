@@ -94,7 +94,10 @@ class _TiempoExtraState extends State<TiempoExtraWebScreen> {
     if (!mounted || id != widget.tiempoExtraId) return;
 
     // SIN HISTORIAL SE VE TODO LO DEMÁS: la tarjeta lo dice.
-    setState(() => _historial = leido.when(ok: (h) => h, failure: (_) => const []));
+    // DEL MÁS RECIENTE AL PRIMERO, como dice la tarjeta: el motor los da en el orden en que pasaron.
+    final enOrden = leido.when(ok: (h) => [...h], failure: (_) => <EventoDeTiempoExtra>[])
+      ..sort((a, b) => (b.cuando ?? DateTime(0)).compareTo(a.cuando ?? DateTime(0)));
+    setState(() => _historial = enOrden);
   }
 
   void _poner(DetalleDeTiempoExtra d) {
