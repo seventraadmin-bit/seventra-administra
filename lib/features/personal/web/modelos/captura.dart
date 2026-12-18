@@ -219,6 +219,7 @@ class ContratacionPorGuardar {
     this.sueldoMenores,
     this.bonoMenores,
     this.moneda = 'MXN',
+    this.conservaSueldo = false,
   });
 
   final DiaDeNegocio ingreso;
@@ -234,6 +235,10 @@ class ContratacionPorGuardar {
   final int? bonoMenores;
   final String moneda;
 
+  /// **Mover sin tocar el sueldo** (dueño, 17-dic-2026): quien no tiene el permiso de
+  /// sueldos no manda sueldo ni bono, y el servidor le deja el que ya tenía.
+  final bool conservaSueldo;
+
   bool get conDestino => servicioId != null || sucursalId != null;
 
   Map<String, Object?> get enJson => {
@@ -245,10 +250,12 @@ class ContratacionPorGuardar {
       'shiftModalityId': modalidadId,
       'shiftNotes': turno,
       'branchId': sucursalId,
-      'monthlySalaryMinor': sueldoMenores,
-      // EL SERVIDOR NO SUPONE CERO: sin bono se manda cero, explícito.
-      'monthlyBonusMinor': bonoMenores ?? 0,
-      'currency': moneda,
+      if (!conservaSueldo) ...{
+        'monthlySalaryMinor': sueldoMenores,
+        // EL SERVIDOR NO SUPONE CERO: sin bono se manda cero, explícito.
+        'monthlyBonusMinor': bonoMenores ?? 0,
+        'currency': moneda,
+      },
     },
   };
 }

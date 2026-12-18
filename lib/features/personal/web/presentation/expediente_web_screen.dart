@@ -14,9 +14,11 @@ import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
 import '../../../finanzas/web/presentation/piezas_de_planeacion.dart';
 import '../datos/personal_repositorio_http.dart';
 import '../modelos/captura.dart';
+import '../modelos/movimientos.dart';
 import '../modelos/plantilla.dart';
 import 'alta_de_empleado.dart';
 import 'dialogos_del_expediente.dart';
+import 'movimientos_del_expediente.dart';
 import 'piezas_de_captura.dart';
 import 'piezas_de_personal.dart';
 
@@ -28,7 +30,9 @@ typedef PermisosDelExpediente = ({bool protegidos, bool sueldo});
 ///
 /// **Personal 7A** le agrega la captura: corregir datos, domicilio, banco, documentos,
 /// evaluaciones y la foto, cada uno con su permiso. Sin [captura] ni [guardia], sólo lee.
-/// Asignar, dar de baja y la ficha técnica llegan en 7B.
+///
+/// **Personal 7B** le agrega mover: cambiar de servicio, retirar del servicio, cambiar el
+/// sueldo ([cambiaSueldo]), dar de baja, reingresar y generar la ficha técnica.
 class ExpedienteWebScreen extends StatefulWidget {
   const ExpedienteWebScreen({
     required this.repositorio,
@@ -43,11 +47,15 @@ class ExpedienteWebScreen extends StatefulWidget {
     this.guardia,
     this.elegir = elegirArchivo,
     this.recienDadoDeAlta,
+    this.cambiaSueldo = false,
     super.key,
   });
 
   /// PERSONAL 7A — lo que quien mira puede capturar. Nulo: sólo consulta.
   final PermisosDeCaptura? captura;
+
+  /// PERSONAL 7B — `personal.sueldo.cambiar`. Aparte de ver el sueldo.
+  final bool cambiaSueldo;
 
   /// Donde se registran las ventanas de captura. Sin él, no se captura.
   final GuardiaDeSalida? guardia;
@@ -86,6 +94,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
   Result<List<TramoDeSueldo>>? _sueldos;
   Result<List<Evaluacion>>? _evaluaciones;
   Result<DatosBancarios>? _banco;
+  Result<List<DestinoDelHistorial>>? _destinos;
 
   List<TipoDeDocumento> _listaDeTipos = const [];
 
@@ -135,6 +144,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
 
     cuando(_r.persona(_e, e.personaId), (r) => _persona = r);
     cuando(_r.trayectoria(_e, _id), (r) => _trayectoria = r);
+    cuando(_r.destinos(_e, _id), (r) => _destinos = r);
     cuando(_r.antecedentes(_e, _id), (r) => _antecedentes = r);
     cuando(_r.documentos(_e, _id), (r) => _documentos = r);
     cuando(_r.tiposDeDocumento(_e), (r) {
@@ -178,6 +188,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
     setState(() {
       _persona = null;
       _trayectoria = null;
+      _destinos = null;
       _antecedentes = null;
       _documentos = null;
       _fichas = null;
@@ -233,6 +244,126 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
       actual: _persona?.when(ok: (p) => p.domicilio, failure: (_) => null),
     ),
   );
+
+  // =========================================================================
+  // Mover (Personal 7B)
+  // =========================================================================
+
+  /// El destino que tiene abierto, si se sabe.
+  DestinoDelHistorial? get _destinoAbierto => _destinos
+      ?.when(ok: (d) => d.where((x) => x.estaAbierto).firstOrNull, failure: (_) => null);
+
+  DondeEsta _dondeEsta(EmpleadoDeLaLista e) => (
+    lugar: e.dondeTrabaja,
+    desde:
+        _destinoAbierto?.desde ??
+        _persona?.when(ok: (p) => p.asignacionDesde, failure: (_) => null),
+  );
+
+  TramoDeSueldo? get _sueldoDeHoy =>
+      _sueldos?.when(ok: (t) => TramoDeSueldo.vigente(t, _hoy), failure: (_) => null);
+
+  void _cambiarDeServicio(EmpleadoDeLaLista e) => _trasCapturar(
+    mostrarCambiarDeServicio(
+      context,
+      donde: _donde(e),
+      actual: e.estaAsignado ? _dondeEsta(e) : (lugar: null, desde: _destinoAbierto?.desde),
+      veSueldo: _captura?.sueldo ?? false,
+      // SIN PERMISO DE CAMBIAR SUELDOS, mover conserva el que tiene (dueño, 17-dic-2026).
+      poneSueldo: widget.cambiaSueldo && widget.permisos.sueldo,
+      sueldoActual: _sueldoDeHoy,
+    ),
+  );
+
+  void _retirar(EmpleadoDeLaLista e) =>
+      _trasCapturar(mostrarRetirar(context, donde: _donde(e), actual: _dondeEsta(e)));
+
+  void _cambiarSueldo(EmpleadoDeLaLista e) =>
+      _trasCapturar(mostrarCambiarSueldo(context, donde: _donde(e), actual: _sueldoDeHoy));
+
+  /// Sólo quien cambia sueldos, y sólo un tramo vigente o programado que el servidor nombró.
+  bool _puedeCorregir(TramoDeSueldo? t) =>
+      widget.cambiaSueldo &&
+      widget.permisos.sueldo &&
+      t != null &&
+      t.valido &&
+      t.id != null &&
+      (t.hasta == null || t.hasta!.diasDesde(_hoy) >= 0);
+
+  void _anularSueldo(EmpleadoDeLaLista e, TramoDeSueldo t) =>
+      _trasCapturar(mostrarAnularSueldo(context, donde: _donde(e), tramo: t));
+
+  void _darDeBaja(EmpleadoDeLaLista e) => _trasCapturar(
+    mostrarDarDeBaja(context, donde: _donde(e), actual: _dondeEsta(e), ingreso: e.ingreso),
+  );
+
+  void _reingresar(EmpleadoDeLaLista e) => _trasCapturar(
+    mostrarReingresar(
+      context,
+      donde: _donde(e),
+      numero: e.numero,
+      antecedentes: _antecedentes?.when(ok: (a) => a, failure: (_) => null) ?? const [],
+      veSueldo: _captura?.sueldo ?? false,
+    ),
+  );
+
+  void _generarFicha(EmpleadoDeLaLista e) => _trasCapturar(
+    mostrarFichaTecnica(
+      context,
+      donde: _donde(e),
+      protegidos: widget.permisos.protegidos,
+      abrir: widget.abrir,
+    ),
+  );
+
+  /// Los botones de la portada: lo que se le hace a la persona entera.
+  Widget? _accionesDeLaPortada(EmpleadoDeLaLista e) {
+    if (!_administra) return null;
+
+    final claro = AppTypography.bodyStrong.copyWith(color: Colors.white);
+    final borde = BorderSide(color: Colors.white.withValues(alpha: 0.45));
+
+    ButtonStyle estilo({Color? fondo}) => OutlinedButton.styleFrom(
+      foregroundColor: Colors.white,
+      // EL TEMA PINTA EL ÍCONO DE AZUL: sobre la portada azul casi no se veía.
+      iconColor: Colors.white,
+      backgroundColor: fondo,
+      side: fondo == null ? borde : BorderSide.none,
+      textStyle: claro,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+    );
+
+    return Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
+      children: e.estaActivo
+          ? [
+              OutlinedButton.icon(
+                key: const Key('expediente-generar-ficha'),
+                style: estilo(),
+                onPressed: () => _generarFicha(e),
+                icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                label: const Text('Generar ficha técnica'),
+              ),
+              OutlinedButton.icon(
+                key: const Key('expediente-dar-de-baja'),
+                style: estilo(fondo: context.colors.error),
+                onPressed: () => _darDeBaja(e),
+                icon: const Icon(Icons.person_remove_outlined, size: 18),
+                label: const Text('Dar de baja'),
+              ),
+            ]
+          : [
+              OutlinedButton.icon(
+                key: const Key('expediente-reingresar'),
+                style: estilo(fondo: AppColors.verdeMarcaSobreTinta.withValues(alpha: 0.35)),
+                onPressed: () => _reingresar(e),
+                icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+                label: const Text('Reingresar'),
+              ),
+            ],
+    );
+  }
 
   /// Lo que le falta a su expediente, en orden. Vacío mientras no se sepa.
   List<({String nombre, bool hecho, VoidCallback? capturar})> _paraCompletar(
@@ -429,6 +560,10 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
             }),
           ],
         ),
+        if (_accionesDeLaPortada(e) case final a?) ...[
+          const SizedBox(height: AppSpacing.md),
+          a,
+        ],
       ],
     );
 
@@ -889,15 +1024,159 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
       ],
     ];
 
+    final colors = context.colors;
+
+    // PERSONAL 7B — sus destinos de antes, el más nuevo primero. El abierto ya está arriba.
+    final antes = _destinos
+            ?.when(ok: (d) => d.where((x) => !x.estaAbierto).toList(), failure: (_) => null) ??
+        const <DestinoDelHistorial>[];
+
+    // Los tramos que no son el de hoy: los programados y los de antes.
+    final otrosSueldos = widget.permisos.sueldo
+        ? (_sueldos?.when(
+                ok: (t) => [for (final x in t) if (!identical(x, sueldo)) x]
+                  ..sort((a, b) => b.desde.diasDesde(a.desde)),
+                failure: (_) => null,
+              ) ??
+              const <TramoDeSueldo>[])
+        : const <TramoDeSueldo>[];
+
+    // UN TRAMO DE ANTES SIN FECHA DE FIN se acabó cuando empezó el siguiente bueno: el día
+    // antes. Sin esto un sueldo viejo se leía «desde el …», como si siguiera.
+    final buenos = [
+      for (final x in _sueldos?.when(ok: (t) => t, failure: (_) => null) ?? const <TramoDeSueldo>[])
+        if (x.valido) x,
+    ];
+    DiaDeNegocio? hastaDe(TramoDeSueldo t) {
+      if (t.hasta case final h?) return h;
+      if (!t.valido) return null;
+      DiaDeNegocio? siguiente;
+      for (final x in buenos) {
+        if (x.desde.diasDesde(t.desde) > 0 &&
+            (siguiente == null || x.desde.diasDesde(siguiente) < 0)) {
+          siguiente = x.desde;
+        }
+      }
+      return siguiente?.masDias(-1);
+    }
+
     return TarjetaConIcono(
       key: const Key('expediente-donde'),
       icono: Icons.work_outline,
       titulo: 'Dónde trabaja',
+      derecha: _administra
+          ? RisegButton(
+              key: Key(e.estaAsignado ? 'expediente-cambiar-servicio' : 'expediente-asignar'),
+              label: e.estaAsignado ? 'Cambiar de servicio' : 'Asignar',
+              icon: e.estaAsignado ? Icons.swap_horiz : Icons.add_location_alt_outlined,
+              variant: RisegButtonVariant.secondary,
+              onPressed: () => _cambiarDeServicio(e),
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.sm,
         children: [
           DatosEnDosColumnas(datos),
+          if (_administra || (widget.cambiaSueldo && widget.permisos.sueldo))
+            Wrap(
+              spacing: AppSpacing.sm,
+              children: [
+                if (_administra && e.estaAsignado)
+                  TextButton.icon(
+                    key: const Key('expediente-retirar'),
+                    onPressed: () => _retirar(e),
+                    icon: const Icon(Icons.logout, size: 18),
+                    label: const Text('Retirar del servicio'),
+                  ),
+                if (widget.cambiaSueldo && widget.permisos.sueldo && e.estaAsignado)
+                  TextButton.icon(
+                    key: const Key('expediente-cambiar-sueldo'),
+                    onPressed: _sueldos == null ? null : () => _cambiarSueldo(e),
+                    icon: const Icon(Icons.payments_outlined, size: 18),
+                    label: const Text('Cambiar sueldo y bono'),
+                  ),
+                if (_puedeCorregir(sueldo))
+                  TextButton.icon(
+                    key: const Key('expediente-corregir-sueldo'),
+                    onPressed: () => _anularSueldo(e, sueldo!),
+                    icon: const Icon(Icons.edit_note, size: 18),
+                    label: const Text('Corregir el de hoy'),
+                  ),
+              ],
+            ),
+          if (otrosSueldos.isNotEmpty) ...[
+            Divider(height: AppSpacing.md, color: colors.borderSubtle),
+            const Text('Su sueldo en el tiempo', style: AppTypography.bodyStrong),
+            for (final t in otrosSueldos.take(4))
+              Row(
+                key: Key('sueldo-tramo-${t.desde.enTexto}'),
+                spacing: AppSpacing.sm,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${importeEnPantalla(t.mensualMenores, t.moneda)} + '
+                          '${importeEnPantalla(t.bonoMenores, t.moneda)} de bono',
+                          style: AppTypography.bodyStrong.copyWith(
+                            // ANULADO: se ve, tachado, con su motivo. Nunca se borra.
+                            decoration: t.valido ? null : TextDecoration.lineThrough,
+                            color: t.valido ? null : colors.textMuted,
+                          ),
+                        ),
+                        Text(
+                          [
+                            if (hastaDe(t) case final h?)
+                              'del ${fechaDeNegocioCorta(t.desde)} al ${fechaDeNegocioCorta(h)}'
+                            else
+                              'desde el ${fechaDeNegocioCorta(t.desde)}',
+                            if (!t.valido)
+                              if (t.porQueSeAnulo case final m?) 'anulado: $m',
+                          ].join(' · '),
+                          style: AppTypography.caption.copyWith(color: colors.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!t.valido)
+                    const Etiqueta('Anulado', tono: TonoDeEtiqueta.ambar)
+                  else if (t.desde.diasDesde(_hoy) > 0) ...[
+                    const Etiqueta('Programado', tono: TonoDeEtiqueta.azul),
+                    if (_puedeCorregir(t))
+                      TextButton(
+                        key: Key('sueldo-corregir-${t.desde.enTexto}'),
+                        onPressed: () => _anularSueldo(e, t),
+                        child: const Text('Corregir'),
+                      ),
+                  ] else
+                    const Etiqueta('Antes', tono: TonoDeEtiqueta.gris),
+                ],
+              ),
+          ],
+          if (antes.isNotEmpty) ...[
+            Divider(height: AppSpacing.md, color: colors.borderSubtle),
+            const Text('Dónde estuvo antes', style: AppTypography.bodyStrong),
+            for (final d in antes.take(5))
+              Row(
+                key: Key('destino-${d.id}'),
+                spacing: AppSpacing.sm,
+                children: [
+                  Icon(Icons.place_outlined, size: 18, color: colors.textDisabled),
+                  Expanded(
+                    child: ArribaYAbajo(
+                      [d.donde, if (d.puesto case final p?) p].join(' · '),
+                      [
+                        '${fechaDeNegocioCorta(d.desde)} — ${fechaDeNegocioCorta(d.hasta!)}',
+                        if (d.observaciones case final o? when o.isNotEmpty) o,
+                      ].join(' · '),
+                    ),
+                  ),
+                  if (d.porQueSalio case final m?) Etiqueta(m, tono: TonoDeEtiqueta.gris),
+                ],
+              ),
+          ],
           const NotaConCandado('El sueldo sólo lo ve quien tiene el permiso de sueldos.'),
         ],
       ),

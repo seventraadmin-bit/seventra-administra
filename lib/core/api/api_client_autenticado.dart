@@ -137,6 +137,17 @@ class ApiClientAutenticado {
     (h) => _cliente.getBytes(ruta, query: query, headers: h, timeout: timeout),
   );
 
+  /// Un binario **firmado** que se pide con un JSON: la vista previa de la ficha técnica.
+  Future<Result<ApiRespuesta>> postBytes(
+    String ruta, {
+    Object? json,
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) => _conSesion(
+    headers,
+    (h) => _cliente.postBytes(ruta, json: json, headers: h, timeout: timeout),
+  );
+
   /// Sube un archivo **firmado**.
   ///
   /// Recibe los bytes y no un flujo por la misma razón que [_conSesion] documenta para

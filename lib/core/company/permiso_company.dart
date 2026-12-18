@@ -61,6 +61,10 @@ class PermisoCompany {
   /// Personal. **Quien administra precios no ve sueldos por eso.**
   static const String personalSueldoVer = 'personal.sueldo.ver';
 
+  /// PERSONAL 7B — **cambiar** el sueldo y el bono de un empleado, o anular un tramo mal
+  /// capturado. Aparte de [personalSueldoVer]: ver cuánto gana no da para cambiarlo.
+  static const String personalSueldoCambiar = 'personal.sueldo.cambiar';
+
   // --- Módulo payroll ----------------------------------------------------
 
   static const String payrollRead = 'payroll.read';
@@ -275,6 +279,7 @@ class PermisoCompany {
     personalSensitiveRead,
     personalSensitiveManage,
     personalSueldoVer,
+    personalSueldoCambiar,
     payrollRead,
     payrollClose,
     clientsServicesRead,
