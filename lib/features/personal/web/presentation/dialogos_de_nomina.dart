@@ -485,7 +485,10 @@ class _CalendarioState extends State<_Calendario> with DeclaraSuTrabajoSinGuarda
         valor: importeEnPantalla(completo),
         nota: _periodoCompleto == PeriodoCompleto.parteFija
             ? 'una parte fija del mes'
-            : '$dias días × ${importeEnPantalla(dia)}',
+            // Si el día no es exacto, «15 × $394.74» no daría el total: se dice de dónde sale.
+            : dia * dias == completo
+            ? '$dias días × ${importeEnPantalla(dia)}'
+            : '$dias días de \$12,000.00 ÷ ${divisor.toString().replaceAll('.0', '')}',
         grande: true,
       ),
       const SizedBox(height: AppSpacing.md),
