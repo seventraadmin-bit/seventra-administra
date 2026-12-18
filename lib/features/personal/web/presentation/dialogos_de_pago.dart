@@ -1404,7 +1404,7 @@ class _UnPagoState extends State<_UnPago> {
               ),
             if (vivo &&
                 comprobantes != null &&
-                (_vigente == null ? widget.permisos.registrar : widget.permisos.corregir))
+                (_vigente == null ? widget.permisos.registrar : widget.permisos.corregir)) ...[
               Align(
                 alignment: Alignment.centerLeft,
                 child: RisegButton(
@@ -1416,10 +1416,11 @@ class _UnPagoState extends State<_UnPago> {
                   onPressed: _subir,
                 ),
               ),
-            Text(
-              'PDF o imagen. Al reemplazarlo, el anterior se conserva y se sigue pudiendo ver.',
-              style: AppTypography.caption.copyWith(color: colors.textMuted),
-            ),
+              Text(
+                'PDF o imagen. Al reemplazarlo, el anterior se conserva y se sigue pudiendo ver.',
+                style: AppTypography.caption.copyWith(color: colors.textMuted),
+              ),
+            ],
           ],
         ),
         if (vivo && widget.permisos.corregir)
