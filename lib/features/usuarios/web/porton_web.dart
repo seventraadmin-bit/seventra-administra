@@ -1860,6 +1860,10 @@ class _PortonWebState extends State<PortonWeb> {
         alAbrir: (id) => context.go('$deLaPestana/$id'),
         alVolver: () => context.go(deLaPestana),
         alConocerElNombre: _conocerElNombre,
+        // NÓMINA 8C — capturar los datos bancarios de quien no tiene, al pagar.
+        personal: apartados.loQuePuedeCapturar(contexto.effectivePermissions).administraProtegidos
+            ? widget.repositorioDePersonal
+            : null,
       ),
       // UNA PESTAÑA MARCADA COMO MUDADA SIN PANTALLA ES UN ERROR DE PROGRAMACIÓN, no un
       // estado del sistema: alguien puso `mudada: true` y olvidó el `case`. Se dice
@@ -2101,6 +2105,10 @@ class _PortonWebState extends State<PortonWeb> {
       // puede ver Personal.
       alAbrirTiempoExtra: apartados.puedeVerTiemposExtra(contexto.effectivePermissions)
           ? (id) => context.go(_enTiemposExtra(id))
+          : null,
+      // NÓMINA 8C — el egreso de un pago de nómina se corrige desde la nómina.
+      alAbrirNomina: apartados.puedeVerLaNomina(contexto.effectivePermissions)
+          ? (id) => context.go('${rutas.direccionDe(apartados.apartadoPersonal.ruta, 'nomina')}/$id')
           : null,
     );
   }

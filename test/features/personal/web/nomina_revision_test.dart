@@ -19,8 +19,24 @@ import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 
 import '../../comercial/web/cobro_de_prueba.dart';
 
-const _todo = (modificar: true, cerrar: true, corregir: true, cancelar: true);
-const _soloVer = (modificar: false, cerrar: false, corregir: false, cancelar: false);
+const _todo = (
+  modificar: true,
+  cerrar: true,
+  corregir: true,
+  cancelar: true,
+  registrarPago: true,
+  corregirPago: true,
+  cancelarPago: true,
+);
+const _soloVer = (
+  modificar: false,
+  cerrar: false,
+  corregir: false,
+  cancelar: false,
+  registrarPago: false,
+  corregirPago: false,
+  cancelarPago: false,
+);
 
 Map<String, dynamic> _renglon({
   String decision = 'pendiente',

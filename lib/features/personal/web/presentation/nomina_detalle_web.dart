@@ -8,6 +8,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/archivos/abrir_archivo.dart';
+import '../../../../core/archivos/elegir_archivo.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
@@ -17,15 +19,26 @@ import '../../../comercial/web/presentation/caja_de_aviso.dart';
 import '../../../finanzas/web/presentation/piezas_de_documento.dart';
 import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
 import '../datos/nomina_repositorio_http.dart';
+import '../datos/personal_repositorio_http.dart';
 import '../modelos/nomina.dart';
+import '../modelos/pagos_de_nomina.dart';
 import 'dialogos_de_nomina.dart';
+import 'dialogos_de_pago.dart';
 import 'dialogos_de_revision.dart';
 import 'piezas_de_personal.dart';
 
 /// Lo que puede hacer con una nómina, además de verla.
-typedef PermisosDeRevision = ({bool modificar, bool cerrar, bool corregir, bool cancelar});
+typedef PermisosDeRevision = ({
+  bool modificar,
+  bool cerrar,
+  bool corregir,
+  bool cancelar,
+  bool registrarPago,
+  bool corregirPago,
+  bool cancelarPago,
+});
 
-enum _Pestana { personas, fuera, historial }
+enum _Pestana { personas, pagos, canceladas, fuera, historial }
 
 class NominaDetalleWeb extends StatefulWidget {
   const NominaDetalleWeb({
@@ -37,6 +50,9 @@ class NominaDetalleWeb extends StatefulWidget {
     required this.alVolver,
     this.alConocerElNombre,
     this.alVerExpediente,
+    this.personal,
+    this.elegir = elegirArchivo,
+    this.abrir = abrirArchivo,
     super.key,
   });
 
@@ -49,6 +65,13 @@ class NominaDetalleWeb extends StatefulWidget {
   final void Function(String id, String nombre)? alConocerElNombre;
   final ValueChanged<String>? alVerExpediente;
 
+  /// NÓMINA 8C — para capturar los datos bancarios de quien no tiene, al pagar. Nulo sin
+  /// `personal.sensitive.manage`.
+  final PersonalRepositorioHttp? personal;
+
+  final SelectorDeArchivo elegir;
+  final AbridorDeArchivo abrir;
+
   @override
   State<NominaDetalleWeb> createState() => _NominaDetalleState();
 }
@@ -56,7 +79,11 @@ class NominaDetalleWeb extends StatefulWidget {
 class _NominaDetalleState extends State<NominaDetalleWeb> {
   DetalleDeNomina? _nomina;
   List<SucesoDeNomina>? _historial;
+  PagosDeNomina? _pagos;
   Failure? _fallo;
+
+  /// Qué PDF se está bajando: 'dispersion' o 'recibos'.
+  String? _bajando;
   _Pestana _pestana = _Pestana.personas;
 
   @override
@@ -98,6 +125,14 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
       _historial = null;
     });
     _leerHistorial(n.id);
+    if (n.sePaga || n.estado == EstadoDeNomina.cancelada) _leerPagos(n.id);
+  }
+
+  Future<void> _leerPagos(String id) async {
+    final leidos = await widget.repositorio.pagos(widget.empresaId, id);
+    if (!mounted || id != widget.nominaId) return;
+
+    setState(() => _pagos = leidos.when(ok: (p) => p, failure: (_) => PagosDeNomina.vacios));
   }
 
   Future<void> _leerHistorial(String id) async {
@@ -112,6 +147,26 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
     final g? => (repositorio: widget.repositorio, empresaId: widget.empresaId, guardia: g),
     null => null,
   };
+
+  DondePagar? get _dondePagar => switch (widget.guardia) {
+    final g? => (
+      repositorio: widget.repositorio,
+      empresaId: widget.empresaId,
+      guardia: g,
+      personal: widget.personal,
+      elegir: widget.elegir,
+      abrir: widget.abrir,
+    ),
+    null => null,
+  };
+
+  PermisosDePago get _permisosDePago => (
+    registrar: widget.permisos.registrarPago,
+    corregir: widget.permisos.corregirPago,
+    cancelar: widget.permisos.cancelarPago,
+  );
+
+  bool get _puedePagar => _nomina!.cerrada && widget.permisos.registrarPago && _dondePagar != null;
 
   bool get _puedeRevisar => _nomina!.enBorrador && widget.permisos.modificar && _donde != null;
   bool get _puedeCorregir => _nomina!.cerrada && widget.permisos.corregir && _donde != null;
@@ -154,6 +209,44 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
       // Pudo rechazarse porque alguien más la cambió: lo de la pantalla no debe quedarse viejo.
       await _cargar();
     }
+  }
+
+  Future<void> _pagarUnoPorUno() async {
+    final cambio = await mostrarPagarUnoPorUno(
+      context,
+      donde: _dondePagar!,
+      nomina: _nomina!,
+      pagos: _pagos ?? PagosDeNomina.vacios,
+      permisos: _permisosDePago,
+    );
+    if (cambio == true && mounted) await _cargar();
+  }
+
+  Future<void> _abrirPago(PagoDeNomina p) async {
+    final donde = _dondePagar;
+    if (donde == null) return;
+
+    final cambio = await mostrarPagoDeNomina(
+      context,
+      donde: donde,
+      nomina: _nomina!,
+      pago: p,
+      permisos: _permisosDePago,
+    );
+    if (cambio == true && mounted) await _cargar();
+  }
+
+  Future<void> _bajar(String cual) async {
+    final n = _nomina!;
+    setState(() => _bajando = cual);
+
+    final r = cual == 'dispersion'
+        ? await widget.repositorio.bajarDispersion(widget.empresaId, n)
+        : await widget.repositorio.bajarRecibos(widget.empresaId, n);
+    if (!mounted) return;
+
+    setState(() => _bajando = null);
+    r.when(ok: widget.abrir, failure: (f) => RisegFeedback.showError(context, MensajesHumanos.deEmpresa(f)));
   }
 
   Future<void> _actualizar() async {
@@ -211,12 +304,16 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
           ),
         if (n.enBorrador && n.pendientes > 0) _avisoDePendientes(n),
         if (n.enBorrador && n.porRevisar > 0) _avisoPorRevisar(n),
+        if (n.cerrada && n.renglones.any((r) => r.cuentaEnPantalla == null && !r.pagado)) _avisoSinBanco(n),
         Align(
           alignment: Alignment.centerLeft,
           child: _Pestanas(
             elegida: _pestana,
             opciones: [
               (_Pestana.personas, 'Personas (${n.renglones.length})'),
+              if (n.sePaga) (_Pestana.pagos, 'Pagos (${_pagos?.vigentes.length ?? 0})'),
+              if (_pagos?.cancelados case final c? when c.isNotEmpty)
+                (_Pestana.canceladas, 'Pagos cancelados (${c.length})'),
               (_Pestana.fuera, 'Quedaron fuera (${n.fuera.length})'),
               (_Pestana.historial, 'Historial'),
             ],
@@ -225,6 +322,8 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
         ),
         switch (_pestana) {
           _Pestana.personas => _personas(n),
+          _Pestana.pagos => _listaDePagos(n, _pagos?.vigentes, cancelados: false),
+          _Pestana.canceladas => _listaDePagos(n, _pagos?.cancelados, cancelados: true),
           _Pestana.fuera => _fuera(n),
           _Pestana.historial => _historialDe(n),
         },
@@ -235,8 +334,14 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
                       'cambiar; lo que captures a mano se queda aunque actualices desde Personal.'
                 : n.cerrada
                 ? 'Está cerrada: sus importes ya no cambian con Personal. Para cambiar algo, abre a la persona y '
-                      'corrígelo con motivo.'
+                      'corrígelo con motivo. La nómina queda «Pagada» sola cuando a todos se les pagó lo que les toca.'
                 : 'Ya sólo se consulta.',
+            style: AppTypography.caption.copyWith(color: colors.textMuted),
+          ),
+        if (_pestana == _Pestana.pagos)
+          Text(
+            'Cada pago sale de una cuenta y es un egreso en Finanzas. Haz clic en uno para ver a quién cubrió, '
+            'subir su comprobante, corregirlo o cancelarlo.',
             style: AppTypography.caption.copyWith(color: colors.textMuted),
           ),
         if (_pestana == _Pestana.historial) _alPie(n),
@@ -299,30 +404,68 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
             ),
           ]
         : [
-            Vidrio('Personas', valor: '${n.renglones.length}', grande: true),
             Vidrio(
-              'Cerrada',
-              key: const Key('nomina-vidrio-cerrada'),
-              valor: n.cerradaEl == null ? '—' : _diaDeLaSemanaYFecha(n.cerradaEl!),
-              nota: n.cerradaPor == null ? null : 'por ${n.cerradaPor}',
-              grande: true,
-            ),
-            Vidrio(
-              'Correcciones',
-              key: const Key('nomina-vidrio-correcciones'),
-              valor: '${n.correcciones}',
-              nota: n.correcciones == 0 ? 'ninguna' : 'con su motivo',
+              'Le toca a todos',
+              key: const Key('nomina-vidrio-le-toca'),
+              valor: importeEnPantalla(n.totalMenores, n.moneda),
+              nota: n.renglones.length == 1 ? '1 persona' : '${n.renglones.length} personas',
               grande: true,
             ),
             Vidrio(
               'Pagado',
-              valor: importeEnPantalla(n.estado == EstadoDeNomina.pagada ? n.totalMenores : 0, n.moneda),
-              nota: 'se paga el ${diaDePagoCorto(n.pago)}',
+              key: const Key('nomina-vidrio-pagado'),
+              valor: importeEnPantalla(n.pagadoMenores, n.moneda),
+              nota: switch (_pagos?.vigentes.length) {
+                null => null,
+                0 => 'todavía nada',
+                1 => 'en 1 pago · 1 egreso',
+                final p => 'en $p pagos · $p egresos',
+              },
+              grande: true,
+            ),
+            Vidrio(
+              'Falta',
+              key: const Key('nomina-vidrio-falta'),
+              valor: importeEnPantalla(n.porPagarMenores, n.moneda),
+              nota: _quienesFaltan(n),
+              grande: true,
+            ),
+            Vidrio(
+              'Cerrada',
+              key: const Key('nomina-vidrio-cerrada'),
+              valor: n.cerradaEl == null ? '—' : _diaDeLaSemanaYFecha(n.cerradaEl!),
+              nota: [
+                if (n.cerradaPor case final q?) 'por $q',
+                if (n.correcciones > 0) n.correcciones == 1 ? '1 corrección' : '${n.correcciones} correcciones',
+              ].join(' · '),
               grande: true,
             ),
           ];
 
     final botones = [
+      if (n.sePaga && widget.permisos.registrarPago)
+        BotonDePortada(
+          key: const Key('nomina-dispersion'),
+          texto: _bajando == 'dispersion' ? 'Preparando…' : 'PDF de dispersión',
+          icono: Icons.picture_as_pdf_outlined,
+          contorno: true,
+          alPulsar: () => _bajando == null ? _bajar('dispersion') : null,
+        ),
+      if (n.sePaga)
+        BotonDePortada(
+          key: const Key('nomina-recibos'),
+          texto: _bajando == 'recibos' ? 'Preparando…' : 'Recibos',
+          icono: Icons.receipt_outlined,
+          contorno: true,
+          alPulsar: () => _bajando == null ? _bajar('recibos') : null,
+        ),
+      if (_puedePagar)
+        BotonDePortada(
+          key: const Key('nomina-pagar'),
+          texto: 'Pagar uno por uno',
+          icono: Icons.payments_outlined,
+          alPulsar: _pagarUnoPorUno,
+        ),
       if (_puedeRevisar)
         BotonDePortada(
           key: const Key('nomina-actualizar'),
@@ -338,7 +481,7 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
           icono: Icons.lock_outline,
           alPulsar: _cerrar,
         ),
-      if (_puedeCancelar)
+      if (_puedeCancelar && n.pagadoMenores == 0)
         n.enBorrador
             ? MenuDePortada(
                 key: const Key('nomina-mas'),
@@ -386,7 +529,18 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
                   ],
                 ),
               ),
-              _EstadoEnLaPortada(n.estado),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                spacing: AppSpacing.xs,
+                children: [
+                  _EstadoEnLaPortada(n.estado),
+                  if (n.sePaga)
+                    TextoClaro(
+                      '${n.personasPagadas} de ${n.renglones.length} personas pagadas',
+                      key: const Key('nomina-personas-pagadas'),
+                    ),
+                ],
+              ),
             ],
           ),
           Wrap(
@@ -397,10 +551,41 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const TextoClaro('Total a pagar'),
-                  DineroEnGrande(n.totalMenores, moneda: n.moneda, key: const Key('nomina-total')),
-                ],
+                children: n.sePaga
+                    ? [
+                        const TextoClaro('Pagado'),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          spacing: AppSpacing.sm,
+                          children: [
+                            DineroEnGrande(n.pagadoMenores, moneda: n.moneda, key: const Key('nomina-pagado')),
+                            Text(
+                              'de ${importeEnPantalla(n.totalMenores, n.moneda)}',
+                              key: const Key('nomina-total'),
+                              style: AppTypography.heading3.copyWith(color: AppColors.sobreAzulTexto),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        SizedBox(
+                          width: 420,
+                          child: ClipRRect(
+                            borderRadius: AppRadius.fullRadius,
+                            child: LinearProgressIndicator(
+                              value: n.totalMenores <= 0 ? 0 : (n.pagadoMenores / n.totalMenores).clamp(0.0, 1.0),
+                              minHeight: 8,
+                              color: const Color(0xFF3CC56E),
+                              backgroundColor: Colors.white.withValues(alpha: 0.2),
+                            ),
+                          ),
+                        ),
+                      ]
+                    : [
+                        const TextoClaro('Total a pagar'),
+                        DineroEnGrande(n.totalMenores, moneda: n.moneda, key: const Key('nomina-total')),
+                      ],
               ),
               if (botones.isNotEmpty) Wrap(spacing: AppSpacing.sm, runSpacing: AppSpacing.xs, children: botones),
             ],
@@ -416,6 +601,36 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
           ),
         ],
       ),
+    );
+  }
+
+  /// «Carlos una parte · Raúl todo».
+  String _quienesFaltan(DetalleDeNomina n) {
+    final faltan = [for (final r in n.renglones) if (!r.pagado) r];
+    if (faltan.isEmpty) return 'A todos se les pagó';
+
+    final dichos = [
+      for (final r in faltan.take(2)) '${r.nombre.split(' ').first} ${r.pagadoMenores > 0 ? 'una parte' : 'todo'}',
+    ];
+
+    return [...dichos, if (faltan.length > 2) 'y ${faltan.length - 2} más'].join(' · ');
+  }
+
+  /// 8C — quien no tiene datos bancarios no sale con cuenta en la dispersión.
+  Widget _avisoSinBanco(DetalleDeNomina n) {
+    final sin = [for (final r in n.renglones) if (r.cuentaEnPantalla == null && !r.pagado) r];
+    final r = sin.first;
+
+    return _Aviso(
+      key: const Key('nomina-aviso-sin-banco'),
+      icono: Icons.warning_amber_rounded,
+      titulo: sin.length == 1
+          ? '${r.nombre} no tiene datos bancarios'
+          : '${sin.length} personas no tienen datos bancarios',
+      texto: 'No salen en la dispersión con cuenta: págales en efectivo desde una caja, o captura su cuenta '
+          'al pagar uno por uno o en Personal.',
+      accion: widget.alVerExpediente == null ? null : 'Ir a Personal',
+      alPulsar: () => widget.alVerExpediente?.call(r.empleadoId),
     );
   }
 
@@ -500,6 +715,29 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
               ],
             ),
           ),
+          if (n.sePaga) ...[
+            RisegColumn(
+              label: 'COBRA EN',
+              width: 200,
+              cellBuilder: (r) => switch (r.cuentaEnPantalla) {
+                final c? => Text(c, key: Key('nomina-cuenta-${r.numero}')),
+                null => Etiqueta('Sin datos bancarios', key: Key('nomina-cuenta-${r.numero}'), tono: TonoDeEtiqueta.ambar),
+              },
+            ),
+            _dinero('LE TOCA', (r) => importeEnPantalla(r.totalMenores, n.moneda)),
+            _dinero('PAGADO', (r) => oGuion(r.pagadoMenores)),
+            _dinero('FALTA', (r) => oGuion(r.porPagarMenores), fuerte: true),
+            RisegColumn(
+              label: 'ESTADO',
+              width: 120,
+              cellBuilder: (r) => switch (r) {
+                _ when r.pagado => Etiqueta('Pagado', key: Key('nomina-pago-${r.numero}'), tono: TonoDeEtiqueta.verde),
+                _ when r.pagadoMenores > 0 =>
+                  Etiqueta('Parcial', key: Key('nomina-pago-${r.numero}'), tono: TonoDeEtiqueta.ambar),
+                _ => Etiqueta('Pendiente', key: Key('nomina-pago-${r.numero}'), tono: TonoDeEtiqueta.gris),
+              },
+            ),
+          ] else ...[
           RisegColumn(label: 'DÍAS', width: 120, cellBuilder: (r) => Text(dias(r))),
           _dinero('SUELDO', (r) => importeEnPantalla(r.sueldoMenores, n.moneda)),
           _dinero('BONOS Y PAGOS', (r) => oGuion(r.bonosYPagosMenores)),
@@ -517,6 +755,71 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
                 EstadoDelRenglon.porRevisar => TonoDeEtiqueta.rojo,
               },
             ),
+          ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // --- Los pagos (8C) -----------------------------------------------------
+
+  Widget _listaDePagos(DetalleDeNomina n, List<PagoDeNomina>? pagos, {required bool cancelados}) {
+    final colors = context.colors;
+
+    if (pagos == null) return const LinearProgressIndicator();
+
+    String personas(PagoDeNomina p) =>
+        '${p.personas.length} · ${[for (final x in p.personas.take(4)) x.nombre.split(' ').first].join(', ')}'
+        '${p.personas.length > 4 ? '…' : ''}';
+
+    return RisegTarjeta(
+      hijo: RisegTableBase<PagoDeNomina>(
+        key: Key(cancelados ? 'nomina-pagos-cancelados' : 'nomina-pagos'),
+        loading: false,
+        rows: pagos,
+        hoverColor: colors.accentSoftBg,
+        rowVerticalPadding: AppSpacing.sm,
+        conLineas: true,
+        onRowTap: _abrirPago,
+        emptyState: RisegEmptyState(
+          icon: Icons.payments_outlined,
+          title: cancelados ? 'Ningún pago cancelado' : 'Todavía no hay pagos',
+          message: cancelados
+              ? 'Aquí quedan los pagos que se cancelan, con su motivo.'
+              : 'Con «Pagar uno por uno» vas marcando a quién ya le pagaste.',
+        ),
+        columns: [
+          RisegColumn(
+            label: 'FOLIO',
+            width: 130,
+            cellBuilder: (p) => Text(p.folio, key: Key('nomina-pago-folio-${p.folio}'), style: AppTypography.bodyStrong),
+          ),
+          RisegColumn(label: 'FECHA', width: 110, cellBuilder: (p) => Text(diaDePagoCorto(p.pagadoEl))),
+          RisegColumn(
+            label: 'PERSONAS',
+            cellBuilder: (p) => Text(personas(p), overflow: TextOverflow.ellipsis),
+          ),
+          RisegColumn(label: 'SALE DE', width: 160, cellBuilder: (p) => Text(p.cuenta, overflow: TextOverflow.ellipsis)),
+          RisegColumn(label: 'FORMA', width: 120, cellBuilder: (p) => Text(p.forma.nombre)),
+          RisegColumn(label: 'EGRESO', width: 120, cellBuilder: (p) => Text(p.egreso)),
+          RisegColumn<PagoDeNomina>(
+            label: 'IMPORTE',
+            width: 130,
+            alignment: TextAlign.right,
+            cellBuilder: (p) => Text(
+              importeEnPantalla(p.importeMenores, p.moneda),
+              style: AppTypography.bodyStrong.copyWith(fontFeatures: AppTypography.dataFeatures),
+            ),
+          ),
+          RisegColumn(
+            label: cancelados ? 'MOTIVO' : 'COMPROBANTE',
+            width: cancelados ? 220 : 140,
+            cellBuilder: (p) => cancelados
+                ? Text(p.motivoDeCancelacion ?? '', overflow: TextOverflow.ellipsis)
+                : p.tieneComprobante
+                ? const Etiqueta('Tiene', tono: TonoDeEtiqueta.verde)
+                : const Etiqueta('Falta subirlo', tono: TonoDeEtiqueta.ambar),
           ),
         ],
       ),

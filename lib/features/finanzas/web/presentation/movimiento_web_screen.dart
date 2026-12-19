@@ -40,6 +40,7 @@ class MovimientoWebScreen extends StatefulWidget {
     this.alAbrirDeuda,
     this.permisosDeDeudas,
     this.alAbrirTiempoExtra,
+    this.alAbrirNomina,
     this.elegir = elegirArchivo,
     this.abrir = abrirArchivo,
     super.key,
@@ -64,6 +65,9 @@ class MovimientoWebScreen extends StatefulWidget {
 
   /// PERSONAL 7C — nulo si no puede ver Personal: el tiempo extra se nombra sin enlace.
   final ValueChanged<String>? alAbrirTiempoExtra;
+
+  /// NÓMINA 8C — abrir la nómina de la que es un pago. Nulo si no puede ver la nómina.
+  final ValueChanged<String>? alAbrirNomina;
 
   final SelectorDeArchivo elegir;
   final AbridorDeArchivo abrir;
@@ -297,6 +301,12 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
             ),
           if (m.tiempoExtra case final t?)
             _delTiempoExtra(t),
+          if (m.nomina case final n?)
+            CajaDeAviso(
+              key: const Key('movimiento-de-una-nomina'),
+              tono: TonoDeAviso.info,
+              mensaje: 'Es el pago ${n.pago} de la nómina ${n.nomina}: se corrige y se cancela desde la nómina.',
+            ),
           if (m.deUnaDeuda)
             CajaDeAviso(
               key: const Key('movimiento-de-una-deuda'),
@@ -364,6 +374,15 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
                   texto: 'Abrir el tiempo extra',
                   icono: Icons.more_time,
                   alPulsar: () => abrir(t.id),
+                ),
+            ] else if (m.nomina case final n?) ...[
+              // NÓMINA 8C — LO DE UN PAGO DE NÓMINA se corrige o se cancela desde la nómina.
+              if (widget.alAbrirNomina case final abrir?)
+                BotonDePortada(
+                  key: const Key('movimiento-ver-nomina'),
+                  texto: 'Abrir la nómina',
+                  icono: Icons.groups_outlined,
+                  alPulsar: () => abrir(n.nominaId),
                 ),
             ] else if (m.deUnaDeuda) ...[
               if (widget.alAbrirDeuda case final abrir?)

@@ -20,6 +20,7 @@ import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../../../finanzas/web/presentation/piezas_de_documento.dart';
 import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
 import '../datos/nomina_repositorio_http.dart';
+import '../datos/personal_repositorio_http.dart';
 import '../modelos/nomina.dart';
 import 'dialogos_de_nomina.dart';
 import 'nomina_detalle_web.dart';
@@ -32,6 +33,9 @@ typedef PermisosDeNomina = ({
   bool cerrar,
   bool corregir,
   bool cancelar,
+  bool registrarPago,
+  bool corregirPago,
+  bool cancelarPago,
 });
 
 class NominaWebScreen extends StatefulWidget {
@@ -45,6 +49,7 @@ class NominaWebScreen extends StatefulWidget {
     this.alAbrir,
     this.alVolver,
     this.alConocerElNombre,
+    this.personal,
     super.key,
   });
 
@@ -63,6 +68,9 @@ class NominaWebScreen extends StatefulWidget {
   final ValueChanged<String>? alAbrir;
   final VoidCallback? alVolver;
   final void Function(String id, String nombre)? alConocerElNombre;
+
+  /// NÓMINA 8C — para capturar datos bancarios al pagar. Nulo sin `personal.sensitive.manage`.
+  final PersonalRepositorioHttp? personal;
 
   @override
   State<NominaWebScreen> createState() => _NominaState();
@@ -120,7 +128,11 @@ class _NominaState extends State<NominaWebScreen> {
                 cerrar: widget.permisos.cerrar,
                 corregir: widget.permisos.corregir,
                 cancelar: widget.permisos.cancelar,
+                registrarPago: widget.permisos.registrarPago,
+                corregirPago: widget.permisos.corregirPago,
+                cancelarPago: widget.permisos.cancelarPago,
               ),
+              personal: widget.personal,
               guardia: widget.guardia,
               alVolver: _volver,
               alConocerElNombre: widget.alConocerElNombre,

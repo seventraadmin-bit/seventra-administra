@@ -100,6 +100,16 @@ class PermisoCompany {
   /// NÓMINA 8B — cancelar una nómina, con motivo.
   static const String nominaCancelar = 'nomina.cancelar';
 
+  /// NÓMINA 8C — pagar una nómina cerrada: uno por uno o varios, y sacar el PDF de dispersión.
+  /// También deja ver las cuentas completas de cada persona, y cada consulta queda en la auditoría.
+  static const String nominaRegistrarPago = 'nomina.registrar_pago';
+
+  /// NÓMINA 8C — corregir un pago (fecha, cuenta, referencia), siempre con motivo.
+  static const String nominaCorregirPago = 'nomina.corregir_pago';
+
+  /// NÓMINA 8C — cancelar un pago, con motivo: el dinero vuelve a su cuenta.
+  static const String nominaCancelarPago = 'nomina.cancelar_pago';
+
   // --- Módulo clients_services -------------------------------------------
 
   static const String clientsServicesRead = 'clients_services.read';
@@ -317,6 +327,9 @@ class PermisoCompany {
     nominaModificar,
     nominaCorregir,
     nominaCancelar,
+    nominaRegistrarPago,
+    nominaCorregirPago,
+    nominaCancelarPago,
     clientsServicesRead,
     clientsServicesManage,
     clientsServicesPricingManage,

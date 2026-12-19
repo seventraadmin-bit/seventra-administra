@@ -55,6 +55,11 @@ void main() {
         'nomina.corregir',
         'nomina.cancelar',
 
+        // NÓMINA 8C · pagar, corregir un pago y cancelarlo, cada uno aparte.
+        'nomina.registrar_pago',
+        'nomina.corregir_pago',
+        'nomina.cancelar_pago',
+
         'payroll.close',
         'clients_services.read',
         'clients_services.manage',
@@ -385,12 +390,15 @@ void main() {
         'tiempo_extra.crear',
         'tiempo_extra.corregir',
         'tiempo_extra.cancelar',
-        // En `payroll` (Nómina 8A y 8B).
+        // En `payroll` (Nómina 8A, 8B y 8C).
         'nomina.configurar',
         'nomina.crear',
         'nomina.modificar',
         'nomina.corregir',
         'nomina.cancelar',
+        'nomina.registrar_pago',
+        'nomina.corregir_pago',
+        'nomina.cancelar_pago',
       };
       expect(deModulo, containsAll(sinPrefijo));
 

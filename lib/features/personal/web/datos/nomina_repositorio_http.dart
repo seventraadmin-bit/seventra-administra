@@ -1,16 +1,21 @@
 import '../../../../core/api/api_client_autenticado.dart';
+import '../../../../core/archivos/abrir_archivo.dart';
+import '../../../../core/archivos/elegir_archivo.dart';
 import '../../../../core/company/company_ruta.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../finanzas/web/datos/leer_respuesta.dart';
+import '../../../finanzas/web/modelos/pago.dart';
 import '../modelos/nomina.dart';
+import '../modelos/pagos_de_nomina.dart';
 
-/// **NÓMINA 8A y 8B**, contra la API. **Devuelve `Result`, nunca lanza.**
+/// **NÓMINA 8A, 8B y 8C**, contra la API. **Devuelve `Result`, nunca lanza.**
 ///
 /// Ver pide `payroll.read`; cambiar cómo se paga y quién va en cada calendario,
 /// `nomina.configurar`; generar una nómina, `nomina.crear`; revisarla y actualizarla desde
 /// Personal, `nomina.modificar`; cerrarla, `payroll.close`; corregir una cerrada,
-/// `nomina.corregir`; cancelarla, `nomina.cancelar`.
+/// `nomina.corregir`; cancelarla, `nomina.cancelar`. Pagarla, `nomina.registrar_pago`; corregir
+/// un pago, `nomina.corregir_pago`; cancelarlo, `nomina.cancelar_pago`.
 class NominaRepositorioHttp {
   const NominaRepositorioHttp(this._api);
 
@@ -269,4 +274,170 @@ class NominaRepositorioHttp {
     'el historial',
     SucesoDeNomina.deJson,
   );
+
+  // --- Pagar (8C) ------------------------------------------------------------
+
+  /// Los vigentes y, aparte, los cancelados. Pide `payroll.read`.
+  Future<Result<PagosDeNomina>> pagos(String empresaId, String nominaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/payrolls/$nominaId/payments')),
+    'los pagos',
+    PagosDeNomina.deJson,
+  );
+
+  /// Las cuentas COMPLETAS de cada persona y de dónde sale el dinero. Pide
+  /// `nomina.registrar_pago`, y la consulta queda en la auditoría.
+  Future<Result<ParaPagar>> paraPagar(String empresaId, String nominaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/payrolls/$nominaId/accounts-to-pay')),
+    'las cuentas para pagar',
+    ParaPagar.deJson,
+  );
+
+  /// A una persona («Ya le pagué») o a varias: [personas] va de cada una a cuánto se le paga, y
+  /// nulo es todo lo que le falta.
+  Future<Result<PagoDeNomina>> pagar(
+    String empresaId,
+    String nominaId, {
+    required int version,
+    required DiaDeNegocio pagadoEl,
+    required FormaDePagoDeNomina forma,
+    required String cuentaId,
+    required Map<String, int?> personas,
+    String? referencia,
+    String? notas,
+  }) async => leerUno(
+    await _api.post(
+      _ruta(empresaId, '/payrolls/$nominaId/payments'),
+      json: {
+        'version': version,
+        'paidOn': pagadoEl.enTexto,
+        'form': forma.codigo,
+        'accountId': cuentaId,
+        'reference': _oNada(referencia),
+        'notes': _oNada(notas),
+        'people': [
+          for (final MapEntry(key: id, value: importe) in personas.entries)
+            {'employeeId': id, if (importe != null) 'amountMinor': importe},
+        ],
+      },
+    ),
+    'el pago',
+    PagoDeNomina.deJson,
+  );
+
+  /// El importe y las personas no cambian: para eso se cancela y se registra otro.
+  Future<Result<PagoDeNomina>> corregirPago(
+    String empresaId,
+    String nominaId,
+    PagoDeNomina pago, {
+    required DiaDeNegocio pagadoEl,
+    required FormaDePagoDeNomina forma,
+    required String cuentaId,
+    required String motivo,
+    String? referencia,
+    String? notas,
+  }) async => leerUno(
+    await _api.post(
+      _ruta(empresaId, '/payrolls/$nominaId/payments/${pago.id}/correct'),
+      json: {
+        'version': pago.version,
+        'paidOn': pagadoEl.enTexto,
+        'form': forma.codigo,
+        'accountId': cuentaId,
+        'reference': _oNada(referencia),
+        'notes': _oNada(notas),
+        'reason': motivo.trim(),
+      },
+    ),
+    'el pago',
+    PagoDeNomina.deJson,
+  );
+
+  /// El dinero vuelve a su cuenta y su egreso queda cancelado.
+  Future<Result<PagoDeNomina>> cancelarPago(
+    String empresaId,
+    String nominaId,
+    PagoDeNomina pago, {
+    required String motivo,
+  }) async => leerUno(
+    await _api.post(
+      _ruta(empresaId, '/payrolls/$nominaId/payments/${pago.id}/cancel'),
+      json: {'version': pago.version, 'reason': motivo.trim()},
+    ),
+    'el pago',
+    PagoDeNomina.deJson,
+  );
+
+  /// El vigente y los reemplazados.
+  Future<Result<List<ComprobanteDePago>>> comprobantes(
+    String empresaId,
+    String nominaId,
+    String pagoId,
+  ) async => leerLista(
+    await _api.get(_ruta(empresaId, '/payrolls/$nominaId/payments/$pagoId/receipts')),
+    'los comprobantes',
+    ComprobanteDePago.deJson,
+  );
+
+  /// Con [reemplaza], el anterior se conserva. Devuelve los comprobantes como quedaron.
+  Future<Result<List<ComprobanteDePago>>> subirComprobante(
+    String empresaId,
+    String nominaId,
+    String pagoId,
+    ArchivoElegido archivo, {
+    String? reemplaza,
+  }) async {
+    final base = '/payrolls/$nominaId/payments/$pagoId/receipt';
+
+    return leerLista(
+      await _api.postMultipart(
+        _ruta(empresaId, reemplaza == null ? base : '$base/$reemplaza/replace'),
+        campo: 'file',
+        nombreDeArchivo: archivo.nombre,
+        bytes: archivo.bytes,
+      ),
+      'los comprobantes',
+      ComprobanteDePago.deJson,
+    );
+  }
+
+  Future<Result<ArchivoParaAbrir>> bajarComprobante(
+    String empresaId,
+    String nominaId,
+    String pagoId,
+    ComprobanteDePago comprobante,
+  ) async => leerArchivo(
+    await _api.getBytes(
+      _ruta(empresaId, '/payrolls/$nominaId/payments/$pagoId/receipt/${comprobante.id}/content'),
+    ),
+    nombre: comprobante.nombre,
+    tipo: comprobante.tipo,
+  );
+
+  /// Pide `nomina.registrar_pago`: lleva las cuentas completas.
+  Future<Result<ArchivoParaAbrir>> bajarDispersion(String empresaId, DetalleDeNomina n) async =>
+      leerArchivo(
+        await _api.getBytes(_ruta(empresaId, '/payrolls/${n.id}/dispersion.pdf')),
+        nombre: 'dispersion-${n.folio}.pdf',
+        tipo: 'application/pdf',
+      );
+
+  /// De todos; con [empleadoId], sólo el suyo; con [pagoId], los de ese pago.
+  Future<Result<ArchivoParaAbrir>> bajarRecibos(
+    String empresaId,
+    DetalleDeNomina n, {
+    String? empleadoId,
+    String? pagoId,
+  }) async => leerArchivo(
+    await _api.getBytes(
+      _ruta(empresaId, '/payrolls/${n.id}/receipts.pdf'),
+      query: sinNulos({'employeeId': empleadoId, 'paymentId': pagoId}),
+    ),
+    nombre: 'recibos-${n.folio}.pdf',
+    tipo: 'application/pdf',
+  );
 }
+
+String? _oNada(String? texto) => switch (texto?.trim()) {
+  final t? when t.isNotEmpty => t,
+  _ => null,
+};
