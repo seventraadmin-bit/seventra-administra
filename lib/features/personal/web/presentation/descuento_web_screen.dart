@@ -304,6 +304,9 @@ class _DescuentoState extends State<DescuentoWebScreen> {
         valor: dinero(d.enNominaMenores),
         nota: switch (enLaNomina) {
           PagoDelPlan(nomina: final n?, porDecidir: true) => '$n · por decidir antes de cerrarla',
+          PagoDelPlan(nomina: final n?, cobraMenores: 0) => '$n · esta vez no se cobra: pasa al final',
+          PagoDelPlan(nomina: final n?, :final cobraMenores, :final importeMenores) when cobraMenores < importeMenores =>
+            '$n · se cobra una parte; el resto pasa al final',
           PagoDelPlan(nomina: final n?) => '$n · se cobra al pagarla',
           _ => 'Ninguna por ahora',
         },
