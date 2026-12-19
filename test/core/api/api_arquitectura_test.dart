@@ -203,6 +203,9 @@ void main() {
       // NÓMINA 8A — los calendarios de pago, quién va en cada uno, y armar y generar la nómina.
       'lib/features/personal/web/datos/nomina_repositorio_http.dart',
 
+      // NÓMINA 8D — los préstamos y descuentos al personal.
+      'lib/features/personal/web/datos/descuentos_repositorio_http.dart',
+
       // Cómo se lee lo que contestan las dos de arriba. No pide nada: sólo lo interpreta.
       'lib/features/finanzas/web/datos/leer_respuesta.dart',
 

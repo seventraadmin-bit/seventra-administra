@@ -76,6 +76,20 @@ class PermisoCompany {
   /// siempre puede cancelar.
   static const String tiempoExtraCancelar = 'tiempo_extra.cancelar';
 
+  /// NÓMINA 8D — ver los préstamos y descuentos al personal, su plan y su historial. **Aparte
+  /// de [personalRead]**: lo que debe cada quien no lo ve cualquiera que ve la lista de
+  /// empleados. Los cuatro están en el catálogo desde la migración 0022.
+  static const String descuentosVer = 'descuentos.ver';
+
+  /// Registrar un préstamo (con su egreso) o un cobro.
+  static const String descuentosCrear = 'descuentos.crear';
+
+  /// Corregir, reprogramar y registrar o corregir un abono.
+  static const String descuentosCorregir = 'descuentos.corregir';
+
+  /// Cancelar el saldo o un abono. **Su propio permiso**, aparte de corregir.
+  static const String descuentosCancelar = 'descuentos.cancelar';
+
   // --- Módulo payroll ----------------------------------------------------
 
   static const String payrollRead = 'payroll.read';
@@ -320,6 +334,10 @@ class PermisoCompany {
     tiempoExtraCrear,
     tiempoExtraCorregir,
     tiempoExtraCancelar,
+    descuentosVer,
+    descuentosCrear,
+    descuentosCorregir,
+    descuentosCancelar,
     payrollRead,
     payrollClose,
     nominaConfigurar,

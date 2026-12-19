@@ -12,6 +12,7 @@ import '../../../finanzas/web/datos/leer_respuesta.dart';
 import '../modelos/captura.dart';
 import '../modelos/movimientos.dart';
 import '../modelos/plantilla.dart';
+import 'descuentos_repositorio_http.dart';
 import 'nomina_repositorio_http.dart';
 import 'tiempos_extra_repositorio_http.dart';
 
@@ -32,6 +33,9 @@ class PersonalRepositorioHttp {
   TiemposExtraRepositorioHttp get tiemposExtra => TiemposExtraRepositorioHttp(_api);
 
   NominaRepositorioHttp get nomina => NominaRepositorioHttp(_api);
+
+  /// NÓMINA 8D — los préstamos y descuentos al personal, con la misma conexión.
+  DescuentosRepositorioHttp get descuentos => DescuentosRepositorioHttp(_api);
 
   /// Una página no se pide de más: con 50 se ve la pantalla llena y «Cargar más» trae el resto.
   static const tamanoDePagina = 50;

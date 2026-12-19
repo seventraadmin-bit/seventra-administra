@@ -407,6 +407,16 @@ const List<ApartadoDeAdministra> apartados = [
         icono: Icons.receipt_long_outlined,
         permiso: PermisoCompany.payrollRead,
       ),
+      // NÓMINA 8D — lo que el personal le debe a la empresa y cómo se le cobra en cada nómina.
+      // Verlo pide su propio permiso, no el de Empleados: lo que debe cada quien no lo ve
+      // cualquiera.
+      PestanaDeApartado(
+        id: 'descuentos',
+        nombre: 'Descuentos',
+        mudada: true,
+        icono: Icons.savings_outlined,
+        permiso: PermisoCompany.descuentosVer,
+      ),
     ],
   ),
 
@@ -576,6 +586,24 @@ bool puedeVerLaNomina(Set<String> permisos) => permisos.contains(PermisoCompany.
 
 /// ¿Puede abrir un tiempo extra desde un egreso? Pide ver Personal.
 bool puedeVerTiemposExtra(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.personalRead);
+
+/// NÓMINA 8D — los actos de un préstamo o descuento, **cada uno con su permiso**: registrar;
+/// corregir, reprogramar y abonar; y cancelar. Verlos es `descuentos.ver`, el de la pestaña.
+({bool registrar, bool corregir, bool cancelar}) loQuePuedeConLosDescuentos(
+  Set<String> permisos,
+) => (
+  registrar: permisos.contains(PermisoCompany.descuentosCrear),
+  corregir: permisos.contains(PermisoCompany.descuentosCorregir),
+  cancelar: permisos.contains(PermisoCompany.descuentosCancelar),
+);
+
+/// ¿Puede ver lo que debe cada quien? Desde un egreso o ingreso, y al dar de baja.
+bool puedeVerDescuentos(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.descuentosVer);
+
+/// ¿Puede abrir el expediente de una persona desde su descuento? Pide ver Personal.
+bool puedeVerExpedientes(Set<String> permisos) =>
     permisos.contains(PermisoCompany.personalRead);
 
 /// **El apartado Organización**, por lo mismo: de ahí vienen los bancos.

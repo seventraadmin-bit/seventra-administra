@@ -303,6 +303,7 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
             ].join(),
           ),
         if (n.enBorrador && n.pendientes > 0) _avisoDePendientes(n),
+        if (n.enBorrador && n.descuentosPorDecidir > 0) _avisoDeDescuentos(n),
         if (n.enBorrador && n.porRevisar > 0) _avisoPorRevisar(n),
         if (n.cerrada && n.renglones.any((r) => r.cuentaEnPantalla == null && !r.pagado)) _avisoSinBanco(n),
         Align(
@@ -654,6 +655,25 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
     );
   }
 
+  /// NÓMINA 8D — a un pago de un préstamo o descuento no le alcanza: la nómina no se cierra.
+  Widget _avisoDeDescuentos(DetalleDeNomina n) {
+    final r = n.renglones.firstWhere((r) => r.descuentosPorDecidir > 0);
+    final c = r.cobros.firstWhere((c) => c.porDecidir);
+
+    return _Aviso(
+      key: const Key('nomina-aviso-descuentos'),
+      icono: Icons.savings_outlined,
+      titulo: n.descuentosPorDecidir == 1
+          ? '1 descuento por decidir'
+          : '${n.descuentosPorDecidir} descuentos por decidir',
+      texto: 'A ${r.nombre} no le alcanza el ${c.cualPago} de ${c.folio} '
+          '(${importeEnPantalla(c.pagoMenores, r.moneda)}). Decide qué se cobra: sin eso la nómina '
+          'no se puede cerrar.',
+      accion: _puedeRevisar ? 'Revisar' : null,
+      alPulsar: () => _abrirRenglon(r),
+    );
+  }
+
   Widget _avisoPorRevisar(DetalleDeNomina n) {
     final r = n.renglones.firstWhere((r) => r.porRevisar != null);
 
@@ -741,7 +761,32 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
           RisegColumn(label: 'DÍAS', width: 120, cellBuilder: (r) => Text(dias(r))),
           _dinero('SUELDO', (r) => importeEnPantalla(r.sueldoMenores, n.moneda)),
           _dinero('BONOS Y PAGOS', (r) => oGuion(r.bonosYPagosMenores)),
-          _dinero('DESCUENTOS', (r) => oGuion(r.descuentosMenores)),
+          // NÓMINA 8D — con sus préstamos y descuentos; «por decidir» si a uno no le alcanza.
+          RisegColumn(
+            label: 'DESCUENTOS',
+            width: 140,
+            alignment: TextAlign.right,
+            cellBuilder: (r) => r.descuentosPorDecidir > 0
+                ? Column(
+                    key: Key('nomina-descuentos-${r.numero}'),
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        oGuion(r.descuentosMenores),
+                        style: AppTypography.body.copyWith(fontFeatures: AppTypography.dataFeatures),
+                      ),
+                      Text(
+                        'por decidir',
+                        style: AppTypography.caption.copyWith(color: colors.warning),
+                      ),
+                    ],
+                  )
+                : Text(
+                    oGuion(r.descuentosMenores),
+                    key: Key('nomina-descuentos-${r.numero}'),
+                    style: AppTypography.body.copyWith(fontFeatures: AppTypography.dataFeatures),
+                  ),
+          ),
           _dinero('TOTAL', (r) => importeEnPantalla(r.totalMenores, n.moneda), fuerte: true),
           RisegColumn(
             label: 'ESTADO',

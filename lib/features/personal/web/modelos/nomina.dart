@@ -6,6 +6,7 @@
 library;
 
 import '../../../../core/fechas/dia_de_negocio.dart';
+import 'descuento.dart';
 
 DiaDeNegocio _dia(Object? json) => DiaDeNegocio.deTexto(json as String)!;
 
@@ -643,6 +644,95 @@ class AjusteDelRenglon {
   };
 }
 
+/// NÓMINA 8D — un pago de un préstamo o descuento que entra en el renglón (p8e-4).
+class CobroDelRenglon {
+  const CobroDelRenglon({
+    required this.pagoId,
+    required this.descuentoId,
+    required this.folio,
+    required this.queEs,
+    required this.concepto,
+    required this.numero,
+    required this.de,
+    required this.pagoMenores,
+    required this.saldoMenores,
+    required this.decision,
+    required this.parteMenores,
+    required this.motivo,
+    required this.cobraMenores,
+    required this.pasaAlFinalMenores,
+    required this.porDecidir,
+  });
+
+  factory CobroDelRenglon.deJson(Map<String, dynamic> j) => CobroDelRenglon(
+    pagoId: j['installmentId'] as String,
+    descuentoId: j['deductionId'] as String? ?? '',
+    folio: j['deductionCode'] as String? ?? '',
+    queEs: queEsElDescuento(ClaseDeDescuento.deCodigo(j['kind']), CategoriaDeCobro.deCodigo(j['category'])),
+    concepto: j['concept'] as String?,
+    numero: _enteroONada(j['number']),
+    de: _entero(j['of']),
+    pagoMenores: _entero(j['installmentMinor']),
+    saldoMenores: _entero(j['balanceMinor']),
+    decision: DecisionDeCobro.deCodigo(j['decision']),
+    parteMenores: _enteroONada(j['partMinor']),
+    motivo: j['reason'] as String?,
+    cobraMenores: _entero(j['chargedMinor']),
+    pasaAlFinalMenores: _entero(j['deferredMinor']),
+    porDecidir: j['toDecide'] == true,
+  );
+
+  /// El pago del plan: es lo que se manda al decidir.
+  final String pagoId;
+  final String descuentoId;
+
+  /// `DES-000008`.
+  final String folio;
+
+  /// «Préstamo» o «Herramienta».
+  final String queEs;
+  final String? concepto;
+
+  /// Nulo si es lo que una nómina no cobró y pasó al final.
+  final int? numero;
+  final int de;
+
+  /// El pago completo.
+  final int pagoMenores;
+  final int saldoMenores;
+
+  /// Nula si alcanzó o todavía no se decide.
+  final DecisionDeCobro? decision;
+  final int? parteMenores;
+  final String? motivo;
+
+  /// Lo que se cobra en este renglón.
+  final int cobraMenores;
+
+  /// Lo que pasa al final de su plan al cerrar la nómina.
+  final int pasaAlFinalMenores;
+
+  /// No le alcanza y falta decidir: la nómina no se cierra.
+  final bool porDecidir;
+
+  /// «pago 1 de 4».
+  String get cualPago => numero == null ? 'lo que pasó al final' : 'pago $numero de $de';
+}
+
+/// Qué se cobra de un pago que no alcanza.
+enum DecisionDeCobro {
+  alcance('alcance'),
+  parte('parte'),
+  no('no');
+
+  const DecisionDeCobro(this.codigo);
+
+  final String codigo;
+
+  static DecisionDeCobro? deCodigo(Object? codigo) =>
+      values.where((d) => d.codigo == codigo).firstOrNull;
+}
+
 /// Cómo está el renglón: lo que dice su pastilla en la lista (p8c-1).
 enum EstadoDelRenglon {
   lista('Lista'),
@@ -683,6 +773,8 @@ class RenglonDeNomina {
     this.unaFaltaMenores = 0,
     this.pagadoMenores = 0,
     this.cuentaEnPantalla,
+    this.descuentosProgramadosMenores = 0,
+    this.cobros = const [],
   });
 
   factory RenglonDeNomina.deJson(Map<String, dynamic> j) => RenglonDeNomina(
@@ -713,6 +805,8 @@ class RenglonDeNomina {
     unaFaltaMenores: _entero(j['oneAbsenceMinor']),
     pagadoMenores: _entero(j['paidMinor']),
     cuentaEnPantalla: j['bankLabel'] as String?,
+    descuentosProgramadosMenores: _entero(j['scheduledDeductionsMinor']),
+    cobros: _lista(j['deductions'], CobroDelRenglon.deJson),
   );
 
   final String empleadoId;
@@ -759,6 +853,16 @@ class RenglonDeNomina {
   /// Su cuenta en Personal, como se ve: «BBVA •••• 3307». Nula sin datos bancarios.
   final String? cuentaEnPantalla;
 
+  /// NÓMINA 8D — lo que se le cobra de sus préstamos y descuentos, y cada pago.
+  final int descuentosProgramadosMenores;
+  final List<CobroDelRenglon> cobros;
+
+  /// Los pagos de descuentos a los que no les alcanza y falta decidir.
+  int get descuentosPorDecidir => cobros.where((c) => c.porDecidir).length;
+
+  /// Lo que le toca antes de cobrarle sus préstamos y descuentos.
+  int get antesDeDescuentosMenores => totalMenores + descuentosProgramadosMenores;
+
   int get porPagarMenores => totalMenores - pagadoMenores;
   bool get pagado => pagadoMenores >= totalMenores;
 
@@ -768,11 +872,12 @@ class RenglonDeNomina {
   int get faltasQueCuentan => faltas + faltasCubiertas.where((f) => f.seDescuenta).length;
 
   int get bonosYPagosMenores => bonosMenores + otrosPagosMenores;
-  int get descuentosMenores => descuentoPorFaltasMenores + otrosDescuentosMenores;
+  int get descuentosMenores =>
+      descuentoPorFaltasMenores + otrosDescuentosMenores + descuentosProgramadosMenores;
 
   EstadoDelRenglon get estado => porRevisar != null
       ? EstadoDelRenglon.porRevisar
-      : pendientes > 0
+      : pendientes > 0 || descuentosPorDecidir > 0
       ? EstadoDelRenglon.porDecidir
       : EstadoDelRenglon.lista;
 }
@@ -979,6 +1084,9 @@ class DetalleDeNomina {
   int get bonosYPagosMenores => renglones.fold(0, (s, r) => s + r.bonosYPagosMenores);
   int get descuentosMenores => renglones.fold(0, (s, r) => s + r.descuentosMenores);
   int get pendientes => renglones.fold(0, (s, r) => s + r.pendientes);
+
+  /// NÓMINA 8D — los pagos de descuentos a los que no les alcanza: no deja cerrar.
+  int get descuentosPorDecidir => renglones.fold(0, (s, r) => s + r.descuentosPorDecidir);
   int get porRevisar => renglones.where((r) => r.porRevisar != null).length;
   bool get enBorrador => estado == EstadoDeNomina.borrador;
   bool get cerrada => estado == EstadoDeNomina.cerrada;
@@ -1098,6 +1206,7 @@ class CapturaDelRenglon {
     this.ajustes,
     this.notas,
     this.motivo,
+    this.cobros,
   });
 
   final int version;
@@ -1118,6 +1227,9 @@ class CapturaDelRenglon {
 
   /// Sólo al corregir una cerrada.
   final String? motivo;
+
+  /// NÓMINA 8D — qué se cobra de cada pago de un descuento que no alcanza. Sólo en borrador.
+  final List<({String pagoId, DecisionDeCobro decision, int? parteMenores, String? motivo})>? cobros;
 
   Map<String, dynamic> get enJson => {
     'version': version,
@@ -1142,6 +1254,17 @@ class CapturaDelRenglon {
     if (ajustes case final aj?) 'adjustments': [for (final a in aj) a.enJson],
     if (notas case final n?) 'notes': n,
     if (motivo case final m?) 'reason': m,
+    if (cobros case final cs? when cs.isNotEmpty)
+      'deductions': [
+        for (final c in cs)
+          {
+            'installmentId': c.pagoId,
+            'decision': c.decision.codigo,
+            if (c.decision == DecisionDeCobro.parte)
+              if (c.parteMenores case final p?) 'amountMinor': p,
+            if (c.motivo case final m? when m.trim().isNotEmpty) 'reason': m.trim(),
+          },
+      ],
   };
 }
 

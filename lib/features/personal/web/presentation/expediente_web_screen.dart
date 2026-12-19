@@ -50,6 +50,7 @@ class ExpedienteWebScreen extends StatefulWidget {
     this.recienDadoDeAlta,
     this.cambiaSueldo = false,
     this.alAbrirTiempoExtra,
+    this.veDescuentos = false,
     super.key,
   });
 
@@ -61,6 +62,9 @@ class ExpedienteWebScreen extends StatefulWidget {
 
   /// PERSONAL 7B — `personal.sueldo.cambiar`. Aparte de ver el sueldo.
   final bool cambiaSueldo;
+
+  /// NÓMINA 8D — `descuentos.ver`: al dar de baja, se pregunta qué pasa con lo que debe.
+  final bool veDescuentos;
 
   /// Donde se registran las ventanas de captura. Sin él, no se captura.
   final GuardiaDeSalida? guardia;
@@ -307,7 +311,13 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
       _trasCapturar(mostrarAnularSueldo(context, donde: _donde(e), tramo: t));
 
   void _darDeBaja(EmpleadoDeLaLista e) => _trasCapturar(
-    mostrarDarDeBaja(context, donde: _donde(e), actual: _dondeEsta(e), ingreso: e.ingreso),
+    mostrarDarDeBaja(
+      context,
+      donde: _donde(e),
+      actual: _dondeEsta(e),
+      ingreso: e.ingreso,
+      veDescuentos: widget.veDescuentos,
+    ),
   );
 
   void _reingresar(EmpleadoDeLaLista e) => _trasCapturar(

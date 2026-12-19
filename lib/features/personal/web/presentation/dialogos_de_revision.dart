@@ -20,8 +20,10 @@ import '../../../comercial/web/presentation/caja_de_aviso.dart';
 import '../../../finanzas/web/presentation/cuadro_que_guarda.dart';
 import '../../../finanzas/web/presentation/piezas_de_documento.dart';
 import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
+import '../../../finanzas/web/presentation/piezas_de_planeacion.dart' show AvisoDeDinero, TonoDelAviso;
 import '../modelos/nomina.dart';
 import 'dialogos_de_nomina.dart';
+import 'piezas_de_descuento.dart' show OpcionConCirculo;
 import 'piezas_de_personal.dart';
 
 /// Qué se puede hacer con el renglón: revisarlo en borrador, corregirlo ya cerrado, o sólo verlo.
@@ -88,6 +90,29 @@ class _DecisionEnCaptura {
   }
 }
 
+/// NÓMINA 8D — lo de un pago de un descuento que no alcanza, mientras se captura.
+class _CobroEnCaptura {
+  _CobroEnCaptura(CobroDelRenglon c)
+    : decision = c.decision,
+      cuanto = TextEditingController(text: c.parteMenores == null ? '' : textoDeMenores(c.parteMenores!)),
+      porque = TextEditingController(text: c.motivo ?? '');
+
+  DecisionDeCobro? decision;
+  final TextEditingController cuanto;
+  final TextEditingController porque;
+
+  int? get parteMenores => menoresDeTexto(cuanto.text);
+
+  /// Una parte es más que nada y menos que el pago completo.
+  bool parteValida(int pagoMenores) =>
+      decision != DecisionDeCobro.parte || ((parteMenores ?? 0) > 0 && parteMenores! < pagoMenores);
+
+  void dispose() {
+    cuanto.dispose();
+    porque.dispose();
+  }
+}
+
 /// Lo de un bono mientras se captura.
 class _BonoEnCaptura {
   _BonoEnCaptura(BonoDelRenglon b) : aMano = b.aMano, motivo = TextEditingController(text: b.motivoAMano ?? '');
@@ -128,6 +153,9 @@ class _RenglonState extends State<_Renglon>
   late final _faltasMotivo = TextEditingController(text: _r.faltasMotivo ?? '');
   late final _dias = TextEditingController(text: _r.porDia ? '${_r.diasTrabajados ?? 0}' : '');
   late final _bonos = [for (final b in _r.bonos) _BonoEnCaptura(b)];
+
+  /// NÓMINA 8D — por pago de descuento; si al recalcular aparece otro, se agrega.
+  late final _cobros = {for (final c in _r.cobros) c.pagoId: _CobroEnCaptura(c)};
   late final _ajustes = [..._r.ajustes];
   late final _notas = TextEditingController(text: _r.notas ?? '');
   final _motivo = TextEditingController();
@@ -157,6 +185,9 @@ class _RenglonState extends State<_Renglon>
     }
     for (final b in _bonos) {
       b.motivo.dispose();
+    }
+    for (final c in _cobros.values) {
+      c.dispose();
     }
     _faltas.dispose();
     _faltasMonto.dispose();
@@ -208,7 +239,13 @@ class _RenglonState extends State<_Renglon>
   bool get _calculable =>
       (_r.porDia ? _faltaEnDias == null : _faltaEnFaltas == null) &&
       _decisiones.every((d) => !d.conOtro || menoresDeTexto(d.monto.text) != null) &&
-      (!_faltasConOtro || menoresDeTexto(_faltasMonto.text) != null);
+      (!_faltasConOtro || menoresDeTexto(_faltasMonto.text) != null) &&
+      _cobrosVistos.every((c) => _cobro(c).parteValida(c.pagoMenores));
+
+  /// NÓMINA 8D — los pagos de descuentos como los calculó el motor la última vez.
+  List<CobroDelRenglon> get _cobrosVistos => _vista.cobros.isEmpty ? _r.cobros : _vista.cobros;
+
+  _CobroEnCaptura _cobro(CobroDelRenglon c) => _cobros.putIfAbsent(c.pagoId, () => _CobroEnCaptura(c));
 
   @override
   bool get listo =>
@@ -254,6 +291,19 @@ class _RenglonState extends State<_Renglon>
     ajustes: _ajustes,
     notas: _notas.text.trim(),
     motivo: widget.corregir && !paraVer ? _motivo.text.trim() : null,
+    // EN UNA CERRADA lo que se cobra ya no cambia: se mueve desde el descuento.
+    cobros: widget.corregir
+        ? null
+        : [
+            for (final MapEntry(key: id, value: c) in _cobros.entries)
+              if (c.decision case final d?)
+                (
+                  pagoId: id,
+                  decision: d,
+                  parteMenores: d == DecisionDeCobro.parte ? c.parteMenores : null,
+                  motivo: c.porque.text.trim().isEmpty ? null : c.porque.text.trim(),
+                ),
+          ],
   );
 
   /// Lo capturado, para saber si cambió algo (sin el motivo de la corrección).
@@ -374,6 +424,7 @@ class _RenglonState extends State<_Renglon>
       if (_r.faltasCubiertas.isNotEmpty) _faltasCubiertas(),
       if (_r.porDia) _diasTrabajados() else _otrasFaltas(),
       if (_r.bonos.isNotEmpty) _seccionDeBonos(),
+      if (_cobrosVistos.isNotEmpty) _descuentosProgramados(),
       _otrosPagos(),
       RisegTextField(
         key: const Key('renglon-notas'),
@@ -448,6 +499,145 @@ class _RenglonState extends State<_Renglon>
           ),
     ],
   );
+
+  /// NÓMINA 8D (p8e-4) — los pagos de sus préstamos y descuentos. Si no le alcanza, se decide
+  /// aquí qué se cobra; lo que no, pasa al final de su plan.
+  Widget _descuentosProgramados() {
+    final cobros = _cobrosVistos;
+    final moneda = _r.moneda;
+    String dinero(int m) => _dinero(m, moneda);
+
+    return _Seccion(
+      llave: 'renglon-descuentos',
+      titulo: 'Descuentos programados',
+      hijos: [
+        for (final (i, c) in cobros.indexed) ...[
+          if (i > 0) const Divider(height: 1),
+          ..._unCobro(i, c, cobros, dinero),
+        ],
+      ],
+    );
+  }
+
+  List<Widget> _unCobro(int i, CobroDelRenglon c, List<CobroDelRenglon> cobros, String Function(int) dinero) {
+    final x = _cobro(c);
+    final sePuedeDecidir = !widget.corregir && (c.porDecidir || x.decision != null);
+
+    // LO QUE ALCANZA: lo que le toca antes de descuentos, menos lo que cobran los demás.
+    final otros = cobros.where((o) => o.pagoId != c.pagoId).fold(0, (s, o) => s + o.cobraMenores);
+    final alcanza = (_vista.antesDeDescuentosMenores - otros).clamp(0, c.pagoMenores);
+
+    void elegir(DecisionDeCobro d) {
+      x.decision = d;
+      _cambio();
+    }
+
+    return [
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${c.folio} · ${c.queEs}', style: AppTypography.bodyStrong),
+                _Nota(
+                  [
+                    if (c.concepto case final k?) k,
+                    c.cualPago,
+                    'saldo ${dinero(c.saldoMenores)}',
+                  ].join(' · '),
+                ),
+              ],
+            ),
+          ),
+          Text(dinero(c.pagoMenores), style: AppTypography.bodyStrong),
+        ],
+      ),
+      if (!sePuedeDecidir)
+        _Nota(switch (c.decision) {
+          null => 'Se cobra completo.',
+          DecisionDeCobro.alcance => 'Se cobra lo que alcanzó: ${dinero(c.cobraMenores)}.',
+          DecisionDeCobro.parte => 'Se cobra una parte: ${dinero(c.cobraMenores)}.',
+          DecisionDeCobro.no => 'Esta vez no se cobra: pasa al final de su plan.',
+        })
+      else ...[
+        if (c.porDecidir)
+          AvisoDeDinero(
+            key: Key('renglon-cobro-$i-aviso'),
+            tono: TonoDelAviso.ambar,
+            titulo: 'No le alcanza el pago de esta ${_periodo()}',
+            detalle:
+                'Le tocan ${dinero(alcanza)} y el ${c.cualPago} de su descuento es de '
+                '${dinero(c.pagoMenores)}. Decide qué hacer: lo que no se cobre ahora se agrega al '
+                'final de su plan.',
+          ),
+        OpcionConCirculo(
+          key: Key('renglon-cobro-$i-alcance'),
+          titulo: 'Cobrar lo que alcance: ${dinero(alcanza)}',
+          detalle: 'Le queda ${dinero(0)} a pagar · ${dinero(c.pagoMenores - alcanza)} pasan al final',
+          elegida: x.decision == DecisionDeCobro.alcance,
+          alElegir: () => elegir(DecisionDeCobro.alcance),
+        ),
+        OpcionConCirculo(
+          key: Key('renglon-cobro-$i-parte'),
+          titulo: 'Cobrar una parte',
+          detalle: 'Tú dices cuánto · el resto pasa al final',
+          elegida: x.decision == DecisionDeCobro.parte,
+          alElegir: () => elegir(DecisionDeCobro.parte),
+        ),
+        if (x.decision == DecisionDeCobro.parte)
+          Padding(
+            padding: const EdgeInsets.only(left: 34),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SizedBox(
+                width: 260,
+                child: CampoDeImporte(
+                  key: Key('renglon-cobro-$i-cuanto'),
+                  etiqueta: 'Cuánto',
+                  campo: x.cuanto,
+                  falta: x.parteValida(c.pagoMenores) || !conFaltas && x.cuanto.text.isEmpty
+                      ? null
+                      : 'Más de ${dinero(0)} y menos de ${dinero(c.pagoMenores)}.',
+                  alCambiar: _cambio,
+                ),
+              ),
+            ),
+          ),
+        OpcionConCirculo(
+          key: Key('renglon-cobro-$i-no'),
+          titulo: 'Esta vez no',
+          detalle: 'Los ${dinero(c.pagoMenores)} completos pasan al final de su plan',
+          elegida: x.decision == DecisionDeCobro.no,
+          alElegir: () => elegir(DecisionDeCobro.no),
+        ),
+        RisegTextField(
+          key: Key('renglon-cobro-$i-porque'),
+          label: 'Por qué (opcional)',
+          controller: x.porque,
+          maxLines: 2,
+          inputFormatters: [LengthLimitingTextInputFormatter(motivoMaximo)],
+          onChanged: (_) => _cambio(),
+        ),
+        if (x.decision != null && !c.porDecidir)
+          _Nota(
+            'Así queda: se cobran ${dinero(c.cobraMenores)}'
+            '${c.pasaAlFinalMenores > 0 ? ' y ${dinero(c.pasaAlFinalMenores)} pasan al final de su plan' : ''}. '
+            'Queda en el historial del renglón y en el del descuento.',
+          )
+        else if (x.decision == null)
+          const _Nota('Falta decidir: sin decisión la nómina no se puede cerrar.'),
+      ],
+    ];
+  }
+
+  /// «semana», «quincena» o «nómina».
+  String _periodo() => switch (widget.nomina.frecuencia) {
+    FrecuenciaDeNomina.semanal => 'semana',
+    FrecuenciaDeNomina.quincenal => 'quincena',
+    _ => 'nómina',
+  };
 
   Widget _faltasCubiertas() => _Seccion(
     llave: 'renglon-cubiertas',
@@ -871,6 +1061,23 @@ class _RenglonParaVer extends StatelessWidget {
                 ),
             ],
           ),
+        if (r.cobros.isNotEmpty)
+          _Seccion(
+            llave: 'ver-descuentos',
+            titulo: 'Descuentos programados',
+            hijos: [
+              for (final c in r.cobros)
+                _Linea(
+                  '${c.folio} · ${c.queEs} · ${c.cualPago}',
+                  c.porDecidir ? 'Por decidir' : '− ${_dinero(c.cobraMenores, r.moneda)}',
+                  debajo: [
+                    if (c.pasaAlFinalMenores > 0)
+                      '${_dinero(c.pasaAlFinalMenores, r.moneda)} pasan al final de su plan',
+                    if (c.motivo case final m?) m,
+                  ].join(' · '),
+                ),
+            ],
+          ),
         if (r.ajustes.isNotEmpty)
           _Seccion(
             llave: 'ver-ajustes',
@@ -951,16 +1158,34 @@ List<Widget> _azulDelRenglon(DetalleDeNomina n, RenglonDeNomina r, {RenglonDeNom
       _Claro(r.faltas == 1 ? '1 falta' : '${r.faltas} faltas', '− ${_dinero(otrasFaltas, r.moneda)}'),
     for (final a in r.ajustes)
       _Claro(a.concepto, '${a.esPago ? '+' : '−'} ${_dinero(a.montoMenores, r.moneda)}'),
+    // NÓMINA 8D — sus préstamos y descuentos, después de todo lo demás.
+    if (r.cobros.isNotEmpty) ...[
+      _Claro('Antes de descuentos', _dinero(r.antesDeDescuentosMenores, r.moneda)),
+      for (final c in r.cobros)
+        _Claro(
+          [c.folio, if (c.concepto case final k?) k.toLowerCase() else c.queEs.toLowerCase()].join(' · '),
+          c.porDecidir ? 'por decidir' : '− ${_dinero(c.cobraMenores, r.moneda)}',
+        ),
+    ],
     const SizedBox(height: AppSpacing.md),
-    Vidrio(
-      'Le toca',
-      key: const Key('renglon-le-toca'),
-      valor: _dinero(r.totalMenores, r.moneda),
-      nota: antes != null && antes.totalMenores != r.totalMenores
-          ? 'Antes de estos cambios: ${_dinero(antes.totalMenores, r.moneda)}'
-          : null,
-      grande: true,
-    ),
+    if (r.descuentosPorDecidir > 0)
+      const Vidrio(
+        'Le toca',
+        key: Key('renglon-le-toca'),
+        valor: 'por decidir',
+        nota: 'la nómina no se cierra hasta decidirlo',
+        grande: true,
+      )
+    else
+      Vidrio(
+        'Le toca',
+        key: const Key('renglon-le-toca'),
+        valor: _dinero(r.totalMenores, r.moneda),
+        nota: antes != null && antes.totalMenores != r.totalMenores
+            ? 'Antes de estos cambios: ${_dinero(antes.totalMenores, r.moneda)}'
+            : null,
+        grande: true,
+      ),
     if (!r.porDia && r.diaDeSueldoMenores > 0) ...[
       const SizedBox(height: AppSpacing.md),
       TextoClaro('Día de sueldo: ${_dinero(r.diaDeSueldoMenores, r.moneda)} · reglas de «${n.calendario}».'),
@@ -1184,6 +1409,12 @@ class _CerrarState extends State<_Cerrar> with DeclaraSuTrabajoSinGuardar<_Cerra
   List<RenglonDeNomina> get _porRevisar => [for (final r in _n.renglones) if (r.porRevisar != null) r];
   List<RenglonDeNomina> get _negativos => [for (final r in _n.renglones) if (r.totalMenores < 0) r];
 
+  /// NÓMINA 8D — a quien no le alcanza un pago de un descuento y falta decidir.
+  List<RenglonDeNomina> get _descuentosSinDecidir => [
+    for (final r in _n.renglones)
+      if (r.descuentosPorDecidir > 0) r,
+  ];
+
   @override
   GuardiaDeSalida get guardia => widget.donde.guardia;
 
@@ -1197,7 +1428,12 @@ class _CerrarState extends State<_Cerrar> with DeclaraSuTrabajoSinGuardar<_Cerra
   String get llave => 'cerrar';
 
   @override
-  bool get listo => _sinDecidir.isEmpty && _porRevisar.isEmpty && _negativos.isEmpty && _n.renglones.isNotEmpty;
+  bool get listo =>
+      _sinDecidir.isEmpty &&
+      _descuentosSinDecidir.isEmpty &&
+      _porRevisar.isEmpty &&
+      _negativos.isEmpty &&
+      _n.renglones.isNotEmpty;
 
   @override
   Future<void> mandar() async {
@@ -1257,6 +1493,17 @@ class _CerrarState extends State<_Cerrar> with DeclaraSuTrabajoSinGuardar<_Cerra
               ? (decididas.isEmpty ? 'No hubo faltas cubiertas.' : decididas.join(' · '))
               : 'Decide en su renglón: ${_nombres(_sinDecidir)}.',
         ),
+        if (_n.renglones.any((r) => r.cobros.isNotEmpty))
+          _Revision(
+            llave: 'cerrar-descuentos',
+            bien: _descuentosSinDecidir.isEmpty,
+            titulo: _descuentosSinDecidir.isEmpty
+                ? 'Los préstamos y descuentos alcanzan o ya se decidió'
+                : 'A algunos pagos de préstamos o descuentos no les alcanza',
+            detalle: _descuentosSinDecidir.isEmpty
+                ? null
+                : 'Decide qué se cobra en su renglón: ${_nombres(_descuentosSinDecidir)}.',
+          ),
         _Revision(
           llave: 'cerrar-por-revisar',
           bien: _porRevisar.isEmpty,
