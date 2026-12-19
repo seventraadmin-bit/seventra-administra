@@ -80,6 +80,8 @@ import '../../personal/web/datos/empleados_repositorio_http.dart';
 import '../../personal/web/datos/personal_repositorio_http.dart';
 import '../../personal/web/presentation/alta_de_empleado.dart';
 import '../../personal/web/presentation/bajas_web_screen.dart';
+import '../../personal/web/presentation/descuento_web_screen.dart';
+import '../../personal/web/presentation/descuentos_web_screen.dart';
 import '../../personal/web/presentation/empleados_web_screen.dart';
 import '../../personal/web/presentation/expediente_web_screen.dart';
 import '../../personal/web/presentation/tiempo_extra_web_screen.dart';
@@ -1846,6 +1848,8 @@ class _PortonWebState extends State<PortonWeb> {
       'empleados' || 'bajas' => _personal(pestana.id, deLaPestana, idDeDentro, contexto),
       // PERSONAL 7C — `…/tiempos-extra/<id>` es uno.
       'tiempos-extra' => _tiemposExtra(deLaPestana, idDeDentro, contexto),
+      // NÓMINA 8D — `…/descuentos/<id>` es uno.
+      'descuentos' => _descuentos(deLaPestana, idDeDentro, contexto),
       // NÓMINA 8A — sus dos partes, Nóminas y Cómo pagas.
       'nomina' => NominaWebScreen(
         repositorio: widget.repositorioDePersonal.nomina,
@@ -2110,6 +2114,51 @@ class _PortonWebState extends State<PortonWeb> {
       alAbrirNomina: apartados.puedeVerLaNomina(contexto.effectivePermissions)
           ? (id) => context.go('${rutas.direccionDe(apartados.apartadoPersonal.ruta, 'nomina')}/$id')
           : null,
+      // NÓMINA 8D — el egreso de un préstamo y el ingreso de un abono se corrigen desde el
+      // descuento: el enlace, sólo si puede verlo.
+      alAbrirDescuento: apartados.puedeVerDescuentos(contexto.effectivePermissions)
+          ? (id) => context.go(_enDescuentos(id))
+          : null,
+    );
+  }
+
+  String _enDescuentos(String id) =>
+      '${rutas.direccionDe(apartados.apartadoPersonal.ruta, 'descuentos')}/$id';
+
+  /// NÓMINA 8D — Descuentos; con un id dentro, uno.
+  Widget _descuentos(String deLaPestana, String? descuentoId, CompanyContext contexto) {
+    final permisos = contexto.effectivePermissions;
+    final repositorio = widget.repositorioDePersonal.descuentos;
+    final pueden = apartados.loQuePuedeConLosDescuentos(permisos);
+
+    if (descuentoId == null) {
+      return DescuentosWebScreen(
+        repositorio: repositorio,
+        empresaId: contexto.companyId,
+        permisos: pueden,
+        guardia: widget.guardia,
+        alAbrir: (id) => context.go('$deLaPestana/$id'),
+      );
+    }
+
+    return DescuentoWebScreen(
+      key: ValueKey(descuentoId),
+      repositorio: repositorio,
+      empresaId: contexto.companyId,
+      descuentoId: descuentoId,
+      permisos: pueden,
+      guardia: widget.guardia,
+      alVolver: () => context.go(deLaPestana),
+      alConocerElNombre: _conocerElNombre,
+      alVerExpediente: apartados.puedeVerExpedientes(permisos)
+          ? (id) => context.go('${rutas.direccionDe(apartados.apartadoPersonal.ruta, 'empleados')}/$id')
+          : null,
+      alAbrirEgreso: apartados.puedeVerCuentasPorCobrar(permisos)
+          ? (id) => context.go(_enFinanzas('egresos/$id'))
+          : null,
+      alAbrirIngreso: apartados.puedeVerCuentasPorCobrar(permisos)
+          ? (id) => context.go(_enFinanzas('ingresos/$id'))
+          : null,
     );
   }
 
@@ -2173,6 +2222,8 @@ class _PortonWebState extends State<PortonWeb> {
         captura: captura,
         guardia: widget.guardia,
         cambiaSueldo: apartados.puedeCambiarSueldo(contexto.effectivePermissions),
+        // NÓMINA 8D — al dar de baja, lo que debe: sólo si puede verlo.
+        veDescuentos: apartados.puedeVerDescuentos(contexto.effectivePermissions),
         recienDadoDeAlta: alta != null && alta.empleadoId == empleadoId ? alta : null,
       );
     }

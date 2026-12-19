@@ -42,6 +42,13 @@ void main() {
         'tiempo_extra.corregir',
         'tiempo_extra.cancelar',
 
+        // NÓMINA 8D · los préstamos y descuentos al personal: verlos aparte de `personal.read`,
+        // y registrar, corregir y cancelar, cada uno aparte.
+        'descuentos.ver',
+        'descuentos.crear',
+        'descuentos.corregir',
+        'descuentos.cancelar',
+
         'payroll.read',
 
         // NÓMINA 8A · decir cómo paga la empresa (sus calendarios y quién va en cada uno) y
@@ -390,6 +397,11 @@ void main() {
         'tiempo_extra.crear',
         'tiempo_extra.corregir',
         'tiempo_extra.cancelar',
+        // En `personal` (Nómina 8D).
+        'descuentos.ver',
+        'descuentos.crear',
+        'descuentos.corregir',
+        'descuentos.cancelar',
         // En `payroll` (Nómina 8A, 8B y 8C).
         'nomina.configurar',
         'nomina.crear',

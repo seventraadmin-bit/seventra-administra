@@ -9,6 +9,7 @@ library;
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import 'captura.dart';
+import 'descuento.dart';
 
 DiaDeNegocio _dia(Object? texto) => DiaDeNegocio.deTexto(texto as String?)!;
 DiaDeNegocio? _diaONulo(Object? texto) => DiaDeNegocio.deTexto(texto as String?);
@@ -178,16 +179,26 @@ class MotivoDeBaja {
 }
 
 class BajaPorGuardar {
-  const BajaPorGuardar({required this.ultimoDia, required this.motivo, required this.notas});
+  const BajaPorGuardar({
+    required this.ultimoDia,
+    required this.motivo,
+    required this.notas,
+    this.saldos = const [],
+  });
 
   final DiaDeNegocio ultimoDia;
   final String motivo;
   final String notas;
 
+  /// NÓMINA 8D — qué pasa con lo que debe: uno por cada descuento con saldo. Vacío si no debe
+  /// nada, o si quien da de baja no puede ver los descuentos (el motor lo dice).
+  final List<SaldoEnLaBaja> saldos;
+
   Map<String, Object?> get enJson => {
     'endedOn': ultimoDia.enTexto,
     'reasonCode': motivo,
     'notes': _texto(notas),
+    if (saldos.isNotEmpty) 'deductions': [for (final s in saldos) saldoEnLaBajaEnJson(s)],
   };
 }
 

@@ -31,6 +31,9 @@ const _todo = (administra: true, protegidos: true, administraProtegidos: true, s
 /// Si una prueba quiere otros tramos de sueldo que el de Personal 6.
 List<Map<String, Object?>>? _sueldos;
 
+/// Nómina 8D: lo que debe al darlo de baja; sin nada, no debe nada.
+Map<String, Object?>? _loQueDebe;
+
 /// Lo que 7B lee y escribe; lo demás, lo de Personal 6.
 http.Response? _respuestaDe7B(http.Request p) {
   final ruta = p.url.path;
@@ -73,6 +76,9 @@ http.Response? _respuestaDe7B(http.Request p) {
   }
   if (p.method == 'POST' && ruta.endsWith('/assignments/current/end')) {
     return enJson({'id': 'asg-1'});
+  }
+  if (p.method == 'GET' && ruta.endsWith('/deductions/at-termination')) {
+    return enJson(_loQueDebe ?? {'items': <Object>[], 'decidableMinor': <Object>[]});
   }
   if (p.method == 'POST' && ruta.endsWith('/terminate')) return enJson({'id': 'per-1'});
   if (p.method == 'POST' && ruta.endsWith('/rehire')) return enJson({'id': 'per-2'}, 201);
@@ -150,6 +156,7 @@ void main() {
     pedidos.clear();
     archivos.clear();
     _sueldos = null;
+    _loQueDebe = null;
   });
 
   Iterable<http.Request> con(String metodo, String fin) =>
@@ -185,6 +192,7 @@ void main() {
     String id = carlosId,
     PermisosDeCaptura captura = _todo,
     bool cambiaSueldo = false,
+    bool veDescuentos = false,
   }) => ExpedienteWebScreen(
     repositorio: r,
     empresaId: empresaDePrueba,
@@ -196,6 +204,7 @@ void main() {
     captura: captura,
     guardia: GuardiaDeSalida(),
     cambiaSueldo: cambiaSueldo,
+    veDescuentos: veDescuentos,
     abrir: archivos.add,
   );
 
@@ -367,6 +376,74 @@ void main() {
       final mandado = cuerpo(con('POST', '/employees/$carlosId/terminate').single);
       expect(mandado['reasonCode'], 'abandono_servicio');
       expect(mandado['notes'], isNull);
+    });
+
+    testWidgets('si debe algo, la baja pide decidir qué se le cobra y lo manda', (tester) async {
+      Map<String, Object?> debe(String id, String folio, String clase, int saldo) => {
+        'id': id,
+        'code': folio,
+        'employeeId': carlosId,
+        'employeeNumber': 17,
+        'fullName': 'Carlos Fernando Ríos Lugo',
+        'kind': clase,
+        'category': clase == 'cobro' ? 'equipo' : null,
+        'concept': clase == 'cobro' ? 'Radio extraviado' : null,
+        'deliveredOn': '2026-12-01',
+        'amountMinor': saldo * 2,
+        'collectedMinor': saldo,
+        'balanceMinor': saldo,
+        'paidCount': 1,
+        'count': 2,
+        'status': 'activo',
+        'currency': 'MXN',
+      };
+      _loQueDebe = {
+        'items': [debe('des-4', 'PRE-000004', 'prestamo', 100000), debe('des-6', 'DES-000006', 'cobro', 120000)],
+        'decidableMinor': [100000, 120000],
+        'draftPayrollCode': 'NOM-000062',
+        'draftPayrollStatus': 'borrador',
+        'draftTotalMinor': 295000,
+        'draftTotalBeforeDeductionsMinor': 295000,
+      };
+      await montar(tester, (r) => expediente(r, veDescuentos: true));
+
+      await pulsarClave(tester, const Key('expediente-dar-de-baja'));
+      await pulsarClave(tester, const Key('baja-motivo-abandono_servicio'));
+      await pulsarClave(tester, const Key('baja-guardar'));
+
+      // NO SE DA DE BAJA HASTA DECIDIR.
+      expect(con('POST', '/terminate'), isEmpty);
+      expect(find.text('Tiene saldo por cobrar'), findsOneWidget);
+      expect(find.byKey(const Key('baja-saldo-PRE-000004')), findsOneWidget);
+      expect(find.byKey(const Key('baja-saldo-DES-000006')), findsOneWidget);
+      expect(find.byKey(const Key('baja-le-tocan')), findsOneWidget);
+
+      await pulsarClave(tester, const Key('baja-guardar'));
+      expect(con('POST', '/terminate'), isEmpty, reason: 'Ninguna opción viene elegida.');
+
+      await pulsarClave(tester, const Key('baja-saldo-PRE-000004-cobrar_parte'));
+      await escribirEnClave(tester, const Key('baja-saldo-PRE-000004-cuanto'), '500');
+      await pulsarClave(tester, const Key('baja-saldo-DES-000006-perdonar'));
+      await escribirEnClave(tester, const Key('baja-saldo-DES-000006-motivo'), 'El radio apareció');
+      await pulsarClave(tester, const Key('baja-guardar'));
+
+      final mandado = cuerpo(con('POST', '/employees/$carlosId/terminate').single);
+      expect(mandado['reasonCode'], 'abandono_servicio');
+      expect(mandado['deductions'], [
+        {'deductionId': 'des-4', 'action': 'cobrar_parte', 'amountMinor': 50000},
+        {'deductionId': 'des-6', 'action': 'perdonar', 'reason': 'El radio apareció'},
+      ]);
+      expect(con('GET', '/deductions/at-termination'), hasLength(1));
+    });
+
+    testWidgets('si no debe nada, la baja no pide nada más', (tester) async {
+      await montar(tester, (r) => expediente(r, veDescuentos: true));
+
+      await pulsarClave(tester, const Key('expediente-dar-de-baja'));
+      await pulsarClave(tester, const Key('baja-motivo-abandono_servicio'));
+      await pulsarClave(tester, const Key('baja-guardar'));
+
+      expect(cuerpo(con('POST', '/terminate').single).containsKey('deductions'), isFalse);
     });
 
     testWidgets('reingresar con antecedentes pide marcar que se revisaron', (tester) async {

@@ -609,6 +609,7 @@ void main() {
       ClaseDeMovimiento clase = ClaseDeMovimiento.egreso,
       Map<String, dynamic>? detalle,
       PermisosDeMovimiento permisos = const (registrar: true, corregir: true, cancelar: true),
+      bool conDescuentos = true,
     }) => montar(
       tester,
       (repositorio, _) => MovimientoWebScreen(
@@ -624,6 +625,7 @@ void main() {
         alAbrirCuenta: (id) => abiertos.add('cuenta $id'),
         alAbrirTiempoExtra: (id) => abiertos.add('tiempo extra $id'),
         alAbrirNomina: (id) => abiertos.add('nómina $id'),
+        alAbrirDescuento: conDescuentos ? (id) => abiertos.add('descuento $id') : null,
         elegir: unArchivo,
         abrir: (a) async => abiertos.add(a.nombre),
       ),
@@ -676,6 +678,51 @@ void main() {
 
       await tocar(tester, 'movimiento-ver-nomina');
       expect(abiertos, ['nómina nom-61']);
+    });
+
+    // NÓMINA 8D — el egreso de un préstamo y el ingreso de un abono se corrigen desde el descuento.
+    testWidgets('el egreso de un préstamo dice de dónde viene y no se corrige aquí', (tester) async {
+      await abrir(
+        tester,
+        detalle: detalleDeMovimientoEnJson(
+          movimiento: {
+            ...movimientoEnJson(folio: 'EGR-000209', concepto: 'Préstamo PRE-000001'),
+            'category': null,
+            'employeeDeduction': {'id': 'des-1', 'code': 'PRE-000001', 'kind': 'prestamo'},
+          },
+        ),
+      );
+
+      expect(find.byKey(const Key('movimiento-de-un-descuento')), findsOneWidget);
+      expect(find.textContaining('Es el préstamo'), findsOneWidget);
+      expect(find.byKey(const Key('movimiento-corregir')), findsNothing);
+      expect(find.byKey(const Key('movimiento-cancelar')), findsNothing);
+
+      await tocar(tester, 'movimiento-enlace-descuento');
+      await tocar(tester, 'movimiento-ver-descuento');
+      expect(abiertos, ['descuento des-1', 'descuento des-1']);
+    });
+
+    testWidgets('el ingreso de un abono, sin poder ver descuentos: sin enlace y sin corregir', (tester) async {
+      await abrir(
+        tester,
+        clase: ClaseDeMovimiento.ingreso,
+        conDescuentos: false,
+        detalle: detalleDeMovimientoEnJson(
+          movimiento: {
+            ...movimientoEnJson(folio: 'ING-000120', concepto: 'Abono a DES-000003'),
+            'category': null,
+            'employeeDeduction': {'id': 'des-3', 'code': 'DES-000003', 'kind': 'cobro'},
+          },
+        ),
+      );
+
+      expect(find.textContaining('Es un abono a'), findsOneWidget);
+      expect(find.text('DES-000003'), findsWidgets);
+      expect(find.byKey(const Key('movimiento-enlace-descuento')), findsNothing);
+      expect(find.byKey(const Key('movimiento-ver-descuento')), findsNothing);
+      expect(find.byKey(const Key('movimiento-corregir')), findsNothing);
+      expect(find.byKey(const Key('movimiento-cancelar')), findsNothing);
     });
 
     testWidgets('corregir pide el motivo y no cuenta dos veces lo que ya salió', (tester) async {

@@ -41,6 +41,7 @@ class MovimientoWebScreen extends StatefulWidget {
     this.permisosDeDeudas,
     this.alAbrirTiempoExtra,
     this.alAbrirNomina,
+    this.alAbrirDescuento,
     this.elegir = elegirArchivo,
     this.abrir = abrirArchivo,
     super.key,
@@ -68,6 +69,10 @@ class MovimientoWebScreen extends StatefulWidget {
 
   /// NÓMINA 8C — abrir la nómina de la que es un pago. Nulo si no puede ver la nómina.
   final ValueChanged<String>? alAbrirNomina;
+
+  /// NÓMINA 8D — abrir el préstamo o descuento del que nació. Nulo si no puede verlos: se
+  /// nombra sin enlace.
+  final ValueChanged<String>? alAbrirDescuento;
 
   final SelectorDeArchivo elegir;
   final AbridorDeArchivo abrir;
@@ -301,6 +306,8 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
             ),
           if (m.tiempoExtra case final t?)
             _delTiempoExtra(t),
+          if (m.descuento case final x?)
+            _delDescuento(x),
           if (m.nomina case final n?)
             CajaDeAviso(
               key: const Key('movimiento-de-una-nomina'),
@@ -384,6 +391,16 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
                   icono: Icons.groups_outlined,
                   alPulsar: () => abrir(n.nominaId),
                 ),
+            ] else if (m.descuento case final x?) ...[
+              // NÓMINA 8D — LO DE UN PRÉSTAMO O UN ABONO se corrige o se cancela desde el
+              // descuento.
+              if (widget.alAbrirDescuento case final abrir?)
+                BotonDePortada(
+                  key: const Key('movimiento-ver-descuento'),
+                  texto: x.prestamo ? 'Abrir el préstamo' : 'Abrir el descuento',
+                  icono: Icons.savings_outlined,
+                  alPulsar: () => abrir(x.id),
+                ),
             ] else if (m.deUnaDeuda) ...[
               if (widget.alAbrirDeuda case final abrir?)
                 BotonDePortada(
@@ -443,6 +460,44 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
                 else
                   Text(t.folio, style: AppTypography.bodyStrong),
                 const Text(': se corrige o se cancela desde ahí.'),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// «Préstamo PRE-000001» en su egreso, «Abono a DES-000003» en su ingreso: con enlace si
+  /// puede ver los descuentos.
+  Widget _delDescuento(({String id, String folio, bool prestamo}) x) {
+    final colors = context.colors;
+    final abrir = widget.alAbrirDescuento;
+
+    return RecuadroAzul(
+      key: const Key('movimiento-de-un-descuento'),
+      hijo: Row(
+        spacing: AppSpacing.sm,
+        children: [
+          Icon(Icons.savings_outlined, color: colors.accentText),
+          Expanded(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(_clase.esEgreso ? 'Es el préstamo ' : 'Es un abono a '),
+                if (abrir != null)
+                  TextButton(
+                    key: const Key('movimiento-enlace-descuento'),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      minimumSize: Size.zero,
+                    ),
+                    onPressed: () => abrir(x.id),
+                    child: Text(x.folio),
+                  )
+                else
+                  Text(x.folio, style: AppTypography.bodyStrong),
+                const Text(': se corrige o se cancela desde ahí, no desde Finanzas.'),
               ],
             ),
           ),

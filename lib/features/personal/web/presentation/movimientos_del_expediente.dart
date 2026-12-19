@@ -13,6 +13,7 @@ import '../../../../core/archivos/abrir_archivo.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/dinero/dinero_en_pantalla.dart';
 import '../../../../core/error/mensajes_humanos.dart';
+import '../../../../core/error/rechazo_del_servidor.dart' show motivoMaximo;
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
@@ -23,10 +24,12 @@ import '../../../finanzas/web/presentation/piezas_de_documento.dart';
 import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
 import '../../../finanzas/web/presentation/piezas_de_planeacion.dart';
 import '../modelos/captura.dart';
+import '../modelos/descuento.dart';
 import '../modelos/movimientos.dart';
 import '../modelos/plantilla.dart';
 import 'dialogos_del_expediente.dart';
 import 'piezas_de_captura.dart';
+import 'piezas_de_descuento.dart';
 import 'piezas_de_personal.dart';
 
 /// Dónde está hoy, para decirlo sobre el azul.
@@ -75,7 +78,11 @@ Future<bool?> mostrarDarDeBaja(
   required DondeCaptura donde,
   required DondeEsta actual,
   required DiaDeNegocio? ingreso,
-}) => mostrarCuadro(context, _Baja(donde: donde, actual: actual, ingreso: ingreso));
+  bool veDescuentos = false,
+}) => mostrarCuadro(
+  context,
+  _Baja(donde: donde, actual: actual, ingreso: ingreso, veDescuentos: veDescuentos),
+);
 
 Future<bool?> mostrarReingresar(
   BuildContext context, {
@@ -1115,14 +1122,66 @@ class _AnularState extends State<_Anular>
 // ===========================================================================
 
 class _Baja extends StatefulWidget {
-  const _Baja({required this.donde, required this.actual, required this.ingreso});
+  const _Baja({
+    required this.donde,
+    required this.actual,
+    required this.ingreso,
+    required this.veDescuentos,
+  });
 
   final DondeCaptura donde;
   final DondeEsta actual;
   final DiaDeNegocio? ingreso;
 
+  /// NÓMINA 8D — si puede ver los descuentos, antes de dar de baja se pregunta qué pasa con
+  /// lo que debe. Si no, no se consulta: el motor rechaza la baja y su mensaje lo dice.
+  final bool veDescuentos;
+
   @override
   State<_Baja> createState() => _BajaState();
+}
+
+/// Lo que se decide de un descuento con saldo, mientras se captura.
+class _SaldoPorDecidir {
+  _SaldoPorDecidir(this.descuento, this.decidible);
+
+  final DescuentoDeLaLista descuento;
+
+  /// Lo que se puede cobrar o perdonar; lo de una nómina cerrada ya no se mueve.
+  final int decidible;
+  DecisionEnLaBaja? decision;
+  final cuanto = TextEditingController();
+  final porque = TextEditingController();
+
+  int get cuantoMenores => menoresDeTexto(cuanto.text) ?? 0;
+
+  /// Lo que se le cobra en su última nómina con lo decidido.
+  int get seCobra => switch (decision) {
+    DecisionEnLaBaja.cobrarTodo => decidible,
+    DecisionEnLaBaja.cobrarParte => cuantoMenores,
+    _ => 0,
+  };
+
+  String? get falta => switch (decision) {
+    null => 'Elige qué pasa con este saldo.',
+    DecisionEnLaBaja.cobrarParte when cuantoMenores <= 0 || cuantoMenores >= decidible =>
+      'Se pueden cobrar de \$0.01 a ${importeEnPantalla(decidible - 1, descuento.moneda)}: lo '
+          'demás queda para después.',
+    DecisionEnLaBaja.perdonar when porque.text.trim().isEmpty => 'Escribe por qué se perdona.',
+    _ => null,
+  };
+
+  SaldoEnLaBaja get enLaBaja => (
+    descuentoId: descuento.id,
+    decision: decision!,
+    importeMenores: decision == DecisionEnLaBaja.cobrarParte ? cuantoMenores : null,
+    motivo: decision == DecisionEnLaBaja.perdonar ? porque.text : null,
+  );
+
+  void dispose() {
+    cuanto.dispose();
+    porque.dispose();
+  }
 }
 
 class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, CuadroQueGuarda {
@@ -1131,6 +1190,11 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
   Result<List<MotivoDeBaja>>? _motivos;
   String? _motivo;
   final _notas = TextEditingController();
+
+  /// NÓMINA 8D — el paso 2 sólo sale si debe algo.
+  int _paso = 1;
+  SaldosParaLaBaja? _saldos;
+  List<_SaldoPorDecidir> _porDecidir = const [];
 
   @override
   String get llave => 'baja';
@@ -1160,6 +1224,9 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
   @override
   void dispose() {
     _notas.dispose();
+    for (final s in _porDecidir) {
+      s.dispose();
+    }
     super.dispose();
   }
 
@@ -1187,15 +1254,53 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
   }
 
   @override
-  bool get listo => _faltasCon(todas: true).isEmpty;
+  bool get listo =>
+      _faltasCon(todas: true).isEmpty && (_paso == 1 || _porDecidir.every((s) => s.falta == null));
 
   @override
   Future<void> mandar() async {
     final d = widget.donde;
+
+    // NÓMINA 8D — ANTES DE DAR DE BAJA, LO QUE DEBE. Se consulta una vez; si debe algo, se
+    // decide en el paso 2.
+    if (_paso == 1 && widget.veDescuentos) {
+      if (_saldos == null) {
+        final leido = await d.repositorio.descuentos.paraLaBaja(d.empresaId, d.empleadoId);
+
+        if (!mounted) return;
+
+        switch (leido) {
+          case Err(:final failure):
+            return seRechazo(failure);
+          case Ok(value: final saldos):
+            _saldos = saldos;
+            _porDecidir = [
+              for (final (i, x) in saldos.descuentos.indexed)
+                if (saldos.decidible(i) > 0) _SaldoPorDecidir(x, saldos.decidible(i)),
+            ];
+        }
+      }
+
+      if (_porDecidir.isNotEmpty) {
+        setState(() {
+          _paso = 2;
+          guardando = false;
+          // LO QUE FALTA DEL PASO 2 se dice hasta que se intente dar de baja ahí.
+          conFaltas = false;
+        });
+        return;
+      }
+    }
+
     final r = await d.repositorio.darDeBaja(
       d.empresaId,
       d.empleadoId,
-      BajaPorGuardar(ultimoDia: _ultimoDia, motivo: _motivo!, notas: _notas.text),
+      BajaPorGuardar(
+        ultimoDia: _ultimoDia,
+        motivo: _motivo!,
+        notas: _notas.text,
+        saldos: [for (final s in _porDecidir) s.enLaBaja],
+      ),
     );
 
     if (!mounted) return;
@@ -1203,8 +1308,16 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
     r.when(ok: (_) => cerrarCon(true), failure: seRechazo);
   }
 
+  Future<void> _salir() async {
+    final salir = await seSaleDelCuadro(context, hayCambios: hayCambiosSinGuardar);
+
+    if (salir && mounted) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_paso == 2) return _paso2();
+
     final f = _faltasCon(todas: conFaltas);
     final ingreso = widget.ingreso;
     final elegido = _elegido;
@@ -1292,6 +1405,153 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
         ),
       ],
     );
+  }
+
+  // ---------------------------------------------------------------- el paso 2
+
+  /// NÓMINA 8D (p8e-7) — **tiene saldo por cobrar**: qué pasa con cada descuento antes de darlo
+  /// de baja. Ninguna opción viene elegida: lo decide quien da de baja.
+  Widget _paso2() {
+    final s = _saldos!;
+    final moneda = _porDecidir.first.descuento.moneda;
+    String dinero(int m) => importeEnPantalla(m, moneda);
+    final antes = s.totalAntesDeDescuentosMenores;
+    final todo = _porDecidir.fold(0, (t, x) => t + x.decidible);
+    final decidido = _porDecidir.every((x) => x.decision != null);
+    final seCobra = _porDecidir.fold(0, (t, x) => t + x.seCobra);
+
+    return CuadroDeDosLados(
+      titulo: 'Tiene saldo por cobrar',
+      aviso: rechazo,
+      alAzul: [
+        ..._quien(widget.donde, 'Dar de baja'),
+        if ((s.nomina, s.totalMenores) case (final n?, final t?))
+          RenglonDelAzul('Le debemos ($n)', dinero(t)),
+        for (final x in _porDecidir)
+          RenglonDelAzul('Nos debe (${x.descuento.folio})', dinero(x.decidible)),
+        if (antes != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          VidrioDelAzul(
+            key: const Key('baja-le-tocan'),
+            titulo: decidido ? 'Con lo que decidiste, en su última nómina' : 'Si se cobra todo en su última nómina',
+            valor: 'le tocan ${dinero((antes - (decidido ? seCobra : todo)).clamp(0, antes))}',
+            nota: 'en vez de ${dinero(s.totalMenores ?? antes)}',
+          ),
+          if (antes - (decidido ? seCobra : todo) < 0) ...[
+            const SizedBox(height: AppSpacing.sm),
+            const TextoClaro(
+              'No le alcanza para cobrarlo todo: la nómina te va a preguntar qué hacer antes de '
+              'cerrarla.',
+            ),
+          ],
+        ] else ...[
+          const SizedBox(height: AppSpacing.md),
+          const TextoClaro('No tiene una nómina en borrador: lo que se cobre entra en la siguiente que se genere.'),
+        ],
+      ],
+      cuerpo: [
+        for (final x in _porDecidir) ..._decidir(x, s, dinero),
+        Text(
+          'Lo que quede sin cobrar aparece en «De quien ya no está», arriba de la lista de '
+          'Descuentos, hasta que se le cobre con un abono o se perdone.',
+          style: AppTypography.caption.copyWith(color: context.colors.textMuted),
+        ),
+      ],
+      botones: [
+        TextButton.icon(
+          key: const Key('baja-anterior'),
+          onPressed: guardando ? null : () => setState(() => _paso = 1),
+          icon: const Icon(Icons.chevron_left),
+          label: const Text('Anterior'),
+        ),
+        RisegButton(
+          label: 'Cancelar',
+          variant: RisegButtonVariant.ghost,
+          onPressed: guardando ? null : _salir,
+        ),
+        RisegButton(
+          key: const Key('baja-guardar'),
+          label: 'Dar de baja',
+          variant: RisegButtonVariant.danger,
+          loading: guardando,
+          onPressed: guardar,
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _decidir(_SaldoPorDecidir x, SaldosParaLaBaja s, String Function(int) dinero) {
+    final d = x.descuento;
+    final folio = d.folio;
+    final que = [d.queEs.toLowerCase(), if (d.concepto case final c?) c.toLowerCase()].join(': ');
+    final enSuNomina = s.nomina ?? 'Su última nómina';
+    final antes = s.totalAntesDeDescuentosMenores;
+
+    return [
+      AvisoDeDinero(
+        key: Key('baja-saldo-$folio'),
+        tono: TonoDelAviso.ambar,
+        titulo: 'Debe ${dinero(x.decidible)} de $que ($folio)',
+        detalle: 'Antes de darlo de baja, decide qué pasa con ese saldo.',
+      ),
+      OpcionConCirculo(
+        key: Key('baja-saldo-$folio-cobrar_todo'),
+        titulo: 'Cobrarlo completo en su última nómina',
+        detalle: [
+          '$enSuNomina le cobra los ${dinero(x.decidible)} de una vez',
+          if (antes case final a? when _porDecidir.length == 1 && a >= x.decidible)
+            'le tocan ${dinero(a - x.decidible)}',
+        ].join(': '),
+        elegida: x.decision == DecisionEnLaBaja.cobrarTodo,
+        alElegir: () => setState(() => x.decision = DecisionEnLaBaja.cobrarTodo),
+      ),
+      OpcionConCirculo(
+        key: Key('baja-saldo-$folio-cobrar_parte'),
+        titulo: 'Cobrar lo que se pueda y decidir el resto después',
+        detalle: 'Tú dices cuánto en su última nómina; lo demás queda «De quien ya no está»',
+        elegida: x.decision == DecisionEnLaBaja.cobrarParte,
+        alElegir: x.decidible < 2 ? null : () => setState(() => x.decision = DecisionEnLaBaja.cobrarParte),
+      ),
+      if (x.decision == DecisionEnLaBaja.cobrarParte)
+        Padding(
+          padding: const EdgeInsets.only(left: 34),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              width: 260,
+              child: CampoDeImporte(
+                key: Key('baja-saldo-$folio-cuanto'),
+                etiqueta: 'Cuánto',
+                campo: x.cuanto,
+                falta: conFaltas ? x.falta : null,
+                alCambiar: () => setState(() {}),
+              ),
+            ),
+          ),
+        ),
+      OpcionConCirculo(
+        key: Key('baja-saldo-$folio-perdonar'),
+        titulo: 'Perdonarlo',
+        detalle: 'Se cancela el saldo con su motivo. No se borra: queda en «Cancelados»',
+        elegida: x.decision == DecisionEnLaBaja.perdonar,
+        alElegir: () => setState(() => x.decision = DecisionEnLaBaja.perdonar),
+      ),
+      if (x.decision == DecisionEnLaBaja.perdonar)
+        Padding(
+          padding: const EdgeInsets.only(left: 34),
+          child: RisegTextField(
+            key: Key('baja-saldo-$folio-motivo'),
+            label: 'Por qué se perdona',
+            controller: x.porque,
+            errorText: conFaltas ? x.falta : null,
+            maxLines: 2,
+            inputFormatters: [LengthLimitingTextInputFormatter(motivoMaximo)],
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
+      if (conFaltas && x.decision == null) _Falta(x.falta!),
+      const SizedBox(height: AppSpacing.sm),
+    ];
   }
 }
 
