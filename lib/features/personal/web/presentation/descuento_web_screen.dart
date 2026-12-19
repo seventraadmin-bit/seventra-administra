@@ -295,7 +295,8 @@ class _DescuentoState extends State<DescuentoWebScreen> {
         'Cobrado',
         key: const Key('descuento-cobrado'),
         valor: dinero(d.cobradoMenores),
-        nota: '${d.pagosCobrados} de ${d.pagos} ${d.pagos == 1 ? 'pago' : 'pagos'}',
+        nota: '${d.pagosCobrados} de ${d.pagos} ${d.pagos == 1 ? 'pago' : 'pagos'}'
+            '${d.porAbonosMenores > 0 ? ' · ${dinero(d.porAbonosMenores)} en abonos' : ''}',
         grande: true,
       ),
       Vidrio(
