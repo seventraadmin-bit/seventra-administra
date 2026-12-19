@@ -357,6 +357,8 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
     final faltas = n.renglones.fold(0, (s, r) => s + r.faltasQueCuentan);
     final descuentosExtra = n.renglones.fold(0, (s, r) => s + r.ajustes.where((a) => !a.esPago).length);
     final pagosExtra = n.renglones.fold(0, (s, r) => s + r.ajustes.where((a) => a.esPago).length);
+    // NÓMINA 8D — los pagos de préstamos y descuentos al personal que esta nómina cobra.
+    final programados = n.renglones.fold(0, (s, r) => s + r.cobros.where((c) => c.cobraMenores > 0).length);
     final conBonos = {
       for (final r in n.renglones)
         for (final b in r.bonos)
@@ -394,11 +396,12 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
               key: const Key('nomina-vidrio-descuentos'),
               valor: importeEnPantalla(n.descuentosMenores, n.moneda),
               // LO QUE SUMA, dicho completo: una falta y un uniforme no son «1 falta».
-              nota: switch ((faltas, descuentosExtra)) {
+              nota: switch ((faltas, descuentosExtra + programados)) {
                 (0, 0) => 'Sin faltas ni descuentos',
                 _ => [
                   if (faltas > 0) faltas == 1 ? '1 falta' : '$faltas faltas',
                   if (descuentosExtra > 0) descuentosExtra == 1 ? '1 descuento más' : '$descuentosExtra descuentos más',
+                  if (programados > 0) programados == 1 ? '1 pago de préstamo o descuento' : '$programados pagos de préstamos o descuentos',
                 ].join(' y '),
               },
               grande: true,

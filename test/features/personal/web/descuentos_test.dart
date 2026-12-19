@@ -342,6 +342,8 @@ void main() {
 
       expect(find.byKey(const Key('descuentos-ya-no-esta-des-6')), findsOneWidget);
       expect(find.textContaining('ya no está y debe \$1,200.00'), findsOneWidget);
+      // Ronda 8D: lo que todavía se le cobra en su última nómina se dice, y no queda «—» en la lista.
+      expect(find.textContaining('\$500.00 se le cobran en su última nómina, NOM-000062.'), findsOneWidget);
       expect(dentroDe('descuentos-estado-DES-000006', 'Ya no está'), findsOneWidget);
       expect(dentroDe('descuentos-estado-PRE-000004', 'Activo'), findsOneWidget);
       expect(find.byKey(const Key('descuentos-registrar')), findsOneWidget);

@@ -303,6 +303,7 @@ class _DescuentoState extends State<DescuentoWebScreen> {
         key: const Key('descuento-en-la-nomina'),
         valor: dinero(d.enNominaMenores),
         nota: switch (enLaNomina) {
+          PagoDelPlan(nomina: final n?, porDecidir: true) => '$n · por decidir antes de cerrarla',
           PagoDelPlan(nomina: final n?) => '$n · se cobra al pagarla',
           _ => 'Ninguna por ahora',
         },

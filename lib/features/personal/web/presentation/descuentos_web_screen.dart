@@ -272,7 +272,11 @@ class _DescuentosState extends State<DescuentosWebScreen> {
         '${switch (d.seFueEl) {
           final s? => 'Se dio de baja el ${diaDePagoCorto(s)} y al darlo de baja',
           null => 'Al darlo de baja',
-        }} se dejó el saldo para después. Puedes cobrarle con un abono o perdonarlo con motivo.',
+        }} se dejó el saldo para después.${switch (d.proximo) {
+          ProximoCobro(nomina: final n?, :final importeMenores) =>
+            ' ${importeEnPantalla(importeMenores, d.moneda)} se le cobran en su última nómina, $n.',
+          _ => '',
+        }} Puedes cobrarle con un abono o perdonarlo con motivo.',
     accion: 'Ver ${d.folio}',
     alPulsar: () => widget.alAbrir(d.id),
   );
@@ -310,7 +314,7 @@ class _DescuentosState extends State<DescuentosWebScreen> {
         columns: [
           RisegColumn(
             label: 'FOLIO',
-            width: 130,
+            width: 105,
             cellBuilder: (d) => Text(d.folio, style: AppTypography.bodyStrong),
           ),
           RisegColumn(
@@ -325,7 +329,7 @@ class _DescuentosState extends State<DescuentosWebScreen> {
           ),
           RisegColumn(
             label: 'QUÉ ES',
-            width: 190,
+            width: 115,
             cellBuilder: (d) => d.clase == ClaseDeDescuento.cobro && d.concepto != null
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,12 +342,12 @@ class _DescuentosState extends State<DescuentosWebScreen> {
           ),
           RisegColumn(
             label: 'DESDE',
-            width: 110,
+            width: 85,
             cellBuilder: (d) => Text(diaDePagoCorto(d.entregado)),
           ),
           RisegColumn(
             label: 'COBRADO',
-            width: 200,
+            width: 145,
             cellBuilder: (d) => BarraDeLoCobrado(
               cobradoMenores: d.cobradoMenores,
               importeMenores: d.importeMenores,
@@ -352,7 +356,7 @@ class _DescuentosState extends State<DescuentosWebScreen> {
           ),
           RisegColumn(
             label: 'SALDO',
-            width: 120,
+            width: 100,
             alignment: TextAlign.right,
             cellBuilder: (d) => Text(
               importeEnPantalla(d.saldoMenores, d.moneda),
@@ -364,14 +368,17 @@ class _DescuentosState extends State<DescuentosWebScreen> {
           ),
           RisegColumn(
             label: 'PRÓXIMO COBRO',
-            width: 190,
+            width: 165,
             cellBuilder: (d) => Text(
-              d.yaNoEsta || d.estado != EstadoDeDescuento.activo ? '—' : proximoCobroEnPalabras(d.proximo, d.moneda),
+              // Quien ya no está todavía puede tener un pago en su última nómina: ese sí se ve.
+              d.estado != EstadoDeDescuento.activo || d.yaNoEsta && d.proximo?.nomina == null
+                  ? '—'
+                  : proximoCobroEnPalabras(d.proximo, d.moneda),
             ),
           ),
           RisegColumn(
             label: 'ESTADO',
-            width: 120,
+            width: 105,
             cellBuilder: (d) => EtiquetaDeDescuento(
               key: Key('descuentos-estado-${d.folio}'),
               estado: d.estado,
