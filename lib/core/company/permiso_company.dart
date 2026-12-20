@@ -112,6 +112,36 @@ class PermisoCompany {
   /// Cancelar (llega en 9B, con lecturas y gastos).
   static const String vehiculosCancelar = 'vehiculos.cancelar';
 
+  // --- Módulo purchases_inventory (COMPRAS E INVENTARIO 10A) ----------------
+  // Los códigos nacieron en la 0022; en la 0095 sólo cambió lo que dicen.
+
+  /// Ver las compras, su factura y su historial.
+  static const String comprasVer = 'compras.ver';
+
+  /// Registrar una compra (y subir su factura).
+  static const String comprasCrear = 'compras.crear';
+
+  /// Corregir una compra.
+  static const String comprasCorregir = 'compras.corregir';
+
+  /// Cancelar una compra: el dinero regresa y sale lo que entró. **Su propio permiso.**
+  static const String comprasCancelar = 'compras.cancelar';
+
+  /// Ver los artículos, lo que hay y sus movimientos.
+  static const String inventarioVer = 'inventario.ver';
+
+  /// Dar de alta artículos, entradas y traspasos.
+  static const String inventarioCrear = 'inventario.crear';
+
+  /// Corregir artículos, categorías, mínimos y cuánto vale lo usado.
+  static const String inventarioCorregir = 'inventario.corregir';
+
+  /// Archivar un artículo o reactivarlo.
+  static const String inventarioArchivar = 'inventario.archivar';
+
+  /// Ajustar la existencia contra lo contado y cancelar movimientos.
+  static const String inventarioAjustarExistencia = 'inventario.ajustar_existencia';
+
   // --- Módulo payroll ----------------------------------------------------
 
   static const String payrollRead = 'payroll.read';
@@ -366,6 +396,15 @@ class PermisoCompany {
     vehiculosOperar,
     vehiculosArchivar,
     vehiculosCancelar,
+    comprasVer,
+    comprasCrear,
+    comprasCorregir,
+    comprasCancelar,
+    inventarioVer,
+    inventarioCrear,
+    inventarioCorregir,
+    inventarioArchivar,
+    inventarioAjustarExistencia,
     payrollRead,
     payrollClose,
     nominaConfigurar,

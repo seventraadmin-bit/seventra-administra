@@ -209,6 +209,9 @@ void main() {
       // ACTIVOS 9A — lo que tiene la empresa, pieza por pieza.
       'lib/features/activos/web/datos/activos_repositorio_http.dart',
 
+      // COMPRAS E INVENTARIO 10A — artículos, bodegas, compras y existencias.
+      'lib/features/compras_inventario/web/datos/compras_inventario_repositorio_http.dart',
+
       // Cómo se lee lo que contestan las dos de arriba. No pide nada: sólo lo interpreta.
       'lib/features/finanzas/web/datos/leer_respuesta.dart',
 

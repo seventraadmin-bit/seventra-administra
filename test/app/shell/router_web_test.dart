@@ -74,8 +74,8 @@ void main() {
 
     test('un apartado NO MUDADO lleva al primero con pantalla', () {
       expect(
-        // PERSONAL SE MUDÓ EN LA ETAPA 6: el ejemplo es ahora Compras.
-        redireccion('/compras-inventario', esMaestro: false, permisos: deEstructura),
+        // COMPRAS SE MUDÓ EN LA ETAPA 10: el ejemplo es ahora el Dashboard.
+        redireccion('/dashboard', esMaestro: false, permisos: deEstructura),
         '/organizacion/sucursales',
       );
     });

@@ -59,6 +59,18 @@ void main() {
         'vehiculos.archivar',
         'vehiculos.cancelar',
 
+        // COMPRAS E INVENTARIO 10A · ver, registrar, corregir y cancelar una compra; ver, dar de
+        // alta, corregir y archivar un artículo, y ajustar su existencia contra lo contado.
+        'compras.ver',
+        'compras.crear',
+        'compras.corregir',
+        'compras.cancelar',
+        'inventario.ver',
+        'inventario.crear',
+        'inventario.corregir',
+        'inventario.archivar',
+        'inventario.ajustar_existencia',
+
         'payroll.read',
 
         // NÓMINA 8A · decir cómo paga la empresa (sus calendarios y quién va en cada uno) y
@@ -419,6 +431,16 @@ void main() {
         'vehiculos.operar',
         'vehiculos.archivar',
         'vehiculos.cancelar',
+        // En `purchases_inventory` (Compras e inventario 10A): los de RISEG One.
+        'compras.ver',
+        'compras.crear',
+        'compras.corregir',
+        'compras.cancelar',
+        'inventario.ver',
+        'inventario.crear',
+        'inventario.corregir',
+        'inventario.archivar',
+        'inventario.ajustar_existencia',
         // En `payroll` (Nómina 8A, 8B y 8C).
         'nomina.configurar',
         'nomina.crear',

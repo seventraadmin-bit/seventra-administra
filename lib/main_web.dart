@@ -34,6 +34,7 @@ import 'features/finanzas/web/datos/festivos_repositorio_http.dart';
 import 'features/finanzas/web/datos/finanzas_repositorio_http.dart';
 import 'features/finanzas/web/datos/reportes_repositorio_http.dart';
 import 'features/activos/web/datos/activos_repositorio_http.dart';
+import 'features/compras_inventario/web/datos/compras_inventario_repositorio_http.dart';
 import 'features/personal/web/datos/empleados_repositorio_http.dart';
 import 'features/personal/web/datos/personal_repositorio_http.dart';
 import 'features/organizacion/web/datos/areas_repositorio_http.dart';
@@ -228,6 +229,8 @@ void main() {
         repositorioDePersonal: PersonalRepositorioHttp(vigilado),
         // ACTIVOS 9A — lo que tiene la empresa, pieza por pieza.
         repositorioDeActivos: ActivosRepositorioHttp(vigilado),
+        // COMPRAS E INVENTARIO 10A — artículos, existencias y compras.
+        repositorioDeCompras: ComprasInventarioRepositorioHttp(vigilado),
       );
 
       // LA AUTORIDAD SE LEE EN CADA REDIRECCIÓN, no se captura: el guardia del router

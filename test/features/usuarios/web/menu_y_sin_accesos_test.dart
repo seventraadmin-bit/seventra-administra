@@ -64,7 +64,6 @@ void main() {
       // afirmando en vez de sólo contar.
       for (final sinMudar in [
         'Dashboard',
-        'Compras e inventario',
       ]) {
         expect(
           menu,

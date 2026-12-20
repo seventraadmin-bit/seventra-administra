@@ -427,7 +427,24 @@ const List<ApartadoDeAdministra> apartados = [
     nombre: 'Compras e inventario',
     icono: Icons.inventory_2_outlined,
     modulos: {ModuloCompany.purchasesInventory},
-    pestanas: [],
+    pestanas: [
+      // COMPRAS E INVENTARIO 10A — lo que se cuenta por cantidad, nuevo y usado, por talla y bodega.
+      PestanaDeApartado(
+        id: 'articulos',
+        nombre: 'Artículos',
+        mudada: true,
+        icono: Icons.category_outlined,
+        permiso: PermisoCompany.inventarioVer,
+      ),
+      // Cada compra es un egreso en Finanzas; lo de inventario entra solo a su bodega.
+      PestanaDeApartado(
+        id: 'compras',
+        nombre: 'Compras',
+        mudada: true,
+        icono: Icons.shopping_cart_outlined,
+        permiso: PermisoCompany.comprasVer,
+      ),
+    ],
   ),
 
   ApartadoDeAdministra(
@@ -546,6 +563,11 @@ final ApartadoDeAdministra apartadoPersonal = apartados.firstWhere(
   (a) => a.ruta == '/personal',
 );
 
+/// **El apartado Compras e inventario**: un egreso abre su compra, y una compra sus artículos.
+final ApartadoDeAdministra apartadoComprasInventario = apartados.firstWhere(
+  (a) => a.ruta == '/compras-inventario',
+);
+
 /// **El apartado Activos**: «Por atender» y la campana abren un activo en su pestaña.
 final ApartadoDeAdministra apartadoActivos = apartados.firstWhere(
   (a) => a.ruta == '/activos',
@@ -637,6 +659,28 @@ bool puedeVerTiemposExtra(Set<String> permisos) =>
   archivar: permisos.contains(PermisoCompany.vehiculosArchivar),
   cancelar: permisos.contains(PermisoCompany.vehiculosCancelar),
 );
+
+/// COMPRAS E INVENTARIO 10A — los actos de un artículo, **cada uno con su permiso**. Verlos es
+/// `PermisoCompany.inventarioVer`.
+({bool crear, bool corregir, bool archivar, bool ajustar}) loQuePuedeConElInventario(Set<String> permisos) => (
+  crear: permisos.contains(PermisoCompany.inventarioCrear),
+  corregir: permisos.contains(PermisoCompany.inventarioCorregir),
+  archivar: permisos.contains(PermisoCompany.inventarioArchivar),
+  ajustar: permisos.contains(PermisoCompany.inventarioAjustarExistencia),
+);
+
+/// COMPRAS E INVENTARIO 10A — los actos de una compra. Verlas es `PermisoCompany.comprasVer`.
+({bool registrar, bool corregir, bool cancelar}) loQuePuedeConLasCompras(Set<String> permisos) => (
+  registrar: permisos.contains(PermisoCompany.comprasCrear),
+  corregir: permisos.contains(PermisoCompany.comprasCorregir),
+  cancelar: permisos.contains(PermisoCompany.comprasCancelar),
+);
+
+/// ¿Puede abrir una compra desde su egreso o desde un artículo? Es el permiso de la pestaña.
+bool puedeVerCompras(Set<String> permisos) => permisos.contains(PermisoCompany.comprasVer);
+
+/// ¿Puede abrir un artículo desde una compra?
+bool puedeVerInventario(Set<String> permisos) => permisos.contains(PermisoCompany.inventarioVer);
 
 /// ACTIVOS 9B — ¿ve lo que hay por atender en la campana? Es el permiso de la pestaña.
 bool puedeVerActivos(Set<String> permisos) => permisos.contains(PermisoCompany.vehiculosVer);

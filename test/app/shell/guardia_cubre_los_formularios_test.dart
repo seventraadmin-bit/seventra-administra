@@ -313,9 +313,15 @@ void main() {
       // agregar y renovar un vencimiento, cada cuánto toca servicio y cancelar con su motivo. Es
       // una parte de los cuadros de un activo y usa su misma base común; va aparte para que cada
       // archivo se pueda leer.
+      //
+      // ## 50 → 52, el 20 de diciembre de 2026 (Compras e inventario 10A)
+      //
+      // **Dos archivos que son diez**: los cuadros de inventario (nuevo artículo, corregirlo,
+      // mínimos, entrada, traspaso, ajuste contra lo contado, archivar, categorías y valor de
+      // lo usado, sobre una base común) y el de la compra (registrar y corregir).
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(50),
+        lessThanOrEqualTo(52),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

@@ -90,10 +90,10 @@ void main() {
         'lib/core/permissions/vocabulario_permisos.dart',
       ];
 
-      // ⚠️ LOS TREINTA Y DOS COMPARTIDOS NO SE PUEDEN VIGILAR AQUÍ, y hay que decir por qué.
+      // ⚠️ LOS CUARENTA COMPARTIDOS NO SE PUEDEN VIGILAR AQUÍ, y hay que decir por qué.
       //
       // `reportes.ver`, `finanzas.ver`, `pagos.registrar`, `.corregir` y `.cancelar`, los
-      // tres de `ingresos`, los tres de `egresos`, `nomina.crear`, `.modificar`, `.corregir` y `.cancelar`, `organizacion.ver`, `.crear`, `.modificar` y `.archivar`, `descuentos.ver`, `.crear`, `.corregir` y `.cancelar`, y los seis de `vehiculos` son el
+      // tres de `ingresos`, los tres de `egresos`, `nomina.crear`, `.modificar`, `.corregir` y `.cancelar`, `organizacion.ver`, `.crear`, `.modificar` y `.archivar`, `descuentos.ver`, `.crear`, `.corregir` y `.cancelar`, los seis de `vehiculos`, y los cuatro de `compras` y cuatro de `inventario` son el
       // MISMO código en el catálogo local y en el remoto —la 0022 los llevó al servidor— así que un
       // literal suelto en `lib/` es ambiguo: casi siempre es el código LOCAL, usado
       // legítimamente por el producto de escritorio, que es su dueño.
@@ -107,7 +107,7 @@ void main() {
 
       expect(
         soloRemotos,
-        hasLength(PermisoCompany.todos.length - 32),
+        hasLength(PermisoCompany.todos.length - 40),
         reason: 'el solape cambió: revisa la prueba que lo enumera',
       );
 
@@ -426,6 +426,11 @@ void main() {
       // códigos de RISEG One (0006/0022) para no perder lo que cada usuario ya tenía; en la nube
       // ahora sirven a todos los activos, no sólo a los vehículos.
       //
+      // Y CUATRO DE `compras` Y CUATRO DE `inventario`, EN COMPRAS E INVENTARIO 10A (20-dic-2026):
+      // ver, registrar, corregir y cancelar una compra, y ver, dar de alta, corregir y archivar un
+      // artículo, son los mismos actos que en RISEG One. Ajustar la existencia NO coincide: allá es
+      // `inventario.ajustarExistencia`, aquí `inventario.ajustar_existencia`.
+      //
       // LO QUE SIGUE VIGILANDO: que el solape no crezca por accidente. Otro código
       // compartido sin que nadie lo decida rompe aquí.
       const deliberados = {
@@ -461,6 +466,14 @@ void main() {
         'vehiculos.operar',
         'vehiculos.archivar',
         'vehiculos.cancelar',
+        'compras.ver',
+        'compras.crear',
+        'compras.corregir',
+        'compras.cancelar',
+        'inventario.ver',
+        'inventario.crear',
+        'inventario.corregir',
+        'inventario.archivar',
       };
 
       expect(

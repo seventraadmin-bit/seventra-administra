@@ -202,7 +202,11 @@ void main() {
 
       // Y LA RED DE LA RED: que NO salgan todos. Sin esto, un `permisosVisiblesDe` que
       // devolviera siempre `true` pasaría las dos pruebas de este grupo.
-      expect(visibles.length, lessThan(ModuloCompany.todos.length));
+      //
+      // ⚠️ DESDE LA ETAPA 10 YA SALEN TODOS: Compras e inventario era el último módulo sin
+      // pantalla. La red que queda es la prueba de arriba (cada módulo sigue a su apartado) y
+      // la de abajo (un módulo desconocido no sale).
+      expect(visibles, unorderedEquals(ModuloCompany.todos));
     });
 
     test('un módulo DESCONOCIDO no se muestra', () {
@@ -497,8 +501,8 @@ void main() {
   group('Qué hacer con un apartado, según quién pregunta', () {
     final organizacion = apartados.firstWhere((a) => a.nombre == 'Organización');
     final configuracion = apartados.firstWhere((a) => a.nombre == 'Configuración');
-    // PERSONAL SE MUDÓ EN LA ETAPA 6: el ejemplo de apartado sin mudar es ahora Compras.
-    final sinMudar = apartados.firstWhere((a) => a.nombre == 'Compras e inventario');
+    // COMPRAS SE MUDÓ EN LA ETAPA 10: el ejemplo de apartado sin mudar es ahora el Dashboard.
+    final sinMudar = apartados.firstWhere((a) => a.nombre == 'Dashboard');
 
     test('un apartado SIN mudar NO APARECE, ni para el Maestro', () {
       // ⚠️ ESTA PRUEBA AFIRMABA «Próximamente», y el valor del enum ya no existe.

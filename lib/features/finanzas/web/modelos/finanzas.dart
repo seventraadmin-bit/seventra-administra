@@ -452,6 +452,7 @@ class Movimiento {
     this.nomina,
     this.descuento,
     this.activo,
+    this.compra,
   });
 
   factory Movimiento.deJson(Map<String, dynamic> json) => Movimiento(
@@ -497,6 +498,10 @@ class Movimiento {
         (id: id, folio: folio, nombre: nombre),
       _ => null,
     },
+    compra: switch (json['purchase']) {
+      {'id': final String id, 'code': final String folio} => (id: id, folio: folio),
+      _ => null,
+    },
   );
 
   final String id;
@@ -523,6 +528,11 @@ class Movimiento {
   final ({String id, String folio, String nombre})? activo;
 
   bool get deUnActivo => activo != null;
+
+  /// COMPRAS 10A — **la compra de la que nació**: se corrige y se cancela desde la compra.
+  final ({String id, String folio})? compra;
+
+  bool get deUnaCompra => compra != null;
   final String folio;
 
   /// **El pago del que nació.** Con él se corrige y se cancela desde ese pago, no desde aquí.

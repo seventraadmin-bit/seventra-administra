@@ -32,6 +32,11 @@ import '../../activos/web/modelos/activo.dart' show ClaseDePendiente;
 import '../../activos/web/presentation/activos_web_screen.dart';
 import '../../activos/web/presentation/por_atender_web_screen.dart';
 import '../../activos/web/presentation/tipos_de_activo_web_screen.dart';
+import '../../compras_inventario/web/datos/compras_inventario_repositorio_http.dart';
+import '../../compras_inventario/web/presentation/articulo_web_screen.dart';
+import '../../compras_inventario/web/presentation/articulos_web_screen.dart';
+import '../../compras_inventario/web/presentation/compra_web_screen.dart';
+import '../../compras_inventario/web/presentation/compras_web_screen.dart';
 import '../../avisos/web/presentation/campana_de_avisos.dart';
 import '../../../core/fechas/dia_de_negocio.dart';
 import '../../comercial/web/datos/clientes_repositorio_http.dart';
@@ -191,6 +196,7 @@ class PortonWeb extends StatefulWidget {
     required this.repositorioDePersonal,
     required this.modoDeTema,
     this.repositorioDeActivos,
+    this.repositorioDeCompras,
     this.relecturaDeAvisos,
     super.key,
   });
@@ -294,6 +300,9 @@ class PortonWeb extends StatefulWidget {
 
   /// ACTIVOS 9A. Nulo sólo en pruebas que no llegan a Activos.
   final ActivosRepositorioHttp? repositorioDeActivos;
+
+  /// COMPRAS E INVENTARIO 10A. Nulo sólo en pruebas que no llegan ahí.
+  final ComprasInventarioRepositorioHttp? repositorioDeCompras;
 
   @override
   State<PortonWeb> createState() => _PortonWebState();
@@ -1901,6 +1910,9 @@ class _PortonWebState extends State<PortonWeb> {
         guardia: widget.guardia,
         alAbrir: _abrirActivo,
       ),
+      // COMPRAS E INVENTARIO 10A — `…/articulos/<id>` y `…/compras/<id>` son uno.
+      'articulos' when widget.repositorioDeCompras != null => _articulos(deLaPestana, idDeDentro, contexto),
+      'compras' when widget.repositorioDeCompras != null => _compras(deLaPestana, idDeDentro, contexto),
       'tipos-de-activo' when widget.repositorioDeActivos != null => TiposDeActivoWebScreen(
         repositorio: widget.repositorioDeActivos!,
         empresaId: contexto.companyId,
@@ -2178,6 +2190,8 @@ class _PortonWebState extends State<PortonWeb> {
           : null,
       // ACTIVOS 9B — el gasto de un activo y su venta se corrigen desde el activo.
       alAbrirActivo: apartados.puedeVerActivos(contexto.effectivePermissions) ? _abrirActivo : null,
+      // COMPRAS 10A — el egreso de una compra se corrige desde la compra.
+      alAbrirCompra: apartados.puedeVerCompras(contexto.effectivePermissions) ? _abrirCompra : null,
     );
   }
 
@@ -2218,6 +2232,78 @@ class _PortonWebState extends State<PortonWeb> {
       alAbrirIngreso: apartados.puedeVerCuentasPorCobrar(permisos)
           ? (id) => context.go(_enFinanzas('ingresos/$id'))
           : null,
+    );
+  }
+
+  String _enComprasInventario(String pestana, String id) =>
+      '${rutas.direccionDe(apartados.apartadoComprasInventario.ruta, pestana)}/$id';
+
+  void _abrirCompra(String id) => context.go(_enComprasInventario('compras', id));
+
+  void _abrirArticulo(String id) => context.go(_enComprasInventario('articulos', id));
+
+  /// COMPRAS E INVENTARIO 10A — los artículos; con un id dentro, uno.
+  Widget _articulos(String deLaPestana, String? articuloId, CompanyContext contexto) {
+    final permisos = contexto.effectivePermissions;
+    final repositorio = widget.repositorioDeCompras!;
+    final pueden = apartados.loQuePuedeConElInventario(permisos);
+    final compras = apartados.loQuePuedeConLasCompras(permisos);
+    final abrirCompra = apartados.puedeVerCompras(permisos) ? _abrirCompra : null;
+
+    if (articuloId == null) {
+      return ArticulosWebScreen(
+        repositorio: repositorio,
+        empresaId: contexto.companyId,
+        permisos: pueden,
+        permisosDeCompras: compras,
+        guardia: widget.guardia,
+        alAbrir: (id) => context.go('$deLaPestana/$id'),
+        alAbrirCompra: abrirCompra,
+      );
+    }
+
+    return ArticuloWebScreen(
+      key: ValueKey(articuloId),
+      repositorio: repositorio,
+      empresaId: contexto.companyId,
+      articuloId: articuloId,
+      permisos: pueden,
+      permisosDeCompras: compras,
+      guardia: widget.guardia,
+      alVolver: () => context.go(deLaPestana),
+      alConocerElNombre: _conocerElNombre,
+      alAbrirCompra: abrirCompra,
+    );
+  }
+
+  /// COMPRAS E INVENTARIO 10A — las compras; con un id dentro, una.
+  Widget _compras(String deLaPestana, String? compraId, CompanyContext contexto) {
+    final permisos = contexto.effectivePermissions;
+    final repositorio = widget.repositorioDeCompras!;
+    final pueden = apartados.loQuePuedeConLasCompras(permisos);
+
+    if (compraId == null) {
+      return ComprasWebScreen(
+        repositorio: repositorio,
+        empresaId: contexto.companyId,
+        permisos: pueden,
+        guardia: widget.guardia,
+        alAbrir: (id) => context.go('$deLaPestana/$id'),
+      );
+    }
+
+    return CompraWebScreen(
+      key: ValueKey(compraId),
+      repositorio: repositorio,
+      empresaId: contexto.companyId,
+      compraId: compraId,
+      permisos: pueden,
+      guardia: widget.guardia,
+      alVolver: () => context.go(deLaPestana),
+      alConocerElNombre: _conocerElNombre,
+      alAbrirArticulo: apartados.puedeVerInventario(permisos) ? _abrirArticulo : null,
+      alAbrirActivo: apartados.puedeVerActivos(permisos) && widget.repositorioDeActivos != null ? _abrirActivo : null,
+      alAbrirEgreso: apartados.puedeVerCuentasPorCobrar(permisos) ? (id) => context.go(_enFinanzas('egresos/$id')) : null,
     );
   }
 

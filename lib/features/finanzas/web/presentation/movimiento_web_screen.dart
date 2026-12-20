@@ -43,6 +43,7 @@ class MovimientoWebScreen extends StatefulWidget {
     this.alAbrirNomina,
     this.alAbrirDescuento,
     this.alAbrirActivo,
+    this.alAbrirCompra,
     this.elegir = elegirArchivo,
     this.abrir = abrirArchivo,
     super.key,
@@ -78,6 +79,9 @@ class MovimientoWebScreen extends StatefulWidget {
   /// ACTIVOS 9B — abrir el activo del que nació. Nulo si no puede ver Activos: se nombra sin
   /// enlace.
   final ValueChanged<String>? alAbrirActivo;
+
+  /// COMPRAS 10A — abrir la compra de la que nació. Nulo si no puede ver Compras.
+  final ValueChanged<String>? alAbrirCompra;
 
   final SelectorDeArchivo elegir;
   final AbridorDeArchivo abrir;
@@ -319,6 +323,12 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
               tono: TonoDeAviso.info,
               mensaje: 'Es el pago ${n.pago} de la nómina ${n.nomina}: se corrige y se cancela desde la nómina.',
             ),
+          if (m.compra case final c?)
+            CajaDeAviso(
+              key: const Key('movimiento-de-una-compra'),
+              tono: TonoDeAviso.info,
+              mensaje: 'Viene de la compra ${c.folio}: se corrige y se cancela desde esa compra.',
+            ),
           if (m.activo case final a?)
             CajaDeAviso(
               key: const Key('movimiento-de-un-activo'),
@@ -411,6 +421,15 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
                   texto: x.prestamo ? 'Abrir el préstamo' : 'Abrir el descuento',
                   icono: Icons.savings_outlined,
                   alPulsar: () => abrir(x.id),
+                ),
+            ] else if (m.compra case final c?) ...[
+              // COMPRAS 10A — EL EGRESO DE UNA COMPRA se corrige o se cancela desde la compra.
+              if (widget.alAbrirCompra case final abrir?)
+                BotonDePortada(
+                  key: const Key('movimiento-ver-compra'),
+                  texto: 'Abrir la compra',
+                  icono: Icons.shopping_cart_outlined,
+                  alPulsar: () => abrir(c.id),
                 ),
             ] else if (m.activo case final a?) ...[
               // ACTIVOS 9B — UN GASTO DEL ACTIVO, O SU VENTA, se corrige o se cancela desde él.

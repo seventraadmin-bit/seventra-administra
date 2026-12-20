@@ -224,6 +224,9 @@ void main() {
         // Activos 9A. Igual: recibe el `empresaId` en cada método.
         'lib/features/activos/web/datos/activos_repositorio_http.dart',
 
+        // Compras e inventario 10A. Igual: recibe el `empresaId` en cada método.
+        'lib/features/compras_inventario/web/datos/compras_inventario_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. Igual que los dos de
         // arriba: **recibe** el `empresaId` y lo compone con `CompanyRuta`. No resuelve
         // ninguna empresa, no lee la preferencia recordada, no pide `GET /companies` y

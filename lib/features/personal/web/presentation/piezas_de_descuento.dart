@@ -437,12 +437,16 @@ class RenglonDelAzul extends StatelessWidget {
             ],
           ),
         ),
-        Text(
-          valor,
-          textAlign: TextAlign.right,
-          style: AppTypography.bodyStrong.copyWith(
-            color: resaltado ? const Color(0xFFFFD38A) : Colors.white,
-            fontFeatures: AppTypography.dataFeatures,
+        // FLEXIBLE: un importe cabe siempre; un texto largo («sin mínimo: no avisa») se
+        // acomoda en dos líneas en vez de salirse del azul.
+        Flexible(
+          child: Text(
+            valor,
+            textAlign: TextAlign.right,
+            style: AppTypography.bodyStrong.copyWith(
+              color: resaltado ? const Color(0xFFFFD38A) : Colors.white,
+              fontFeatures: AppTypography.dataFeatures,
+            ),
           ),
         ),
       ],
