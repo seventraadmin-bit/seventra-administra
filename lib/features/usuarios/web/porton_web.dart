@@ -896,7 +896,10 @@ class _PortonWebState extends State<PortonWeb> {
       return leido.when(
         ok: (p) => [
           for (final r in p.renglones
-              .where((r) => r.clase == ClaseDePendiente.vencimiento || r.clase == ClaseDePendiente.servicio)
+              .where((r) =>
+                  r.clase == ClaseDePendiente.vencimiento ||
+                  r.clase == ClaseDePendiente.servicio ||
+                  r.clase == ClaseDePendiente.recarga)
               .take(maximoPorGrupo + 1))
             FilaDeAviso(
               titulo: '${r.titulo} · ${r.folio}',
@@ -2311,6 +2314,8 @@ class _PortonWebState extends State<PortonWeb> {
         cambiaSueldo: apartados.puedeCambiarSueldo(contexto.effectivePermissions),
         // NÓMINA 8D — al dar de baja, lo que debe: sólo si puede verlo.
         veDescuentos: apartados.puedeVerDescuentos(contexto.effectivePermissions),
+        // ACTIVOS 9C — al dar de baja, lo que tiene a cargo: sólo si puede moverlo.
+        bienesEnLaBaja: apartados.bienesEnLaBaja(contexto.effectivePermissions),
         recienDadoDeAlta: alta != null && alta.empleadoId == empleadoId ? alta : null,
       );
     }

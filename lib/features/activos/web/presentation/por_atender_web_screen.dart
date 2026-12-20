@@ -139,6 +139,20 @@ class _PorAtenderState extends State<PorAtenderWebScreen> {
     'Quedó el servicio: ya está en Finanzas.',
   );
 
+  /// 9C: la recarga o la renta de una línea.
+  void _registrarRecarga(int i, PendienteDeActivo p) => _conElActivo(
+    i,
+    p,
+    (donde, d) => mostrarGastoDeActivo(
+      context,
+      donde: donde,
+      activo: d,
+      clase: d.linea?.plan.gasto ?? ClaseDeGasto.recarga,
+      elegir: widget.elegir,
+    ),
+    'Quedó registrada: ya está en Finanzas.',
+  );
+
   Future<void> _subirFirmado(int i, PendienteDeActivo p) async {
     final id = p.resguardoId;
     final archivo = await widget.elegir(const ['pdf', 'png', 'jpg', 'jpeg']);
@@ -213,7 +227,8 @@ class _PorAtenderState extends State<PorAtenderWebScreen> {
         key: const Key('por-atender-pronto'),
         valor: '${d.pronto}',
         nota: '${cuantosDe(d.prontoVencimientos, 'vencimiento', 'vencimientos')} · '
-            '${cuantosDe(d.prontoServicios, 'servicio', 'servicios')}',
+            '${cuantosDe(d.prontoServicios, 'servicio', 'servicios')}'
+            '${d.prontoRecargas == 0 ? '' : ' · ${cuantosDe(d.prontoRecargas, 'recarga', 'recargas')}'}',
         grande: true,
       ),
       Vidrio(
@@ -294,6 +309,7 @@ class _PorAtenderState extends State<PorAtenderWebScreen> {
       final (texto, alPulsar) = switch (r.clase) {
         ClaseDePendiente.vencimiento when opera && r.vencimientoId != null => ('Renovar', () => _renovar(i, r)),
         ClaseDePendiente.servicio when opera => ('Registrar servicio', () => _registrarServicio(i, r)),
+        ClaseDePendiente.recarga when opera => ('Registrar ${r.titulo.toLowerCase()}', () => _registrarRecarga(i, r)),
         ClaseDePendiente.resguardo when opera && r.resguardoId != null => ('Subir firmado', () => _subirFirmado(i, r)),
         ClaseDePendiente.sinDevolver when opera => ('Resolver', () => widget.alAbrir(r.activoId)),
         _ => ('Ver', () => widget.alAbrir(r.activoId)),
@@ -310,7 +326,8 @@ class _PorAtenderState extends State<PorAtenderWebScreen> {
 
     Color tono(PendienteDeActivo r) => switch (r) {
       PendienteDeActivo(vencido: true) => colors.error,
-      PendienteDeActivo(clase: ClaseDePendiente.vencimiento || ClaseDePendiente.servicio) => colors.warning,
+      PendienteDeActivo(clase: ClaseDePendiente.vencimiento || ClaseDePendiente.servicio || ClaseDePendiente.recarga) =>
+        colors.warning,
       _ => colors.textMuted,
     };
 

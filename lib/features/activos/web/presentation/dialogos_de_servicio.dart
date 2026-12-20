@@ -118,11 +118,17 @@ class _GastoState extends State<_Gasto>
   bool get _corrige => _antes != null;
 
   final _hoy = DiaDeNegocio.hoy();
-  late ClaseDeGasto? _clase = _antes?.clase ?? widget.clase;
+  late ClaseDeGasto? _clase = _antes?.clase ?? widget.clase ?? _a.linea?.plan.gasto;
+
+  /// 9C: a una línea se le propone su paquete o su renta.
   late final _importe = TextEditingController(
-    text: switch (_antes) {
-      final g? => (g.importeMenores / 100).toStringAsFixed(2),
-      null => '',
+    text: switch ((_antes, _a.linea)) {
+      (final g?, _) => (g.importeMenores / 100).toStringAsFixed(2),
+      (null, final l?) => switch (l.esPrepago ? l.paqueteMenores : l.rentaMenores) {
+        final m? => (m / 100).toStringAsFixed(2),
+        null => '',
+      },
+      _ => '',
     },
   );
   late DiaDeNegocio? _dia = _antes?.dia ?? _hoy;
@@ -428,7 +434,7 @@ class _GastoState extends State<_Gasto>
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.sm,
           children: [
-            for (final c in ClaseDeGasto.values)
+            for (final c in {..._a.clasesDeGasto, if (_antes case final g?) g.clase})
               Pastilla(
                 key: Key('gasto-clase-${c.codigo}'),
                 texto: c.nombre,

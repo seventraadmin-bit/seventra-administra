@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import '../../../../core/archivos/abrir_archivo.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/dinero/dinero_en_pantalla.dart';
+import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/error/rechazo_del_servidor.dart' show motivoMaximo;
 import '../../../../core/error/result.dart';
@@ -23,6 +24,8 @@ import '../../../finanzas/web/presentation/cuadro_que_guarda.dart';
 import '../../../finanzas/web/presentation/piezas_de_documento.dart';
 import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
 import '../../../finanzas/web/presentation/piezas_de_planeacion.dart';
+import '../../../activos/web/modelos/activo.dart' as act;
+import '../../../activos/web/presentation/piezas_de_activo.dart' as pa;
 import '../modelos/captura.dart';
 import '../modelos/descuento.dart';
 import '../modelos/movimientos.dart';
@@ -79,10 +82,15 @@ Future<bool?> mostrarDarDeBaja(
   required DondeEsta actual,
   required DiaDeNegocio? ingreso,
   bool veDescuentos = false,
+  PermisosDeBienesEnLaBaja? bienes,
 }) => mostrarCuadro(
   context,
-  _Baja(donde: donde, actual: actual, ingreso: ingreso, veDescuentos: veDescuentos),
+  _Baja(donde: donde, actual: actual, ingreso: ingreso, veDescuentos: veDescuentos, bienes: bienes),
 );
+
+/// ACTIVOS 9C — lo que puede hacer quien da de baja con los bienes que tiene la persona. Nulo
+/// si no puede moverlos: entonces no se pregunta, y lo suyo queda «Sin devolver».
+typedef PermisosDeBienesEnLaBaja = ({bool darDeBaja, bool cobrar});
 
 Future<bool?> mostrarReingresar(
   BuildContext context, {
@@ -1127,11 +1135,15 @@ class _Baja extends StatefulWidget {
     required this.actual,
     required this.ingreso,
     required this.veDescuentos,
+    this.bienes,
   });
 
   final DondeCaptura donde;
   final DondeEsta actual;
   final DiaDeNegocio? ingreso;
+
+  /// ACTIVOS 9C — si puede moverlos, antes de dar de baja se resuelve cada bien que tiene.
+  final PermisosDeBienesEnLaBaja? bienes;
 
   /// NÓMINA 8D — si puede ver los descuentos, antes de dar de baja se pregunta qué pasa con
   /// lo que debe. Si no, no se consulta: el motor rechaza la baja y su mensaje lo dice.
@@ -1184,6 +1196,70 @@ class _SaldoPorDecidir {
   }
 }
 
+/// ACTIVOS 9C — lo que se decide de un bien que tiene a cargo, mientras se captura.
+class _BienPorResolver {
+  _BienPorResolver(this.bien);
+
+  final act.BienACargo bien;
+  act.QuePasaConElBien? quePasa;
+  act.DondeEsta donde = act.DondeEsta.sucursal;
+  String? sucursalId;
+  String? servicioId;
+  String? empleadoId;
+  final lugar = TextEditingController();
+  act.CondicionDeActivo? condicion;
+  final quePaso = TextEditingController();
+  act.MotivoDeBaja motivo = act.MotivoDeBaja.robado;
+  bool cobrar = false;
+  late final cuanto = TextEditingController(
+    text: switch (bien.costoMenores) {
+      final c? => textoDeMenores(c),
+      null => '',
+    },
+  );
+
+  String? get falta => switch (quePasa) {
+    null => 'Elige qué pasa con ${bien.folio}.',
+    act.QuePasaConElBien.devolvio => switch (donde) {
+      act.DondeEsta.sucursal when sucursalId == null => 'Elige en qué sucursal o bodega queda.',
+      act.DondeEsta.servicio when servicioId == null => 'Elige en qué servicio queda.',
+      act.DondeEsta.fuera when lugar.text.trim().isEmpty => 'Escribe dónde queda.',
+      _ => null,
+    },
+    act.QuePasaConElBien.pasa when empleadoId == null => 'Elige a quién pasa.',
+    act.QuePasaConElBien.pasa when bien.pideCondicion && condicion == null => 'Elige en qué condición pasa.',
+    act.QuePasaConElBien.perdido when quePaso.text.trim().isEmpty => 'Escribe qué pasó.',
+    act.QuePasaConElBien.perdido when cobrar && (menoresDeTexto(cuanto.text) ?? 0) <= 0 =>
+      'Escribe cuánto se le cobra, o elige que no.',
+    _ => null,
+  };
+
+  act.BienEnLaBaja get enLaBaja => act.BienEnLaBaja(
+    activoId: bien.id,
+    quePasa: quePasa!,
+    donde: donde,
+    sucursalId: sucursalId,
+    servicioId: servicioId,
+    lugar: lugar.text,
+    condicion: condicion,
+    empleadoId: empleadoId,
+    quePaso: quePaso.text,
+    motivo: motivo,
+    cobroMenores: cobrar ? menoresDeTexto(cuanto.text) : null,
+  );
+
+  void dispose() {
+    lugar.dispose();
+    quePaso.dispose();
+    cuanto.dispose();
+  }
+}
+
+/// Los pasos de la baja: los datos, lo que tiene a cargo (9C) y lo que debe (8D).
+const _pasoDeDatos = 1;
+const _pasoDeBienes = 2;
+const _pasoDeSaldos = 3;
+
 class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, CuadroQueGuarda {
   final _hoy = DiaDeNegocio.hoy();
   late DiaDeNegocio _ultimoDia = _hoy;
@@ -1192,9 +1268,14 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
   final _notas = TextEditingController();
 
   /// NÓMINA 8D — el paso 2 sólo sale si debe algo.
-  int _paso = 1;
+  int _paso = _pasoDeDatos;
   SaldosParaLaBaja? _saldos;
   List<_SaldoPorDecidir> _porDecidir = const [];
+
+  /// ACTIVOS 9C — lo que tiene a cargo y a quién o dónde puede ir.
+  act.BienesACargo? _bienes;
+  act.OpcionesDeEntrega? _opciones;
+  List<_BienPorResolver> _porResolver = const [];
 
   @override
   String get llave => 'baja';
@@ -1227,6 +1308,9 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
     for (final s in _porDecidir) {
       s.dispose();
     }
+    for (final b in _porResolver) {
+      b.dispose();
+    }
     super.dispose();
   }
 
@@ -1255,15 +1339,59 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
 
   @override
   bool get listo =>
-      _faltasCon(todas: true).isEmpty && (_paso == 1 || _porDecidir.every((s) => s.falta == null));
+      _faltasCon(todas: true).isEmpty &&
+      (_paso == _pasoDeDatos || _porResolver.every((b) => b.falta == null)) &&
+      (_paso != _pasoDeSaldos || _porDecidir.every((s) => s.falta == null));
+
+  /// ACTIVOS 9C — lo que tiene a cargo, una vez. Si el módulo está apagado para la empresa, no hay nada que resolver.
+  Future<bool> _leerBienes() async {
+    final d = widget.donde;
+    final (leidos, opciones) = await (
+      d.repositorio.activos.bienesEnLaBaja(d.empresaId, d.empleadoId),
+      d.repositorio.activos.aQuien(d.empresaId),
+    ).wait;
+
+    if (!mounted) return false;
+
+    switch (leidos) {
+      case Err(:final failure) when failure is ApiHttpFailure && failure.statusCode == 403:
+        _bienes = null;
+        _porResolver = const [];
+        return true;
+      case Err(:final failure):
+        seRechazo(failure);
+        return false;
+      case Ok(value: final b):
+        _bienes = b;
+        _porResolver = [for (final x in b.bienes) _BienPorResolver(x)];
+    }
+
+    _opciones = opciones.when(ok: (o) => o, failure: (_) => null);
+    return true;
+  }
 
   @override
   Future<void> mandar() async {
     final d = widget.donde;
 
+    // ACTIVOS 9C — ANTES QUE NADA, LO QUE TIENE A CARGO. Se consulta una vez; si tiene algo, se
+    // resuelve en su paso.
+    if (_paso == _pasoDeDatos && widget.bienes != null) {
+      if (_bienes == null && _porResolver.isEmpty && !await _leerBienes()) return;
+
+      if (_porResolver.isNotEmpty) {
+        setState(() {
+          _paso = _pasoDeBienes;
+          guardando = false;
+          conFaltas = false;
+        });
+        return;
+      }
+    }
+
     // NÓMINA 8D — ANTES DE DAR DE BAJA, LO QUE DEBE. Se consulta una vez; si debe algo, se
-    // decide en el paso 2.
-    if (_paso == 1 && widget.veDescuentos) {
+    // decide en su paso.
+    if (_paso != _pasoDeSaldos && widget.veDescuentos) {
       if (_saldos == null) {
         final leido = await d.repositorio.descuentos.paraLaBaja(d.empresaId, d.empleadoId);
 
@@ -1283,7 +1411,7 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
 
       if (_porDecidir.isNotEmpty) {
         setState(() {
-          _paso = 2;
+          _paso = _pasoDeSaldos;
           guardando = false;
           // LO QUE FALTA DEL PASO 2 se dice hasta que se intente dar de baja ahí.
           conFaltas = false;
@@ -1300,6 +1428,7 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
         motivo: _motivo!,
         notas: _notas.text,
         saldos: [for (final s in _porDecidir) s.enLaBaja],
+        bienes: widget.bienes == null || _bienes == null ? null : [for (final b in _porResolver) b.enLaBaja.enJson],
       ),
     );
 
@@ -1316,7 +1445,8 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
 
   @override
   Widget build(BuildContext context) {
-    if (_paso == 2) return _paso2();
+    if (_paso == _pasoDeSaldos) return _paso2();
+    if (_paso == _pasoDeBienes) return _pasoDeLosBienes();
 
     final f = _faltasCon(todas: conFaltas);
     final ingreso = widget.ingreso;
@@ -1460,7 +1590,9 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
       botones: [
         TextButton.icon(
           key: const Key('baja-anterior'),
-          onPressed: guardando ? null : () => setState(() => _paso = 1),
+          onPressed: guardando
+              ? null
+              : () => setState(() => _paso = _porResolver.isEmpty ? _pasoDeDatos : _pasoDeBienes),
           icon: const Icon(Icons.chevron_left),
           label: const Text('Anterior'),
         ),
@@ -1477,6 +1609,296 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
           onPressed: guardar,
         ),
       ],
+    );
+  }
+
+  // ---------------------------------------------------------------- lo que tiene a cargo (9C)
+
+  /// ACTIVOS 9C (p9a-10) — **lo que tiene a cargo**: cada bien se resuelve antes de darlo de baja.
+  /// Nada viene elegido: lo decide quien da de baja.
+  Widget _pasoDeLosBienes() {
+    final b = _bienes!;
+    final hayDeuda = widget.veDescuentos && (_saldos == null || _porDecidir.isNotEmpty);
+
+    return CuadroDeDosLados(
+      titulo: 'Lo que tiene a cargo',
+      aviso: rechazo,
+      alAzul: [
+        ..._quien(widget.donde, 'Dar de baja'),
+        RenglonDelAzul('Tiene a cargo', cuantos(b.bienes.length, 'activo', 'activos')),
+        if (b.costoMenores > 0) RenglonDelAzul('Valen de compra', importeEnPantalla(b.costoMenores)),
+        if (b.resguardos.isNotEmpty) RenglonDelAzul('Resguardos', b.resguardos.join(' · ')),
+        const SizedBox(height: AppSpacing.md),
+        const VidrioDelAzul(
+          key: Key('baja-bienes-resuelve'),
+          titulo: 'Antes de darlo de baja',
+          valor: 'resuelve cada uno',
+          nota: 'nada se queda sin dueño',
+        ),
+      ],
+      cuerpo: [
+        for (final x in _porResolver) _resolver(x),
+        Text(
+          [
+            if (widget.bienes?.cobrar ?? false) 'El cobro crea un descuento (DES-…) que entra en su última nómina, igual que en Descuentos.',
+            'Lo que pasa a otra persona saca su resguardo nuevo para firmar.',
+          ].join(' '),
+          style: AppTypography.caption.copyWith(color: context.colors.textMuted),
+        ),
+      ],
+      botones: [
+        TextButton.icon(
+          key: const Key('baja-anterior'),
+          onPressed: guardando ? null : () => setState(() => _paso = _pasoDeDatos),
+          icon: const Icon(Icons.chevron_left),
+          label: const Text('Anterior'),
+        ),
+        RisegButton(label: 'Cancelar', variant: RisegButtonVariant.ghost, onPressed: guardando ? null : _salir),
+        RisegButton(
+          key: const Key('baja-guardar'),
+          label: hayDeuda ? 'Siguiente' : 'Dar de baja',
+          variant: hayDeuda ? RisegButtonVariant.primary : RisegButtonVariant.danger,
+          loading: guardando,
+          onPressed: guardar,
+        ),
+      ],
+    );
+  }
+
+  Widget _resolver(_BienPorResolver x) {
+    final colors = context.colors;
+    final b = x.bien;
+    final o = _opciones;
+    final permisos = widget.bienes!;
+    final folio = b.folio;
+    void cambia(VoidCallback c) => setState(c);
+
+    final debajo = [
+      'desde ${pa.diaDeActivo(b.desde)}',
+      if (b.lineas.isNotEmpty) b.lineas.map((l) => l.numero).join(' · '),
+      if (b.condicion case final c?) 'condición ${c.nombre.toLowerCase()}',
+      if (b.costoMenores case final c? when b.lineas.isEmpty && b.condicion == null) 'costó ${importeEnPantalla(c)}',
+    ].join(' · ');
+
+    Widget condicion(String llave) => Segmentos(
+      children: [
+        for (final c in act.CondicionDeActivo.values)
+          Segmento(
+            key: Key('$llave-${c.codigo}'),
+            texto: c.nombre,
+            marcado: c == x.condicion,
+            alPulsar: () => cambia(() => x.condicion = c),
+          ),
+      ],
+    );
+
+    final opciones = [
+      act.QuePasaConElBien.devolvio,
+      act.QuePasaConElBien.pasa,
+      if (permisos.darDeBaja) act.QuePasaConElBien.perdido,
+    ];
+
+    return Container(
+      key: Key('baja-bien-$folio'),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: AppRadius.lgRadius,
+        border: Border.all(
+          color: x.quePasa == act.QuePasaConElBien.perdido ? colors.warning : colors.borderSubtle,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.sm,
+        children: [
+          Row(
+            spacing: AppSpacing.sm,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.xs),
+                decoration: BoxDecoration(color: colors.surfaceSunken, borderRadius: AppRadius.mdRadius),
+                child: Icon(pa.iconoDeFamilia(b.familia), size: 20, color: colors.textMuted),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '$folio · ${b.nombre}${b.lineas.isEmpty ? '' : b.lineas.length == 1 ? ' y su línea' : ' y sus líneas'}',
+                      style: AppTypography.bodyStrong,
+                    ),
+                    Text(debajo, style: AppTypography.caption.copyWith(color: colors.textMuted)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Segmentos(
+              children: [
+                for (final q in opciones)
+                  Segmento(
+                    key: Key('baja-bien-$folio-${q.codigo}'),
+                    texto: q.nombre,
+                    marcado: q == x.quePasa,
+                    alPulsar: () => cambia(() => x.quePasa = q),
+                  ),
+              ],
+            ),
+          ),
+          ...switch (x.quePasa) {
+            null => [if (conFaltas) _Falta(x.falta!)],
+            act.QuePasaConElBien.devolvio => [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Segmentos(
+                  children: [
+                    for (final dd in [act.DondeEsta.sucursal, act.DondeEsta.servicio, act.DondeEsta.fuera])
+                      Segmento(
+                        key: Key('baja-bien-$folio-donde-${dd.codigo}'),
+                        texto: dd.nombre,
+                        marcado: dd == x.donde,
+                        alPulsar: () => cambia(() => x.donde = dd),
+                      ),
+                  ],
+                ),
+              ),
+              EnFila([
+                switch (x.donde) {
+                  act.DondeEsta.servicio => RisegSelect<String>(
+                    key: Key('baja-bien-$folio-servicio'),
+                    label: 'Queda en el servicio',
+                    value: x.servicioId,
+                    hint: o == null ? 'No se pudo leer' : 'Elige el servicio',
+                    enabled: o != null,
+                    items: [for (final s in o?.servicios ?? const <act.LugarParaEntregar>[]) RisegSelectItem(value: s.id, label: s.enPantalla)],
+                    onChanged: (v) => cambia(() => x.servicioId = v),
+                  ),
+                  act.DondeEsta.fuera => RisegTextField(
+                    key: Key('baja-bien-$folio-lugar'),
+                    label: 'Dónde queda',
+                    hint: 'Ej. Taller Hernández',
+                    controller: x.lugar,
+                    inputFormatters: [LengthLimitingTextInputFormatter(120)],
+                    onChanged: (_) => cambia(() {}),
+                  ),
+                  _ => RisegSelect<String>(
+                    key: Key('baja-bien-$folio-sucursal'),
+                    label: 'Queda en',
+                    value: x.sucursalId,
+                    hint: o == null ? 'No se pudo leer' : 'Elige la sucursal o bodega',
+                    enabled: o != null,
+                    items: [for (final s in o?.sucursales ?? const <act.LugarParaEntregar>[]) RisegSelectItem(value: s.id, label: s.enPantalla)],
+                    onChanged: (v) => cambia(() => x.sucursalId = v),
+                  ),
+                },
+              ]),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('Condición', style: AppTypography.label.copyWith(color: colors.textMuted)),
+                  condicion('baja-bien-$folio-condicion'),
+                ],
+              ),
+              if (conFaltas && x.falta != null) _Falta(x.falta!),
+            ],
+            act.QuePasaConElBien.pasa => [
+              RisegSelect<String>(
+                key: Key('baja-bien-$folio-persona'),
+                label: 'A quién',
+                value: x.empleadoId,
+                hint: o == null ? 'No se pudo leer' : 'Elige a la persona',
+                enabled: o != null,
+                items: [
+                  for (final p in o?.personas ?? const <act.PersonaParaEntregar>[])
+                    if (p.id != widget.donde.empleadoId) RisegSelectItem(value: p.id, label: p.enPantalla),
+                ],
+                onChanged: (v) => cambia(() => x.empleadoId = v),
+              ),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(b.pideCondicion ? 'Condición *' : 'Condición', style: AppTypography.label.copyWith(color: colors.textMuted)),
+                  condicion('baja-bien-$folio-condicion'),
+                ],
+              ),
+              if (conFaltas && x.falta != null) _Falta(x.falta!),
+            ],
+            act.QuePasaConElBien.perdido => [
+              EnFila([
+                RisegTextField(
+                  key: Key('baja-bien-$folio-que-paso'),
+                  label: 'Qué pasó *',
+                  hint: 'Ej. dice que se lo robaron en la obra',
+                  controller: x.quePaso,
+                  inputFormatters: [LengthLimitingTextInputFormatter(300)],
+                  onChanged: (_) => cambia(() {}),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Segmentos(
+                    children: [
+                      for (final m in [act.MotivoDeBaja.robado, act.MotivoDeBaja.danado])
+                        Segmento(
+                          key: Key('baja-bien-$folio-motivo-${m.codigo}'),
+                          texto: m.nombre,
+                          marcado: m == x.motivo,
+                          alPulsar: () => cambia(() => x.motivo = m),
+                        ),
+                    ],
+                  ),
+                ),
+              ]),
+              if (permisos.cobrar)
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('¿Se le cobra?', style: AppTypography.label.copyWith(color: colors.textMuted)),
+                    Segmentos(
+                      children: [
+                        Segmento(
+                          key: Key('baja-bien-$folio-cobrar-no'),
+                          texto: 'No',
+                          marcado: !x.cobrar,
+                          alPulsar: () => cambia(() => x.cobrar = false),
+                        ),
+                        Segmento(
+                          key: Key('baja-bien-$folio-cobrar-si'),
+                          texto: 'Sí, con un descuento',
+                          marcado: x.cobrar,
+                          alPulsar: () => cambia(() => x.cobrar = true),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              EnFila([
+                if (x.cobrar && permisos.cobrar)
+                  CampoDeImporte(
+                    key: Key('baja-bien-$folio-cuanto'),
+                    etiqueta: 'Cuánto · en su última nómina',
+                    campo: x.cuanto,
+                    alCambiar: () => cambia(() {}),
+                  ),
+                Text(
+                  'El activo se da de baja · motivo «${x.motivo.nombre}»'
+                  '${b.lineas.isEmpty ? '' : ', con su línea'}',
+                  style: AppTypography.body.copyWith(color: colors.textMuted),
+                ),
+              ]),
+              if (conFaltas && x.falta != null) _Falta(x.falta!),
+            ],
+          },
+        ],
+      ),
     );
   }
 

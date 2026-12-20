@@ -60,6 +60,13 @@ Future<DetalleDeActivo?> mostrarReactivarActivo(
   required DetalleDeActivo activo,
 }) => mostrarCuadro(context, _Entregar(donde: donde, activo: activo, reactiva: true));
 
+/// 9C · pone la línea en otro celular, o la deja sola (p9a-8, «Cambiar de celular»).
+Future<DetalleDeActivo?> mostrarCambiarDeCelular(
+  BuildContext context, {
+  required DondeActivo donde,
+  required DetalleDeActivo activo,
+}) => mostrarCuadro(context, _Celular(donde: donde, activo: activo));
+
 /// Los mismos topes que el motor.
 List<TextInputFormatter> _hasta(int n) => [LengthLimitingTextInputFormatter(n)];
 
@@ -454,6 +461,34 @@ class _ActivoState extends State<_Activo>
   final _propios = <String, TextEditingController>{};
   final _motivo = TextEditingController();
 
+  // 9C · la línea (p9a-8).
+  LineaDeActivo? get _lineaAntes => _antes?.linea;
+  late PlanDeLinea _plan = _lineaAntes?.plan ?? PlanDeLinea.prepago;
+  late final _numero = TextEditingController(text: _lineaAntes?.numero);
+  late final _compania = TextEditingController(text: _lineaAntes?.compania);
+  late final _chip = TextEditingController(text: _lineaAntes?.chip);
+  late final _paquete = TextEditingController(
+    text: switch (_lineaAntes?.paqueteMenores) {
+      final c? => textoDeMenores(c),
+      null => '',
+    },
+  );
+  late final _cadaDias = TextEditingController(text: _lineaAntes?.cadaDias?.toString());
+  late final _renta = TextEditingController(
+    text: switch (_lineaAntes?.rentaMenores) {
+      final c? => textoDeMenores(c),
+      null => '',
+    },
+  );
+  late final _corte = TextEditingController(text: _lineaAntes?.diaDeCorte?.toString());
+
+  /// Sólo al darla de alta: el celular en que va. Nulo: va sola, y se dice dónde queda.
+  String? _celularId;
+  List<ActivoEnLista>? _celulares;
+
+  bool get _esLinea => _tipo?.familia == FamiliaDeActivo.linea;
+  bool get _vaEnCelular => !_corrige && _esLinea && _celularId != null;
+
   late final String _alAbrir;
 
   @override
@@ -485,6 +520,15 @@ class _ActivoState extends State<_Activo>
     'customValues',
     'notes',
     'reason',
+    'line.number',
+    'line.carrier',
+    'line.iccid',
+    'line.plan',
+    'line.packageMinor',
+    'line.packageEveryDays',
+    'line.rentMinor',
+    'line.cutDay',
+    'phoneId',
     if (!_corrige) ..._EligeDonde.camposDeDonde,
   };
 
@@ -493,8 +537,11 @@ class _ActivoState extends State<_Activo>
     for (final c in [_nombre, _marca, _modelo, _serie, _placas, _talla, _costo, _proveedor, _notas]) c.text,
     _compra?.enTexto,
     for (final e in _propios.entries) '${e.key}=${e.value.text}',
+    if (_esLinea) ...[_plan.codigo, for (final c in _deLinea) c.text, _celularId],
     if (!_corrige) escritoDeDonde,
   ].join('|');
+
+  List<TextEditingController> get _deLinea => [_numero, _compania, _chip, _paquete, _cadaDias, _renta, _corte];
 
   @override
   String get queSePierde => _corrige ? 'la corrección de ${_antes!.folio}' : 'el activo que estabas dando de alta';
@@ -510,7 +557,24 @@ class _ActivoState extends State<_Activo>
     }
     _alAbrir = _escrito;
     _leerTipos();
-    if (!_corrige) leerOpciones();
+    if (!_corrige) {
+      leerOpciones();
+      _leerCelulares();
+    }
+  }
+
+  /// 9C: los celulares vigentes, para elegir en cuál va la línea.
+  Future<void> _leerCelulares() async {
+    final leidos = await donde.repositorio.lista(donde.empresaId);
+
+    if (!mounted) return;
+
+    setState(
+      () => _celulares = leidos.when(
+        ok: (l) => [for (final a in l.activos) if (a.familia == FamiliaDeActivo.celular) a],
+        failure: (_) => const [],
+      ),
+    );
   }
 
   Future<void> _leerTipos() async {
@@ -525,7 +589,7 @@ class _ActivoState extends State<_Activo>
 
   @override
   void dispose() {
-    for (final c in [_nombre, _marca, _modelo, _serie, _placas, _talla, _costo, _proveedor, _notas, _motivo]) {
+    for (final c in [_nombre, _marca, _modelo, _serie, _placas, _talla, _costo, _proveedor, _notas, _motivo, ..._deLinea]) {
       c.dispose();
     }
     for (final c in _propios.values) {
@@ -554,9 +618,26 @@ class _ActivoState extends State<_Activo>
       }
     }
 
+    if (_esLinea) {
+      final digitos = _numero.text.replaceAll(RegExp(r'[^0-9]'), '').length;
+      if (_numero.text.trim().isEmpty) {
+        f['line.number'] = 'Escribe el número de la línea.';
+      } else if (digitos < 7 || digitos > 15) {
+        f['line.number'] = 'Revisa el número: van de 7 a 15 dígitos.';
+      }
+
+      if (_plan == PlanDeLinea.prepago) {
+        if (_paquete.text.trim().isNotEmpty && menoresDeTexto(_paquete.text) == null) f['line.packageMinor'] = 'Escribe cuánto es el paquete.';
+        if (_cadaDias.text.trim().isNotEmpty && !_entre(_cadaDias.text, 1, 365)) f['line.packageEveryDays'] = 'De 1 a 365 días.';
+      } else {
+        if (_renta.text.trim().isNotEmpty && menoresDeTexto(_renta.text) == null) f['line.rentMinor'] = 'Escribe cuánto es la renta.';
+        if (_corte.text.trim().isNotEmpty && !_entre(_corte.text, 1, 31)) f['line.cutDay'] = 'Del 1 al 31.';
+      }
+    }
+
     if (_corrige) {
       if (_motivo.text.trim().isEmpty) f['reason'] = 'Escribe por qué lo corriges.';
-    } else {
+    } else if (!_vaEnCelular) {
       f.addAll(faltasDeDonde);
     }
 
@@ -565,6 +646,25 @@ class _ActivoState extends State<_Activo>
 
   @override
   bool get listo => faltas.isEmpty;
+
+  static bool _entre(String texto, int de, int a) => switch (int.tryParse(texto.trim())) {
+    final n? => n >= de && n <= a,
+    null => false,
+  };
+
+  LineaPorGuardar? get _linea => _esLinea
+      ? LineaPorGuardar(
+          numero: _numero.text,
+          plan: _plan,
+          compania: _compania.text,
+          chip: _chip.text,
+          paqueteMenores: menoresDeTexto(_paquete.text),
+          cadaDias: int.tryParse(_cadaDias.text.trim()),
+          rentaMenores: menoresDeTexto(_renta.text),
+          diaDeCorte: int.tryParse(_corte.text.trim()),
+          celularId: _corrige ? null : _celularId,
+        )
+      : null;
 
   FichaDeActivo get _ficha {
     final t = _tipo;
@@ -585,6 +685,7 @@ class _ActivoState extends State<_Activo>
           if (c.id case final id?) id: _propio(id).text,
       },
       notas: _notas.text,
+      linea: _linea,
     );
   }
 
@@ -593,7 +694,7 @@ class _ActivoState extends State<_Activo>
     final (repositorio, empresaId) = (donde.repositorio, donde.empresaId);
     final hecho = switch (_antes) {
       final a? => await repositorio.corregir(empresaId, a.id, _ficha, version: a.version, motivo: _motivo.text),
-      null => await repositorio.registrar(empresaId, _ficha, entrega()),
+      null => await repositorio.registrar(empresaId, _ficha, _vaEnCelular ? null : entrega()),
     };
 
     if (!mounted) return;
@@ -629,6 +730,7 @@ class _ActivoState extends State<_Activo>
           ],
           onChanged: (v) => cambia(['typeId', 'customValues'], () => _tipoId = v),
         ),
+        if (_esLinea) ..._camposDeLinea(),
         RisegTextField(
           key: const Key('activo-nombre'),
           label: 'Qué es',
@@ -749,6 +851,8 @@ class _ActivoState extends State<_Activo>
             inputFormatters: [LengthLimitingTextInputFormatter(motivoMaximo)],
             onChanged: (_) => cambia(['reason']),
           )
+        else if (_vaEnCelular)
+          ayuda('Queda con quien tenga el celular, y lo sigue a donde vaya.', icono: Icons.info_outline)
         else ...[
           const SizedBox(height: AppSpacing.sm),
           const Text('¿Dónde queda?', style: AppTypography.heading3),
@@ -756,6 +860,115 @@ class _ActivoState extends State<_Activo>
         ],
       ],
     );
+  }
+
+  /// 9C: número, compañía, chip, el plan y, al darla de alta, el celular en que va.
+  List<Widget> _camposDeLinea() {
+    final celulares = _celulares;
+
+    return [
+      EnFila([
+        RisegTextField(
+          key: const Key('linea-numero'),
+          label: 'Número *',
+          hint: 'Ej. 81 2345 6789',
+          controller: _numero,
+          errorText: falta('line.number'),
+          keyboardType: TextInputType.phone,
+          inputFormatters: _hasta(20),
+          onChanged: (_) => cambia(['line.number']),
+        ),
+        RisegTextField(
+          key: const Key('linea-compania'),
+          label: 'Compañía',
+          hint: 'Ej. Telcel',
+          controller: _compania,
+          errorText: falta('line.carrier'),
+          inputFormatters: _hasta(40),
+          onChanged: (_) => cambia(['line.carrier']),
+        ),
+      ]),
+      RisegTextField(
+        key: const Key('linea-chip'),
+        label: 'Chip · ICCID (opcional)',
+        controller: _chip,
+        errorText: falta('line.iccid'),
+        inputFormatters: _hasta(25),
+        onChanged: (_) => cambia(['line.iccid']),
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Segmentos(
+          children: [
+            for (final p in PlanDeLinea.values)
+              Segmento(
+                key: Key('linea-plan-${p.codigo}'),
+                texto: p == PlanDeLinea.prepago ? 'Prepago' : 'De plan',
+                marcado: p == _plan,
+                alPulsar: () => cambia(['line.plan'], () => _plan = p),
+              ),
+          ],
+        ),
+      ),
+      if (_plan == PlanDeLinea.prepago)
+        EnFila([
+          CampoDeImporte(
+            key: const Key('linea-paquete'),
+            etiqueta: 'Paquete (opcional)',
+            campo: _paquete,
+            falta: falta('line.packageMinor'),
+            alCambiar: () => cambia(['line.packageMinor']),
+          ),
+          RisegTextField(
+            key: const Key('linea-cada-dias'),
+            label: 'Cada cuántos días',
+            hint: 'Ej. 30',
+            controller: _cadaDias,
+            errorText: falta('line.packageEveryDays'),
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, ..._hasta(3)],
+            onChanged: (_) => cambia(['line.packageEveryDays']),
+          ),
+        ])
+      else
+        EnFila([
+          CampoDeImporte(
+            key: const Key('linea-renta'),
+            etiqueta: 'Renta del mes (opcional)',
+            campo: _renta,
+            falta: falta('line.rentMinor'),
+            alCambiar: () => cambia(['line.rentMinor']),
+          ),
+          RisegTextField(
+            key: const Key('linea-corte'),
+            label: 'Día de corte',
+            hint: 'Del 1 al 31',
+            controller: _corte,
+            errorText: falta('line.cutDay'),
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, ..._hasta(2)],
+            onChanged: (_) => cambia(['line.cutDay']),
+          ),
+        ]),
+      if (!_corrige)
+        RisegSelect<String>(
+          key: const Key('linea-celular'),
+          label: '¿Va en un celular?',
+          value: _celularId ?? '',
+          hint: celulares == null ? 'Leyendo…' : 'Va sola',
+          errorText: falta('phoneId'),
+          enabled: celulares != null,
+          items: [
+            const RisegSelectItem(value: '', label: 'No: va sola'),
+            for (final c in celulares ?? const <ActivoEnLista>[])
+              RisegSelectItem(
+                value: c.id,
+                label: [c.folio, c.nombre, if (c.donde?.nombre case final n?) n].join(' · '),
+              ),
+          ],
+          onChanged: (v) => cambia(['phoneId', 'holder'], () => _celularId = v == null || v.isEmpty ? null : v),
+        ),
+    ];
   }
 
   List<Widget> _azul() {
@@ -776,8 +989,20 @@ class _ActivoState extends State<_Activo>
         TextoClaro('Este tipo pide: ${t.loQuePide.join(', ').toLowerCase()}.'),
         const SizedBox(height: AppSpacing.md),
       ],
-      if (!_corrige) vidrioDelResguardo(),
-      if (_corrige) const TextoClaro('Dónde está no cambia aquí: para eso es «Entregar».'),
+      if (_vaEnCelular)
+        VidrioDelAzul(
+          titulo: 'Queda',
+          valor: 'con el celular',
+          nota: _celulares?.where((c) => c.id == _celularId).firstOrNull?.donde?.nombre ?? 'y lo sigue a donde vaya',
+        )
+      else if (!_corrige)
+        vidrioDelResguardo(),
+      if (_corrige)
+        TextoClaro(
+          _esLinea
+              ? 'Dónde está y el celular no cambian aquí: para eso es «Cambiar de celular».'
+              : 'Dónde está no cambia aquí: para eso es «Entregar».',
+        ),
     ];
   }
 }
@@ -1262,6 +1487,140 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
             ('No se borra', 'pasa a «Dados de baja» con su motivo, quién y cuándo'),
             ('Si fue un error', 'se reactiva con su motivo${_conDinero ? ' y su ingreso se cancela' : ''}'),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+// ===========================================================================
+// 9C · Cambiar de celular
+// ===========================================================================
+
+class _Celular extends StatefulWidget {
+  const _Celular({required this.donde, required this.activo});
+
+  final DondeActivo donde;
+  final DetalleDeActivo activo;
+
+  @override
+  State<_Celular> createState() => _CelularState();
+}
+
+class _CelularState extends State<_Celular>
+    with DeclaraSuTrabajoSinGuardar<_Celular>, CuadroQueGuarda<_Celular>, _CuadroDeActivo<_Celular> {
+  DetalleDeActivo get _a => widget.activo;
+  String? get _antes => _a.linea?.celular?.id;
+
+  /// Nulo: va sola.
+  late String? _celularId = _antes;
+  List<ActivoEnLista>? _celulares;
+
+  @override
+  DondeActivo get donde => widget.donde;
+
+  @override
+  GuardiaDeSalida get guardia => widget.donde.guardia;
+
+  @override
+  String get llave => 'celular';
+
+  @override
+  Set<String> get camposConLugar => {'phoneId'};
+
+  @override
+  String get queSePierde => 'el cambio de celular de ${_a.folio}';
+
+  @override
+  bool get hayCambiosSinGuardar => !yaQuedo && _celularId != _antes;
+
+  @override
+  Map<String, String> get faltas => {
+    if (_celularId == _antes)
+      'phoneId': _antes == null ? 'Ya va sola: elige un celular.' : 'Ya va en ese celular: elige otro, o que vaya sola.',
+  };
+
+  @override
+  bool get listo => faltas.isEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _leer();
+  }
+
+  Future<void> _leer() async {
+    final leida = await donde.repositorio.lista(donde.empresaId);
+
+    if (!mounted) return;
+
+    setState(
+      () => _celulares = leida.when(
+        ok: (l) => [for (final x in l.activos) if (x.familia == FamiliaDeActivo.celular) x],
+        failure: (_) => const [],
+      ),
+    );
+  }
+
+  ActivoEnLista? get _elegido => _celulares?.where((c) => c.id == _celularId).firstOrNull;
+
+  @override
+  Future<void> mandar() async {
+    final hecho = await donde.repositorio.cambiarDeCelular(donde.empresaId, _a.id, _celularId, version: _a.version);
+
+    if (!mounted) return;
+
+    hecho.when(ok: cerrarCon, failure: rechazar);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final celulares = _celulares;
+
+    return cuadroDeDosLados(
+      alAzul: [
+        ...encabezadoDelAzul(
+          Icons.sim_card_outlined,
+          'Cambiar de celular',
+          'Línea ${_a.linea?.numero ?? ''}',
+          [_a.folio, if (_a.linea?.celular case final c?) 'hoy en ${c.folio} ${c.nombre}' else 'hoy va sola'].join(' · '),
+        ),
+        VidrioDelAzul(
+          titulo: 'Queda',
+          valor: switch (_elegido) {
+            final c? => 'con ${c.donde?.nombre ?? c.folio}',
+            null => _celularId == null ? 'donde está hoy' : '…',
+          },
+          nota: _celularId == null ? 'va sola: se entrega aparte' : 'sigue al celular a donde vaya',
+        ),
+      ],
+      titulo: '¿En qué celular va?',
+      boton: 'Guardar',
+      sePuede: celulares != null,
+      cuerpo: [
+        RisegSelect<String>(
+          key: const Key('celular-elegir'),
+          label: 'Celular',
+          value: _celularId ?? '',
+          hint: celulares == null ? 'Leyendo…' : 'Elige uno',
+          errorText: falta('phoneId'),
+          enabled: celulares != null,
+          items: [
+            const RisegSelectItem(value: '', label: 'Ninguno: va sola'),
+            // EL DE HOY SIEMPRE ESTÁ, AUNQUE LA LISTA NO HAYA LLEGADO O NO LO TRAIGA.
+            if (_a.linea?.celular case final hoy? when !(celulares ?? const <ActivoEnLista>[]).any((c) => c.id == hoy.id))
+              RisegSelectItem(value: hoy.id, label: '${hoy.folio} · ${hoy.nombre}'),
+            for (final c in celulares ?? const <ActivoEnLista>[])
+              RisegSelectItem(
+                value: c.id,
+                label: [c.folio, c.nombre, if (c.donde?.nombre case final n?) n].join(' · '),
+              ),
+          ],
+          onChanged: (v) => cambia(['phoneId'], () => _celularId = v == null || v.isEmpty ? null : v),
+        ),
+        ayuda(
+          'La línea queda con quien tenga el celular y lo sigue a donde vaya. Sola, se entrega aparte.',
+          icono: Icons.info_outline,
         ),
       ],
     );

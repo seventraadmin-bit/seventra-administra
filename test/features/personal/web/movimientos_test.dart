@@ -6,6 +6,7 @@
 // antecedente, que reingresar a alguien con antecedentes pida marcar que se revisaron, que el
 // sueldo con fecha futura quede programado, que la vista previa de la ficha se pida por POST
 // sin CURP, RFC ni NSS, y que Empleados diga cuántas vacantes hay.
+// ACTIVOS 9C — al dar de baja, lo que tiene a cargo se resuelve bien por bien antes de mandarla.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:riseg_one/core/archivos/abrir_archivo.dart';
+import 'package:riseg_one/core/design_system/design_system_web.dart' show RisegSelect;
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/features/finanzas/web/presentation/piezas_de_finanzas.dart';
@@ -34,12 +36,42 @@ List<Map<String, Object?>>? _sueldos;
 /// Nómina 8D: lo que debe al darlo de baja; sin nada, no debe nada.
 Map<String, Object?>? _loQueDebe;
 
+/// Activos 9C: lo que tiene a cargo al darlo de baja; nulo, nada. Apagado: el servidor dice 403.
+Map<String, Object?>? _aCargo;
+var _activosApagado = false;
+
 /// Lo que 7B lee y escribe; lo demás, lo de Personal 6.
 http.Response? _respuestaDe7B(http.Request p) {
   final ruta = p.url.path;
 
   if (p.method == 'GET' && ruta.endsWith('/salary-terms')) {
     if (_sueldos case final s?) return enJson(s);
+  }
+
+  if (p.method == 'GET' && ruta.endsWith('/assets/at-termination')) {
+    if (_activosApagado) return enJson({'code': 'permission_missing', 'message': 'Sin permiso.'}, 403);
+    return enJson(_aCargo ?? {
+      'employeeId': carlosId,
+      'number': 17,
+      'fullName': 'Carlos Fernando Ríos Lugo',
+      'items': <Object>[],
+      'costMinor': 0,
+      'receipts': <String>[],
+    });
+  }
+  if (p.method == 'GET' && ruta.endsWith('/assets/holders')) {
+    return enJson({
+      'people': [
+        {'id': carlosId, 'number': 17, 'fullName': 'Carlos Fernando Ríos Lugo', 'position': 'Guardia', 'assetCount': 3},
+        {'id': 'emp-beto', 'number': 202, 'fullName': 'Beto Lara', 'position': null, 'assetCount': 0},
+      ],
+      'services': [
+        {'id': 'ser-1', 'code': 'SER-1', 'name': 'Plaza Norte', 'detail': 'Grupo Norte'},
+      ],
+      'branches': [
+        {'id': 'suc-1', 'code': 'BOD', 'name': 'Bodega Matriz', 'detail': 'BOD'},
+      ],
+    });
   }
 
   if (ruta.endsWith('/assignment-history')) {
@@ -157,6 +189,8 @@ void main() {
     archivos.clear();
     _sueldos = null;
     _loQueDebe = null;
+    _aCargo = null;
+    _activosApagado = false;
   });
 
   Iterable<http.Request> con(String metodo, String fin) =>
@@ -193,6 +227,7 @@ void main() {
     PermisosDeCaptura captura = _todo,
     bool cambiaSueldo = false,
     bool veDescuentos = false,
+    ({bool darDeBaja, bool cobrar})? bienes,
   }) => ExpedienteWebScreen(
     repositorio: r,
     empresaId: empresaDePrueba,
@@ -205,6 +240,7 @@ void main() {
     guardia: GuardiaDeSalida(),
     cambiaSueldo: cambiaSueldo,
     veDescuentos: veDescuentos,
+    bienesEnLaBaja: bienes,
     abrir: archivos.add,
   );
 
@@ -444,6 +480,166 @@ void main() {
       await pulsarClave(tester, const Key('baja-guardar'));
 
       expect(cuerpo(con('POST', '/terminate').single).containsKey('deductions'), isFalse);
+    });
+
+    testWidgets('9C: con bienes a cargo, la baja pide resolver cada uno y lo manda', (tester) async {
+      Map<String, Object?> bien(String id, String folio, String nombre, String familia, int? costo, {bool condicion = false, List<Object> lineas = const []}) => {
+        'assetId': id,
+        'version': 3,
+        'code': folio,
+        'name': nombre,
+        'typeName': familia == 'celular' ? 'Celular' : familia == 'radio' ? 'Radio' : 'Herramienta',
+        'family': familia,
+        'since': '2026-12-01',
+        'condition': 'buena',
+        'costMinor': costo,
+        'receiptCode': 'RES-000012',
+        'requiresCondition': condicion,
+        'lines': lineas,
+      };
+      _aCargo = {
+        'employeeId': carlosId,
+        'number': 17,
+        'fullName': 'Carlos Fernando Ríos Lugo',
+        'items': [
+          bien('act-41', 'ACT-000041', 'Samsung A15', 'celular', 350000, lineas: [
+            {'id': 'act-42', 'code': 'ACT-000042', 'number': '81 2345 6789', 'carrier': 'Telcel', 'plan': 'prepago'},
+          ]),
+          bien('act-50', 'ACT-000050', 'Radio Kenwood', 'radio', 180000, condicion: true),
+          bien('act-60', 'ACT-000060', 'Taladro', 'herramienta', null),
+        ],
+        'costMinor': 530000,
+        'receipts': ['RES-000012'],
+      };
+      await montar(tester, (r) => expediente(r, bienes: (darDeBaja: true, cobrar: true)));
+
+      await pulsarClave(tester, const Key('expediente-dar-de-baja'));
+      await pulsarClave(tester, const Key('baja-motivo-abandono_servicio'));
+      await pulsarClave(tester, const Key('baja-guardar'));
+
+      // NO SE DA DE BAJA HASTA RESOLVER CADA BIEN.
+      expect(con('POST', '/terminate'), isEmpty);
+      expect(find.text('Lo que tiene a cargo'), findsOneWidget);
+      expect(find.byKey(const Key('baja-bienes-resuelve')), findsOneWidget);
+      expect(find.textContaining('81 2345 6789'), findsWidgets);
+
+      await pulsarClave(tester, const Key('baja-guardar'));
+      expect(con('POST', '/terminate'), isEmpty, reason: 'Nada viene elegido.');
+      expect(find.text('Elige qué pasa con ACT-000041.'), findsOneWidget);
+
+      Future<void> elegir(String llave, String valor) async {
+        tester.widget<RisegSelect<String>>(find.byKey(Key(llave))).onChanged!(valor);
+        await tester.pumpAndSettle();
+      }
+
+      // LO DEVOLVIÓ: A LA BODEGA.
+      await pulsarClave(tester, const Key('baja-bien-ACT-000041-devolvio'));
+      await elegir('baja-bien-ACT-000041-sucursal', 'suc-1');
+      await pulsarClave(tester, const Key('baja-bien-ACT-000041-condicion-buena'));
+
+      // PASA A OTRA PERSONA: SU TIPO PIDE LA CONDICIÓN.
+      await pulsarClave(tester, const Key('baja-bien-ACT-000050-pasa'));
+      await elegir('baja-bien-ACT-000050-persona', 'emp-beto');
+      await pulsarClave(tester, const Key('baja-guardar'));
+      expect(con('POST', '/terminate'), isEmpty);
+      expect(find.text('Elige en qué condición pasa.'), findsOneWidget);
+      await pulsarClave(tester, const Key('baja-bien-ACT-000050-condicion-regular'));
+
+      // SE PERDIÓ: SE LE COBRA.
+      await pulsarClave(tester, const Key('baja-bien-ACT-000060-perdido'));
+      await escribirEnClave(tester, const Key('baja-bien-ACT-000060-que-paso'), 'Lo dejó en el servicio y no apareció');
+      await pulsarClave(tester, const Key('baja-bien-ACT-000060-cobrar-si'));
+      await escribirEnClave(tester, const Key('baja-bien-ACT-000060-cuanto'), '800');
+      await pulsarClave(tester, const Key('baja-guardar'));
+
+      final mandado = cuerpo(con('POST', '/employees/$carlosId/terminate').single);
+      expect(mandado['reasonCode'], 'abandono_servicio');
+      expect(mandado['assets'], [
+        {
+          'assetId': 'act-41',
+          'action': 'devolvio',
+          'kind': 'sucursal',
+          'branchId': 'suc-1',
+          'serviceId': null,
+          'place': null,
+          'condition': 'buena',
+        },
+        {'assetId': 'act-50', 'action': 'pasa', 'employeeId': 'emp-beto', 'condition': 'regular'},
+        {
+          'assetId': 'act-60',
+          'action': 'perdido',
+          'reason': 'Lo dejó en el servicio y no apareció',
+          'disposalReason': 'robado',
+          'chargeMinor': 80000,
+        },
+      ]);
+    });
+
+    testWidgets('9C: sin dar de baja activos no se ofrece «se perdió»; sin cobrar, no se cobra', (tester) async {
+      _aCargo = {
+        'employeeId': carlosId,
+        'number': 17,
+        'fullName': 'Carlos Fernando Ríos Lugo',
+        'items': [
+          {
+            'assetId': 'act-60',
+            'version': 3,
+            'code': 'ACT-000060',
+            'name': 'Taladro',
+            'typeName': 'Herramienta',
+            'family': 'herramienta',
+            'since': '2026-12-01',
+            'condition': null,
+            'costMinor': null,
+            'receiptCode': null,
+            'requiresCondition': false,
+            'lines': <Object>[],
+          },
+        ],
+        'costMinor': 0,
+        'receipts': <String>[],
+      };
+      await montar(tester, (r) => expediente(r, bienes: (darDeBaja: false, cobrar: false)));
+
+      await pulsarClave(tester, const Key('expediente-dar-de-baja'));
+      await pulsarClave(tester, const Key('baja-motivo-abandono_servicio'));
+      await pulsarClave(tester, const Key('baja-guardar'));
+
+      expect(find.byKey(const Key('baja-bien-ACT-000060-devolvio')), findsOneWidget);
+      expect(find.byKey(const Key('baja-bien-ACT-000060-pasa')), findsOneWidget);
+      expect(find.byKey(const Key('baja-bien-ACT-000060-perdido')), findsNothing);
+    });
+
+    testWidgets('9C: sin nada a cargo, o con Activos apagado, la baja sigue como antes', (tester) async {
+      await montar(tester, (r) => expediente(r, bienes: (darDeBaja: true, cobrar: true)));
+
+      await pulsarClave(tester, const Key('expediente-dar-de-baja'));
+      await pulsarClave(tester, const Key('baja-motivo-abandono_servicio'));
+      await pulsarClave(tester, const Key('baja-guardar'));
+
+      expect(con('GET', '/assets/at-termination'), hasLength(1));
+      expect(cuerpo(con('POST', '/terminate').single)['assets'], isEmpty);
+
+      pedidos.clear();
+      _activosApagado = true;
+      await montar(tester, (r) => expediente(r, bienes: (darDeBaja: true, cobrar: true)));
+
+      await pulsarClave(tester, const Key('expediente-dar-de-baja'));
+      await pulsarClave(tester, const Key('baja-motivo-abandono_servicio'));
+      await pulsarClave(tester, const Key('baja-guardar'));
+
+      expect(cuerpo(con('POST', '/terminate').single).containsKey('assets'), isFalse);
+    });
+
+    testWidgets('9C: sin permiso de Activos ni se pregunta', (tester) async {
+      await montar(tester, (r) => expediente(r));
+
+      await pulsarClave(tester, const Key('expediente-dar-de-baja'));
+      await pulsarClave(tester, const Key('baja-motivo-abandono_servicio'));
+      await pulsarClave(tester, const Key('baja-guardar'));
+
+      expect(con('GET', '/assets/at-termination'), isEmpty);
+      expect(cuerpo(con('POST', '/terminate').single).containsKey('assets'), isFalse);
     });
 
     testWidgets('reingresar con antecedentes pide marcar que se revisaron', (tester) async {

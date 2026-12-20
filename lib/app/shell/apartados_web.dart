@@ -641,6 +641,16 @@ bool puedeVerTiemposExtra(Set<String> permisos) =>
 /// ACTIVOS 9B — ¿ve lo que hay por atender en la campana? Es el permiso de la pestaña.
 bool puedeVerActivos(Set<String> permisos) => permisos.contains(PermisoCompany.vehiculosVer);
 
+/// ACTIVOS 9C — al dar de baja a alguien, ¿puede resolver lo que tiene a cargo? Pide ver y mover
+/// activos; darlos por perdidos pide darlos de baja, y cobrarlos, registrar descuentos.
+({bool darDeBaja, bool cobrar})? bienesEnLaBaja(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.vehiculosVer) && permisos.contains(PermisoCompany.vehiculosOperar)
+    ? (
+        darDeBaja: permisos.contains(PermisoCompany.vehiculosArchivar),
+        cobrar: permisos.contains(PermisoCompany.descuentosCrear),
+      )
+    : null;
+
 /// ¿Puede ver lo que debe cada quien? Desde un egreso o ingreso, y al dar de baja.
 bool puedeVerDescuentos(Set<String> permisos) =>
     permisos.contains(PermisoCompany.descuentosVer);

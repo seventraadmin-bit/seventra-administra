@@ -6,6 +6,8 @@
 // Lo que defienden: que lo dado de baja vaya en su propia pestaña, que cada botón aparezca sólo
 // con su permiso, que se mande sólo lo que aplica (placas sólo si el tipo las pide, el dinero de
 // la venta sólo si se vendió con importe) y que nada se borre.
+// ACTIVOS 9C — la línea en su celular: su recarga, cambiarla de celular, darla de alta sin persona,
+// la recarga en «Por atender», y lo que se manda por cada bien al dar de baja a alguien.
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -384,9 +386,105 @@ Map<String, dynamic> _pendientesEnJson() => {
   ],
 };
 
+// ---------------------------------------------------------------------------
+// 9C
+// ---------------------------------------------------------------------------
+
+/// Con un tipo de línea, uno de celular y un celular en la lista: para el alta de una línea.
+var _conLineas = false;
+
+Map<String, dynamic> _celularEnLista() => {
+  ..._enLista(id: 'act-6', folio: 'ACT-000041', nombre: 'Samsung A15'),
+  'typeId': 'tip-cel',
+  'typeName': 'Celular',
+  'family': 'celular',
+  'plates': null,
+};
+
+Map<String, dynamic> _lineaEnJson({bool sola = false}) => {
+  ..._detalleEnJson(id: 'act-7'),
+  'code': 'ACT-000042',
+  'name': 'Línea de Ana',
+  'type': _tipo(id: 'tip-lin', nombre: 'Línea', familia: 'linea', placas: false, resguardo: false, condicion: false),
+  'brand': null,
+  'model': null,
+  'serialNumber': null,
+  'plates': null,
+  'costMinor': null,
+  'purchasedOn': null,
+  'supplier': null,
+  'customValues': <String, Object?>{},
+  'line': {
+    'number': '81 2345 6789',
+    'carrier': 'Telcel',
+    'plan': 'prepago',
+    'iccid': null,
+    'packageMinor': 20000,
+    'packageEveryDays': 30,
+    'rentMinor': null,
+    'cutDay': null,
+    'phone': sola ? null : {'id': 'act-6', 'code': 'ACT-000041', 'name': 'Samsung A15'},
+    'next': {
+      'kind': 'recarga',
+      'on': _hoy.masDias(4).enTexto,
+      'daysLeft': 4,
+      'amountMinor': 20000,
+      'due': true,
+      'overdue': false,
+    },
+  },
+};
+
+Map<String, dynamic> _celularEnJson() => {
+  ..._detalleEnJson(id: 'act-6'),
+  'code': 'ACT-000041',
+  'name': 'Samsung A15',
+  'type': _tipo(id: 'tip-cel', nombre: 'Celular', familia: 'celular', placas: false),
+  'plates': null,
+  'customValues': <String, Object?>{},
+  'lines': [
+    {'id': 'act-7', 'code': 'ACT-000042', 'number': '81 2345 6789', 'carrier': 'Telcel', 'plan': 'prepago'},
+  ],
+};
+
 http.Response _respuesta(http.Request p) {
   final ruta = p.url.path;
   final q = p.url.queryParameters;
+
+  if (p.method == 'GET' && ruta.endsWith('/assets/act-7')) return enJson(_lineaEnJson());
+  if (p.method == 'GET' && ruta.endsWith('/assets/act-6')) return enJson(_celularEnJson());
+  if (p.method == 'POST' && ruta.endsWith('/assets/act-7/phone')) return enJson(_lineaEnJson(sola: true));
+  if (p.method == 'POST' && ruta.endsWith('/assets/act-7/expenses')) return enJson(_lineaEnJson(), 201);
+  if (_conLineas && p.method == 'GET' && ruta.endsWith('/assets/types') && q['status'] != 'archivados') {
+    return enJson([
+      _tipo(),
+      _tipo(id: 'tip-lin', nombre: 'Línea', familia: 'linea', placas: false, resguardo: false, condicion: false, cuantos: 0),
+      _tipo(id: 'tip-cel', nombre: 'Celular', familia: 'celular', placas: false, cuantos: 1),
+    ]);
+  }
+  if (_conLineas && p.method == 'GET' && ruta.endsWith('/assets')) {
+    return enJson({..._listaEnJson('activos'), 'assets': [_enLista(), _celularEnLista()]});
+  }
+  if (_conLineas && p.method == 'GET' && ruta.endsWith('/assets/pending')) {
+    final base = _pendientesEnJson();
+    return enJson({
+      ...base,
+      'soonRecharges': 1,
+      'items': [
+        ...base['items'] as List,
+        {
+          ..._pendiente('recarga', falta: 4, unidad: 'dias'),
+          'title': 'Recarga',
+          'detail': 'Línea 81 2345 6789',
+          'assetId': 'act-7',
+          'assetCode': 'ACT-000042',
+          'assetName': 'Línea de Ana',
+          'family': 'linea',
+          'extra': 20000,
+        },
+      ],
+    });
+  }
 
   if (p.method == 'GET' && ruta.endsWith('/assets/types')) {
     return enJson(q['status'] == 'archivados'
@@ -464,6 +562,7 @@ void main() {
   setUp(() {
     pedidos.clear();
     abiertos.clear();
+    _conLineas = false;
   });
 
   Iterable<http.Request> con(String metodo, String fin) =>
@@ -1036,6 +1135,143 @@ void main() {
   });
 
   // =========================================================================
+  group('9C · líneas', () {
+    testWidgets('el expediente de una línea: su paquete, la próxima recarga y que sigue a su celular', (tester) async {
+      await montar(tester, (r) => detalle(r, id: 'act-7'));
+
+      expect(find.text('Línea 81 2345 6789'), findsOneWidget);
+      expect(find.text('Telcel · prepago'), findsOneWidget);
+      expect(find.textContaining('Va en el celular ACT-000041 Samsung A15, que trae Ana Ruiz'), findsOneWidget);
+      expect(dentroDe('linea-paquete', '\$200.00'), findsOneWidget);
+      expect(dentroDe('linea-paquete', 'cada 30 días'), findsOneWidget);
+      expect(dentroDe('linea-proxima', 'en 4 días'), findsOneWidget);
+      expect(find.byKey(const Key('linea-desde')), findsOneWidget);
+
+      // SE REGISTRA SU RECARGA Y SE CAMBIA DE CELULAR; NO SE ENTREGA APARTE NI LLEVA PLAN DE SERVICIO.
+      expect(dentroDe('activo-registrar-gasto', 'Registrar recarga'), findsOneWidget);
+      expect(find.byKey(const Key('activo-cambiar-celular')), findsOneWidget);
+      expect(find.byKey(const Key('activo-entregar')), findsNothing);
+      expect(find.byKey(const Key('activo-capturar-lectura')), findsNothing);
+    });
+
+    testWidgets('sin operar no hay recarga ni cambio de celular', (tester) async {
+      await montar(tester, (r) => detalle(r, id: 'act-7', permisos: sinPermisosDeActivos));
+
+      expect(find.byKey(const Key('activo-registrar-gasto')), findsNothing);
+      expect(find.byKey(const Key('activo-cambiar-celular')), findsNothing);
+    });
+
+    testWidgets('registrar la recarga: sólo recarga u otro, con el paquete ya puesto', (tester) async {
+      await montar(tester, (r) => detalle(r, id: 'act-7'));
+      await tocar(tester, 'activo-registrar-gasto');
+
+      expect(find.byKey(const Key('gasto-clase-recarga')), findsOneWidget);
+      expect(find.byKey(const Key('gasto-clase-otro')), findsOneWidget);
+      expect(find.byKey(const Key('gasto-clase-servicio')), findsNothing);
+      expect(find.byKey(const Key('gasto-clase-renta')), findsNothing);
+      expect(find.byKey(const Key('gasto-lectura')), findsNothing);
+
+      await elegir(tester, 'gasto-de-donde', 'cta-1');
+      await tocar(tester, 'gasto-guardar');
+
+      final mandado = cuerpo(con('POST', '/assets/act-7/expenses').single);
+      expect(mandado['kind'], 'recarga');
+      expect(mandado['amountMinor'], 20000);
+      expect(mandado['reading'], isNull);
+    });
+
+    testWidgets('cambiar de celular: dejarla sola manda el celular vacío', (tester) async {
+      await montar(tester, (r) => detalle(r, id: 'act-7'));
+      await tocar(tester, 'activo-cambiar-celular');
+
+      expect(find.text('¿En qué celular va?'), findsOneWidget);
+      expect(find.text('ACT-000042 · hoy en ACT-000041 Samsung A15'), findsOneWidget);
+
+      // EL MISMO CELULAR NO ES UN CAMBIO.
+      await elegir(tester, 'celular-elegir', 'act-6');
+      await tocar(tester, 'celular-guardar');
+      expect(con('POST', '/assets/act-7/phone'), isEmpty);
+      expect(find.text('Ya va en ese celular: elige otro, o que vaya sola.'), findsOneWidget);
+
+      await elegir(tester, 'celular-elegir', '');
+      await tocar(tester, 'celular-guardar');
+
+      final mandado = cuerpo(con('POST', '/assets/act-7/phone').single);
+      expect(mandado['phoneId'], isNull);
+      expect(mandado['version'], 4);
+    });
+
+    testWidgets('un celular dice qué líneas lleva', (tester) async {
+      await montar(tester, (r) => detalle(r, id: 'act-6'));
+
+      expect(dentroDe('activo-lineas', 'Su línea'), findsOneWidget);
+      expect(find.textContaining('81 2345 6789'), findsWidgets);
+    });
+
+    testWidgets('dar de alta una línea en un celular: sin persona ni resguardo, queda con el celular', (tester) async {
+      _conLineas = true;
+      await montar(tester, (r) => lista(r));
+      await tocar(tester, 'activos-nuevo');
+
+      await elegir(tester, 'activo-tipo', 'tip-lin');
+      expect(find.byKey(const Key('linea-numero')), findsOneWidget);
+      expect(find.byKey(const Key('activo-placas')), findsNothing);
+
+      await escribir(tester, 'activo-nombre', 'Línea de Ana');
+      await escribir(tester, 'linea-numero', '81 23');
+      await elegir(tester, 'linea-celular', 'act-6');
+      await tocar(tester, 'activo-guardar');
+      expect(con('POST', '/assets'), isEmpty);
+      expect(find.text('Revisa el número: van de 7 a 15 dígitos.'), findsOneWidget);
+
+      await escribir(tester, 'linea-numero', '81 2345 6789');
+      await escribir(tester, 'linea-compania', 'Telcel');
+      await escribir(tester, 'linea-paquete', '200');
+      await escribir(tester, 'linea-cada-dias', '30');
+      expect(find.text('con el celular'), findsOneWidget);
+      await tocar(tester, 'activo-guardar');
+
+      final mandado = cuerpo(con('POST', '/assets').single);
+      expect(mandado['typeId'], 'tip-lin');
+      expect(mandado.containsKey('holder'), isFalse);
+      expect(mandado['line'], {
+        'number': '81 2345 6789',
+        'carrier': 'Telcel',
+        'plan': 'prepago',
+        'iccid': null,
+        'packageMinor': 20000,
+        'packageEveryDays': 30,
+        'rentMinor': null,
+        'cutDay': null,
+        'phoneId': 'act-6',
+      });
+    });
+
+    testWidgets('por atender: la recarga que toca se registra desde ahí', (tester) async {
+      _conLineas = true;
+      await montar(
+        tester,
+        (r) => PorAtenderWebScreen(
+          repositorio: r,
+          empresaId: empresaDePrueba,
+          permisos: _todo,
+          guardia: GuardiaDeSalida(),
+          alAbrir: (id) => abiertos.add('abrir $id'),
+          elegir: (_) async => null,
+        ),
+      );
+
+      expect(find.textContaining('1 recarga'), findsOneWidget);
+      await tester.tap(find.text('Registrar recarga'));
+      await tester.pumpAndSettle();
+
+      expect(con('GET', '/assets/act-7'), hasLength(1));
+      expect(find.text('¿Qué se gastó?'), findsOneWidget);
+      expect(find.byKey(const Key('gasto-clase-recarga')), findsOneWidget);
+    });
+  });
+
+  // =========================================================================
   group('los tipos', () {
     Widget tipos(ActivosRepositorioHttp r, {bool puede = true}) => TiposDeActivoWebScreen(
       repositorio: r,
@@ -1164,6 +1400,67 @@ void main() {
       final hoy = DiaDeNegocio.hoy();
       expect(diaDeActivo(hoy), isNot(contains('/${hoy.anio}')));
       expect(diaDeActivo(DiaDeNegocio(hoy.anio + 1, 1, 8)), endsWith('8/ene/${hoy.anio + 1}'));
+    });
+
+    test('9C: la línea, el celular, lo que se les gasta y lo que se manda al dar de baja', () {
+      final l = DetalleDeActivo.deJson(_lineaEnJson());
+      expect(l.linea!.debajo, 'Telcel · prepago');
+      expect(l.linea!.celular!.folio, 'ACT-000041');
+      expect(l.linea!.proximo!.cuanto, 'en 4 días');
+      expect(l.clasesDeGasto, [ClaseDeGasto.recarga, ClaseDeGasto.otro]);
+
+      final c = DetalleDeActivo.deJson(_celularEnJson());
+      expect(c.linea, isNull);
+      expect(c.lineas.single.numero, '81 2345 6789');
+      expect(c.clasesDeGasto, isNot(contains(ClaseDeGasto.recarga)));
+      expect(c.clasesDeGasto, isNot(contains(ClaseDeGasto.renta)));
+
+      final renta = ProximoPagoDeLinea.deJson({'kind': 'renta', 'on': '2026-12-01', 'daysLeft': -2, 'due': true, 'overdue': true});
+      expect(renta.cuanto, 'se pasó por 2 días');
+      expect(PorAtender.deJson({..._pendientesEnJson(), 'soonRecharges': 2}).prontoRecargas, 2);
+
+      // DE PLAN NO MANDA EL PAQUETE; DE PREPAGO NO MANDA LA RENTA.
+      const dePlan = LineaPorGuardar(numero: ' 81 2345 6789 ', plan: PlanDeLinea.plan, paqueteMenores: 20000, rentaMenores: 35000, diaDeCorte: 5);
+      expect(dePlan.enJson['number'], '81 2345 6789');
+      expect(dePlan.enJson['packageMinor'], isNull);
+      expect(dePlan.enJson['rentMinor'], 35000);
+      expect(dePlan.enJson['cutDay'], 5);
+
+      // CADA DECISIÓN MANDA SÓLO LO SUYO.
+      const devolvio = BienEnLaBaja(
+        activoId: 'a',
+        quePasa: QuePasaConElBien.devolvio,
+        donde: DondeEsta.sucursal,
+        sucursalId: 'suc-1',
+        servicioId: 'ser-1',
+        lugar: 'x',
+        condicion: CondicionDeActivo.buena,
+      );
+      expect(devolvio.enJson, {
+        'assetId': 'a',
+        'action': 'devolvio',
+        'kind': 'sucursal',
+        'branchId': 'suc-1',
+        'serviceId': null,
+        'place': null,
+        'condition': 'buena',
+      });
+      const pasa = BienEnLaBaja(activoId: 'b', quePasa: QuePasaConElBien.pasa, empleadoId: 'emp-beto', sucursalId: 'suc-1');
+      expect(pasa.enJson, {'assetId': 'b', 'action': 'pasa', 'employeeId': 'emp-beto', 'condition': null});
+      const perdido = BienEnLaBaja(
+        activoId: 'c',
+        quePasa: QuePasaConElBien.perdido,
+        quePaso: '  Se lo robaron  ',
+        motivo: MotivoDeBaja.robado,
+        cobroMenores: 150000,
+      );
+      expect(perdido.enJson, {
+        'assetId': 'c',
+        'action': 'perdido',
+        'reason': 'Se lo robaron',
+        'disposalReason': 'robado',
+        'chargeMinor': 150000,
+      });
     });
   });
 }

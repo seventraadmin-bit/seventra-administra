@@ -184,6 +184,7 @@ class BajaPorGuardar {
     required this.motivo,
     required this.notas,
     this.saldos = const [],
+    this.bienes,
   });
 
   final DiaDeNegocio ultimoDia;
@@ -194,11 +195,16 @@ class BajaPorGuardar {
   /// nada, o si quien da de baja no puede ver los descuentos (el motor lo dice).
   final List<SaldoEnLaBaja> saldos;
 
+  /// ACTIVOS 9C — qué pasa con cada bien que tiene a cargo, ya en JSON. Nulo si quien da de baja
+  /// no puede moverlos: lo suyo queda «Sin devolver» en Activos.
+  final List<Map<String, Object?>>? bienes;
+
   Map<String, Object?> get enJson => {
     'endedOn': ultimoDia.enTexto,
     'reasonCode': motivo,
     'notes': _texto(notas),
     if (saldos.isNotEmpty) 'deductions': [for (final s in saldos) saldoEnLaBajaEnJson(s)],
+    if (bienes != null) 'assets': bienes,
   };
 }
 

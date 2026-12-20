@@ -710,6 +710,8 @@ class DetalleDeActivo {
     this.gastos = const [],
     this.lecturas = const [],
     this.vencimientos = const [],
+    this.linea,
+    this.lineas = const [],
   });
 
   factory DetalleDeActivo.deJson(Map<String, dynamic> j) => DetalleDeActivo(
@@ -745,6 +747,11 @@ class DetalleDeActivo {
     gastos: _lista(j['expenses'], GastoDeActivo.deJson),
     lecturas: _lista(j['readings'], Lectura.deJson),
     vencimientos: _lista(j['deadlines'], VencimientoDeActivo.deJson),
+    linea: switch (_mapa(j['line'])) {
+      final m? => LineaDeActivo.deJson(m),
+      null => null,
+    },
+    lineas: _lista(j['lines'], LineaEnCelular.deJson),
   );
 
   final String id;
@@ -785,7 +792,19 @@ class DetalleDeActivo {
   /// Todos: vigentes, renovados y cancelados.
   final List<VencimientoDeActivo> vencimientos;
 
+  /// 9C: si es una línea, su número, su plan y el celular en que va.
+  final LineaDeActivo? linea;
+
+  /// 9C: si es un celular, las líneas que lleva.
+  final List<LineaEnCelular> lineas;
+
   bool get estaDeBaja => baja != null;
+
+  /// Lo que se le puede registrar como gasto: a una línea, su recarga o su renta; a lo demás, lo de siempre.
+  List<ClaseDeGasto> get clasesDeGasto => switch (linea) {
+    final l? => [l.plan.gasto, ClaseDeGasto.otro],
+    null => [for (final c in ClaseDeGasto.values) if (!c.esDeLinea) c],
+  };
 
   List<VencimientoDeActivo> get vencimientosVigentes =>
       [for (final v in vencimientos) if (v.vigente) v]..sort((a, b) => a.vence.diasDesde(b.vence));
@@ -1022,6 +1041,7 @@ class FichaDeActivo {
     this.proveedor,
     this.valoresPropios = const {},
     this.notas,
+    this.linea,
   });
 
   final String tipoId;
@@ -1037,6 +1057,9 @@ class FichaDeActivo {
   final Map<String, String> valoresPropios;
   final String? notas;
 
+  /// 9C: si el tipo es de línea.
+  final LineaPorGuardar? linea;
+
   Map<String, Object?> get enJson => {
     'typeId': tipoId,
     'name': nombre.trim(),
@@ -1050,6 +1073,7 @@ class FichaDeActivo {
     'supplier': _limpio(proveedor),
     'customValues': {for (final e in valoresPropios.entries) e.key: _limpio(e.value)},
     'notes': _limpio(notas),
+    if (linea != null) 'line': linea!.enJson,
   };
 }
 
@@ -1151,12 +1175,20 @@ enum ClaseDeGasto {
   reparacion('reparacion', 'Reparación'),
   llantas('llantas', 'Llantas'),
   tramite('tramite', 'Trámite o documento'),
-  otro('otro', 'Otro');
+  otro('otro', 'Otro'),
+
+  /// 9C: de una línea de prepago.
+  recarga('recarga', 'Recarga'),
+
+  /// 9C: de una línea de plan.
+  renta('renta', 'Renta');
 
   const ClaseDeGasto(this.codigo, this.nombre);
 
   final String codigo;
   final String nombre;
+
+  bool get esDeLinea => this == recarga || this == renta;
 
   static ClaseDeGasto deCodigo(Object? c) => values.firstWhere((v) => v.codigo == c, orElse: () => otro);
 }
@@ -1587,7 +1619,10 @@ enum ClaseDePendiente {
   vencimiento('vencimiento', 'Vencimientos'),
   servicio('servicio', 'Servicio'),
   resguardo('resguardo', 'Resguardos'),
-  sinDevolver('sin_devolver', 'Sin devolver');
+  sinDevolver('sin_devolver', 'Sin devolver'),
+
+  /// 9C: la recarga o la renta de una línea.
+  recarga('recarga', 'Recargas');
 
   const ClaseDePendiente(this.codigo, this.nombre);
 
@@ -1690,6 +1725,7 @@ class PorAtender {
     required this.resguardosSinFirmar,
     required this.sinDevolver,
     required this.renglones,
+    this.prontoRecargas = 0,
   });
 
   factory PorAtender.deJson(Map<String, dynamic> j) => PorAtender(
@@ -1700,6 +1736,7 @@ class PorAtender {
     resguardosSinFirmar: _entero(j['unsignedReceipts']),
     sinDevolver: _entero(j['notReturned']),
     renglones: _lista(j['items'], PendienteDeActivo.deJson),
+    prontoRecargas: _entero(j['soonRecharges']),
   );
 
   final int vencidos;
@@ -1708,6 +1745,9 @@ class PorAtender {
   final int pronto;
   final int prontoVencimientos;
   final int prontoServicios;
+
+  /// 9C: recargas y rentas de líneas que ya tocan.
+  final int prontoRecargas;
   final int resguardosSinFirmar;
   final int sinDevolver;
 
@@ -1715,4 +1755,336 @@ class PorAtender {
   final List<PendienteDeActivo> renglones;
 
   bool get nadaPendiente => renglones.isEmpty;
+}
+
+// ===========================================================================
+// 9C · Las líneas y lo que tiene a cargo quien se da de baja
+// ===========================================================================
+
+/// Prepago (paquete cada tantos días) o de plan (renta y día de corte).
+enum PlanDeLinea {
+  prepago('prepago', 'prepago', ClaseDeGasto.recarga),
+  plan('plan', 'de plan', ClaseDeGasto.renta);
+
+  const PlanDeLinea(this.codigo, this.nombre, this.gasto);
+
+  final String codigo;
+  final String nombre;
+
+  /// Lo que se le registra: recarga o renta.
+  final ClaseDeGasto gasto;
+
+  static PlanDeLinea deCodigo(Object? c) => c == 'plan' ? plan : prepago;
+}
+
+/// La siguiente recarga o renta.
+class ProximoPagoDeLinea {
+  const ProximoPagoDeLinea({
+    required this.clase,
+    required this.dia,
+    required this.faltan,
+    required this.importeMenores,
+    required this.toca,
+    required this.vencido,
+  });
+
+  factory ProximoPagoDeLinea.deJson(Map<String, dynamic> j) => ProximoPagoDeLinea(
+    clase: ClaseDeGasto.deCodigo(j['kind']),
+    dia: _dia(j['on']),
+    faltan: _entero(j['daysLeft']),
+    importeMenores: _enteroONada(j['amountMinor']),
+    toca: _si(j['due']),
+    vencido: _si(j['overdue']),
+  );
+
+  final ClaseDeGasto clase;
+  final DiaDeNegocio dia;
+  final int faltan;
+  final int? importeMenores;
+
+  /// Ya está dentro del aviso de su tipo.
+  final bool toca;
+  final bool vencido;
+
+  /// «en 4 días», «hoy», «se pasó por 2 días».
+  String get cuanto => switch (faltan) {
+    < 0 => 'se pasó por ${-faltan} ${-faltan == 1 ? 'día' : 'días'}',
+    0 => 'hoy',
+    1 => 'mañana',
+    _ => 'en $faltan días',
+  };
+}
+
+/// El celular en el que va una línea.
+typedef CelularDeLinea = ({String id, String folio, String nombre});
+
+class LineaDeActivo {
+  const LineaDeActivo({
+    required this.numero,
+    required this.compania,
+    required this.plan,
+    required this.chip,
+    required this.paqueteMenores,
+    required this.cadaDias,
+    required this.rentaMenores,
+    required this.diaDeCorte,
+    required this.celular,
+    required this.proximo,
+  });
+
+  factory LineaDeActivo.deJson(Map<String, dynamic> j) => LineaDeActivo(
+    numero: (j['number'] ?? '') as String,
+    compania: _texto(j['carrier']),
+    plan: PlanDeLinea.deCodigo(j['plan']),
+    chip: _texto(j['iccid']),
+    paqueteMenores: _enteroONada(j['packageMinor']),
+    cadaDias: _enteroONada(j['packageEveryDays']),
+    rentaMenores: _enteroONada(j['rentMinor']),
+    diaDeCorte: _enteroONada(j['cutDay']),
+    celular: switch (_mapa(j['phone'])) {
+      final m? => (id: m['id'] as String, folio: (m['code'] ?? '') as String, nombre: (m['name'] ?? '') as String),
+      null => null,
+    },
+    proximo: switch (_mapa(j['next'])) {
+      final m? => ProximoPagoDeLinea.deJson(m),
+      null => null,
+    },
+  );
+
+  final String numero;
+  final String? compania;
+  final PlanDeLinea plan;
+  final String? chip;
+  final int? paqueteMenores;
+  final int? cadaDias;
+  final int? rentaMenores;
+  final int? diaDeCorte;
+
+  /// Nulo: va sola.
+  final CelularDeLinea? celular;
+
+  /// Nulo si no se sabe: de prepago sin ninguna recarga, o sin cada cuántos días ni día de corte.
+  final ProximoPagoDeLinea? proximo;
+
+  bool get esPrepago => plan == PlanDeLinea.prepago;
+
+  /// «Telcel · prepago · chip ICCID 8952…».
+  String get debajo => [
+    if (compania case final c?) c,
+    plan.nombre,
+    if (chip case final x?) 'chip ICCID $x',
+  ].join(' · ');
+}
+
+class LineaEnCelular {
+  const LineaEnCelular({required this.id, required this.folio, required this.numero, required this.compania, required this.plan});
+
+  factory LineaEnCelular.deJson(Map<String, dynamic> j) => LineaEnCelular(
+    id: j['id'] as String,
+    folio: (j['code'] ?? '') as String,
+    numero: (j['number'] ?? '') as String,
+    compania: _texto(j['carrier']),
+    plan: PlanDeLinea.deCodigo(j['plan']),
+  );
+
+  final String id;
+  final String folio;
+  final String numero;
+  final String? compania;
+  final PlanDeLinea plan;
+}
+
+class LineaPorGuardar {
+  const LineaPorGuardar({
+    required this.numero,
+    required this.plan,
+    this.compania,
+    this.chip,
+    this.paqueteMenores,
+    this.cadaDias,
+    this.rentaMenores,
+    this.diaDeCorte,
+    this.celularId,
+  });
+
+  final String numero;
+  final PlanDeLinea plan;
+  final String? compania;
+  final String? chip;
+  final int? paqueteMenores;
+  final int? cadaDias;
+  final int? rentaMenores;
+  final int? diaDeCorte;
+
+  /// Sólo al darla de alta: el celular en que va.
+  final String? celularId;
+
+  Map<String, Object?> get enJson {
+    final prepago = plan == PlanDeLinea.prepago;
+
+    return {
+      'number': numero.trim(),
+      'carrier': _limpio(compania),
+      'plan': plan.codigo,
+      'iccid': _limpio(chip),
+      'packageMinor': prepago ? paqueteMenores : null,
+      'packageEveryDays': prepago ? cadaDias : null,
+      'rentMinor': prepago ? null : rentaMenores,
+      'cutDay': prepago ? null : diaDeCorte,
+      'phoneId': celularId,
+    };
+  }
+}
+
+/// Un bien que tiene a cargo quien se va a dar de baja.
+class BienACargo {
+  const BienACargo({
+    required this.id,
+    required this.version,
+    required this.folio,
+    required this.nombre,
+    required this.tipo,
+    required this.familia,
+    required this.desde,
+    required this.condicion,
+    required this.costoMenores,
+    required this.resguardo,
+    required this.pideCondicion,
+    required this.lineas,
+  });
+
+  factory BienACargo.deJson(Map<String, dynamic> j) => BienACargo(
+    id: j['assetId'] as String,
+    version: _entero(j['version']),
+    folio: (j['code'] ?? '') as String,
+    nombre: (j['name'] ?? '') as String,
+    tipo: (j['typeName'] ?? '') as String,
+    familia: FamiliaDeActivo.deCodigo(j['family']),
+    desde: _dia(j['since']),
+    condicion: CondicionDeActivo.deCodigo(j['condition']),
+    costoMenores: _enteroONada(j['costMinor']),
+    resguardo: _texto(j['receiptCode']),
+    pideCondicion: _si(j['requiresCondition']),
+    lineas: _lista(j['lines'], LineaEnCelular.deJson),
+  );
+
+  final String id;
+  final int version;
+  final String folio;
+  final String nombre;
+  final String tipo;
+  final FamiliaDeActivo familia;
+  final DiaDeNegocio desde;
+  final CondicionDeActivo? condicion;
+  final int? costoMenores;
+  final String? resguardo;
+  final bool pideCondicion;
+
+  /// Si es un celular: las líneas que lleva. Siguen su suerte.
+  final List<LineaEnCelular> lineas;
+}
+
+class BienesACargo {
+  const BienesACargo({
+    required this.empleadoId,
+    required this.numero,
+    required this.nombre,
+    required this.bienes,
+    required this.costoMenores,
+    required this.resguardos,
+  });
+
+  factory BienesACargo.deJson(Map<String, dynamic> j) => BienesACargo(
+    empleadoId: j['employeeId'] as String,
+    numero: _entero(j['number']),
+    nombre: (j['fullName'] ?? '') as String,
+    bienes: _lista(j['items'], BienACargo.deJson),
+    costoMenores: _entero(j['costMinor']),
+    resguardos: _textos(j['receipts']),
+  );
+
+  final String empleadoId;
+  final int numero;
+  final String nombre;
+  final List<BienACargo> bienes;
+  final int costoMenores;
+  final List<String> resguardos;
+
+  bool get nada => bienes.isEmpty;
+}
+
+/// Qué pasa con un bien al dar de baja a quien lo tiene.
+enum QuePasaConElBien {
+  devolvio('devolvio', 'Lo devolvió'),
+  pasa('pasa', 'Pasa a alguien más'),
+  perdido('perdido', 'Se perdió o dañó');
+
+  const QuePasaConElBien(this.codigo, this.nombre);
+
+  final String codigo;
+  final String nombre;
+}
+
+/// Lo decidido para un bien.
+class BienEnLaBaja {
+  const BienEnLaBaja({
+    required this.activoId,
+    required this.quePasa,
+    this.donde,
+    this.sucursalId,
+    this.servicioId,
+    this.lugar,
+    this.condicion,
+    this.empleadoId,
+    this.quePaso,
+    this.motivo,
+    this.cobroMenores,
+  });
+
+  final String activoId;
+  final QuePasaConElBien quePasa;
+
+  /// Si lo devolvió: sucursal, servicio o fuera.
+  final DondeEsta? donde;
+  final String? sucursalId;
+  final String? servicioId;
+  final String? lugar;
+  final CondicionDeActivo? condicion;
+
+  /// Si pasa a alguien más.
+  final String? empleadoId;
+
+  /// Si se perdió o dañó.
+  final String? quePaso;
+
+  /// `robado` o `danado`.
+  final MotivoDeBaja? motivo;
+
+  /// Si se le cobra.
+  final int? cobroMenores;
+
+  Map<String, Object?> get enJson => switch (quePasa) {
+    QuePasaConElBien.devolvio => {
+      'assetId': activoId,
+      'action': quePasa.codigo,
+      'kind': donde?.codigo,
+      'branchId': donde == DondeEsta.sucursal ? sucursalId : null,
+      'serviceId': donde == DondeEsta.servicio ? servicioId : null,
+      'place': donde == DondeEsta.fuera ? _limpio(lugar) : null,
+      'condition': condicion?.codigo,
+    },
+    QuePasaConElBien.pasa => {
+      'assetId': activoId,
+      'action': quePasa.codigo,
+      'employeeId': empleadoId,
+      'condition': condicion?.codigo,
+    },
+    QuePasaConElBien.perdido => {
+      'assetId': activoId,
+      'action': quePasa.codigo,
+      'reason': _limpio(quePaso),
+      'disposalReason': motivo?.codigo,
+      'chargeMinor': cobroMenores,
+    },
+  };
 }

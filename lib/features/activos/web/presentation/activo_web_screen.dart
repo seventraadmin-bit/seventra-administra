@@ -248,6 +248,13 @@ class _ActivoState extends State<ActivoWebScreen> {
 
   void _plan() => _acto((donde, d) => mostrarPlanDeServicio(context, donde: donde, activo: d), 'Quedó el servicio.');
 
+  // ---------------------------------------------------------------- 9C
+
+  void _cambiarDeCelular() => _acto(
+    (donde, d) => mostrarCambiarDeCelular(context, donde: donde, activo: d),
+    'Quedó: la línea sigue a su celular.',
+  );
+
   Future<void> _subirDocumento(VencimientoDeActivo v) async {
     final d = _detalle;
     final archivo = await widget.elegir(_extensiones);
@@ -452,9 +459,12 @@ class _ActivoState extends State<ActivoWebScreen> {
           _Pestana.historial => _dosColumnas([_historialDe()], [_quienLoHaTenido(d)]),
         },
         Text(
-          'Cada gasto es un egreso en Finanzas con su cuenta; se corrige o cancela desde aquí. El kilometraje sólo se '
-          'agrega, nunca se cambia: si se capturó mal, se cancela con su motivo. Quién lo ha tenido nunca se borra, y '
-          'cada archivo nuevo sustituye al anterior, que se conserva.',
+          d.linea != null
+              ? 'La línea sigue al celular: si el celular cambia de manos, la línea también. Cada recarga o renta es un '
+                    'egreso en Finanzas con su cuenta; se corrige o cancela desde aquí.'
+              : 'Cada gasto es un egreso en Finanzas con su cuenta; se corrige o cancela desde aquí. El kilometraje sólo se '
+                    'agrega, nunca se cambia: si se capturó mal, se cancela con su motivo. Quién lo ha tenido nunca se borra, y '
+                    'cada archivo nuevo sustituye al anterior, que se conserva.',
           style: AppTypography.caption.copyWith(color: context.colors.textMuted),
         ),
       ],
@@ -574,7 +584,7 @@ class _ActivoState extends State<ActivoWebScreen> {
     return TarjetaConIcono(
       key: const Key('activo-gastos'),
       icono: Icons.receipt_long_outlined,
-      titulo: 'Gastos',
+      titulo: _tituloDeGastos(d),
       subtitulo: vigentes.length > 5 ? 'Los últimos 5 de ${vigentes.length}' : 'Cada uno es un egreso en Finanzas',
       derecha: vigentes.length > 5
           ? _boton('Ver todos', () => setState(() => _pestana = _Pestana.gastos), icono: Icons.chevron_right)
@@ -583,9 +593,32 @@ class _ActivoState extends State<ActivoWebScreen> {
     );
   }
 
-  Widget _resumen(DetalleDeActivo d) => _dosColumnas(
-    [_loQueVence(d), _gastosRecientes(d), _ficha(d), _archivos(d)],
-    [_quienLoHaTenido(d), _historialDe(cuantos: 6)],
+  /// «Gastos»; en una línea, «Recargas» o «Rentas».
+  String _tituloDeGastos(DetalleDeActivo d) => switch (d.linea) {
+    final l? => l.esPrepago ? 'Recargas' : 'Rentas',
+    null => 'Gastos',
+  };
+
+  Widget _resumen(DetalleDeActivo d) => d.linea != null
+      ? _dosColumnas([_gastosRecientes(d), _ficha(d), _archivos(d)], [_historialDe(cuantos: 6), _quienLoHaTenido(d)])
+      : _dosColumnas(
+          [_loQueVence(d), _gastosRecientes(d), _ficha(d), _archivos(d)],
+          [if (d.lineas.isNotEmpty) _lineasDelCelular(d), _quienLoHaTenido(d), _historialDe(cuantos: 6)],
+        );
+
+  /// 9C: las líneas que lleva un celular. Van con él a donde vaya.
+  Widget _lineasDelCelular(DetalleDeActivo d) => TarjetaConIcono(
+    key: const Key('activo-lineas'),
+    icono: Icons.sim_card_outlined,
+    titulo: d.lineas.length == 1 ? 'Su línea' : 'Sus líneas',
+    subtitulo: 'Van con el celular a donde vaya',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final l in d.lineas)
+          _renglon(l.folio, [l.numero, if (l.compania case final c?) c, l.plan.nombre].join(' · ')),
+      ],
+    ),
   );
 
   Widget _gastos(DetalleDeActivo d) {
@@ -596,10 +629,12 @@ class _ActivoState extends State<ActivoWebScreen> {
     return TarjetaConIcono(
       key: const Key('activo-gastos'),
       icono: Icons.receipt_long_outlined,
-      titulo: 'Gastos',
-      subtitulo: 'En ${s.anio}: ${importeEnPantalla(s.gastadoMenores)} · gasolina ${importeEnPantalla(s.gasolinaMenores)} · '
-          'servicio y otros ${importeEnPantalla(s.gastadoMenores - s.gasolinaMenores)}',
-      derecha: _vivo && widget.permisos.operar ? _boton('Registrar gasto', _registrarGasto) : null,
+      titulo: _tituloDeGastos(d),
+      subtitulo: d.linea != null
+          ? 'En ${s.anio}: ${importeEnPantalla(s.gastadoMenores)}'
+          : 'En ${s.anio}: ${importeEnPantalla(s.gastadoMenores)} · gasolina ${importeEnPantalla(s.gasolinaMenores)} · '
+                'servicio y otros ${importeEnPantalla(s.gastadoMenores - s.gasolinaMenores)}',
+      derecha: _vivo && widget.permisos.operar ? _boton(_textoDeRegistrar(d), _registrarGasto) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.md,
@@ -709,13 +744,75 @@ class _ActivoState extends State<ActivoWebScreen> {
     );
   }
 
+  /// «Registrar gasto»; en una línea, «Registrar recarga» o «Registrar renta».
+  String _textoDeRegistrar(DetalleDeActivo d) => switch (d.linea) {
+    final l? => 'Registrar ${l.plan.gasto.nombre.toLowerCase()}',
+    null => 'Registrar gasto',
+  };
+
+  /// 9C (p9a-8): paquete o renta, la próxima, lo gastado y desde cuándo.
+  List<Widget> _vidriosDeLinea(DetalleDeActivo d, LineaDeActivo l) {
+    final s = d.servicio;
+    final anio = s.anio == 0 ? _hoy.anio : s.anio;
+    final pagos = d.gastos.where((g) => g.vigente && g.clase == l.plan.gasto && g.dia.anio == anio).length;
+    final cuantas = l.esPrepago ? (pagos == 1 ? 'recarga' : 'recargas') : (pagos == 1 ? 'renta' : 'rentas');
+
+    return [
+      Vidrio(
+        l.esPrepago ? 'Paquete' : 'Renta',
+        key: const Key('linea-paquete'),
+        valor: switch (l.esPrepago ? l.paqueteMenores : l.rentaMenores) {
+          final m? => importeEnPantalla(m),
+          null => '—',
+        },
+        nota: l.esPrepago
+            ? (l.cadaDias == null ? 'sin decir cada cuántos días' : 'cada ${l.cadaDias} días')
+            : (l.diaDeCorte == null ? 'sin día de corte' : 'corte el día ${l.diaDeCorte}'),
+        grande: true,
+      ),
+      Vidrio(
+        l.esPrepago ? 'Próxima recarga' : 'Próxima renta',
+        key: const Key('linea-proxima'),
+        valor: switch (l.proximo) {
+          final x? => diaDeActivo(x.dia),
+          null => '—',
+        },
+        nota: switch (l.proximo) {
+          final x? => x.cuanto,
+          null => l.esPrepago ? 'se sabe con la primera recarga' : 'falta el día de corte',
+        },
+        grande: true,
+      ),
+      Vidrio(
+        'Gastado en $anio',
+        key: const Key('activo-gastado'),
+        valor: importeEnPantalla(s.gastadoMenores),
+        nota: '$pagos $cuantas',
+        grande: true,
+      ),
+      Vidrio(
+        'Desde',
+        key: const Key('linea-desde'),
+        valor: switch ((d.compra, d.alta)) {
+          (final c?, _) => diaDeActivo(c),
+          (null, final a?) => fechaCorta(a),
+          _ => '—',
+        },
+        nota: d.compra != null ? 'se compró' : 'se dio de alta',
+        grande: true,
+      ),
+    ];
+  }
+
   Widget _portada(DetalleDeActivo d) {
     final p = widget.permisos;
     final puede = widget.guardia != null;
     final donde = d.donde;
     final s = d.servicio;
+    final linea = d.linea;
+    final celular = linea?.celular;
     final lectura = d.claseDeLectura;
-    final debajo = [
+    final debajo = linea != null ? linea.debajo : [
       if ([d.marca, d.modelo].nonNulls.join(' ') case final m when m.isNotEmpty) m,
       if (d.placas case final x?) 'placas $x',
       if (d.serie case final x?) 'serie $x',
@@ -723,7 +820,7 @@ class _ActivoState extends State<ActivoWebScreen> {
       if (d.compra case final c?) 'comprado el ${diaDeActivo(c)}',
     ].join(' · ');
 
-    final vidrios = [
+    final vidrios = linea != null ? _vidriosDeLinea(d, linea) : [
       if (lectura != null)
         Vidrio(
           lectura.nombre,
@@ -800,7 +897,8 @@ class _ActivoState extends State<ActivoWebScreen> {
 
     final mas = <(String, String, IconData, VoidCallback)>[
       if (!d.estaDeBaja && p.operar) ('activo-agregar-vencimiento-menu', 'Agregar un vencimiento', Icons.event_outlined, _agregarVencimiento),
-      if (!d.estaDeBaja && p.modificar) ('activo-plan', 'Cada cuánto toca servicio', Icons.build_circle_outlined, _plan),
+      if (!d.estaDeBaja && p.modificar && linea == null)
+        ('activo-plan', 'Cada cuánto toca servicio', Icons.build_circle_outlined, _plan),
       if (!d.estaDeBaja && p.modificar) ('activo-corregir', 'Corregir la ficha', Icons.edit_outlined, _corregir),
       if (!d.estaDeBaja && p.archivar) ('activo-dar-de-baja', 'Dar de baja', Icons.archive_outlined, _darDeBaja),
     ];
@@ -828,7 +926,10 @@ class _ActivoState extends State<ActivoWebScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(d.nombre, style: AppTypography.heading2.copyWith(color: Colors.white)),
+                              Text(
+                                linea != null ? 'Línea ${linea.numero}' : d.nombre,
+                                style: AppTypography.heading2.copyWith(color: Colors.white),
+                              ),
                               if (debajo.isNotEmpty) TextoClaro(debajo),
                             ],
                           ),
@@ -866,14 +967,28 @@ class _ActivoState extends State<ActivoWebScreen> {
                     Text.rich(
                       TextSpan(
                         style: AppTypography.body.copyWith(color: AppColors.sobreAzulTexto),
-                        children: [
-                          TextSpan(text: t.esPersona ? 'Lo trae ' : 'Está en '),
-                          TextSpan(
-                            text: t.nombre,
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-                          ),
-                          TextSpan(text: ' · desde ${diaDeActivo(t.desde)}'),
-                        ],
+                        children: celular != null
+                            ? [
+                                const TextSpan(text: 'Va en el celular '),
+                                TextSpan(
+                                  text: '${celular.folio} ${celular.nombre}',
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                                ),
+                                TextSpan(text: t.esPersona ? ', que trae ' : ', que está en '),
+                                TextSpan(
+                                  text: t.nombre,
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                                ),
+                                if (t.detalle case final x?) TextSpan(text: ' · $x'),
+                              ]
+                            : [
+                                TextSpan(text: t.esPersona ? 'Lo trae ' : 'Está en '),
+                                TextSpan(
+                                  text: t.nombre,
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                                ),
+                                TextSpan(text: ' · desde ${diaDeActivo(t.desde)}'),
+                              ],
                       ),
                     ),
                     if ((t.empleadoId, widget.alVerExpediente) case (final id?, final ver?))
@@ -899,9 +1014,17 @@ class _ActivoState extends State<ActivoWebScreen> {
                     if (!d.estaDeBaja && p.operar)
                       BotonDePortada(
                         key: const Key('activo-registrar-gasto'),
-                        texto: 'Registrar gasto',
-                        icono: Icons.receipt_long_outlined,
+                        texto: _textoDeRegistrar(d),
+                        icono: linea != null ? Icons.add : Icons.receipt_long_outlined,
                         alPulsar: _registrarGasto,
+                      ),
+                    if (!d.estaDeBaja && p.operar && linea != null)
+                      BotonDePortada(
+                        key: const Key('activo-cambiar-celular'),
+                        texto: 'Cambiar de celular',
+                        icono: Icons.smartphone,
+                        contorno: true,
+                        alPulsar: _cambiarDeCelular,
                       ),
                     if (!d.estaDeBaja && p.operar && lectura != null)
                       BotonDePortada(
@@ -911,7 +1034,7 @@ class _ActivoState extends State<ActivoWebScreen> {
                         contorno: true,
                         alPulsar: _capturarLectura,
                       ),
-                    if (!d.estaDeBaja && p.operar)
+                    if (!d.estaDeBaja && p.operar && celular == null)
                       BotonDePortada(
                         key: const Key('activo-entregar'),
                         texto: 'Cambiar quién lo tiene',
@@ -981,6 +1104,16 @@ class _ActivoState extends State<ActivoWebScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _renglon('Tipo', d.tipo.nombre),
+        if (d.linea case final l?) ...[
+          _renglon('Número', l.numero),
+          if (l.compania case final c?) _renglon('Compañía', c),
+          _renglon('Plan', l.plan.nombre),
+          if (l.chip case final c?) _renglon('Chip (ICCID)', c),
+          _renglon('Celular', switch (l.celular) {
+            final c? => '${c.folio} · ${c.nombre}',
+            null => 'va sola',
+          }),
+        ],
         if (d.marca case final x?) _renglon('Marca', x),
         if (d.modelo case final x?) _renglon('Modelo', x),
         if (d.serie case final x?) _renglon('Serie', x),

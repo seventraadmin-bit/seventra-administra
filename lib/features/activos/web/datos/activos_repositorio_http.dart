@@ -81,9 +81,21 @@ class ActivosRepositorioHttp {
   // Los actos
   // ---------------------------------------------------------------------------
 
-  /// Pide `PermisoCompany.vehiculosCrear`. Se da de alta ya entregado a alguien o en algún lado.
-  Future<Result<DetalleDeActivo>> registrar(String empresaId, FichaDeActivo ficha, Entrega donde) =>
-      _acto(empresaId, '/assets', {...ficha.enJson, 'holder': donde.enJson});
+  /// Pide `PermisoCompany.vehiculosCrear`. Se da de alta ya entregado a alguien o en algún lado. Una línea que va en
+  /// un celular no dice dónde: queda donde él.
+  Future<Result<DetalleDeActivo>> registrar(String empresaId, FichaDeActivo ficha, Entrega? donde) =>
+      _acto(empresaId, '/assets', {...ficha.enJson, if (donde != null) 'holder': donde.enJson});
+
+  /// 9C · pide `PermisoCompany.vehiculosOperar`. Pone la línea en otro celular, o la deja sola (nulo).
+  Future<Result<DetalleDeActivo>> cambiarDeCelular(String empresaId, String id, String? celularId, {required int version}) =>
+      _acto(empresaId, '/assets/$id/phone', {'version': version, 'phoneId': celularId});
+
+  /// 9C · pide `PermisoCompany.vehiculosVer`. Lo que tiene a cargo quien se va a dar de baja.
+  Future<Result<BienesACargo>> bienesEnLaBaja(String empresaId, String empleadoId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/employees/$empleadoId/assets/at-termination')),
+    'lo que tiene a cargo',
+    BienesACargo.deJson,
+  );
 
   /// Pide `PermisoCompany.vehiculosModificar`. Con la versión que se leyó: si alguien más lo movió, 409.
   Future<Result<DetalleDeActivo>> corregir(

@@ -51,6 +51,7 @@ class ExpedienteWebScreen extends StatefulWidget {
     this.cambiaSueldo = false,
     this.alAbrirTiempoExtra,
     this.veDescuentos = false,
+    this.bienesEnLaBaja,
     super.key,
   });
 
@@ -65,6 +66,9 @@ class ExpedienteWebScreen extends StatefulWidget {
 
   /// NÓMINA 8D — `descuentos.ver`: al dar de baja, se pregunta qué pasa con lo que debe.
   final bool veDescuentos;
+
+  /// ACTIVOS 9C — si puede mover activos: al dar de baja se resuelve lo que tiene a cargo.
+  final PermisosDeBienesEnLaBaja? bienesEnLaBaja;
 
   /// Donde se registran las ventanas de captura. Sin él, no se captura.
   final GuardiaDeSalida? guardia;
@@ -317,6 +321,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
       actual: _dondeEsta(e),
       ingreso: e.ingreso,
       veDescuentos: widget.veDescuentos,
+      bienes: widget.bienesEnLaBaja,
     ),
   );
 
