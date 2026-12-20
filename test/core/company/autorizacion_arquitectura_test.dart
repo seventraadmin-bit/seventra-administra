@@ -90,10 +90,10 @@ void main() {
         'lib/core/permissions/vocabulario_permisos.dart',
       ];
 
-      // ⚠️ LOS VEINTIDÓS COMPARTIDOS NO SE PUEDEN VIGILAR AQUÍ, y hay que decir por qué.
+      // ⚠️ LOS TREINTA Y DOS COMPARTIDOS NO SE PUEDEN VIGILAR AQUÍ, y hay que decir por qué.
       //
       // `reportes.ver`, `finanzas.ver`, `pagos.registrar`, `.corregir` y `.cancelar`, los
-      // tres de `ingresos`, los tres de `egresos`, `nomina.crear`, `.modificar`, `.corregir` y `.cancelar`, `organizacion.ver`, `.crear`, `.modificar` y `.archivar`, y `descuentos.ver`, `.crear`, `.corregir` y `.cancelar` son el
+      // tres de `ingresos`, los tres de `egresos`, `nomina.crear`, `.modificar`, `.corregir` y `.cancelar`, `organizacion.ver`, `.crear`, `.modificar` y `.archivar`, `descuentos.ver`, `.crear`, `.corregir` y `.cancelar`, y los seis de `vehiculos` son el
       // MISMO código en el catálogo local y en el remoto —la 0022 los llevó al servidor— así que un
       // literal suelto en `lib/` es ambiguo: casi siempre es el código LOCAL, usado
       // legítimamente por el producto de escritorio, que es su dueño.
@@ -107,7 +107,7 @@ void main() {
 
       expect(
         soloRemotos,
-        hasLength(PermisoCompany.todos.length - 26),
+        hasLength(PermisoCompany.todos.length - 32),
         reason: 'el solape cambió: revisa la prueba que lo enumera',
       );
 
@@ -422,6 +422,10 @@ void main() {
       // Y LOS CUATRO DE DESCUENTOS, EN NÓMINA 8D (18-dic-2026): ver, registrar, corregir y cancelar
       // un descuento al personal son los mismos actos que los descuentos programados de RISEG One.
       //
+      // Y LOS SEIS DE `vehiculos`, EN ACTIVOS 9A (19-dic-2026): el servidor se quedó con los
+      // códigos de RISEG One (0006/0022) para no perder lo que cada usuario ya tenía; en la nube
+      // ahora sirven a todos los activos, no sólo a los vehículos.
+      //
       // LO QUE SIGUE VIGILANDO: que el solape no crezca por accidente. Otro código
       // compartido sin que nadie lo decida rompe aquí.
       const deliberados = {
@@ -451,6 +455,12 @@ void main() {
         'descuentos.crear',
         'descuentos.corregir',
         'descuentos.cancelar',
+        'vehiculos.ver',
+        'vehiculos.crear',
+        'vehiculos.modificar',
+        'vehiculos.operar',
+        'vehiculos.archivar',
+        'vehiculos.cancelar',
       };
 
       expect(

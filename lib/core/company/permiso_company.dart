@@ -90,6 +90,28 @@ class PermisoCompany {
   /// Cancelar el saldo o un abono. **Su propio permiso**, aparte de corregir.
   static const String descuentosCancelar = 'descuentos.cancelar';
 
+  // --- Módulo assets (ACTIVOS 9A) -----------------------------------------
+  // Los códigos se quedan como `vehiculos.*` (el catálogo los tiene desde 0006/0022); sólo
+  // cambió lo que dicen: ahora son de todos los activos, no sólo de vehículos.
+
+  /// Ver los activos, sus tipos, su historial y sus resguardos.
+  static const String vehiculosVer = 'vehiculos.ver';
+
+  /// Dar de alta un activo.
+  static const String vehiculosCrear = 'vehiculos.crear';
+
+  /// Corregir la ficha de un activo, y los tipos y el texto del resguardo.
+  static const String vehiculosModificar = 'vehiculos.modificar';
+
+  /// Entregarlo (cambiar quién lo tiene) y subir sus archivos y el resguardo firmado.
+  static const String vehiculosOperar = 'vehiculos.operar';
+
+  /// Darlo de baja y reactivarlo.
+  static const String vehiculosArchivar = 'vehiculos.archivar';
+
+  /// Cancelar (llega en 9B, con lecturas y gastos).
+  static const String vehiculosCancelar = 'vehiculos.cancelar';
+
   // --- Módulo payroll ----------------------------------------------------
 
   static const String payrollRead = 'payroll.read';
@@ -338,6 +360,12 @@ class PermisoCompany {
     descuentosCrear,
     descuentosCorregir,
     descuentosCancelar,
+    vehiculosVer,
+    vehiculosCrear,
+    vehiculosModificar,
+    vehiculosOperar,
+    vehiculosArchivar,
+    vehiculosCancelar,
     payrollRead,
     payrollClose,
     nominaConfigurar,

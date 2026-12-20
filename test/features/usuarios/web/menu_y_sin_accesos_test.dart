@@ -53,6 +53,8 @@ void main() {
           'Finanzas',
           // PERSONAL 6 — Empleados y Bajas.
           'Personal',
+          // ACTIVOS 9A.
+          'Activos',
           'Reportes',
           'Configuración',
         ]),
@@ -63,7 +65,6 @@ void main() {
       for (final sinMudar in [
         'Dashboard',
         'Compras e inventario',
-        'Activos',
       ]) {
         expect(
           menu,

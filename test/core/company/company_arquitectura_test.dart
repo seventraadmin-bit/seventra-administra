@@ -221,6 +221,9 @@ void main() {
         // Nómina 8D — los préstamos y descuentos. Igual: recibe el `empresaId` en cada método.
         'lib/features/personal/web/datos/descuentos_repositorio_http.dart',
 
+        // Activos 9A. Igual: recibe el `empresaId` en cada método.
+        'lib/features/activos/web/datos/activos_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. Igual que los dos de
         // arriba: **recibe** el `empresaId` y lo compone con `CompanyRuta`. No resuelve
         // ninguna empresa, no lee la preferencia recordada, no pide `GET /companies` y

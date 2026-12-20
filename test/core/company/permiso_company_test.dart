@@ -49,6 +49,16 @@ void main() {
         'descuentos.corregir',
         'descuentos.cancelar',
 
+        // ACTIVOS 9A · lo que tiene la empresa. Los códigos de RISEG One, ahora de todos los
+        // activos: ver; dar de alta; corregir y los tipos; entregar y subir archivos; dar de baja
+        // y reactivar; y cancelar (llega en 9B).
+        'vehiculos.ver',
+        'vehiculos.crear',
+        'vehiculos.modificar',
+        'vehiculos.operar',
+        'vehiculos.archivar',
+        'vehiculos.cancelar',
+
         'payroll.read',
 
         // NÓMINA 8A · decir cómo paga la empresa (sus calendarios y quién va en cada uno) y
@@ -402,6 +412,13 @@ void main() {
         'descuentos.crear',
         'descuentos.corregir',
         'descuentos.cancelar',
+        // En `assets` (Activos 9A): los de RISEG One, que no llevan el nombre del módulo.
+        'vehiculos.ver',
+        'vehiculos.crear',
+        'vehiculos.modificar',
+        'vehiculos.operar',
+        'vehiculos.archivar',
+        'vehiculos.cancelar',
         // En `payroll` (Nómina 8A, 8B y 8C).
         'nomina.configurar',
         'nomina.crear',

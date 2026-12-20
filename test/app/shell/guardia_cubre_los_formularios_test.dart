@@ -300,9 +300,15 @@ void main() {
       // préstamo o descuento, y abonar, corregir y cancelar un abono, sobre la misma base común.
       // Lo que se decide de un descuento en el renglón de la nómina y al dar de baja vive en los
       // cuadros que ya estaban: no suma.
+      //
+      // ## 47 → 49, el 19 de diciembre de 2026 (Activos 9A)
+      //
+      // **Dos archivos que son seis**: los cuadros de un activo (dar de alta, corregir, entregar,
+      // dar de baja y reactivar, sobre la misma base común) y el tipo que se edita al lado de la
+      // lista de tipos, que no es un cuadro: vive en la pantalla y también se registra.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(47),
+        lessThanOrEqualTo(49),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

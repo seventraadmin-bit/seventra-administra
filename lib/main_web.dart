@@ -33,6 +33,7 @@ import 'features/finanzas/web/datos/documentos_repositorio_http.dart';
 import 'features/finanzas/web/datos/festivos_repositorio_http.dart';
 import 'features/finanzas/web/datos/finanzas_repositorio_http.dart';
 import 'features/finanzas/web/datos/reportes_repositorio_http.dart';
+import 'features/activos/web/datos/activos_repositorio_http.dart';
 import 'features/personal/web/datos/empleados_repositorio_http.dart';
 import 'features/personal/web/datos/personal_repositorio_http.dart';
 import 'features/organizacion/web/datos/areas_repositorio_http.dart';
@@ -225,6 +226,8 @@ void main() {
         repositorioDeEmpleados: EmpleadosRepositorioHttp(vigilado),
         // PERSONAL 6 — Empleados, el expediente y Bajas. Sólo lee.
         repositorioDePersonal: PersonalRepositorioHttp(vigilado),
+        // ACTIVOS 9A — lo que tiene la empresa, pieza por pieza.
+        repositorioDeActivos: ActivosRepositorioHttp(vigilado),
       );
 
       // LA AUTORIDAD SE LEE EN CADA REDIRECCIÓN, no se captura: el guardia del router

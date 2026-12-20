@@ -435,7 +435,24 @@ const List<ApartadoDeAdministra> apartados = [
     nombre: 'Activos',
     icono: Icons.directions_car_outlined,
     modulos: {ModuloCompany.assets},
-    pestanas: [],
+    pestanas: [
+      // ACTIVOS 9A — todo lo que tiene la empresa, pieza por pieza, y quién tiene cada cosa.
+      PestanaDeApartado(
+        id: 'activos',
+        nombre: 'Activos',
+        mudada: true,
+        icono: Icons.inventory_2_outlined,
+        permiso: PermisoCompany.vehiculosVer,
+      ),
+      // Los tipos los crea cada empresa; verlos es el mismo permiso, cambiarlos pide modificar.
+      PestanaDeApartado(
+        id: 'tipos-de-activo',
+        nombre: 'Tipos',
+        mudada: true,
+        icono: Icons.category_outlined,
+        permiso: PermisoCompany.vehiculosVer,
+      ),
+    ],
   ),
 
   ApartadoDeAdministra(
@@ -596,6 +613,14 @@ bool puedeVerTiemposExtra(Set<String> permisos) =>
   registrar: permisos.contains(PermisoCompany.descuentosCrear),
   corregir: permisos.contains(PermisoCompany.descuentosCorregir),
   cancelar: permisos.contains(PermisoCompany.descuentosCancelar),
+);
+
+/// ACTIVOS 9A — los actos de un activo, **cada uno con su permiso**. Verlos es `PermisoCompany.vehiculosVer`.
+({bool crear, bool modificar, bool operar, bool archivar}) loQuePuedeConLosActivos(Set<String> permisos) => (
+  crear: permisos.contains(PermisoCompany.vehiculosCrear),
+  modificar: permisos.contains(PermisoCompany.vehiculosModificar),
+  operar: permisos.contains(PermisoCompany.vehiculosOperar),
+  archivar: permisos.contains(PermisoCompany.vehiculosArchivar),
 );
 
 /// ¿Puede ver lo que debe cada quien? Desde un egreso o ingreso, y al dar de baja.

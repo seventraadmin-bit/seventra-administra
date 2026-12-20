@@ -26,6 +26,10 @@ import '../../../app/theme/modo_de_tema_web.dart';
 import '../../../core/design_system/design_system_web.dart';
 import '../../../core/company/autoridad_de_organizacion.dart';
 import '../../../core/fechas/fecha_en_pantalla.dart';
+import '../../activos/web/datos/activos_repositorio_http.dart';
+import '../../activos/web/presentation/activo_web_screen.dart';
+import '../../activos/web/presentation/activos_web_screen.dart';
+import '../../activos/web/presentation/tipos_de_activo_web_screen.dart';
 import '../../avisos/web/presentation/campana_de_avisos.dart';
 import '../../../core/fechas/dia_de_negocio.dart';
 import '../../comercial/web/datos/clientes_repositorio_http.dart';
@@ -184,6 +188,7 @@ class PortonWeb extends StatefulWidget {
     required this.repositorioDeEmpleados,
     required this.repositorioDePersonal,
     required this.modoDeTema,
+    this.repositorioDeActivos,
     this.relecturaDeAvisos,
     super.key,
   });
@@ -284,6 +289,9 @@ class PortonWeb extends StatefulWidget {
 
   /// PERSONAL 6 — Empleados, el expediente y Bajas. Sólo lee.
   final PersonalRepositorioHttp repositorioDePersonal;
+
+  /// ACTIVOS 9A. Nulo sólo en pruebas que no llegan a Activos.
+  final ActivosRepositorioHttp? repositorioDeActivos;
 
   @override
   State<PortonWeb> createState() => _PortonWebState();
@@ -1850,6 +1858,14 @@ class _PortonWebState extends State<PortonWeb> {
       'tiempos-extra' => _tiemposExtra(deLaPestana, idDeDentro, contexto),
       // NÓMINA 8D — `…/descuentos/<id>` es uno.
       'descuentos' => _descuentos(deLaPestana, idDeDentro, contexto),
+      // ACTIVOS 9A — `…/activos/<id>` es uno.
+      'activos' when widget.repositorioDeActivos != null => _activos(deLaPestana, idDeDentro, contexto),
+      'tipos-de-activo' when widget.repositorioDeActivos != null => TiposDeActivoWebScreen(
+        repositorio: widget.repositorioDeActivos!,
+        empresaId: contexto.companyId,
+        puedeModificar: apartados.loQuePuedeConLosActivos(contexto.effectivePermissions).modificar,
+        guardia: widget.guardia,
+      ),
       // NÓMINA 8A — sus dos partes, Nóminas y Cómo pagas.
       'nomina' => NominaWebScreen(
         repositorio: widget.repositorioDePersonal.nomina,
@@ -2158,6 +2174,37 @@ class _PortonWebState extends State<PortonWeb> {
           : null,
       alAbrirIngreso: apartados.puedeVerCuentasPorCobrar(permisos)
           ? (id) => context.go(_enFinanzas('ingresos/$id'))
+          : null,
+    );
+  }
+
+  /// ACTIVOS 9A — la lista; con un id dentro, uno.
+  Widget _activos(String deLaPestana, String? activoId, CompanyContext contexto) {
+    final permisos = contexto.effectivePermissions;
+    final repositorio = widget.repositorioDeActivos!;
+    final pueden = apartados.loQuePuedeConLosActivos(permisos);
+
+    if (activoId == null) {
+      return ActivosWebScreen(
+        repositorio: repositorio,
+        empresaId: contexto.companyId,
+        permisos: pueden,
+        guardia: widget.guardia,
+        alAbrir: (id) => context.go('$deLaPestana/$id'),
+      );
+    }
+
+    return ActivoWebScreen(
+      key: ValueKey(activoId),
+      repositorio: repositorio,
+      empresaId: contexto.companyId,
+      activoId: activoId,
+      permisos: pueden,
+      guardia: widget.guardia,
+      alVolver: () => context.go(deLaPestana),
+      alConocerElNombre: _conocerElNombre,
+      alVerExpediente: apartados.puedeVerExpedientes(permisos)
+          ? (id) => context.go('${rutas.direccionDe(apartados.apartadoPersonal.ruta, 'empleados')}/$id')
           : null,
     );
   }

@@ -206,6 +206,9 @@ void main() {
       // NÓMINA 8D — los préstamos y descuentos al personal.
       'lib/features/personal/web/datos/descuentos_repositorio_http.dart',
 
+      // ACTIVOS 9A — lo que tiene la empresa, pieza por pieza.
+      'lib/features/activos/web/datos/activos_repositorio_http.dart',
+
       // Cómo se lee lo que contestan las dos de arriba. No pide nada: sólo lo interpreta.
       'lib/features/finanzas/web/datos/leer_respuesta.dart',
 
