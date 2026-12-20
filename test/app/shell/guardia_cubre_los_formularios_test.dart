@@ -306,9 +306,16 @@ void main() {
       // **Dos archivos que son seis**: los cuadros de un activo (dar de alta, corregir, entregar,
       // dar de baja y reactivar, sobre la misma base común) y el tipo que se edita al lado de la
       // lista de tipos, que no es un cuadro: vive en la pantalla y también se registra.
+      //
+      // ## 49 → 50, el 19 de diciembre de 2026 (Activos 9B)
+      //
+      // **Un archivo que son seis**: registrar y corregir un gasto, capturar el kilometraje,
+      // agregar y renovar un vencimiento, cada cuánto toca servicio y cancelar con su motivo. Es
+      // una parte de los cuadros de un activo y usa su misma base común; va aparte para que cada
+      // archivo se pueda leer.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(49),
+        lessThanOrEqualTo(50),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

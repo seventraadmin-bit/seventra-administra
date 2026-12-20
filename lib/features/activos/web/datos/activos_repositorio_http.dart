@@ -3,11 +3,15 @@ import '../../../../core/archivos/abrir_archivo.dart';
 import '../../../../core/archivos/elegir_archivo.dart';
 import '../../../../core/company/company_ruta.dart';
 import '../../../../core/error/result.dart';
+import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../finanzas/web/datos/leer_respuesta.dart';
 import '../../../finanzas/web/modelos/finanzas.dart';
 import '../modelos/activo.dart';
 
-/// **ACTIVOS** (etapa 9A), contra la API. **Devuelve `Result`, nunca lanza.**
+/// De qué cuentas (con su saldo) y tarjetas (con lo disponible) se puede pagar un gasto.
+typedef DeDondeSePaga = ({List<CuentaFinanciera> cuentas, List<TarjetaParaPagar> tarjetas});
+
+/// **ACTIVOS** (etapas 9A y 9B), contra la API. **Devuelve `Result`, nunca lanza.**
 ///
 /// Ver pide `PermisoCompany.vehiculosVer`; dar de alta, `PermisoCompany.vehiculosCrear`; corregir la ficha y los tipos,
 /// `PermisoCompany.vehiculosModificar`; entregar y subir archivos, `PermisoCompany.vehiculosOperar`; dar de baja y
@@ -121,6 +125,146 @@ class ActivosRepositorioHttp {
 
   Future<Result<DetalleDeActivo>> _acto(String empresaId, String resto, Map<String, Object?> cuerpo) async =>
       leerUno(await _api.post(_ruta(empresaId, resto), json: cuerpo), 'el activo', DetalleDeActivo.deJson);
+
+  // ---------------------------------------------------------------------------
+  // 9B · Gastos, kilometraje, vencimientos, plan de servicio y «Por atender»
+  // ---------------------------------------------------------------------------
+
+  /// Lo vencido o por vencer, el servicio que ya toca, resguardos sin firmar y lo que no se ha devuelto.
+  Future<Result<PorAtender>> porAtender(String empresaId) async =>
+      leerUno(await _api.get(_ruta(empresaId, '/assets/pending')), 'lo que hay por atender', PorAtender.deJson);
+
+  /// Pide `PermisoCompany.vehiculosOperar`: los saldos son de Finanzas.
+  Future<Result<DeDondeSePaga>> deDondeSePaga(String empresaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/assets/payment-sources')),
+    'las cuentas',
+    (j) => (
+      cuentas: [
+        for (final c in [
+          if (j['accounts'] case final List<dynamic> l)
+            for (final x in l)
+              if (x is Map<String, dynamic>) CuentaFinanciera.deJson(x),
+        ])
+          if (c.activa && !c.faltaElSaldoInicial) c,
+      ],
+      tarjetas: [
+        if (j['cards'] case final List<dynamic> l)
+          for (final x in l)
+            if (x is Map<String, dynamic>) TarjetaParaPagar.deJson(x),
+      ],
+    ),
+  );
+
+  /// Pide `PermisoCompany.vehiculosOperar`. Es un egreso en Finanzas ligado al activo.
+  Future<Result<DetalleDeActivo>> registrarGasto(String empresaId, String id, GastoPorGuardar g, {required int version}) =>
+      _acto(empresaId, '/assets/$id/expenses', {...g.enJson, 'version': version});
+
+  /// Corrige el mismo egreso. La lectura no se corrige aquí.
+  Future<Result<DetalleDeActivo>> corregirGasto(
+    String empresaId,
+    String id,
+    String gastoId,
+    GastoPorGuardar g, {
+    required int version,
+    required String motivo,
+  }) => _acto(empresaId, '/assets/$id/expenses/$gastoId/correct', {
+    ...g.enJson,
+    'reading': null,
+    'version': version,
+    'reason': motivo.trim(),
+  });
+
+  /// Pide `PermisoCompany.vehiculosCancelar`. El dinero vuelve a la cuenta o a la tarjeta.
+  Future<Result<DetalleDeActivo>> cancelarGasto(String empresaId, String id, String gastoId, {required int version, required String motivo}) =>
+      _acto(empresaId, '/assets/$id/expenses/$gastoId/cancel', {'version': version, 'reason': motivo.trim()});
+
+  /// La factura de un gasto: es el comprobante de su egreso, también se ve en Finanzas.
+  Future<Result<DetalleDeActivo>> subirFactura(String empresaId, String id, String gastoId, ArchivoElegido archivo) async =>
+      leerUno(
+        await _api.postMultipart(
+          _ruta(empresaId, '/assets/$id/expenses/$gastoId/receipt'),
+          campo: 'file',
+          nombreDeArchivo: archivo.nombre,
+          bytes: archivo.bytes,
+        ),
+        'el activo',
+        DetalleDeActivo.deJson,
+      );
+
+  Future<Result<ArchivoParaAbrir>> bajarFactura(String empresaId, String id, GastoDeActivo g, ArchivoDeActivo a) async =>
+      leerArchivo(
+        await _api.getBytes(_ruta(empresaId, '/assets/$id/expenses/${g.id}/receipts/${a.id}/content')),
+        nombre: a.nombre,
+        tipo: a.tipoDeContenido,
+      );
+
+  /// Sólo se agregan: nunca bajan.
+  Future<Result<DetalleDeActivo>> capturarLectura(
+    String empresaId,
+    String id, {
+    required ClaseDeLectura clase,
+    required int valor,
+    required DiaDeNegocio dia,
+    String? nota,
+    required int version,
+  }) => _acto(empresaId, '/assets/$id/readings', {
+    'version': version,
+    'kind': clase.codigo,
+    'value': valor,
+    'on': dia.enTexto,
+    'note': (nota?.trim().isEmpty ?? true) ? null : nota!.trim(),
+  });
+
+  Future<Result<DetalleDeActivo>> cancelarLectura(String empresaId, String id, String lecturaId, {required int version, required String motivo}) =>
+      _acto(empresaId, '/assets/$id/readings/$lecturaId/cancel', {'version': version, 'reason': motivo.trim()});
+
+  Future<Result<DetalleDeActivo>> agregarVencimiento(
+    String empresaId,
+    String id, {
+    required String nombre,
+    required DiaDeNegocio vence,
+    String? nota,
+    required int version,
+  }) => _acto(empresaId, '/assets/$id/deadlines', {
+    'version': version,
+    'name': nombre.trim(),
+    'dueOn': vence.enTexto,
+    'note': (nota?.trim().isEmpty ?? true) ? null : nota!.trim(),
+  });
+
+  /// El nuevo queda vigente; el anterior, en el historial.
+  Future<Result<DetalleDeActivo>> renovarVencimiento(
+    String empresaId,
+    String id,
+    String vencimientoId, {
+    required DiaDeNegocio vence,
+    String? nota,
+    required int version,
+  }) => _acto(empresaId, '/assets/$id/deadlines/$vencimientoId/renew', {
+    'version': version,
+    'dueOn': vence.enTexto,
+    'note': (nota?.trim().isEmpty ?? true) ? null : nota!.trim(),
+  });
+
+  Future<Result<DetalleDeActivo>> cancelarVencimiento(String empresaId, String id, String vencimientoId, {required int version, required String motivo}) =>
+      _acto(empresaId, '/assets/$id/deadlines/$vencimientoId/cancel', {'version': version, 'reason': motivo.trim()});
+
+  /// La póliza, la verificación… El nuevo sustituye al anterior, que se conserva.
+  Future<Result<DetalleDeActivo>> subirDocumento(String empresaId, String id, String vencimientoId, ArchivoElegido archivo) async =>
+      leerUno(
+        await _api.postMultipart(
+          _ruta(empresaId, '/assets/$id/deadlines/$vencimientoId/document'),
+          campo: 'file',
+          nombreDeArchivo: archivo.nombre,
+          bytes: archivo.bytes,
+        ),
+        'el activo',
+        DetalleDeActivo.deJson,
+      );
+
+  /// Pide `PermisoCompany.vehiculosModificar`. Todo vacío: no lleva servicio.
+  Future<Result<DetalleDeActivo>> guardarPlan(String empresaId, String id, PlanDeServicio plan, {required int version}) =>
+      _acto(empresaId, '/assets/$id/service-plan', {...plan.enJson, 'version': version});
 
   // ---------------------------------------------------------------------------
   // Los archivos y los resguardos

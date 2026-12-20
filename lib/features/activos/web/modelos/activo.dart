@@ -36,6 +36,23 @@ List<T> _lista<T>(Object? json, T Function(Map<String, dynamic>) leer) => [
 
 String? _limpio(String? t) => t == null || t.trim().isEmpty ? null : t.trim();
 
+List<String> _textos(Object? json) => [
+  if (json is List)
+    for (final x in json)
+      if (x is String && x.trim().isNotEmpty) x,
+];
+
+/// «48,210»: los miles con coma, como en México.
+String numeroConComas(int n) {
+  final s = n.abs().toString();
+  final partes = <String>[];
+  for (var i = s.length; i > 0; i -= 3) {
+    partes.insert(0, s.substring(i - 3 < 0 ? 0 : i - 3, i));
+  }
+
+  return '${n < 0 ? '-' : ''}${partes.join(',')}';
+}
+
 // ===========================================================================
 // Los catálogos
 // ===========================================================================
@@ -193,6 +210,8 @@ class TipoDeActivo {
     required this.diasDeAviso,
     required this.archivado,
     required this.cuantos,
+    this.plan = PlanDeServicio.ninguno,
+    this.sugeridos = const [],
   });
 
   factory TipoDeActivo.deJson(Map<String, dynamic> j) => TipoDeActivo(
@@ -210,6 +229,8 @@ class TipoDeActivo {
     diasDeAviso: _entero(j['noticeDays']),
     archivado: _si(j['archived']),
     cuantos: _entero(j['assetCount']),
+    plan: PlanDeServicio.deJson(_mapa(j['service'])),
+    sugeridos: _textos(j['suggestedDeadlines']),
   );
 
   final String id;
@@ -228,6 +249,12 @@ class TipoDeActivo {
 
   /// Los vigentes de este tipo.
   final int cuantos;
+
+  /// Cada cuánto le toca servicio a los nuevos de este tipo (9B).
+  final PlanDeServicio plan;
+
+  /// Lo que suele vencerle: se ofrece al agregar un vencimiento (9B).
+  final List<String> sugeridos;
 
   /// «Kilometraje · Placas · Resguardo»: lo que pide, en corto.
   List<String> get loQuePide => [
@@ -253,6 +280,8 @@ class TipoPorGuardar {
     required this.pideResguardo,
     required this.pideCondicion,
     required this.diasDeAviso,
+    this.plan = PlanDeServicio.ninguno,
+    this.sugeridos = const [],
   });
 
   final String nombre;
@@ -265,6 +294,8 @@ class TipoPorGuardar {
   final bool pideResguardo;
   final bool pideCondicion;
   final int diasDeAviso;
+  final PlanDeServicio plan;
+  final List<String> sugeridos;
 
   Map<String, Object?> get enJson => {
     'name': nombre.trim(),
@@ -277,6 +308,13 @@ class TipoPorGuardar {
     'requiresReceipt': pideResguardo,
     'requiresCondition': pideCondicion,
     'noticeDays': diasDeAviso,
+    'serviceEveryKm': llevaKm ? plan.cadaKm : null,
+    'serviceEveryHours': llevaHoras ? plan.cadaHoras : null,
+    'serviceEveryMonths': plan.cadaMeses,
+    'suggestedDeadlines': [
+      for (final s in sugeridos)
+        if (_limpio(s) case final x?) x,
+    ],
   };
 }
 
@@ -668,6 +706,10 @@ class DetalleDeActivo {
     required this.tenencias,
     required this.archivos,
     required this.baja,
+    this.servicio = ServicioDeActivo.vacio,
+    this.gastos = const [],
+    this.lecturas = const [],
+    this.vencimientos = const [],
   });
 
   factory DetalleDeActivo.deJson(Map<String, dynamic> j) => DetalleDeActivo(
@@ -696,6 +738,13 @@ class DetalleDeActivo {
     tenencias: _lista(j['custodies'], Tenencia.deJson),
     archivos: _lista(j['files'], ArchivoDeActivo.deJson),
     baja: _baja(j['disposal']),
+    servicio: switch (_mapa(j['service'])) {
+      final m? => ServicioDeActivo.deJson(m),
+      null => ServicioDeActivo.vacio,
+    },
+    gastos: _lista(j['expenses'], GastoDeActivo.deJson),
+    lecturas: _lista(j['readings'], Lectura.deJson),
+    vencimientos: _lista(j['deadlines'], VencimientoDeActivo.deJson),
   );
 
   final String id;
@@ -724,7 +773,29 @@ class DetalleDeActivo {
   final List<ArchivoDeActivo> archivos;
   final BajaDeActivo? baja;
 
+  /// 9B: el plan, el próximo servicio, el último kilometraje y lo gastado en el año.
+  final ServicioDeActivo servicio;
+
+  /// Todos, también los cancelados; el más reciente primero.
+  final List<GastoDeActivo> gastos;
+
+  /// Todas, también las canceladas; la más reciente primero.
+  final List<Lectura> lecturas;
+
+  /// Todos: vigentes, renovados y cancelados.
+  final List<VencimientoDeActivo> vencimientos;
+
   bool get estaDeBaja => baja != null;
+
+  List<VencimientoDeActivo> get vencimientosVigentes =>
+      [for (final v in vencimientos) if (v.vigente) v]..sort((a, b) => a.vence.diasDesde(b.vence));
+
+  /// Si su tipo lleva kilómetros u horas: la clase de lectura que se le captura.
+  ClaseDeLectura? get claseDeLectura => tipo.llevaKm
+      ? ClaseDeLectura.km
+      : tipo.llevaHoras
+      ? ClaseDeLectura.horas
+      : null;
 
   ArchivoDeActivo? vigenteDe(String clase) =>
       archivos.where((a) => a.clase == clase && a.vigente).firstOrNull;
@@ -765,6 +836,16 @@ class SucesoDeActivo {
     'reactivado' => 'Se reactivó',
     'archivo' => 'Se subió un archivo',
     'resguardo_firmado' => 'Se subió el resguardo firmado',
+    'gasto' => 'Se registró un gasto',
+    'gasto_corregido' => 'Se corrigió un gasto',
+    'gasto_cancelado' => 'Se canceló un gasto',
+    'lectura' => 'Se capturó el kilometraje',
+    'lectura_cancelada' => 'Se canceló una lectura',
+    'vencimiento' => 'Se agregó un vencimiento',
+    'vencimiento_renovado' => 'Se renovó un vencimiento',
+    'vencimiento_cancelado' => 'Se canceló un vencimiento',
+    'documento' => 'Se subió un documento',
+    'servicio' => 'Se cambió cada cuánto le toca servicio',
     _ => clase,
   };
 }
@@ -1049,4 +1130,581 @@ class BajaPorGuardar {
       'form': conDinero ? forma?.codigo : null,
     };
   }
+}
+
+// ===========================================================================
+// 9B · Gastos, kilometraje, vencimientos y servicio
+// ===========================================================================
+
+/// Qué fue un gasto. Cada uno es un egreso en Finanzas.
+enum ClaseDeGasto {
+  gasolina('gasolina', 'Gasolina'),
+  servicio('servicio', 'Servicio'),
+  reparacion('reparacion', 'Reparación'),
+  llantas('llantas', 'Llantas'),
+  tramite('tramite', 'Trámite o documento'),
+  otro('otro', 'Otro');
+
+  const ClaseDeGasto(this.codigo, this.nombre);
+
+  final String codigo;
+  final String nombre;
+
+  static ClaseDeGasto deCodigo(Object? c) => values.firstWhere((v) => v.codigo == c, orElse: () => otro);
+}
+
+enum ClaseDeLectura {
+  km('km', 'Kilometraje', 'km'),
+  horas('horas', 'Horas de uso', 'h');
+
+  const ClaseDeLectura(this.codigo, this.nombre, this.unidad);
+
+  final String codigo;
+  final String nombre;
+  final String unidad;
+
+  static ClaseDeLectura deCodigo(Object? c) => c == 'horas' ? horas : km;
+}
+
+/// Cada cuánto le toca servicio: lo que llegue primero.
+class PlanDeServicio {
+  const PlanDeServicio({this.cadaKm, this.cadaHoras, this.cadaMeses});
+
+  factory PlanDeServicio.deJson(Map<String, dynamic>? j) => j == null
+      ? ninguno
+      : PlanDeServicio(
+          cadaKm: _enteroONada(j['everyKm']),
+          cadaHoras: _enteroONada(j['everyHours']),
+          cadaMeses: _enteroONada(j['everyMonths']),
+        );
+
+  static const ninguno = PlanDeServicio();
+
+  final int? cadaKm;
+  final int? cadaHoras;
+  final int? cadaMeses;
+
+  bool get lleva => cadaKm != null || cadaHoras != null || cadaMeses != null;
+
+  /// «cada 5,000 km o 6 meses».
+  String get enTexto => lleva
+      ? 'cada ${[
+          if (cadaKm case final k?) '${numeroConComas(k)} km',
+          if (cadaHoras case final h?) '${numeroConComas(h)} h',
+          if (cadaMeses case final m?) m == 1 ? '1 mes' : '$m meses',
+        ].join(' o ')}'
+      : 'sin servicio';
+
+  Map<String, Object?> get enJson => {'everyKm': cadaKm, 'everyHours': cadaHoras, 'everyMonths': cadaMeses};
+}
+
+/// Quién canceló (o renovó), cuándo y por qué.
+class CierreDeActivo {
+  const CierreDeActivo({required this.quien, required this.cuando, required this.motivo});
+
+  factory CierreDeActivo.deJson(Map<String, dynamic> j) =>
+      CierreDeActivo(quien: (j['by'] ?? '') as String, cuando: _instante(j['at']), motivo: (j['reason'] ?? '') as String);
+
+  final String quien;
+  final DateTime? cuando;
+  final String motivo;
+}
+
+CierreDeActivo? _cierre(Object? json) => switch (_mapa(json)) {
+  final m? => CierreDeActivo.deJson(m),
+  null => null,
+};
+
+/// Kilómetros u horas de uso en un día. **Sólo se agregan**: si se capturó mal, se cancela.
+class Lectura {
+  const Lectura({
+    required this.id,
+    required this.clase,
+    required this.valor,
+    required this.dia,
+    required this.nota,
+    required this.quien,
+    required this.cuando,
+    required this.cancelada,
+    required this.gastoId,
+  });
+
+  factory Lectura.deJson(Map<String, dynamic> j) => Lectura(
+    id: j['id'] as String,
+    clase: ClaseDeLectura.deCodigo(j['kind']),
+    valor: _entero(j['value']),
+    dia: _dia(j['on']),
+    nota: _texto(j['note']),
+    quien: (j['by'] ?? '') as String,
+    cuando: _instante(j['at']),
+    cancelada: _cierre(j['cancellation']),
+    gastoId: _texto(j['expenseId']),
+  );
+
+  final String id;
+  final ClaseDeLectura clase;
+  final int valor;
+  final DiaDeNegocio dia;
+  final String? nota;
+  final String quien;
+  final DateTime? cuando;
+  final CierreDeActivo? cancelada;
+
+  /// Si se capturó con un gasto.
+  final String? gastoId;
+
+  bool get vigente => cancelada == null;
+
+  /// «48,210 km».
+  String get enTexto => '${numeroConComas(valor)} ${clase.unidad}';
+}
+
+/// Un gasto del activo: un egreso en Finanzas (EGR-…).
+class GastoDeActivo {
+  const GastoDeActivo({
+    required this.id,
+    required this.clase,
+    required this.egresoId,
+    required this.folio,
+    required this.importeMenores,
+    required this.moneda,
+    required this.dia,
+    required this.forma,
+    required this.cuentaId,
+    required this.tarjetaId,
+    required this.cuenta,
+    required this.proveedor,
+    required this.nota,
+    required this.lectura,
+    required this.factura,
+    required this.cancelado,
+    required this.quien,
+    required this.cuando,
+  });
+
+  factory GastoDeActivo.deJson(Map<String, dynamic> j) => GastoDeActivo(
+    id: j['id'] as String,
+    clase: ClaseDeGasto.deCodigo(j['kind']),
+    egresoId: (j['outflowId'] ?? '') as String,
+    folio: (j['code'] ?? '') as String,
+    importeMenores: _entero(j['amountMinor']),
+    moneda: (j['currency'] ?? 'MXN') as String,
+    dia: _dia(j['on']),
+    forma: (j['form'] ?? '') as String,
+    cuentaId: _texto(j['accountId']),
+    tarjetaId: _texto(j['cardId']),
+    cuenta: _texto(j['accountName']),
+    proveedor: _texto(j['supplier']),
+    nota: _texto(j['note']),
+    lectura: switch (_mapa(j['reading'])) {
+      final m? => Lectura.deJson(m),
+      null => null,
+    },
+    factura: switch (_mapa(j['receipt'])) {
+      final m? => ArchivoDeActivo.deJson(m),
+      null => null,
+    },
+    cancelado: _cierre(j['cancellation']),
+    quien: (j['by'] ?? '') as String,
+    cuando: _instante(j['at']),
+  );
+
+  final String id;
+  final ClaseDeGasto clase;
+  final String egresoId;
+
+  /// EGR-000231.
+  final String folio;
+  final int importeMenores;
+  final String moneda;
+  final DiaDeNegocio dia;
+
+  /// `transferencia`, `efectivo`, `tarjeta`…
+  final String forma;
+  final String? cuentaId;
+  final String? tarjetaId;
+
+  /// La cuenta o la tarjeta de la que salió.
+  final String? cuenta;
+
+  /// El taller o proveedor.
+  final String? proveedor;
+
+  /// Qué se le hizo.
+  final String? nota;
+  final Lectura? lectura;
+  final ArchivoDeActivo? factura;
+  final CierreDeActivo? cancelado;
+  final String quien;
+  final DateTime? cuando;
+
+  bool get vigente => cancelado == null;
+  bool get conTarjeta => tarjetaId != null;
+}
+
+/// Algo que vence por fecha: seguro, verificación, garantía, licencia…
+class VencimientoDeActivo {
+  const VencimientoDeActivo({
+    required this.id,
+    required this.nombre,
+    required this.nota,
+    required this.vence,
+    required this.estado,
+    required this.renuevaId,
+    required this.documento,
+    required this.documentos,
+    required this.quien,
+    required this.cuando,
+    required this.cerrado,
+  });
+
+  factory VencimientoDeActivo.deJson(Map<String, dynamic> j) => VencimientoDeActivo(
+    id: j['id'] as String,
+    nombre: (j['name'] ?? '') as String,
+    nota: _texto(j['note']),
+    vence: _dia(j['dueOn']),
+    estado: (j['status'] ?? 'vigente') as String,
+    renuevaId: _texto(j['replacesId']),
+    documento: switch (_mapa(j['document'])) {
+      final m? => ArchivoDeActivo.deJson(m),
+      null => null,
+    },
+    documentos: _lista(j['documents'], ArchivoDeActivo.deJson),
+    quien: (j['by'] ?? '') as String,
+    cuando: _instante(j['at']),
+    cerrado: _cierre(j['closed']),
+  );
+
+  final String id;
+  final String nombre;
+  final String? nota;
+  final DiaDeNegocio vence;
+
+  /// `vigente`, `renovado` o `cancelado`.
+  final String estado;
+  final String? renuevaId;
+
+  /// El vigente (la póliza, la verificación…).
+  final ArchivoDeActivo? documento;
+
+  /// Todos, también los sustituidos.
+  final List<ArchivoDeActivo> documentos;
+  final String quien;
+  final DateTime? cuando;
+  final CierreDeActivo? cerrado;
+
+  bool get vigente => estado == 'vigente';
+  bool get cancelado => estado == 'cancelado';
+
+  int diasQueFaltan(DiaDeNegocio hoy) => vence.diasDesde(hoy);
+}
+
+/// Cuándo le toca el siguiente servicio: lo que llegue primero.
+class ProximoServicio {
+  const ProximoServicio({
+    required this.enKm,
+    required this.enHoras,
+    required this.dia,
+    required this.kmQueFaltan,
+    required this.horasQueFaltan,
+    required this.diasQueFaltan,
+    required this.toca,
+    required this.vencido,
+    required this.ultimoDia,
+    required this.ultimoKm,
+    required this.ultimasHoras,
+  });
+
+  factory ProximoServicio.deJson(Map<String, dynamic> j) => ProximoServicio(
+    enKm: _enteroONada(j['atKm']),
+    enHoras: _enteroONada(j['atHours']),
+    dia: _diaONada(j['on']),
+    kmQueFaltan: _enteroONada(j['kmLeft']),
+    horasQueFaltan: _enteroONada(j['hoursLeft']),
+    diasQueFaltan: _enteroONada(j['daysLeft']),
+    toca: _si(j['due']),
+    vencido: _si(j['overdue']),
+    ultimoDia: _diaONada(j['lastOn']),
+    ultimoKm: _enteroONada(j['lastKm']),
+    ultimasHoras: _enteroONada(j['lastHours']),
+  );
+
+  final int? enKm;
+  final int? enHoras;
+  final DiaDeNegocio? dia;
+  final int? kmQueFaltan;
+  final int? horasQueFaltan;
+  final int? diasQueFaltan;
+
+  /// Ya está dentro del aviso.
+  final bool toca;
+
+  /// Ya se pasó.
+  final bool vencido;
+
+  /// El último servicio; nulo si nunca se ha registrado uno.
+  final DiaDeNegocio? ultimoDia;
+  final int? ultimoKm;
+  final int? ultimasHoras;
+
+  /// «a los 50,000 km o el 3 jun 2027».
+  String enTexto(String Function(DiaDeNegocio) fecha) => [
+    if (enKm case final k?) 'a los ${numeroConComas(k)} km',
+    if (enHoras case final h?) 'a las ${numeroConComas(h)} h',
+    if (dia case final d?) 'el ${fecha(d)}',
+  ].join(' o ');
+
+  /// Lo primero que llegaría: «53,210 km», «1,200 h» o la fecha.
+  String corto(String Function(DiaDeNegocio) fecha) => switch ((enKm, enHoras, dia)) {
+    (final k?, _, _) => '${numeroConComas(k)} km',
+    (_, final h?, _) => '${numeroConComas(h)} h',
+    (_, _, final d?) => fecha(d),
+    _ => '—',
+  };
+
+  /// «faltan 1,790 km», «se pasó por 200 km», «faltan 12 días».
+  String get loQueFalta {
+    String de(int n, String unidad) =>
+        n < 0 ? 'se pasó por ${numeroConComas(-n)} $unidad' : 'faltan ${numeroConComas(n)} $unidad';
+
+    return [
+      if (kmQueFaltan case final k?) de(k, 'km'),
+      if (horasQueFaltan case final h?) de(h, 'h'),
+      if (diasQueFaltan case final d?) de(d, d.abs() == 1 ? 'día' : 'días'),
+    ].join(' · ');
+  }
+}
+
+class ServicioDeActivo {
+  const ServicioDeActivo({
+    required this.plan,
+    required this.proximo,
+    required this.ultimoKm,
+    required this.ultimasHoras,
+    required this.anio,
+    required this.gastadoMenores,
+    required this.gasolinaMenores,
+    required this.cuantosGastos,
+  });
+
+  factory ServicioDeActivo.deJson(Map<String, dynamic> j) => ServicioDeActivo(
+    plan: PlanDeServicio.deJson(_mapa(j['plan'])),
+    proximo: switch (_mapa(j['next'])) {
+      final m? => ProximoServicio.deJson(m),
+      null => null,
+    },
+    ultimoKm: switch (_mapa(j['lastKm'])) {
+      final m? => Lectura.deJson(m),
+      null => null,
+    },
+    ultimasHoras: switch (_mapa(j['lastHours'])) {
+      final m? => Lectura.deJson(m),
+      null => null,
+    },
+    anio: _entero(j['year']),
+    gastadoMenores: _entero(j['spentMinor']),
+    gasolinaMenores: _entero(j['fuelMinor']),
+    cuantosGastos: _entero(j['expenseCount']),
+  );
+
+  static const vacio = ServicioDeActivo(
+    plan: PlanDeServicio.ninguno,
+    proximo: null,
+    ultimoKm: null,
+    ultimasHoras: null,
+    anio: 0,
+    gastadoMenores: 0,
+    gasolinaMenores: 0,
+    cuantosGastos: 0,
+  );
+
+  final PlanDeServicio plan;
+  final ProximoServicio? proximo;
+  final Lectura? ultimoKm;
+  final Lectura? ultimasHoras;
+  final int anio;
+
+  /// Lo gastado este año, sin cancelados.
+  final int gastadoMenores;
+
+  /// De eso, en gasolina.
+  final int gasolinaMenores;
+  final int cuantosGastos;
+
+  Lectura? ultimaDe(ClaseDeLectura c) => c == ClaseDeLectura.km ? ultimoKm : ultimasHoras;
+}
+
+class GastoPorGuardar {
+  const GastoPorGuardar({
+    required this.clase,
+    required this.importeMenores,
+    required this.dia,
+    required this.forma,
+    this.cuentaId,
+    this.tarjetaId,
+    this.proveedor,
+    this.nota,
+    this.lectura,
+  });
+
+  final ClaseDeGasto clase;
+  final int importeMenores;
+  final DiaDeNegocio dia;
+
+  /// `transferencia`, `efectivo` o `tarjeta`.
+  final String forma;
+  final String? cuentaId;
+  final String? tarjetaId;
+  final String? proveedor;
+  final String? nota;
+
+  /// Los km (o las horas) al momento.
+  final int? lectura;
+
+  Map<String, Object?> get enJson => {
+    'kind': clase.codigo,
+    'amountMinor': importeMenores,
+    'occurredOn': dia.enTexto,
+    'accountId': tarjetaId == null ? cuentaId : null,
+    'cardId': tarjetaId,
+    'form': forma,
+    'supplier': _limpio(proveedor),
+    'note': _limpio(nota),
+    'reading': lectura,
+  };
+}
+
+/// `vencimiento`, `servicio`, `resguardo` o `sin_devolver`.
+enum ClaseDePendiente {
+  vencimiento('vencimiento', 'Vencimientos'),
+  servicio('servicio', 'Servicio'),
+  resguardo('resguardo', 'Resguardos'),
+  sinDevolver('sin_devolver', 'Sin devolver');
+
+  const ClaseDePendiente(this.codigo, this.nombre);
+
+  final String codigo;
+  final String nombre;
+
+  static ClaseDePendiente deCodigo(Object? c) => values.firstWhere((v) => v.codigo == c, orElse: () => vencimiento);
+}
+
+/// Un renglón de «Por atender».
+class PendienteDeActivo {
+  const PendienteDeActivo({
+    required this.clase,
+    required this.titulo,
+    required this.detalle,
+    required this.activoId,
+    required this.activoVersion,
+    required this.folio,
+    required this.nombre,
+    required this.familia,
+    required this.quienLoTiene,
+    required this.dia,
+    required this.falta,
+    required this.unidad,
+    required this.vencido,
+    required this.vencimientoId,
+    required this.resguardoId,
+    required this.empleadoId,
+    required this.extra,
+  });
+
+  factory PendienteDeActivo.deJson(Map<String, dynamic> j) => PendienteDeActivo(
+    clase: ClaseDePendiente.deCodigo(j['kind']),
+    titulo: (j['title'] ?? '') as String,
+    detalle: _texto(j['detail']),
+    activoId: j['assetId'] as String,
+    activoVersion: _entero(j['assetVersion']),
+    folio: (j['assetCode'] ?? '') as String,
+    nombre: (j['assetName'] ?? '') as String,
+    familia: FamiliaDeActivo.deCodigo(j['family']),
+    quienLoTiene: _texto(j['holderName']),
+    dia: _diaONada(j['dueOn']),
+    falta: _enteroONada(j['left']),
+    unidad: _texto(j['leftUnit']),
+    vencido: _si(j['overdue']),
+    vencimientoId: _texto(j['deadlineId']),
+    resguardoId: _texto(j['receiptId']),
+    empleadoId: _texto(j['employeeId']),
+    extra: _texto(j['extra']),
+  );
+
+  final ClaseDePendiente clase;
+  final String titulo;
+  final String? detalle;
+  final String activoId;
+  final int activoVersion;
+  final String folio;
+  final String nombre;
+  final FamiliaDeActivo familia;
+  final String? quienLoTiene;
+  final DiaDeNegocio? dia;
+
+  /// Cuánto falta (negativo: ya se pasó), en [unidad]: `km`, `h` o `dias`.
+  final int? falta;
+  final String? unidad;
+  final bool vencido;
+  final String? vencimientoId;
+  final String? resguardoId;
+  final String? empleadoId;
+  final String? extra;
+
+  /// «Vencido hace 3 días», «En 22 días», «Faltan 300 km».
+  String get cuanto {
+    final n = falta;
+    if (n == null) return vencido ? 'Vencido' : '';
+    final u = switch (unidad) {
+      'dias' => n.abs() == 1 ? 'día' : 'días',
+      final x? => x,
+      null => '',
+    };
+
+    if (unidad == 'dias') {
+      return switch (n) {
+        < 0 => 'Vencido hace ${-n} $u',
+        0 => 'Vence hoy',
+        _ => 'En $n $u',
+      };
+    }
+
+    return n <= 0 ? 'Se pasó por ${numeroConComas(-n)} $u' : 'Faltan ${numeroConComas(n)} $u';
+  }
+}
+
+class PorAtender {
+  const PorAtender({
+    required this.vencidos,
+    required this.pronto,
+    required this.prontoVencimientos,
+    required this.prontoServicios,
+    required this.resguardosSinFirmar,
+    required this.sinDevolver,
+    required this.renglones,
+  });
+
+  factory PorAtender.deJson(Map<String, dynamic> j) => PorAtender(
+    vencidos: _entero(j['overdue']),
+    pronto: _entero(j['soon']),
+    prontoVencimientos: _entero(j['soonDeadlines']),
+    prontoServicios: _entero(j['soonServices']),
+    resguardosSinFirmar: _entero(j['unsignedReceipts']),
+    sinDevolver: _entero(j['notReturned']),
+    renglones: _lista(j['items'], PendienteDeActivo.deJson),
+  );
+
+  final int vencidos;
+
+  /// Todavía no vence, pero ya está dentro del aviso de su tipo.
+  final int pronto;
+  final int prontoVencimientos;
+  final int prontoServicios;
+  final int resguardosSinFirmar;
+  final int sinDevolver;
+
+  /// Lo vencido primero, luego lo próximo por fecha, los resguardos y lo que no se ha devuelto.
+  final List<PendienteDeActivo> renglones;
+
+  bool get nadaPendiente => renglones.isEmpty;
 }

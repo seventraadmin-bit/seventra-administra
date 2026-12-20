@@ -1,16 +1,20 @@
 // ACTIVOS 9A — la lista, dar de alta ya entregado, el expediente con sus botones, entregar con
 // otros bienes en el mismo resguardo, dar de baja con venta y los tipos.
+// ACTIVOS 9B — el expediente con lo que vence, sus gastos y su kilometraje; registrar un gasto
+// (un egreso en Finanzas), capturar el kilometraje, renovar y cancelar con motivo, y «Por atender».
 //
 // Lo que defienden: que lo dado de baja vaya en su propia pestaña, que cada botón aparezca sólo
 // con su permiso, que se mande sólo lo que aplica (placas sólo si el tipo las pide, el dinero de
 // la venta sólo si se vendió con importe) y que nada se borre.
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:riseg_one/core/archivos/abrir_archivo.dart';
+import 'package:riseg_one/core/archivos/elegir_archivo.dart';
 import 'package:riseg_one/core/design_system/design_system_web.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
@@ -18,13 +22,16 @@ import 'package:riseg_one/features/activos/web/datos/activos_repositorio_http.da
 import 'package:riseg_one/features/activos/web/modelos/activo.dart';
 import 'package:riseg_one/features/activos/web/presentation/activo_web_screen.dart';
 import 'package:riseg_one/features/activos/web/presentation/activos_web_screen.dart';
+import 'package:riseg_one/features/activos/web/presentation/dialogos_de_activo.dart' show masMeses;
 import 'package:riseg_one/features/activos/web/presentation/piezas_de_activo.dart';
+import 'package:riseg_one/features/activos/web/presentation/por_atender_web_screen.dart';
 import 'package:riseg_one/features/activos/web/presentation/tipos_de_activo_web_screen.dart';
+import 'package:riseg_one/features/finanzas/web/presentation/piezas_de_finanzas.dart' show CampoDeFecha;
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 
 import '../../comercial/web/cobro_de_prueba.dart';
 
-const PermisosDeActivos _todo = (crear: true, modificar: true, operar: true, archivar: true);
+const PermisosDeActivos _todo = (crear: true, modificar: true, operar: true, archivar: true, cancelar: true);
 
 const _anaId = '0193f0a0-0000-7000-8000-00000000a201';
 
@@ -154,12 +161,25 @@ Map<String, dynamic> _listaEnJson(String estado) => {
   'disposedCount': 1,
 };
 
-Map<String, dynamic> _detalleEnJson({String id = 'act-1', bool deBaja = false, bool firmado = false}) => {
+Map<String, dynamic> _detalleEnJson({
+  String id = 'act-1',
+  bool deBaja = false,
+  bool firmado = false,
+  bool servicio = false,
+  bool gastoNuevo = false,
+}) => {
   'id': id,
   'version': 4,
   'code': deBaja ? 'ACT-000009' : 'ACT-000001',
   'name': deBaja ? 'Tsuru 2010' : 'Nissan NP300 2022',
-  'type': _tipo(),
+  'type': {
+    ..._tipo(),
+    if (servicio) ...{
+      'service': {'everyKm': 5000, 'everyHours': null, 'everyMonths': 6},
+      'suggestedDeadlines': ['Seguro', 'Verificación', 'Tarjeta de circulación'],
+    },
+  },
+  if (servicio) ..._servicioEnJson(gastoNuevo: gastoNuevo),
   'brand': 'Nissan',
   'model': 'NP300',
   'serialNumber': '3N6AD33A',
@@ -195,6 +215,175 @@ Map<String, dynamic> _opciones() => {
   ],
 };
 
+// ---------------------------------------------------------------------------
+// 9B
+// ---------------------------------------------------------------------------
+
+final _hoy = DiaDeNegocio.hoy();
+
+Map<String, dynamic> _lecturaEnJson({
+  String id = 'lec-1',
+  int valor = 48210,
+  String gasto = 'gas-1',
+  Map<String, dynamic>? cancelada,
+}) => {
+  'id': id,
+  'kind': 'km',
+  'value': valor,
+  'on': '2026-12-10',
+  'note': null,
+  'by': 'Ronda Claude',
+  'at': '2026-12-10T16:00:00Z',
+  'cancellation': cancelada,
+  'expenseId': gasto,
+  'assetId': 'act-5',
+};
+
+Map<String, dynamic> _gastoEnJson({
+  String id = 'gas-1',
+  String folio = 'EGR-000231',
+  String clase = 'servicio',
+  int importe = 120000,
+  Map<String, dynamic>? lectura,
+  Map<String, dynamic>? cancelado,
+}) => {
+  'id': id,
+  'kind': clase,
+  'outflowId': 'egr-$id',
+  'code': folio,
+  'amountMinor': importe,
+  'currency': 'MXN',
+  'on': '2026-12-10',
+  'form': 'transferencia',
+  'accountId': 'cta-1',
+  'cardId': null,
+  'accountName': 'Operaciones',
+  'supplier': 'Taller Hernández',
+  'note': 'Afinación',
+  'reading': lectura,
+  'receipt': null,
+  'cancellation': cancelado,
+  'by': 'Ronda Claude',
+  'at': '2026-12-10T16:00:00Z',
+};
+
+Map<String, dynamic> _vencimientoEnJson(String id, String nombre, int enDias) => {
+  'id': id,
+  'name': nombre,
+  'note': null,
+  'dueOn': _hoy.masDias(enDias).enTexto,
+  'status': 'vigente',
+  'replacesId': null,
+  'document': null,
+  'documents': <Object>[],
+  'by': 'Ronda Claude',
+  'at': '2026-12-10T16:00:00Z',
+  'closed': null,
+  'assetId': 'act-5',
+};
+
+const _cancelado = {'by': 'Ronda Claude', 'at': '2026-12-11T16:00:00Z', 'reason': 'Se capturó dos veces'};
+
+Map<String, dynamic> _servicioEnJson({bool gastoNuevo = false}) => {
+  'service': {
+    'plan': {'everyKm': 5000, 'everyHours': null, 'everyMonths': 6},
+    'next': {
+      'atKm': 53210,
+      'atHours': null,
+      'on': '2027-06-10',
+      'kmLeft': 5000,
+      'hoursLeft': null,
+      'daysLeft': 170,
+      'due': false,
+      'overdue': false,
+      'lastOn': '2026-12-10',
+      'lastKm': 48210,
+      'lastHours': null,
+    },
+    'lastKm': _lecturaEnJson(),
+    'lastHours': null,
+    'year': 2026,
+    'spentMinor': 250000,
+    'fuelMinor': 130000,
+    'expenseCount': 2,
+  },
+  'expenses': [
+    if (gastoNuevo) _gastoEnJson(id: 'gas-new', folio: 'EGR-000240', importe: 30000),
+    _gastoEnJson(lectura: _lecturaEnJson()),
+    _gastoEnJson(id: 'gas-0', folio: 'EGR-000200', clase: 'gasolina', importe: 80000, cancelado: _cancelado),
+  ],
+  'readings': [
+    _lecturaEnJson(),
+    _lecturaEnJson(id: 'lec-0', valor: 50000, gasto: 'gas-0', cancelada: _cancelado),
+  ],
+  'deadlines': [
+    _vencimientoEnJson('ven-2', 'Verificación', 200),
+    _vencimientoEnJson('ven-1', 'Seguro', 22),
+  ],
+};
+
+Map<String, dynamic> _deDondeEnJson() => {
+  'accounts': [
+    {
+      'id': 'cta-1',
+      'version': 1,
+      'kind': 'banco',
+      'bankAccountId': 'ban-1',
+      'name': 'Operaciones',
+      'bankLabel': 'BBVA',
+      'lastFour': '4821',
+      'currency': 'MXN',
+      'status': 'activa',
+      'openingMinor': 0,
+      'openingOn': '2026-01-01',
+      'balanceMinor': 50000,
+    },
+  ],
+  'cards': [
+    {'id': 'tar-1', 'name': 'Amex', 'creditor': 'Amex', 'lastFour': '1002', 'currency': 'MXN', 'availableMinor': 1000000, 'openingOn': '2026-01-01'},
+  ],
+};
+
+Map<String, dynamic> _pendiente(String clase, {int? falta, String? unidad, bool vencido = false, String? ven, String? res}) => {
+  'kind': clase,
+  'title': switch (clase) {
+    'vencimiento' => 'Seguro',
+    'servicio' => 'Servicio',
+    'resguardo' => 'Resguardo RES-000007 sin firmar',
+    _ => 'Sin devolver',
+  },
+  'detail': null,
+  'assetId': 'act-5',
+  'assetVersion': 4,
+  'assetCode': 'ACT-000005',
+  'assetName': 'Nissan NP300 2022',
+  'family': 'vehiculo',
+  'holderName': 'Ana Ruiz',
+  'dueOn': falta == null || unidad != 'dias' ? null : _hoy.masDias(falta).enTexto,
+  'left': falta,
+  'leftUnit': unidad,
+  'overdue': vencido,
+  'deadlineId': ven,
+  'receiptId': res,
+  'employeeId': null,
+  'extra': null,
+};
+
+Map<String, dynamic> _pendientesEnJson() => {
+  'overdue': 1,
+  'soon': 1,
+  'soonDeadlines': 0,
+  'soonServices': 1,
+  'unsignedReceipts': 1,
+  'notReturned': 1,
+  'items': [
+    _pendiente('vencimiento', falta: -3, unidad: 'dias', vencido: true, ven: 'ven-1'),
+    _pendiente('servicio', falta: 300, unidad: 'km'),
+    _pendiente('resguardo', res: 'res-7'),
+    _pendiente('sin_devolver'),
+  ],
+};
+
 http.Response _respuesta(http.Request p) {
   final ruta = p.url.path;
   final q = p.url.queryParameters;
@@ -226,8 +415,29 @@ http.Response _respuesta(http.Request p) {
       },
     ]);
   }
+  if (p.method == 'GET' && ruta.endsWith('/assets/payment-sources')) return enJson(_deDondeEnJson());
+  if (p.method == 'GET' && ruta.endsWith('/assets/pending')) return enJson(_pendientesEnJson());
   if (p.method == 'GET' && ruta.endsWith('/assets')) return enJson(_listaEnJson(q['status'] ?? 'activos'));
   if (p.method == 'GET' && ruta.endsWith('/assets/act-1')) return enJson(_detalleEnJson());
+  if (p.method == 'GET' && ruta.endsWith('/assets/act-5')) return enJson(_detalleEnJson(id: 'act-5', servicio: true));
+  if (p.method == 'POST' && ruta.endsWith('/assets/act-5/expenses')) {
+    return enJson(_detalleEnJson(id: 'act-5', servicio: true, gastoNuevo: true), 201);
+  }
+  if (p.method == 'POST' && ruta.contains('/assets/act-5')) return enJson(_detalleEnJson(id: 'act-5', servicio: true));
+  if (p.method == 'POST' && ruta.endsWith('/asset-receipts/res-7/signed')) {
+    return enJson({
+      'id': 'res-7',
+      'code': 'RES-000007',
+      'employeeId': _anaId,
+      'employeeNumber': 201,
+      'employeeName': 'Ana Ruiz',
+      'deliveredOn': '2026-12-10',
+      'deliveredBy': 'Ronda Claude',
+      'body': 'Recibo en buen estado…',
+      'items': <Object>[],
+      'signed': null,
+    });
+  }
   if (p.method == 'GET' && ruta.endsWith('/assets/act-9')) return enJson(_detalleEnJson(id: 'act-9', deBaja: true));
   if (p.method == 'GET' && ruta.endsWith('/history')) {
     return enJson([
@@ -239,6 +449,7 @@ http.Response _respuesta(http.Request p) {
   }
   if (p.method == 'POST' && ruta.endsWith('/assets')) return enJson({..._detalleEnJson(), 'id': 'act-new'}, 201);
   if (p.method == 'POST' && ruta.contains('/assets/act-')) return enJson(_detalleEnJson());
+  if (p.method == 'POST' && ruta.contains('/assets/types/') && ruta.endsWith('/correct')) return enJson({..._tipo(), 'version': 2});
   if (p.method == 'POST' && ruta.endsWith('/assets/types')) {
     return enJson(_tipo(id: 'tip-new', nombre: 'Herramienta', familia: 'herramienta', placas: false, cuantos: 0), 201);
   }
@@ -301,6 +512,7 @@ void main() {
         alVolver: () {},
         alConocerElNombre: (_, _) {},
         abrir: (ArchivoParaAbrir a) => abiertos.add('archivo ${a.nombre}'),
+        elegir: (_) async => ArchivoElegido(nombre: 'factura.pdf', bytes: Uint8List.fromList([37, 80, 68, 70])),
       );
 
   Future<void> elegir<T>(WidgetTester tester, String llave, T valor) async {
@@ -317,6 +529,12 @@ void main() {
 
   Finder dentroDe(String llave, String texto) =>
       find.descendant(of: find.byKey(Key(llave)), matching: find.text(texto));
+
+  /// Abre «⋯ Más» del expediente y elige.
+  Future<void> delMenu(WidgetTester tester, String llave) async {
+    await tocar(tester, 'activo-mas');
+    await tocar(tester, llave);
+  }
 
   // =========================================================================
   group('la lista', () {
@@ -436,7 +654,10 @@ void main() {
     testWidgets('con todos los permisos: sus botones, dónde está y quién lo ha tenido', (tester) async {
       await montar(tester, (r) => detalle(r));
 
-      expect(dentroDe('activo-donde', 'Ana Ruiz'), findsOneWidget);
+      // UN VEHÍCULO LLEVA KILOMETRAJE: ES SU PRIMER VIDRIO; QUIÉN LO TRAE VA EN LA PORTADA.
+      expect(find.byKey(const Key('activo-lectura')), findsOneWidget);
+      expect(find.byKey(const Key('activo-donde')), findsNothing);
+      expect(dentroDe('activo-quien', 'Ana Ruiz'), findsOneWidget);
       expect(dentroDe('activo-resguardo', 'RES-000001'), findsOneWidget);
       expect(dentroDe('activo-resguardo', 'sin firmar'), findsOneWidget);
       expect(find.byKey(const Key('activo-sin-firmar')), findsOneWidget);
@@ -444,10 +665,18 @@ void main() {
       expect(dentroDe('activo-quien', 'Bodega Matriz'), findsOneWidget);
       expect(dentroDe('activo-historial', 'Se dio de alta'), findsOneWidget);
 
-      for (final b in ['activo-entregar', 'activo-corregir', 'activo-dar-de-baja', 'activo-subir-firmado']) {
+      for (final b in ['activo-registrar-gasto', 'activo-capturar-lectura', 'activo-entregar', 'activo-mas', 'activo-subir-firmado']) {
         expect(find.byKey(Key(b)), findsOneWidget, reason: b);
       }
       expect(find.byKey(const Key('activo-reactivar')), findsNothing);
+
+      // CORREGIR Y DAR DE BAJA, EN «⋯ MÁS».
+      await tocar(tester, 'activo-mas');
+      for (final b in ['activo-agregar-vencimiento-menu', 'activo-plan', 'activo-corregir', 'activo-dar-de-baja']) {
+        expect(find.byKey(Key(b)), findsOneWidget, reason: b);
+      }
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
 
       // EL RESGUARDO EN PDF, CON SU FOLIO.
       await tocar(tester, 'activo-resguardo-pdf');
@@ -457,7 +686,7 @@ void main() {
     testWidgets('sin permisos sólo se consulta', (tester) async {
       await montar(tester, (r) => detalle(r, permisos: sinPermisosDeActivos));
 
-      for (final b in ['activo-entregar', 'activo-corregir', 'activo-dar-de-baja', 'activo-subir-firmado']) {
+      for (final b in ['activo-registrar-gasto', 'activo-capturar-lectura', 'activo-entregar', 'activo-mas', 'activo-subir-firmado']) {
         expect(find.byKey(Key(b)), findsNothing, reason: b);
       }
       expect(find.byKey(const Key('activo-resguardo-pdf')), findsOneWidget);
@@ -470,7 +699,8 @@ void main() {
       expect(find.textContaining('ING-000004'), findsOneWidget);
       expect(find.byKey(const Key('activo-reactivar')), findsOneWidget);
       expect(find.byKey(const Key('activo-entregar')), findsNothing);
-      expect(find.byKey(const Key('activo-dar-de-baja')), findsNothing);
+      expect(find.byKey(const Key('activo-registrar-gasto')), findsNothing);
+      expect(find.byKey(const Key('activo-mas')), findsNothing);
     });
 
     testWidgets('entregar a otra persona con otro bien en el mismo resguardo', (tester) async {
@@ -497,7 +727,7 @@ void main() {
 
     testWidgets('dar de baja vendido con importe: la cuenta y cómo pagó', (tester) async {
       await montar(tester, (r) => detalle(r));
-      await tocar(tester, 'activo-dar-de-baja');
+      await delMenu(tester, 'activo-dar-de-baja');
 
       await tocar(tester, 'baja-motivo-vendido');
       await escribir(tester, 'baja-comprador', 'Juan Pérez');
@@ -525,7 +755,7 @@ void main() {
       // En el navegador, lo que aparece mientras se escribe le quita el cursor al campo: se
       // escribía 250000 y quedaba 2. Por eso nada aparece al teclear el importe.
       await montar(tester, (r) => detalle(r));
-      await tocar(tester, 'activo-dar-de-baja');
+      await delMenu(tester, 'activo-dar-de-baja');
       await tocar(tester, 'baja-motivo-vendido');
 
       expect(find.byKey(const Key('baja-cuenta')), findsOneWidget);
@@ -540,7 +770,7 @@ void main() {
 
     testWidgets('dar de baja porque ya no sirve no manda dinero', (tester) async {
       await montar(tester, (r) => detalle(r));
-      await tocar(tester, 'activo-dar-de-baja');
+      await delMenu(tester, 'activo-dar-de-baja');
 
       await tocar(tester, 'baja-motivo-no_sirve');
       expect(find.byKey(const Key('baja-importe')), findsNothing);
@@ -551,6 +781,257 @@ void main() {
       expect(mandado['saleAmountMinor'], isNull);
       expect(mandado['accountId'], isNull);
       expect(mandado['buyer'], isNull);
+    });
+  });
+
+  // =========================================================================
+  group('9B · el expediente', () {
+    Widget conServicio(ActivosRepositorioHttp r, {PermisosDeActivos permisos = _todo}) =>
+        detalle(r, id: 'act-5', permisos: permisos);
+
+    testWidgets('vidrios, pestañas, lo que vence y los gastos, con lo cancelado aparte', (tester) async {
+      await montar(tester, conServicio);
+
+      expect(dentroDe('activo-lectura', '48,210 km'), findsOneWidget);
+      expect(dentroDe('activo-proximo-servicio', '53,210 km'), findsOneWidget);
+      expect(dentroDe('activo-gastado', '\$2,500.00'), findsOneWidget);
+
+      // LO QUE VENCE, POR FECHA: AMBAR SI YA ESTÁ DENTRO DEL AVISO.
+      expect(dentroDe('activo-vencimientos', 'En 22 días'), findsOneWidget);
+      expect(dentroDe('activo-vencimientos', 'Al día'), findsOneWidget);
+      expect(find.byKey(const Key('activo-sugerido-Tarjeta de circulación')), findsOneWidget);
+      expect(find.byKey(const Key('activo-sugerido-Seguro')), findsNothing);
+
+      // EN EL RESUMEN SÓLO LOS VIGENTES.
+      expect(find.text('EGR-000231 · 48,210 km · Afinación'), findsOneWidget);
+      expect(find.textContaining('EGR-000200'), findsNothing);
+
+      await tocar(tester, 'activo-pestana-gastos');
+      expect(find.text('Gastos (1)'), findsOneWidget);
+      expect(find.textContaining('EGR-000200'), findsNothing);
+      await tocar(tester, 'activo-cancelados');
+      expect(find.textContaining('EGR-000200'), findsOneWidget);
+      expect(find.textContaining('EGR-000231'), findsNothing);
+
+      await tocar(tester, 'activo-pestana-kilometraje');
+      expect(find.byKey(const Key('lectura-48210')), findsOneWidget);
+      expect(find.byKey(const Key('lectura-50000')), findsNothing);
+      expect(find.text('Con el gasto EGR-000231'), findsOneWidget);
+    });
+
+    testWidgets('registrar un gasto: lo que falta, el saldo, el kilometraje y lo que manda', (tester) async {
+      await montar(tester, conServicio);
+      await tocar(tester, 'activo-registrar-gasto');
+
+      expect(find.text('¿Qué se gastó?'), findsOneWidget);
+      await tocar(tester, 'gasto-guardar');
+      expect(con('POST', '/expenses'), isEmpty);
+      expect(find.text('Elige qué fue.'), findsOneWidget);
+      expect(find.text('Escribe cuánto fue.'), findsOneWidget);
+      expect(find.text('Elige de qué cuenta sale.'), findsOneWidget);
+
+      await tocar(tester, 'gasto-clase-servicio');
+      await escribir(tester, 'gasto-importe', '1200');
+      await escribir(tester, 'gasto-lectura', '48000');
+      await elegir(tester, 'gasto-de-donde', 'cta-1');
+      await tocar(tester, 'gasto-guardar');
+
+      // COMO EN FINANZAS: SI NO ALCANZA, DICE CUÁNTO FALTA. Y EL KILOMETRAJE NO BAJA.
+      expect(con('POST', '/expenses'), isEmpty);
+      expect(find.textContaining('faltan \$700.00'), findsOneWidget);
+      expect(find.textContaining('No puede ser menos que el último: 48,210 km'), findsOneWidget);
+
+      await escribir(tester, 'gasto-importe', '300');
+      await escribir(tester, 'gasto-lectura', '49000');
+      // UN SERVICIO DICE CUÁNDO QUEDARÍA EL SIGUIENTE.
+      expect(find.text('54,000 km'), findsOneWidget);
+      await escribir(tester, 'gasto-proveedor', 'Taller Hernández');
+      await tocar(tester, 'gasto-factura');
+      await tocar(tester, 'gasto-guardar');
+
+      final mandado = cuerpo(con('POST', '/assets/act-5/expenses').single);
+      expect(mandado['kind'], 'servicio');
+      expect(mandado['amountMinor'], 30000);
+      expect(mandado['accountId'], 'cta-1');
+      expect(mandado['cardId'], isNull);
+      expect(mandado['form'], 'transferencia');
+      expect(mandado['reading'], 49000);
+      expect(mandado['supplier'], 'Taller Hernández');
+      expect(mandado['occurredOn'], DiaDeNegocio.hoy().enTexto);
+      expect(mandado['version'], 4);
+
+      // LA FACTURA SE SUBE DESPUÉS, AL GASTO NUEVO.
+      expect(con('POST', '/assets/act-5/expenses/gas-new/receipt'), hasLength(1));
+    });
+
+    testWidgets('con tarjeta se carga a la tarjeta, no sale de una cuenta', (tester) async {
+      await montar(tester, conServicio);
+      await tocar(tester, 'activo-registrar-gasto');
+
+      await tocar(tester, 'gasto-clase-gasolina');
+      await escribir(tester, 'gasto-importe', '800');
+      await tocar(tester, 'gasto-forma-tarjeta');
+      await elegir(tester, 'gasto-de-donde', 'tar-1');
+      await tocar(tester, 'gasto-guardar');
+
+      final mandado = cuerpo(con('POST', '/assets/act-5/expenses').single);
+      expect(mandado['cardId'], 'tar-1');
+      expect(mandado['accountId'], isNull);
+      expect(mandado['form'], 'tarjeta');
+    });
+
+    testWidgets('cancelar un gasto pide su motivo y dice que el dinero regresa', (tester) async {
+      await montar(tester, conServicio);
+      await tocar(tester, 'menu-gasto-EGR-000231');
+      await tocar(tester, 'accion-Cancelar');
+
+      expect(find.text('Se cancela su egreso en Finanzas'), findsOneWidget);
+      expect(find.text('Su lectura también se cancela'), findsOneWidget);
+      await tocar(tester, 'cancelar-gasto-guardar');
+      expect(con('POST', '/cancel'), isEmpty);
+
+      await escribir(tester, 'cancelar-gasto-motivo', 'Se registró en el activo equivocado');
+      await tocar(tester, 'cancelar-gasto-guardar');
+
+      final mandado = cuerpo(con('POST', '/assets/act-5/expenses/gas-1/cancel').single);
+      expect(mandado, {'version': 4, 'reason': 'Se registró en el activo equivocado'});
+    });
+
+    testWidgets('capturar el kilometraje: nunca baja', (tester) async {
+      await montar(tester, conServicio);
+      await tocar(tester, 'activo-capturar-lectura');
+
+      await escribir(tester, 'lectura-valor', '40000');
+      await tocar(tester, 'lectura-guardar');
+      expect(con('POST', '/readings'), isEmpty);
+      expect(find.textContaining('No puede ser menos que el último'), findsOneWidget);
+
+      await escribir(tester, 'lectura-valor', '48900');
+      expect(find.text('690 km'), findsOneWidget);
+      await tocar(tester, 'lectura-guardar');
+
+      final mandado = cuerpo(con('POST', '/assets/act-5/readings').single);
+      expect(mandado['kind'], 'km');
+      expect(mandado['value'], 48900);
+      expect(mandado['on'], DiaDeNegocio.hoy().enTexto);
+    });
+
+    testWidgets('agregar uno sugerido y renovar: la fecha nueva va después', (tester) async {
+      await montar(tester, conServicio);
+      await tocar(tester, 'activo-sugerido-Tarjeta de circulación');
+
+      expect(find.text('¿Qué vence?'), findsOneWidget);
+      tester.widget<CampoDeFecha>(find.byKey(const Key('vencimiento-dia'))).alElegir(_hoy.masDias(365));
+      await tester.pumpAndSettle();
+      await tocar(tester, 'vencimiento-guardar');
+
+      final agregado = cuerpo(con('POST', '/assets/act-5/deadlines').single);
+      expect(agregado['name'], 'Tarjeta de circulación');
+      expect(agregado['dueOn'], _hoy.masDias(365).enTexto);
+
+      await tocar(tester, 'menu-vencimiento-Seguro-vigente');
+      await tocar(tester, 'accion-Renovar');
+      expect(find.text('Renovar Seguro'), findsOneWidget);
+      tester.widget<CampoDeFecha>(find.byKey(const Key('vencimiento-dia'))).alElegir(_hoy.masDias(10));
+      await tester.pumpAndSettle();
+      await tocar(tester, 'vencimiento-guardar');
+      expect(con('POST', '/renew'), isEmpty);
+      expect(find.textContaining('que es cuando vencía'), findsOneWidget);
+
+      tester.widget<CampoDeFecha>(find.byKey(const Key('vencimiento-dia'))).alElegir(_hoy.masDias(387));
+      await tester.pumpAndSettle();
+      await tocar(tester, 'vencimiento-guardar');
+      final renovado = cuerpo(con('POST', '/assets/act-5/deadlines/ven-1/renew').single);
+      expect(renovado['dueOn'], _hoy.masDias(387).enTexto);
+      expect(renovado['version'], 4);
+    });
+
+    testWidgets('cada acción con su permiso: sin cancelar no hay «Cancelar»', (tester) async {
+      await montar(
+        tester,
+        (r) => conServicio(r, permisos: (crear: false, modificar: false, operar: true, archivar: false, cancelar: false)),
+      );
+
+      expect(find.byKey(const Key('activo-registrar-gasto')), findsOneWidget);
+      await tocar(tester, 'menu-gasto-EGR-000231');
+      expect(find.byKey(const Key('accion-Corregir')), findsOneWidget);
+      expect(find.byKey(const Key('accion-Cancelar')), findsNothing);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+
+      // SIN MODIFICAR NO SE CAMBIA EL PLAN NI LA FICHA.
+      await tocar(tester, 'activo-mas');
+      expect(find.byKey(const Key('activo-plan')), findsNothing);
+      expect(find.byKey(const Key('activo-corregir')), findsNothing);
+      expect(find.byKey(const Key('activo-agregar-vencimiento-menu')), findsOneWidget);
+    });
+
+    testWidgets('el plan de servicio manda lo que llegue primero', (tester) async {
+      await montar(tester, conServicio);
+      await delMenu(tester, 'activo-plan');
+
+      await tocar(tester, 'plan-guardar');
+      expect(find.text('No cambiaste nada.'), findsOneWidget);
+
+      await escribir(tester, 'plan-serviceEveryKm', '10000');
+      await escribir(tester, 'plan-serviceEveryMonths', '');
+      await tocar(tester, 'plan-guardar');
+
+      final mandado = cuerpo(con('POST', '/assets/act-5/service-plan').single);
+      expect(mandado, {'everyKm': 10000, 'everyHours': null, 'everyMonths': null, 'version': 4});
+    });
+  });
+
+  // =========================================================================
+  group('9B · por atender', () {
+    Widget porAtender(ActivosRepositorioHttp r, {PermisosDeActivos permisos = _todo}) => PorAtenderWebScreen(
+      repositorio: r,
+      empresaId: empresaDePrueba,
+      permisos: permisos,
+      guardia: GuardiaDeSalida(),
+      alAbrir: (id) => abiertos.add('abrir $id'),
+      elegir: (_) async => ArchivoElegido(nombre: 'firmado.pdf', bytes: Uint8List.fromList([37, 80, 68, 70])),
+    );
+
+    testWidgets('cuántos, por clase, y la acción de cada renglón', (tester) async {
+      await montar(tester, porAtender);
+
+      expect(dentroDe('por-atender-vencido', '1'), findsOneWidget);
+      expect(dentroDe('por-atender-resguardos', '1'), findsOneWidget);
+      expect(find.text('Vencido hace 3 días'), findsOneWidget);
+      expect(find.text('Faltan 300 km'), findsOneWidget);
+      expect(find.text('Renovar'), findsOneWidget);
+      expect(find.text('Registrar servicio'), findsOneWidget);
+      expect(find.text('Subir firmado'), findsOneWidget);
+      expect(find.text('Resolver'), findsOneWidget);
+
+      await tocar(tester, 'por-atender-resguardo');
+      expect(find.text('Renovar'), findsNothing);
+      expect(find.text('Subir firmado'), findsOneWidget);
+
+      // EL FIRMADO SE SUBE DESDE AQUÍ, Y SE VUELVE A LEER.
+      await tocar(tester, 'por-atender-accion-2');
+      expect(con('POST', '/asset-receipts/res-7/signed'), hasLength(1));
+      expect(con('GET', '/assets/pending'), hasLength(2));
+
+      await tocar(tester, 'por-atender-todo');
+      await tocar(tester, 'por-atender-activo-0');
+      expect(abiertos, ['abrir act-5']);
+    });
+
+    testWidgets('renovar desde aquí abre el cuadro del activo', (tester) async {
+      await montar(tester, porAtender);
+      await tocar(tester, 'por-atender-accion-0');
+
+      expect(con('GET', '/assets/act-5'), hasLength(1));
+      expect(find.text('Renovar Seguro'), findsOneWidget);
+    });
+
+    testWidgets('sin operar, cada renglón sólo se ve', (tester) async {
+      await montar(tester, (r) => porAtender(r, permisos: sinPermisosDeActivos));
+
+      expect(find.text('Renovar'), findsNothing);
+      expect(find.text('Ver'), findsNWidgets(4));
     });
   });
 
@@ -598,6 +1079,31 @@ void main() {
       expect(mandado['customFields'], [
         {'label': 'Voltaje', 'kind': 'texto'},
       ]);
+      // 9B: UNA HERRAMIENTA NO LLEVA KM; VACÍO ES SIN SERVICIO.
+      expect(mandado['serviceEveryKm'], isNull);
+      expect(mandado['serviceEveryMonths'], isNull);
+      expect(mandado['suggestedDeadlines'], isEmpty);
+    });
+
+    testWidgets('9B: cada cuánto toca servicio y lo que suele vencerle', (tester) async {
+      await montar(tester, (r) => tipos(r));
+      await tocar(tester, 'tipos-tip-veh');
+
+      await escribir(tester, 'tipo-serviceEveryKm', '5000');
+      await escribir(tester, 'tipo-serviceEveryMonths', '6');
+      await escribir(tester, 'tipo-sugeridos', 'Seguro, Verificación, seguro');
+      await tocar(tester, 'tipo-guardar');
+      expect(con('POST', '/assets/types/tip-veh/correct'), isEmpty);
+      expect(find.text('Hay uno repetido.'), findsOneWidget);
+
+      await escribir(tester, 'tipo-sugeridos', 'Seguro, Verificación');
+      await tocar(tester, 'tipo-guardar');
+
+      final mandado = cuerpo(con('POST', '/assets/types/tip-veh/correct').single);
+      expect(mandado['serviceEveryKm'], 5000);
+      expect(mandado['serviceEveryHours'], isNull);
+      expect(mandado['serviceEveryMonths'], 6);
+      expect(mandado['suggestedDeadlines'], ['Seguro', 'Verificación']);
     });
 
     testWidgets('sin permiso no se cambia nada', (tester) async {
@@ -620,6 +1126,34 @@ void main() {
       expect(d.baja!.venta!.importeMenores, 1500000);
       expect(d.tipo.loQuePide, contains('Placas'));
       expect(d.valoresPropios['cp-color'], 'Blanca');
+      // SIN LO DE 9B, VACÍO: NO TRUENA.
+      expect(d.servicio.plan.lleva, isFalse);
+      expect(d.gastos, isEmpty);
+    });
+
+    test('9B: el servicio, los gastos, las lecturas y lo que vence', () {
+      final d = DetalleDeActivo.deJson(_detalleEnJson(id: 'act-5', servicio: true));
+
+      expect(d.servicio.plan.enTexto, 'cada 5,000 km o 6 meses');
+      expect(d.servicio.ultimoKm!.enTexto, '48,210 km');
+      expect(d.servicio.proximo!.loQueFalta, 'faltan 5,000 km · faltan 170 días');
+      expect(d.gastos.first.lectura!.valor, 48210);
+      expect(d.gastos.last.vigente, isFalse);
+      expect(d.lecturas.where((l) => l.vigente), hasLength(1));
+      expect(d.vencimientosVigentes.map((v) => v.nombre), ['Seguro', 'Verificación']);
+      expect(d.claseDeLectura, ClaseDeLectura.km);
+      expect(d.tipo.sugeridos, contains('Tarjeta de circulación'));
+    });
+
+    test('9B: los números, los meses y cuánto falta', () {
+      expect(numeroConComas(1234567), '1,234,567');
+      expect(numeroConComas(-300), '-300');
+      expect(masMeses(const DiaDeNegocio(2026, 8, 31), 6), const DiaDeNegocio(2027, 2, 28));
+      expect(masMeses(const DiaDeNegocio(2026, 12, 10), 1), const DiaDeNegocio(2027, 1, 10));
+
+      final p = PorAtender.deJson(_pendientesEnJson());
+      expect(p.renglones.map((r) => r.cuanto), ['Vencido hace 3 días', 'Faltan 300 km', '', '']);
+      expect(p.vencidos, 1);
     });
   });
 }

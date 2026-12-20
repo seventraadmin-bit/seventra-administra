@@ -1,4 +1,5 @@
-/// **Dar de alta, corregir, entregar, dar de baja y reactivar un activo** (9A).
+/// **Dar de alta, corregir, entregar, dar de baja y reactivar un activo** (9A), y en
+/// [dialogos_de_servicio.dart] los gastos, el kilometraje, los vencimientos y el servicio (9B).
 ///
 /// Las imágenes p9a-2, p9a-4 y p9a-11 son la referencia: a la izquierda, sobre el azul, **qué
 /// es y cómo va a quedar**; a la derecha, lo que se captura.
@@ -9,11 +10,13 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../core/archivos/elegir_archivo.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/dinero/dinero_en_pantalla.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/error/rechazo_del_servidor.dart' show motivoMaximo;
+import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
@@ -22,10 +25,14 @@ import '../../../finanzas/web/presentation/cuadro_que_guarda.dart';
 import '../../../finanzas/web/presentation/piezas_de_documento.dart';
 import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
 import '../../../personal/web/presentation/dialogos_de_nomina.dart' show diaDePagoCorto;
+import '../../../personal/web/presentation/piezas_de_captura.dart' show AvisoVerde;
 import '../../../personal/web/presentation/piezas_de_descuento.dart'
     show CajaDeRenglones, RenglonDelAzul, VidrioDelAzul, encabezadoDelAzul;
+import '../datos/activos_repositorio_http.dart';
 import '../modelos/activo.dart';
 import 'piezas_de_activo.dart';
+
+part 'dialogos_de_servicio.dart';
 
 Future<DetalleDeActivo?> mostrarNuevoActivo(BuildContext context, {required DondeActivo donde}) =>
     mostrarCuadro(context, _Activo(donde: donde));

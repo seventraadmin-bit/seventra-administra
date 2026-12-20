@@ -28,7 +28,9 @@ import '../../../core/company/autoridad_de_organizacion.dart';
 import '../../../core/fechas/fecha_en_pantalla.dart';
 import '../../activos/web/datos/activos_repositorio_http.dart';
 import '../../activos/web/presentation/activo_web_screen.dart';
+import '../../activos/web/modelos/activo.dart' show ClaseDePendiente;
 import '../../activos/web/presentation/activos_web_screen.dart';
+import '../../activos/web/presentation/por_atender_web_screen.dart';
 import '../../activos/web/presentation/tipos_de_activo_web_screen.dart';
 import '../../avisos/web/presentation/campana_de_avisos.dart';
 import '../../../core/fechas/dia_de_negocio.dart';
@@ -878,8 +880,36 @@ class _PortonWebState extends State<PortonWeb> {
         _cuentasPorVencer(contexto),
         _complementosPendientes(contexto),
       ],
+      if (apartados.puedeVerActivos(permisos) && widget.repositorioDeActivos != null) _activosPorAtender(contexto),
     ];
   }
+
+  void _abrirActivo(String id) => context.go('${rutas.direccionDe(apartados.apartadoActivos.ruta, 'activos')}/$id');
+
+  /// ACTIVOS 9B — lo vencido y lo que vence pronto o ya toca servicio. Los resguardos y lo que
+  /// no se ha devuelto se ven en la pestaña, no suenan aquí.
+  GrupoDeAvisos _activosPorAtender(CompanyContext contexto) => GrupoDeAvisos(
+    nombre: 'Activos por atender',
+    leer: () async {
+      final leido = await widget.repositorioDeActivos!.porAtender(contexto.companyId);
+
+      return leido.when(
+        ok: (p) => [
+          for (final r in p.renglones
+              .where((r) => r.clase == ClaseDePendiente.vencimiento || r.clase == ClaseDePendiente.servicio)
+              .take(maximoPorGrupo + 1))
+            FilaDeAviso(
+              titulo: '${r.titulo} · ${r.folio}',
+              detalle: [r.nombre, r.cuanto].where((t) => t.isNotEmpty).join(' · '),
+              urgencia: r.vencido ? RisegStatusTone.error : RisegStatusTone.warning,
+              alAbrir: () => _abrirActivo(r.activoId),
+            ),
+        ],
+        failure: (_) => const <FilaDeAviso>[],
+      );
+    },
+    verTodos: () => context.go(rutas.direccionDe(apartados.apartadoActivos.ruta, 'por-atender')),
+  );
 
   /// Los que ya toca sacar, de hoy o atrasados. Vienen por fecha, así que los primeros son
   /// los que más urgen.
@@ -1860,6 +1890,14 @@ class _PortonWebState extends State<PortonWeb> {
       'descuentos' => _descuentos(deLaPestana, idDeDentro, contexto),
       // ACTIVOS 9A — `…/activos/<id>` es uno.
       'activos' when widget.repositorioDeActivos != null => _activos(deLaPestana, idDeDentro, contexto),
+      // ACTIVOS 9B — lo que vence o toca servicio; cada renglón abre su activo.
+      'por-atender' when widget.repositorioDeActivos != null => PorAtenderWebScreen(
+        repositorio: widget.repositorioDeActivos!,
+        empresaId: contexto.companyId,
+        permisos: apartados.loQuePuedeConLosActivos(contexto.effectivePermissions),
+        guardia: widget.guardia,
+        alAbrir: _abrirActivo,
+      ),
       'tipos-de-activo' when widget.repositorioDeActivos != null => TiposDeActivoWebScreen(
         repositorio: widget.repositorioDeActivos!,
         empresaId: contexto.companyId,

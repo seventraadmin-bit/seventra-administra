@@ -11,13 +11,14 @@ import '../datos/activos_repositorio_http.dart';
 import '../modelos/activo.dart';
 
 /// Ver ya se dio por hecho al abrir la pestaña.
-typedef PermisosDeActivos = ({bool crear, bool modificar, bool operar, bool archivar});
+typedef PermisosDeActivos = ({bool crear, bool modificar, bool operar, bool archivar, bool cancelar});
 
 const PermisosDeActivos sinPermisosDeActivos = (
   crear: false,
   modificar: false,
   operar: false,
   archivar: false,
+  cancelar: false,
 );
 
 /// Lo que los cuadros de un activo necesitan.

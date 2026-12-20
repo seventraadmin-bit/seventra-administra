@@ -328,7 +328,8 @@ class _TiposState extends State<TiposDeActivoWebScreen> {
     if (guardia == null) return const SizedBox.shrink();
 
     return _Editor(
-      key: ValueKey(elegido),
+      // CON LA VERSIÓN: al guardar una corrección, el editor vuelve a empezar con lo que quedó.
+      key: ValueKey('$elegido·${tipo?.version}'),
       repositorio: widget.repositorio,
       empresaId: widget.empresaId,
       guardia: guardia,
@@ -390,6 +391,12 @@ class _EditorState extends State<_Editor> with DeclaraSuTrabajoSinGuardar<_Edito
   late bool _resguardo = _t?.pideResguardo ?? true;
   late bool _condicion = _t?.pideCondicion ?? true;
   late final _aviso = TextEditingController(text: '${_t?.diasDeAviso ?? 30}');
+  late final _cadaKm = TextEditingController(text: _t?.plan.cadaKm?.toString() ?? '');
+  late final _cadaHoras = TextEditingController(text: _t?.plan.cadaHoras?.toString() ?? '');
+  late final _cadaMeses = TextEditingController(text: _t?.plan.cadaMeses?.toString() ?? '');
+
+  /// Separados por coma: «Seguro, Verificación, Tarjeta de circulación».
+  late final _sugeridos = TextEditingController(text: (_t?.sugeridos ?? const <String>[]).join(', '));
   late final _campos = [
     for (final c in _t?.campos ?? const <CampoPropio>[])
       (id: c.id, nombre: TextEditingController(text: c.etiqueta), clase: c.clase),
@@ -412,6 +419,10 @@ class _EditorState extends State<_Editor> with DeclaraSuTrabajoSinGuardar<_Edito
     _resguardo,
     _condicion,
     _aviso.text,
+    _cadaKm.text,
+    _cadaHoras.text,
+    _cadaMeses.text,
+    _sugeridos.text,
     for (final c in _campos) '${c.id}:${c.nombre.text}:${c.clase.codigo}',
   ].join('|');
 
@@ -433,7 +444,9 @@ class _EditorState extends State<_Editor> with DeclaraSuTrabajoSinGuardar<_Edito
   @override
   void dispose() {
     _nombre.dispose();
-    _aviso.dispose();
+    for (final c in [_aviso, _cadaKm, _cadaHoras, _cadaMeses, _sugeridos]) {
+      c.dispose();
+    }
     for (final c in _campos) {
       c.nombre.dispose();
     }
@@ -456,9 +469,32 @@ class _EditorState extends State<_Editor> with DeclaraSuTrabajoSinGuardar<_Edito
     if (_nombre.text.trim().isEmpty) f['name'] = 'Escribe el nombre del tipo.';
     if (aviso == null || aviso < 1 || aviso > 365) f['noticeDays'] = 'Avisa de 1 a 365 días antes.';
     if (_campos.any((c) => c.nombre.text.trim().isEmpty)) f['customFields'] = 'Cada dato propio lleva su nombre.';
+    for (final (llave, c, usa) in [
+      ('serviceEveryKm', _cadaKm, _km),
+      ('serviceEveryHours', _cadaHoras, _horas),
+      ('serviceEveryMonths', _cadaMeses, true),
+    ]) {
+      if (usa && c.text.trim().isNotEmpty && (int.tryParse(c.text.trim()) ?? 0) <= 0) f[llave] = 'Escribe más de 0.';
+    }
+    if ((int.tryParse(_cadaMeses.text.trim()) ?? 0) > 120) f['serviceEveryMonths'] = 'Hasta 120 meses.';
+    final sugeridos = _listaDeSugeridos;
+    if (sugeridos.length > 12) {
+      f['suggestedDeadlines'] = 'Hasta 12.';
+    } else if (sugeridos.any((s) => s.length > 60)) {
+      f['suggestedDeadlines'] = 'Cada uno, hasta 60 letras.';
+    } else if ({for (final s in sugeridos) s.toLowerCase()}.length != sugeridos.length) {
+      f['suggestedDeadlines'] = 'Hay uno repetido.';
+    }
 
     return f;
   }
+
+  List<String> get _listaDeSugeridos => [
+    for (final s in _sugeridos.text.split(','))
+      if (s.trim().isNotEmpty) s.trim(),
+  ];
+
+  int? _numero(TextEditingController c) => int.tryParse(c.text.trim());
 
   String? _falta(String llave) => _delServidor[llave] ?? (_intento ? _faltas[llave] : null);
 
@@ -479,6 +515,12 @@ class _EditorState extends State<_Editor> with DeclaraSuTrabajoSinGuardar<_Edito
       pideResguardo: _resguardo,
       pideCondicion: _condicion,
       diasDeAviso: int.parse(_aviso.text.trim()),
+      plan: PlanDeServicio(
+        cadaKm: _km ? _numero(_cadaKm) : null,
+        cadaHoras: _horas ? _numero(_cadaHoras) : null,
+        cadaMeses: _numero(_cadaMeses),
+      ),
+      sugeridos: _listaDeSugeridos,
     );
     final r = switch (_t) {
       final t? => await widget.repositorio.corregirTipo(widget.empresaId, t.id, datos, version: t.version),
@@ -490,6 +532,7 @@ class _EditorState extends State<_Editor> with DeclaraSuTrabajoSinGuardar<_Edito
     r.when(
       ok: (t) {
         _yaQuedo = true;
+        setState(() => _guardando = false);
         widget.alQuedar(t, _t == null ? 'Se creó «${t.nombre}».' : 'Se guardó «${t.nombre}».');
       },
       failure: _rechazar,
@@ -535,7 +578,7 @@ class _EditorState extends State<_Editor> with DeclaraSuTrabajoSinGuardar<_Edito
 
     setState(() {
       _guardando = false;
-      if (campo is String && const {'name', 'family', 'noticeDays', 'customFields'}.contains(campo)) {
+      if (campo is String && const {'name', 'family', 'noticeDays', 'customFields', 'serviceEveryKm', 'serviceEveryHours', 'serviceEveryMonths', 'suggestedDeadlines'}.contains(campo)) {
         _delServidor[campo] = mensaje;
       } else {
         _rechazo = mensaje;
@@ -669,10 +712,56 @@ class _EditorState extends State<_Editor> with DeclaraSuTrabajoSinGuardar<_Edito
                   controller: _aviso,
                   enabled: puede,
                   errorText: _falta('noticeDays'),
-                  helperText: 'Los vencimientos y el servicio de cada activo llegan en la siguiente parte.',
+                  helperText: 'Para lo que vence (seguro, verificación, garantía…) y para el servicio.',
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
                   onChanged: (_) => _cambia('noticeDays'),
+                ),
+                RisegTextField(
+                  key: const Key('tipo-sugeridos'),
+                  label: 'Lo que suele vencerle (opcional)',
+                  hint: 'Seguro, Verificación, Tarjeta de circulación',
+                  controller: _sugeridos,
+                  enabled: puede,
+                  errorText: _falta('suggestedDeadlines'),
+                  helperText: 'Separados por coma. Se ofrecen al agregar un vencimiento a cada activo.',
+                  inputFormatters: [LengthLimitingTextInputFormatter(800)],
+                  onChanged: (_) => _cambia('suggestedDeadlines'),
+                ),
+              ],
+            ),
+            _Seccion(
+              titulo: 'Servicio',
+              hijos: [
+                Text(
+                  'Cada cuánto le toca a los nuevos de este tipo, lo que llegue primero. Vacío: no lleva. Cada activo '
+                  'lo puede cambiar.',
+                  style: AppTypography.caption.copyWith(color: colors.textMuted),
+                ),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    for (final (llave, etiqueta, c, usa) in [
+                      ('serviceEveryKm', 'Cada cuántos km', _cadaKm, _km),
+                      ('serviceEveryHours', 'Cada cuántas horas', _cadaHoras, _horas),
+                      ('serviceEveryMonths', 'O cada cuántos meses', _cadaMeses, true),
+                    ])
+                      if (usa)
+                        SizedBox(
+                          width: 200,
+                          child: RisegTextField(
+                            key: Key('tipo-$llave'),
+                            label: etiqueta,
+                            controller: c,
+                            enabled: puede,
+                            errorText: _falta(llave),
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+                            onChanged: (_) => _cambia(llave),
+                          ),
+                        ),
+                  ],
                 ),
               ],
             ),

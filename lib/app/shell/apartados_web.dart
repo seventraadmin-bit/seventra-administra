@@ -444,6 +444,14 @@ const List<ApartadoDeAdministra> apartados = [
         icono: Icons.inventory_2_outlined,
         permiso: PermisoCompany.vehiculosVer,
       ),
+      // ACTIVOS 9B — lo que vence o toca servicio, resguardos sin firmar y lo que no se ha devuelto.
+      PestanaDeApartado(
+        id: 'por-atender',
+        nombre: 'Por atender',
+        mudada: true,
+        icono: Icons.notifications_active_outlined,
+        permiso: PermisoCompany.vehiculosVer,
+      ),
       // Los tipos los crea cada empresa; verlos es el mismo permiso, cambiarlos pide modificar.
       PestanaDeApartado(
         id: 'tipos-de-activo',
@@ -538,6 +546,11 @@ final ApartadoDeAdministra apartadoPersonal = apartados.firstWhere(
   (a) => a.ruta == '/personal',
 );
 
+/// **El apartado Activos**: «Por atender» y la campana abren un activo en su pestaña.
+final ApartadoDeAdministra apartadoActivos = apartados.firstWhere(
+  (a) => a.ruta == '/activos',
+);
+
 /// Qué ve un expediente además de `personal.read`. **Cada uno aparte**: el Maestro no hereda
 /// los datos protegidos, y el sueldo es otro permiso.
 ({bool protegidos, bool sueldo}) loQueVeDelExpediente(Set<String> permisos) => (
@@ -615,13 +628,18 @@ bool puedeVerTiemposExtra(Set<String> permisos) =>
   cancelar: permisos.contains(PermisoCompany.descuentosCancelar),
 );
 
-/// ACTIVOS 9A — los actos de un activo, **cada uno con su permiso**. Verlos es `PermisoCompany.vehiculosVer`.
-({bool crear, bool modificar, bool operar, bool archivar}) loQuePuedeConLosActivos(Set<String> permisos) => (
+/// ACTIVOS 9A y 9B — los actos de un activo, **cada uno con su permiso**. Verlos es `PermisoCompany.vehiculosVer`;
+/// cancelar un gasto, una lectura o un vencimiento es `PermisoCompany.vehiculosCancelar`.
+({bool crear, bool modificar, bool operar, bool archivar, bool cancelar}) loQuePuedeConLosActivos(Set<String> permisos) => (
   crear: permisos.contains(PermisoCompany.vehiculosCrear),
   modificar: permisos.contains(PermisoCompany.vehiculosModificar),
   operar: permisos.contains(PermisoCompany.vehiculosOperar),
   archivar: permisos.contains(PermisoCompany.vehiculosArchivar),
+  cancelar: permisos.contains(PermisoCompany.vehiculosCancelar),
 );
+
+/// ACTIVOS 9B — ¿ve lo que hay por atender en la campana? Es el permiso de la pestaña.
+bool puedeVerActivos(Set<String> permisos) => permisos.contains(PermisoCompany.vehiculosVer);
 
 /// ¿Puede ver lo que debe cada quien? Desde un egreso o ingreso, y al dar de baja.
 bool puedeVerDescuentos(Set<String> permisos) =>

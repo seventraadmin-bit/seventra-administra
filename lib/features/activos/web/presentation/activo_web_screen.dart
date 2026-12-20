@@ -1,9 +1,10 @@
-/// **UN ACTIVO** (9A, p9a-3): su ficha, dónde está, quién lo ha tenido, sus archivos y lo que le
-/// ha pasado.
+/// **UN ACTIVO** (9A y 9B, p9a-3): su ficha, dónde está, quién lo ha tenido, sus archivos, lo que
+/// vence, sus gastos, su kilometraje y lo que le ha pasado.
 ///
-/// Cada botón, con su permiso: entregar y subir archivos piden `PermisoCompany.vehiculosOperar`; corregir,
-/// `PermisoCompany.vehiculosModificar`; dar de baja y reactivar, `PermisoCompany.vehiculosArchivar`. Lo de vencimientos,
-/// kilometraje y gastos llega en 9B.
+/// Cada botón, con su permiso: entregar, subir archivos, registrar gastos, capturar el kilometraje y
+/// los vencimientos piden `PermisoCompany.vehiculosOperar`; corregir y cada cuánto toca servicio,
+/// `PermisoCompany.vehiculosModificar`; dar de baja y reactivar, `PermisoCompany.vehiculosArchivar`; cancelar un gasto,
+/// una lectura o un vencimiento, `PermisoCompany.vehiculosCancelar`.
 library;
 
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/error/result.dart';
+import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../../../comercial/web/presentation/caja_de_aviso.dart';
@@ -25,6 +27,7 @@ import '../datos/activos_repositorio_http.dart';
 import '../modelos/activo.dart';
 import 'dialogos_de_activo.dart';
 import 'piezas_de_activo.dart';
+import 'tablas_de_servicio.dart';
 
 /// Lo que se puede subir: PDF o imagen.
 const _extensiones = ['pdf', 'png', 'jpg', 'jpeg'];
@@ -61,7 +64,15 @@ class ActivoWebScreen extends StatefulWidget {
   State<ActivoWebScreen> createState() => _ActivoState();
 }
 
+/// Las pastillas del expediente.
+enum _Pestana { resumen, gastos, kilometraje, documentos, historial }
+
 class _ActivoState extends State<ActivoWebScreen> {
+  final _hoy = DiaDeNegocio.hoy();
+  _Pestana _pestana = _Pestana.resumen;
+
+  /// En «Gastos» y «Kilometraje»: lo cancelado va en su propia pestaña.
+  bool _cancelados = false;
   DetalleDeActivo? _detalle;
   List<SucesoDeActivo>? _historial;
   Failure? _fallo;
@@ -152,6 +163,164 @@ class _ActivoState extends State<ActivoWebScreen> {
 
   void _reactivar() => _acto((donde, d) => mostrarReactivarActivo(context, donde: donde, activo: d), 'Se reactivó.');
 
+  // ---------------------------------------------------------------- 9B
+
+  void _registrarGasto() => _acto(
+    (donde, d) => mostrarGastoDeActivo(context, donde: donde, activo: d, elegir: widget.elegir),
+    'Quedó el gasto: ya está en Finanzas.',
+  );
+
+  void _corregirGasto(GastoDeActivo g) => _acto(
+    (donde, d) => mostrarGastoDeActivo(context, donde: donde, activo: d, corrige: g),
+    'Quedó corregido el gasto ${g.folio}.',
+  );
+
+  void _cancelarGasto(GastoDeActivo g) => _acto(
+    (donde, d) => mostrarCancelacionDeActivo(
+      context,
+      donde: donde,
+      activo: d,
+      llave: 'cancelar-gasto',
+      titulo: '¿Por qué se cancela el gasto ${g.folio}?',
+      queEs: '${g.clase.nombre} · ${importeEnPantalla(g.importeMenores, g.moneda)}',
+      detalle: '${g.folio} · ${diaDePagoCorto(g.dia)}',
+      loQuePasa: [
+        ('Se cancela su egreso en Finanzas', 'el dinero regresa a ${g.cuenta ?? 'la cuenta'}'),
+        if (g.lectura case final l? when l.vigente) ('Su lectura también se cancela', l.enTexto),
+        ('No se borra', 'queda en «Cancelados» con su motivo, quién y cuándo'),
+      ],
+      hacer: (m) => widget.repositorio.cancelarGasto(widget.empresaId, d.id, g.id, version: d.version, motivo: m),
+    ),
+    'Se canceló el gasto ${g.folio}.',
+  );
+
+  void _capturarLectura() => _acto(
+    (donde, d) => mostrarLecturaDeActivo(context, donde: donde, activo: d),
+    'Quedó capturado.',
+  );
+
+  void _cancelarLectura(Lectura l) => _acto(
+    (donde, d) => mostrarCancelacionDeActivo(
+      context,
+      donde: donde,
+      activo: d,
+      llave: 'cancelar-lectura',
+      titulo: '¿Por qué se cancela esta lectura?',
+      queEs: l.enTexto,
+      detalle: '${diaDePagoCorto(l.dia)} · ${l.quien}',
+      loQuePasa: const [
+        ('Deja de contar', 'para el próximo servicio y para las siguientes lecturas'),
+        ('No se borra', 'queda en «Canceladas» con su motivo'),
+        ('Si era otro número', 'captura el bueno después de cancelar'),
+      ],
+      hacer: (m) => widget.repositorio.cancelarLectura(widget.empresaId, d.id, l.id, version: d.version, motivo: m),
+    ),
+    'Se canceló la lectura.',
+  );
+
+  void _agregarVencimiento([String? nombre]) => _acto(
+    (donde, d) => mostrarVencimientoDeActivo(context, donde: donde, activo: d, nombre: nombre),
+    'Quedó el vencimiento.',
+  );
+
+  void _renovar(VencimientoDeActivo v) => _acto(
+    (donde, d) => mostrarVencimientoDeActivo(context, donde: donde, activo: d, renueva: v),
+    'Quedó renovado ${v.nombre}.',
+  );
+
+  void _cancelarVencimiento(VencimientoDeActivo v) => _acto(
+    (donde, d) => mostrarCancelacionDeActivo(
+      context,
+      donde: donde,
+      activo: d,
+      llave: 'cancelar-vencimiento',
+      titulo: '¿Por qué se cancela ${v.nombre}?',
+      queEs: v.nombre,
+      detalle: 'vence el ${diaDePagoCorto(v.vence)}',
+      loQuePasa: const [
+        ('Deja de avisar', 'ya no sale en «Por atender»'),
+        ('No se borra', 'queda en el historial con su motivo y su documento'),
+      ],
+      hacer: (m) =>
+          widget.repositorio.cancelarVencimiento(widget.empresaId, d.id, v.id, version: d.version, motivo: m),
+    ),
+    'Se canceló ${v.nombre}.',
+  );
+
+  void _plan() => _acto((donde, d) => mostrarPlanDeServicio(context, donde: donde, activo: d), 'Quedó el servicio.');
+
+  Future<void> _subirDocumento(VencimientoDeActivo v) async {
+    final d = _detalle;
+    final archivo = await widget.elegir(_extensiones);
+    if (archivo == null || d == null || !mounted) return;
+
+    await _ocupadoEn(v.id, () => widget.repositorio.subirDocumento(widget.empresaId, d.id, v.id, archivo), (hecho) {
+      _poner(hecho);
+      RisegFeedback.showSuccess(context, 'Se subió el documento de ${v.nombre}.');
+    });
+  }
+
+  Future<void> _verDocumento(VencimientoDeActivo v, ArchivoDeActivo a) async {
+    final d = _detalle;
+    if (d == null) return;
+
+    await _ocupadoEn(v.id, () => widget.repositorio.bajarArchivo(widget.empresaId, d.id, a), widget.abrir);
+  }
+
+  Future<void> _subirFactura(GastoDeActivo g) async {
+    final d = _detalle;
+    final archivo = await widget.elegir(_extensiones);
+    if (archivo == null || d == null || !mounted) return;
+
+    await _ocupadoEn(g.id, () => widget.repositorio.subirFactura(widget.empresaId, d.id, g.id, archivo), (hecho) {
+      _poner(hecho);
+      RisegFeedback.showSuccess(context, 'Se subió la factura de ${g.folio}.');
+    });
+  }
+
+  Future<void> _verFactura(GastoDeActivo g, ArchivoDeActivo a) async {
+    final d = _detalle;
+    if (d == null) return;
+
+    await _ocupadoEn(g.id, () => widget.repositorio.bajarFactura(widget.empresaId, d.id, g, a), widget.abrir);
+  }
+
+  /// Puede hacer algo con el activo: tiene la guardia y no está dado de baja.
+  bool get _vivo => widget.guardia != null && !(_detalle?.estaDeBaja ?? true);
+
+  List<AccionDeRenglon> _accionesDeGasto(GastoDeActivo g) {
+    final p = widget.permisos;
+
+    return [
+      if (g.factura case final f?) (texto: 'Ver factura', icono: Icons.receipt_long_outlined, alPulsar: () => _verFactura(g, f), destruye: false),
+      if (_vivo && g.vigente && p.operar) ...[
+        (texto: g.factura == null ? 'Subir factura' : 'Sustituir factura', icono: Icons.upload_file, alPulsar: () => _subirFactura(g), destruye: false),
+        (texto: 'Corregir', icono: Icons.edit_outlined, alPulsar: () => _corregirGasto(g), destruye: false),
+      ],
+      if (_vivo && g.vigente && p.cancelar)
+        (texto: 'Cancelar', icono: Icons.block, alPulsar: () => _cancelarGasto(g), destruye: true),
+    ];
+  }
+
+  List<AccionDeRenglon> _accionesDeLectura(Lectura l) => [
+    if (_vivo && l.vigente && widget.permisos.cancelar)
+      (texto: 'Cancelar', icono: Icons.block, alPulsar: () => _cancelarLectura(l), destruye: true),
+  ];
+
+  List<AccionDeRenglon> _accionesDeVencimiento(VencimientoDeActivo v) {
+    final p = widget.permisos;
+
+    return [
+      if (v.documento case final a?) (texto: 'Ver documento', icono: Icons.description_outlined, alPulsar: () => _verDocumento(v, a), destruye: false),
+      if (_vivo && v.vigente && p.operar) ...[
+        (texto: 'Renovar', icono: Icons.autorenew, alPulsar: () => _renovar(v), destruye: false),
+        (texto: v.documento == null ? 'Subir documento' : 'Sustituir documento', icono: Icons.upload_file, alPulsar: () => _subirDocumento(v), destruye: false),
+      ],
+      if (_vivo && v.vigente && p.cancelar)
+        (texto: 'Cancelar', icono: Icons.block, alPulsar: () => _cancelarVencimiento(v), destruye: true),
+    ];
+  }
+
   // ---------------------------------------------------------------- archivos
 
   Future<void> _ocupadoEn<T>(String que, Future<Result<T>> Function() hacer, void Function(T) alTerminar) async {
@@ -241,68 +410,303 @@ class _ActivoState extends State<ActivoWebScreen> {
     },
   );
 
-  Widget _contenido(DetalleDeActivo d) {
-    final izquierda = Column(
+  Widget _contenido(DetalleDeActivo d) => SingleChildScrollView(
+    padding: const EdgeInsets.all(AppSpacing.lg),
+    child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.md,
-      children: [_ficha(d), _archivos(d)],
-    );
-    final derecha = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpacing.md,
-      children: [_quienLoHaTenido(d), _historialDe()],
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('activo-volver'),
+            onPressed: widget.alVolver,
+            icon: const Icon(Icons.chevron_left, size: 18),
+            label: const Text('Activos'),
+          ),
+        ),
+        _portada(d),
+        if (d.baja case final b?)
+          CajaDeAviso(
+            key: const Key('activo-de-baja'),
+            mensaje: [
+              'Se dio de baja el ${diaDePagoCorto(b.dia)} · ${b.motivo.nombre}',
+              if (b.comprador case final c?) ' · a $c',
+              if (b.venta case final v?)
+                ' · ${importeEnPantalla(v.importeMenores)} entraron como ${v.folio}${v.cancelada ? ' (cancelado)' : ''}'
+                    '${v.cuenta == null ? '' : ' a ${v.cuenta}'}',
+              if (b.nota case final n?) ' · $n',
+              ' · ${b.quien}',
+            ].join(),
+          ),
+        if (d.donde?.resguardo case final r? when !r.firmado)
+          CajaDeAviso(
+            key: const Key('activo-sin-firmar'),
+            mensaje: 'El resguardo ${r.folio} está sin firmar. Imprímelo, que lo firme y sube la hoja firmada.',
+          ),
+        _pastillas(d),
+        switch (_pestana) {
+          _Pestana.resumen => _resumen(d),
+          _Pestana.gastos => _gastos(d),
+          _Pestana.kilometraje => _kilometraje(d),
+          _Pestana.documentos => _documentos(d),
+          _Pestana.historial => _dosColumnas([_historialDe()], [_quienLoHaTenido(d)]),
+        },
+        Text(
+          'Cada gasto es un egreso en Finanzas con su cuenta; se corrige o cancela desde aquí. El kilometraje sólo se '
+          'agrega, nunca se cambia: si se capturó mal, se cancela con su motivo. Quién lo ha tenido nunca se borra, y '
+          'cada archivo nuevo sustituye al anterior, que se conserva.',
+          style: AppTypography.caption.copyWith(color: context.colors.textMuted),
+        ),
+      ],
+    ),
+  );
+
+  Widget _dosColumnas(List<Widget> izquierda, List<Widget> derecha) => LayoutBuilder(
+    builder: (context, caja) {
+      Widget columna(List<Widget> hijos) =>
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: AppSpacing.md, children: hijos);
+
+      return caja.maxWidth < 980
+          ? columna([...izquierda, ...derecha])
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpacing.md,
+              children: [Expanded(flex: 3, child: columna(izquierda)), Expanded(flex: 2, child: columna(derecha))],
+            );
+    },
+  );
+
+  Widget _pastillas(DetalleDeActivo d) {
+    final lectura = d.claseDeLectura;
+    final documentos = d.vencimientos.where((v) => v.vigente).length;
+
+    Widget pastilla(_Pestana p, String texto) => Pastilla(
+      key: Key('activo-pestana-${p.name}'),
+      texto: texto,
+      elegida: _pestana == p,
+      alPulsar: () => setState(() {
+        _pestana = p;
+        _cancelados = false;
+      }),
     );
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+    return Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
+      children: [
+        pastilla(_Pestana.resumen, 'Resumen'),
+        pastilla(_Pestana.gastos, 'Gastos (${d.gastos.where((g) => g.vigente).length})'),
+        if (lectura != null)
+          pastilla(
+            _Pestana.kilometraje,
+            '${lectura == ClaseDeLectura.km ? 'Kilometraje' : 'Horas'} (${d.lecturas.where((l) => l.vigente).length})',
+          ),
+        pastilla(_Pestana.documentos, 'Documentos ($documentos)'),
+        pastilla(_Pestana.historial, 'Historial'),
+      ],
+    );
+  }
+
+  /// Vigentes y cancelados, cada uno en su pestaña.
+  Widget _vigentesYCancelados(int vigentes, int cancelados, {String femenino = ''}) => Wrap(
+    spacing: AppSpacing.sm,
+    children: [
+      Pastilla(
+        key: const Key('activo-vigentes'),
+        texto: 'Vigente${femenino}s ($vigentes)',
+        elegida: !_cancelados,
+        azul: true,
+        alPulsar: () => setState(() => _cancelados = false),
+      ),
+      Pastilla(
+        key: const Key('activo-cancelados'),
+        texto: 'Cancelad${femenino.isEmpty ? 'o' : 'a'}s ($cancelados)',
+        elegida: _cancelados,
+        azul: true,
+        alPulsar: () => setState(() => _cancelados = true),
+      ),
+    ],
+  );
+
+  Widget _boton(String texto, VoidCallback alPulsar, {Key? key, IconData icono = Icons.add}) =>
+      TextButton.icon(key: key, onPressed: alPulsar, icon: Icon(icono, size: 18), label: Text(texto));
+
+  Widget _loQueVence(DetalleDeActivo d) => TarjetaConIcono(
+    key: const Key('activo-vencimientos'),
+    icono: Icons.event_outlined,
+    titulo: 'Lo que vence',
+    subtitulo: 'Avisa ${d.tipo.diasDeAviso} días antes. Al renovar, el anterior queda en el historial',
+    derecha: _vivo && widget.permisos.operar
+        ? _boton('Agregar', _agregarVencimiento, key: const Key('activo-agregar-vencimiento'))
+        : null,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.sm,
+      children: [
+        TablaDeVencimientos(
+          vencimientos: d.vencimientosVigentes,
+          hoy: _hoy,
+          diasDeAviso: d.tipo.diasDeAviso,
+          acciones: _accionesDeVencimiento,
+          ocupado: _ocupado,
+        ),
+        if (_vivo && widget.permisos.operar)
+          if ([
+            for (final s in d.tipo.sugeridos)
+              if (!d.vencimientosVigentes.any((v) => v.nombre.toLowerCase() == s.toLowerCase())) s,
+          ] case final faltan when faltan.isNotEmpty)
+            Wrap(
+              spacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('Le suele vencer:', style: AppTypography.caption.copyWith(color: context.colors.textMuted)),
+                for (final s in faltan)
+                  TextButton(key: Key('activo-sugerido-$s'), onPressed: () => _agregarVencimiento(s), child: Text('+ $s')),
+              ],
+            ),
+      ],
+    ),
+  );
+
+  Widget _gastosRecientes(DetalleDeActivo d) {
+    final vigentes = [for (final g in d.gastos) if (g.vigente) g];
+
+    return TarjetaConIcono(
+      key: const Key('activo-gastos'),
+      icono: Icons.receipt_long_outlined,
+      titulo: 'Gastos',
+      subtitulo: vigentes.length > 5 ? 'Los últimos 5 de ${vigentes.length}' : 'Cada uno es un egreso en Finanzas',
+      derecha: vigentes.length > 5
+          ? _boton('Ver todos', () => setState(() => _pestana = _Pestana.gastos), icono: Icons.chevron_right)
+          : null,
+      child: TablaDeGastos(gastos: vigentes.take(5).toList(), acciones: _accionesDeGasto, ocupado: _ocupado),
+    );
+  }
+
+  Widget _resumen(DetalleDeActivo d) => _dosColumnas(
+    [_loQueVence(d), _gastosRecientes(d), _ficha(d), _archivos(d)],
+    [_quienLoHaTenido(d), _historialDe(cuantos: 6)],
+  );
+
+  Widget _gastos(DetalleDeActivo d) {
+    final s = d.servicio;
+    final cancelados = [for (final g in d.gastos) if (!g.vigente) g];
+    final vigentes = [for (final g in d.gastos) if (g.vigente) g];
+
+    return TarjetaConIcono(
+      key: const Key('activo-gastos'),
+      icono: Icons.receipt_long_outlined,
+      titulo: 'Gastos',
+      subtitulo: 'En ${s.anio}: ${importeEnPantalla(s.gastadoMenores)} · gasolina ${importeEnPantalla(s.gasolinaMenores)} · '
+          'servicio y otros ${importeEnPantalla(s.gastadoMenores - s.gasolinaMenores)}',
+      derecha: _vivo && widget.permisos.operar ? _boton('Registrar gasto', _registrarGasto) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.md,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              key: const Key('activo-volver'),
-              onPressed: widget.alVolver,
-              icon: const Icon(Icons.chevron_left, size: 18),
-              label: const Text('Activos'),
-            ),
-          ),
-          _portada(d),
-          if (d.baja case final b?)
-            CajaDeAviso(
-              key: const Key('activo-de-baja'),
-              mensaje: [
-                'Se dio de baja el ${diaDePagoCorto(b.dia)} · ${b.motivo.nombre}',
-                if (b.comprador case final c?) ' · a $c',
-                if (b.venta case final v?)
-                  ' · ${importeEnPantalla(v.importeMenores)} entraron como ${v.folio}${v.cancelada ? ' (cancelado)' : ''}'
-                      '${v.cuenta == null ? '' : ' a ${v.cuenta}'}',
-                if (b.nota case final n?) ' · $n',
-                ' · ${b.quien}',
-              ].join(),
-            ),
-          if (d.donde?.resguardo case final r? when !r.firmado)
-            CajaDeAviso(
-              key: const Key('activo-sin-firmar'),
-              mensaje: 'El resguardo ${r.folio} está sin firmar. Imprímelo, que lo firme y sube la hoja firmada.',
-            ),
-          LayoutBuilder(
-            builder: (context, caja) => caja.maxWidth < 980
-                ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: AppSpacing.md, children: [izquierda, derecha])
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: AppSpacing.md,
-                    children: [Expanded(flex: 3, child: izquierda), Expanded(flex: 2, child: derecha)],
-                  ),
-          ),
-          Text(
-            'Quién lo ha tenido nunca se borra. Cada archivo nuevo sustituye al anterior, que se conserva. '
-            'Si se da de baja por error, se reactiva con su motivo.',
-            style: AppTypography.caption.copyWith(color: context.colors.textMuted),
+          _vigentesYCancelados(vigentes.length, cancelados.length),
+          TablaDeGastos(
+            gastos: _cancelados ? cancelados : vigentes,
+            acciones: _accionesDeGasto,
+            ocupado: _ocupado,
+            vacia: _cancelados ? 'No tiene gastos cancelados.' : null,
           ),
         ],
       ),
+    );
+  }
+
+  Widget _kilometraje(DetalleDeActivo d) {
+    final canceladas = [for (final l in d.lecturas) if (!l.vigente) l];
+    final vigentes = [for (final l in d.lecturas) if (l.vigente) l];
+    final plan = d.servicio.plan;
+    final proximo = d.servicio.proximo;
+    final km = d.claseDeLectura == ClaseDeLectura.km;
+
+    return _dosColumnas(
+      [
+        TarjetaConIcono(
+          key: const Key('activo-lecturas'),
+          icono: km ? Icons.speed : Icons.timer_outlined,
+          titulo: km ? 'Kilometraje' : 'Horas de uso',
+          subtitulo: 'Sólo se agrega, nunca se cambia',
+          derecha: _vivo && widget.permisos.operar ? _boton('Capturar', _capturarLectura) : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.md,
+            children: [
+              _vigentesYCancelados(vigentes.length, canceladas.length, femenino: 'a'),
+              TablaDeLecturas(
+                lecturas: _cancelados ? canceladas : vigentes,
+                gastos: d.gastos,
+                acciones: _accionesDeLectura,
+                vacia: _cancelados ? 'No tiene lecturas canceladas.' : null,
+              ),
+            ],
+          ),
+        ),
+      ],
+      [
+        TarjetaConIcono(
+          key: const Key('activo-servicio'),
+          icono: Icons.build_circle_outlined,
+          titulo: 'Servicio',
+          subtitulo: plan.lleva ? '${plan.enTexto}, lo que llegue primero' : 'No lleva servicio',
+          derecha: _vivo && widget.permisos.modificar
+              ? _boton('Cambiar', _plan, key: const Key('activo-cambiar-plan'), icono: Icons.edit_outlined)
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (proximo != null) ...[
+                _renglon('Próximo', proximo.enTexto(diaDePagoCorto)),
+                _renglon('Falta', proximo.loQueFalta),
+                _renglon(
+                  'El último',
+                  switch (proximo.ultimoDia) {
+                    final u? => [
+                      diaDePagoCorto(u),
+                      if (proximo.ultimoKm case final k?) '${numeroConComas(k)} km',
+                      if (proximo.ultimasHoras case final h?) '${numeroConComas(h)} h',
+                    ].join(' · '),
+                    null => 'Todavía no se registra ninguno: se cuenta desde la compra y la primera lectura',
+                  },
+                ),
+              ] else
+                Text(
+                  plan.lleva ? 'Captura el kilometraje para saber cuándo toca.' : 'Si lleva, di cada cuánto.',
+                  style: AppTypography.body.copyWith(color: context.colors.textMuted),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _documentos(DetalleDeActivo d) {
+    final cerrados = [for (final v in d.vencimientos) if (!v.vigente) v]
+      ..sort((a, b) => (b.cerrado?.cuando ?? DateTime(0)).compareTo(a.cerrado?.cuando ?? DateTime(0)));
+
+    return _dosColumnas(
+      [
+        _loQueVence(d),
+        if (cerrados.isNotEmpty)
+          TarjetaConIcono(
+            key: const Key('activo-vencimientos-cerrados'),
+            icono: Icons.history,
+            titulo: 'Renovados y cancelados',
+            child: TablaDeVencimientos(
+              vencimientos: cerrados,
+              hoy: _hoy,
+              diasDeAviso: d.tipo.diasDeAviso,
+              acciones: _accionesDeVencimiento,
+              ocupado: _ocupado,
+            ),
+          ),
+      ],
+      [_archivos(d)],
     );
   }
 
@@ -310,6 +714,8 @@ class _ActivoState extends State<ActivoWebScreen> {
     final p = widget.permisos;
     final puede = widget.guardia != null;
     final donde = d.donde;
+    final s = d.servicio;
+    final lectura = d.claseDeLectura;
     final debajo = [
       if ([d.marca, d.modelo].nonNulls.join(' ') case final m when m.isNotEmpty) m,
       if (d.placas case final x?) 'placas $x',
@@ -319,37 +725,85 @@ class _ActivoState extends State<ActivoWebScreen> {
     ].join(' · ');
 
     final vidrios = [
+      if (lectura != null)
+        Vidrio(
+          lectura.nombre,
+          key: const Key('activo-lectura'),
+          valor: s.ultimaDe(lectura)?.enTexto ?? '—',
+          nota: switch (s.ultimaDe(lectura)) {
+            final l? => '${diaDePagoCorto(l.dia)} · ${l.quien}',
+            null => 'todavía no se captura',
+          },
+          grande: true,
+        )
+      else
+        Vidrio(
+          'Dónde está',
+          key: const Key('activo-donde'),
+          valor: donde?.nombre ?? '—',
+          nota: donde == null ? 'dado de baja' : '${donde.abajo} · desde ${diaDePagoCorto(donde.desde)}',
+          grande: true,
+        ),
+      if (s.plan.lleva)
+        Vidrio(
+          'Próximo servicio',
+          key: const Key('activo-proximo-servicio'),
+          valor: switch (s.proximo) {
+            final x? => switch ((x.enKm, x.enHoras, x.dia)) {
+              (final k?, _, _) => '${numeroConComas(k)} km',
+              (_, final h?, _) => '${numeroConComas(h)} h',
+              (_, _, final f?) => diaDePagoCorto(f),
+              _ => '—',
+            },
+            null => '—',
+          },
+          nota: switch (s.proximo) {
+            final x? => [
+              if (x.dia case final f? when x.enKm != null || x.enHoras != null) 'o el ${diaDePagoCorto(f)}',
+              x.loQueFalta,
+            ].join(' · '),
+            null => s.plan.enTexto,
+          },
+          grande: true,
+        )
+      else
+        Vidrio(
+          'Resguardo',
+          key: const Key('activo-resguardo'),
+          valor: donde?.resguardo?.folio ?? '—',
+          nota: switch (donde?.resguardo) {
+            null => donde?.esPersona ?? false ? 'se entregó sin resguardo' : 'sólo a una persona',
+            final r => r.firmado ? 'firmado' : 'sin firmar',
+          },
+          grande: true,
+        ),
       Vidrio(
-        'Dónde está',
-        key: const Key('activo-donde'),
-        valor: donde?.nombre ?? '—',
-        nota: donde == null ? 'dado de baja' : '${donde.abajo} · desde ${diaDePagoCorto(donde.desde)}',
-        grande: true,
-      ),
-      Vidrio(
-        'Condición',
-        key: const Key('activo-condicion'),
-        valor: donde?.condicion?.nombre ?? '—',
-        nota: donde?.loQueVa ?? 'sin nada más',
-        grande: true,
-      ),
-      Vidrio(
-        'Resguardo',
-        key: const Key('activo-resguardo'),
-        valor: donde?.resguardo?.folio ?? '—',
-        nota: switch (donde?.resguardo) {
-          null => donde?.esPersona ?? false ? 'se entregó sin resguardo' : 'sólo a una persona',
-          final r => r.firmado ? 'firmado' : 'sin firmar',
-        },
+        'Gastado en ${s.anio == 0 ? _hoy.anio : s.anio}',
+        key: const Key('activo-gastado'),
+        valor: importeEnPantalla(s.gastadoMenores),
+        nota: 'gasolina ${importeEnPantalla(s.gasolinaMenores)} · servicio y otros '
+            '${importeEnPantalla(s.gastadoMenores - s.gasolinaMenores)}',
         grande: true,
       ),
       Vidrio(
         'Costo',
         key: const Key('activo-costo'),
         valor: d.costoMenores == null ? '—' : importeEnPantalla(d.costoMenores),
-        nota: d.proveedor == null ? 'sin proveedor' : 'de ${d.proveedor}',
+        nota: switch ((d.proveedor, d.vigenteDe('factura'))) {
+          (final x?, _?) => 'de $x · con factura',
+          (final x?, null) => 'de $x',
+          (null, _?) => 'con factura',
+          _ => 'sin proveedor',
+        },
         grande: true,
       ),
+    ];
+
+    final mas = <(String, String, IconData, VoidCallback)>[
+      if (!d.estaDeBaja && p.operar) ('activo-agregar-vencimiento-menu', 'Agregar un vencimiento', Icons.event_outlined, _agregarVencimiento),
+      if (!d.estaDeBaja && p.modificar) ('activo-plan', 'Cada cuánto toca servicio', Icons.build_circle_outlined, _plan),
+      if (!d.estaDeBaja && p.modificar) ('activo-corregir', 'Corregir la ficha', Icons.edit_outlined, _corregir),
+      if (!d.estaDeBaja && p.archivar) ('activo-dar-de-baja', 'Dar de baja', Icons.archive_outlined, _darDeBaja),
     ];
 
     return PortadaAzul(
@@ -445,27 +899,43 @@ class _ActivoState extends State<ActivoWebScreen> {
                   children: [
                     if (!d.estaDeBaja && p.operar)
                       BotonDePortada(
+                        key: const Key('activo-registrar-gasto'),
+                        texto: 'Registrar gasto',
+                        icono: Icons.receipt_long_outlined,
+                        alPulsar: _registrarGasto,
+                      ),
+                    if (!d.estaDeBaja && p.operar && lectura != null)
+                      BotonDePortada(
+                        key: const Key('activo-capturar-lectura'),
+                        texto: lectura == ClaseDeLectura.km ? 'Kilometraje' : 'Horas',
+                        icono: lectura == ClaseDeLectura.km ? Icons.speed : Icons.timer_outlined,
+                        contorno: true,
+                        alPulsar: _capturarLectura,
+                      ),
+                    if (!d.estaDeBaja && p.operar)
+                      BotonDePortada(
                         key: const Key('activo-entregar'),
                         texto: 'Cambiar quién lo tiene',
                         icono: Icons.swap_horiz,
                         contorno: true,
                         alPulsar: _entregar,
                       ),
-                    if (!d.estaDeBaja && p.modificar)
-                      BotonDePortada(
-                        key: const Key('activo-corregir'),
-                        texto: 'Corregir',
-                        icono: Icons.edit_outlined,
-                        contorno: true,
-                        alPulsar: _corregir,
-                      ),
-                    if (!d.estaDeBaja && p.archivar)
-                      BotonDePortada(
-                        key: const Key('activo-dar-de-baja'),
-                        texto: 'Dar de baja',
-                        icono: Icons.archive_outlined,
-                        contorno: true,
-                        alPulsar: _darDeBaja,
+                    if (mas.isNotEmpty)
+                      PopupMenuButton<int>(
+                        key: const Key('activo-mas'),
+                        tooltip: 'Más',
+                        onSelected: (i) => mas[i].$4(),
+                        itemBuilder: (context) => [
+                          for (final (i, m) in mas.indexed)
+                            PopupMenuItem(
+                              key: Key(m.$1),
+                              value: i,
+                              child: Row(spacing: AppSpacing.sm, children: [Icon(m.$3, size: 18), Flexible(child: Text(m.$2))]),
+                            ),
+                        ],
+                        child: IgnorePointer(
+                          child: BotonDePortada(texto: '⋯ Más', contorno: true, alPulsar: () {}),
+                        ),
                       ),
                     if (d.estaDeBaja && p.archivar)
                       BotonDePortada(
@@ -664,14 +1134,20 @@ class _ActivoState extends State<ActivoWebScreen> {
     );
   }
 
-  Widget _historialDe() {
+  /// Con [cuantos], sólo los más recientes y un enlace a todo.
+  Widget _historialDe({int? cuantos}) {
     final colors = context.colors;
+    final todos = _historial;
+    final mas = cuantos != null && (todos?.length ?? 0) > cuantos;
 
     return TarjetaConIcono(
       key: const Key('activo-historial'),
       icono: Icons.history,
       titulo: 'Historial',
-      child: switch (_historial) {
+      derecha: mas
+          ? _boton('Ver todo', () => setState(() => _pestana = _Pestana.historial), icono: Icons.chevron_right)
+          : null,
+      child: switch (mas ? todos!.take(cuantos).toList() : todos) {
         null => const Padding(
           padding: EdgeInsets.all(AppSpacing.md),
           child: Center(child: CircularProgressIndicator()),
