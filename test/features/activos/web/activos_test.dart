@@ -521,6 +521,23 @@ void main() {
       expect(mandado['version'], 4);
     });
 
+    testWidgets('vendido: la cuenta sale antes de escribir el importe', (tester) async {
+      // En el navegador, lo que aparece mientras se escribe le quita el cursor al campo: se
+      // escribía 250000 y quedaba 2. Por eso nada aparece al teclear el importe.
+      await montar(tester, (r) => detalle(r));
+      await tocar(tester, 'activo-dar-de-baja');
+      await tocar(tester, 'baja-motivo-vendido');
+
+      expect(find.byKey(const Key('baja-cuenta')), findsOneWidget);
+      expect(find.byKey(const Key('baja-forma-efectivo')), findsOneWidget);
+
+      // Sin importe no se piden: se da de baja sin dinero.
+      await tocar(tester, 'baja-guardar');
+      final mandado = cuerpo(con('POST', '/assets/act-1/dispose').single);
+      expect(mandado['accountId'], isNull);
+      expect(mandado['saleAmountMinor'], isNull);
+    });
+
     testWidgets('dar de baja porque ya no sirve no manda dinero', (tester) async {
       await montar(tester, (r) => detalle(r));
       await tocar(tester, 'activo-dar-de-baja');

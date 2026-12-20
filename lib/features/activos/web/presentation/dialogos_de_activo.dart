@@ -1200,10 +1200,14 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
             falta: falta('saleAmountMinor'),
             alCambiar: () => cambia(['saleAmountMinor']),
           ),
-          if (_conDinero) ...[
+          // LA CUENTA Y CÓMO PAGÓ SALEN DESDE QUE SE ELIGE «SE VENDIÓ», no al escribir el importe.
+          // En el navegador, lo que aparece mientras alguien escribe le quita el cursor al campo:
+          // se escribía 250000 y quedaba 2 (lo cazó la ronda del 19-dic-2026). Sólo se piden si
+          // hubo importe.
+          if (_vendido) ...[
             RisegSelect<String>(
               key: const Key('baja-cuenta'),
-              label: 'Entra a la cuenta',
+              label: _conDinero ? 'Entra a la cuenta' : 'Entra a la cuenta (si hubo importe)',
               value: _cuentaId,
               hint: _cuentas == null ? 'Leyendo…' : 'Elige la cuenta',
               errorText: falta('accountId'),
