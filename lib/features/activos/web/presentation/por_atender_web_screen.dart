@@ -14,7 +14,6 @@ import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
-import '../../../personal/web/presentation/dialogos_de_nomina.dart' show diaDePagoCorto;
 import '../../../personal/web/presentation/piezas_de_personal.dart';
 import '../datos/activos_repositorio_http.dart';
 import '../modelos/activo.dart';
@@ -373,7 +372,7 @@ class _PorAtenderState extends State<PorAtenderWebScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (r.dia case final dia?) Text(diaDePagoCorto(dia), style: AppTypography.body),
+                        if (r.dia case final dia?) Text(diaDeActivo(dia), style: AppTypography.body),
                         Text(r.cuanto, style: AppTypography.caption.copyWith(color: tono(r))),
                       ],
                     ),

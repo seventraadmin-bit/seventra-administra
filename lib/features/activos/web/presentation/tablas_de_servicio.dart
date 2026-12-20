@@ -8,9 +8,9 @@ import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../finanzas/web/presentation/piezas_de_documento.dart';
-import '../../../personal/web/presentation/dialogos_de_nomina.dart' show diaDePagoCorto;
 import '../../../personal/web/presentation/piezas_de_personal.dart';
 import '../modelos/activo.dart';
+import 'piezas_de_activo.dart';
 
 /// Una acción de un renglón, en su menú «⋯».
 typedef AccionDeRenglon = ({String texto, IconData icono, VoidCallback alPulsar, bool destruye});
@@ -158,7 +158,7 @@ class TablaDeVencimientos extends StatelessWidget {
             ].join(' · '),
             key: Key('vencimiento-${v.nombre}'),
           ),
-          Text(diaDePagoCorto(v.vence), style: AppTypography.body),
+          Text(diaDeActivo(v.vence), style: AppTypography.body),
           Align(
             alignment: Alignment.centerLeft,
             child: switch (estadoDeVencimiento(v, hoy, diasDeAviso)) {
@@ -197,7 +197,7 @@ class TablaDeGastos extends StatelessWidget {
             ].join(' · '),
             key: Key('gasto-${g.folio}'),
           ),
-          Text(diaDePagoCorto(g.dia), style: AppTypography.body),
+          Text(diaDeActivo(g.dia), style: AppTypography.body),
           Text(
             [g.cuenta ?? '—', if (!g.conTarjeta && g.forma.isNotEmpty) g.forma].join(' · '),
             style: AppTypography.body,
@@ -241,7 +241,7 @@ class TablaDeLecturas extends StatelessWidget {
               color: l.vigente ? null : context.colors.textMuted,
             ),
           ),
-          Text(diaDePagoCorto(l.dia), style: AppTypography.body),
+          Text(diaDeActivo(l.dia), style: AppTypography.body),
           ArribaYAbajo(l.quien, l.cuando == null ? '' : fechaYHora(l.cuando!)),
           Text(
             [

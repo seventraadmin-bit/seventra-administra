@@ -848,6 +848,14 @@ class SucesoDeActivo {
     'servicio' => 'Se cambió cada cuánto le toca servicio',
     _ => clase,
   };
+
+  /// Lo que acompaña al suceso: en una baja, una corrección o una cancelación es el **motivo**;
+  /// en lo demás (un gasto, una lectura, un vencimiento…) es sólo una **nota**.
+  String get rotuloDelMotivo => switch (clase) {
+    'baja' || 'reactivado' || 'corregido' || 'gasto_corregido' => 'Motivo',
+    _ when clase.endsWith('_cancelado') || clase.endsWith('_cancelada') => 'Motivo',
+    _ => 'Nota',
+  };
 }
 
 // ===========================================================================

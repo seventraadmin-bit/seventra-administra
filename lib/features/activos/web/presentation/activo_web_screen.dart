@@ -21,7 +21,6 @@ import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../../../comercial/web/presentation/caja_de_aviso.dart';
 import '../../../finanzas/web/presentation/piezas_de_documento.dart';
 import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
-import '../../../personal/web/presentation/dialogos_de_nomina.dart' show diaDePagoCorto;
 import '../../../personal/web/presentation/piezas_de_personal.dart';
 import '../datos/activos_repositorio_http.dart';
 import '../modelos/activo.dart';
@@ -183,7 +182,7 @@ class _ActivoState extends State<ActivoWebScreen> {
       llave: 'cancelar-gasto',
       titulo: '¿Por qué se cancela el gasto ${g.folio}?',
       queEs: '${g.clase.nombre} · ${importeEnPantalla(g.importeMenores, g.moneda)}',
-      detalle: '${g.folio} · ${diaDePagoCorto(g.dia)}',
+      detalle: '${g.folio} · ${diaDeActivo(g.dia)}',
       loQuePasa: [
         ('Se cancela su egreso en Finanzas', 'el dinero regresa a ${g.cuenta ?? 'la cuenta'}'),
         if (g.lectura case final l? when l.vigente) ('Su lectura también se cancela', l.enTexto),
@@ -207,7 +206,7 @@ class _ActivoState extends State<ActivoWebScreen> {
       llave: 'cancelar-lectura',
       titulo: '¿Por qué se cancela esta lectura?',
       queEs: l.enTexto,
-      detalle: '${diaDePagoCorto(l.dia)} · ${l.quien}',
+      detalle: '${diaDeActivo(l.dia)} · ${l.quien}',
       loQuePasa: const [
         ('Deja de contar', 'para el próximo servicio y para las siguientes lecturas'),
         ('No se borra', 'queda en «Canceladas» con su motivo'),
@@ -236,7 +235,7 @@ class _ActivoState extends State<ActivoWebScreen> {
       llave: 'cancelar-vencimiento',
       titulo: '¿Por qué se cancela ${v.nombre}?',
       queEs: v.nombre,
-      detalle: 'vence el ${diaDePagoCorto(v.vence)}',
+      detalle: 'vence el ${diaDeActivo(v.vence)}',
       loQuePasa: const [
         ('Deja de avisar', 'ya no sale en «Por atender»'),
         ('No se borra', 'queda en el historial con su motivo y su documento'),
@@ -430,7 +429,7 @@ class _ActivoState extends State<ActivoWebScreen> {
           CajaDeAviso(
             key: const Key('activo-de-baja'),
             mensaje: [
-              'Se dio de baja el ${diaDePagoCorto(b.dia)} · ${b.motivo.nombre}',
+              'Se dio de baja el ${diaDeActivo(b.dia)} · ${b.motivo.nombre}',
               if (b.comprador case final c?) ' · a $c',
               if (b.venta case final v?)
                 ' · ${importeEnPantalla(v.importeMenores)} entraron como ${v.folio}${v.cancelada ? ' (cancelado)' : ''}'
@@ -660,13 +659,13 @@ class _ActivoState extends State<ActivoWebScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (proximo != null) ...[
-                _renglon('Próximo', proximo.enTexto(diaDePagoCorto)),
+                _renglon('Próximo', proximo.enTexto(diaDeActivo)),
                 _renglon('Falta', proximo.loQueFalta),
                 _renglon(
                   'El último',
                   switch (proximo.ultimoDia) {
                     final u? => [
-                      diaDePagoCorto(u),
+                      diaDeActivo(u),
                       if (proximo.ultimoKm case final k?) '${numeroConComas(k)} km',
                       if (proximo.ultimasHoras case final h?) '${numeroConComas(h)} h',
                     ].join(' · '),
@@ -721,7 +720,7 @@ class _ActivoState extends State<ActivoWebScreen> {
       if (d.placas case final x?) 'placas $x',
       if (d.serie case final x?) 'serie $x',
       if (d.talla case final x?) 'talla $x',
-      if (d.compra case final c?) 'comprado el ${diaDePagoCorto(c)}',
+      if (d.compra case final c?) 'comprado el ${diaDeActivo(c)}',
     ].join(' · ');
 
     final vidrios = [
@@ -731,7 +730,7 @@ class _ActivoState extends State<ActivoWebScreen> {
           key: const Key('activo-lectura'),
           valor: s.ultimaDe(lectura)?.enTexto ?? '—',
           nota: switch (s.ultimaDe(lectura)) {
-            final l? => '${diaDePagoCorto(l.dia)} · ${l.quien}',
+            final l? => '${diaDeActivo(l.dia)} · ${l.quien}',
             null => 'todavía no se captura',
           },
           grande: true,
@@ -741,7 +740,7 @@ class _ActivoState extends State<ActivoWebScreen> {
           'Dónde está',
           key: const Key('activo-donde'),
           valor: donde?.nombre ?? '—',
-          nota: donde == null ? 'dado de baja' : '${donde.abajo} · desde ${diaDePagoCorto(donde.desde)}',
+          nota: donde == null ? 'dado de baja' : '${donde.abajo} · desde ${diaDeActivo(donde.desde)}',
           grande: true,
         ),
       if (s.plan.lleva)
@@ -752,14 +751,14 @@ class _ActivoState extends State<ActivoWebScreen> {
             final x? => switch ((x.enKm, x.enHoras, x.dia)) {
               (final k?, _, _) => '${numeroConComas(k)} km',
               (_, final h?, _) => '${numeroConComas(h)} h',
-              (_, _, final f?) => diaDePagoCorto(f),
+              (_, _, final f?) => diaDeActivo(f),
               _ => '—',
             },
             null => '—',
           },
           nota: switch (s.proximo) {
             final x? => [
-              if (x.dia case final f? when x.enKm != null || x.enHoras != null) 'o el ${diaDePagoCorto(f)}',
+              if (x.dia case final f? when x.enKm != null || x.enHoras != null) 'o el ${diaDeActivo(f)}',
               x.loQueFalta,
             ].join(' · '),
             null => s.plan.enTexto,
@@ -873,7 +872,7 @@ class _ActivoState extends State<ActivoWebScreen> {
                             text: t.nombre,
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
                           ),
-                          TextSpan(text: ' · desde ${diaDePagoCorto(t.desde)}'),
+                          TextSpan(text: ' · desde ${diaDeActivo(t.desde)}'),
                         ],
                       ),
                     ),
@@ -990,7 +989,7 @@ class _ActivoState extends State<ActivoWebScreen> {
         for (final c in d.tipo.campos)
           if (d.valoresPropios[c.id] case final v?) _renglon(c.etiqueta, v),
         if (d.costoMenores case final c?) _renglon('Costo', importeEnPantalla(c)),
-        if (d.compra case final c?) _renglon('Se compró el', diaDePagoCorto(c)),
+        if (d.compra case final c?) _renglon('Se compró el', diaDeActivo(c)),
         if (d.proveedor case final x?) _renglon('Proveedor', x),
         if (d.notas case final x?) _renglon('Notas', x),
       ],
@@ -1118,7 +1117,7 @@ class _ActivoState extends State<ActivoWebScreen> {
                   Text(
                     [
                       if (t.detalle case final x?) x,
-                      t.hasta == null ? 'desde ${diaDePagoCorto(t.desde)}' : '${diaDePagoCorto(t.desde)} a ${fechaCorta(t.hasta!)}',
+                      t.hasta == null ? 'desde ${diaDeActivo(t.desde)}' : '${diaDeActivo(t.desde)} a ${fechaCorta(t.hasta!)}',
                       if (t.condicion case final c?) 'condición ${c.nombre.toLowerCase()}',
                       if (t.loQueVa case final x?) 'con $x',
                       if (t.resguardo case final r?) 'resguardo ${r.folio} ${r.firmado ? 'firmado' : 'sin firmar'}',
@@ -1169,7 +1168,7 @@ class _ActivoState extends State<ActivoWebScreen> {
                       style: AppTypography.caption.copyWith(color: colors.textMuted),
                     ),
                     if (e.motivo case final m?)
-                      Text('Motivo: $m', style: AppTypography.caption.copyWith(color: colors.textMuted)),
+                      Text('${e.rotuloDelMotivo}: $m', style: AppTypography.caption.copyWith(color: colors.textMuted)),
                   ],
                 ),
               ),

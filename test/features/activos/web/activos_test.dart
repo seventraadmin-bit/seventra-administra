@@ -1155,5 +1155,15 @@ void main() {
       expect(p.renglones.map((r) => r.cuanto), ['Vencido hace 3 días', 'Faltan 300 km', '', '']);
       expect(p.vencidos, 1);
     });
+
+    test('9B: motivo sólo en lo que se corrige o se cancela, y el año cuando no es éste', () {
+      SucesoDeActivo de(String clase) => SucesoDeActivo.deJson({'kind': clase, 'reason': 'x'});
+      expect(['vencimiento', 'gasto', 'lectura', 'documento', 'vencimiento_renovado'].map((c) => de(c).rotuloDelMotivo).toSet(), {'Nota'});
+      expect(['baja', 'gasto_corregido', 'gasto_cancelado', 'lectura_cancelada'].map((c) => de(c).rotuloDelMotivo).toSet(), {'Motivo'});
+
+      final hoy = DiaDeNegocio.hoy();
+      expect(diaDeActivo(hoy), isNot(contains('/${hoy.anio}')));
+      expect(diaDeActivo(DiaDeNegocio(hoy.anio + 1, 1, 8)), endsWith('8/ene/${hoy.anio + 1}'));
+    });
   });
 }

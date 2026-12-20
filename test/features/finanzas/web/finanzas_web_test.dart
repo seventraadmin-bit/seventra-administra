@@ -610,6 +610,7 @@ void main() {
       Map<String, dynamic>? detalle,
       PermisosDeMovimiento permisos = const (registrar: true, corregir: true, cancelar: true),
       bool conDescuentos = true,
+      bool conActivos = true,
     }) => montar(
       tester,
       (repositorio, _) => MovimientoWebScreen(
@@ -626,6 +627,7 @@ void main() {
         alAbrirTiempoExtra: (id) => abiertos.add('tiempo extra $id'),
         alAbrirNomina: (id) => abiertos.add('nómina $id'),
         alAbrirDescuento: conDescuentos ? (id) => abiertos.add('descuento $id') : null,
+        alAbrirActivo: conActivos ? (id) => abiertos.add('activo $id') : null,
         elegir: unArchivo,
         abrir: (a) async => abiertos.add(a.nombre),
       ),
@@ -721,6 +723,48 @@ void main() {
       expect(find.text('DES-000003'), findsWidgets);
       expect(find.byKey(const Key('movimiento-enlace-descuento')), findsNothing);
       expect(find.byKey(const Key('movimiento-ver-descuento')), findsNothing);
+      expect(find.byKey(const Key('movimiento-corregir')), findsNothing);
+      expect(find.byKey(const Key('movimiento-cancelar')), findsNothing);
+    });
+
+    // ACTIVOS 9B — el gasto de un activo y su venta se corrigen o se cancelan desde el activo.
+    testWidgets('el gasto de un activo dice de dónde viene y no se corrige aquí', (tester) async {
+      await abrir(
+        tester,
+        detalle: detalleDeMovimientoEnJson(
+          movimiento: {
+            ...movimientoEnJson(folio: 'EGR-000007', concepto: 'Gasolina · ACT-000003 Toyota Hilux 2021'),
+            'category': null,
+            'asset': {'id': 'act-3', 'code': 'ACT-000003', 'name': 'Toyota Hilux 2021'},
+          },
+        ),
+      );
+
+      expect(find.byKey(const Key('movimiento-de-un-activo')), findsOneWidget);
+      expect(find.textContaining('Viene del activo ACT-000003 Toyota Hilux 2021'), findsOneWidget);
+      expect(find.byKey(const Key('movimiento-corregir')), findsNothing);
+      expect(find.byKey(const Key('movimiento-cancelar')), findsNothing);
+
+      await tocar(tester, 'movimiento-ver-activo');
+      expect(abiertos, ['activo act-3']);
+    });
+
+    testWidgets('la venta de un activo, sin poder ver Activos: sin enlace y sin corregir', (tester) async {
+      await abrir(
+        tester,
+        clase: ClaseDeMovimiento.ingreso,
+        conActivos: false,
+        detalle: detalleDeMovimientoEnJson(
+          movimiento: {
+            ...movimientoEnJson(folio: 'ING-000130', concepto: 'Venta de ACT-000001'),
+            'category': null,
+            'asset': {'id': 'act-1', 'code': 'ACT-000001', 'name': 'Nissan NP300'},
+          },
+        ),
+      );
+
+      expect(find.textContaining('Viene del activo ACT-000001'), findsOneWidget);
+      expect(find.byKey(const Key('movimiento-ver-activo')), findsNothing);
       expect(find.byKey(const Key('movimiento-corregir')), findsNothing);
       expect(find.byKey(const Key('movimiento-cancelar')), findsNothing);
     });

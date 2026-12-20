@@ -288,7 +288,7 @@ class _GastoState extends State<_Gasto>
       if (valor == null) {
         f['reading'] = 'Escribe sólo el número.';
       } else if (ultima != null && _dia != null && _dia!.diasDesde(ultima.dia) >= 0 && valor < ultima.valor) {
-        f['reading'] = 'No puede ser menos que el último: ${ultima.enTexto} del ${diaDePagoCorto(ultima.dia)}.';
+        f['reading'] = 'No puede ser menos que el último: ${ultima.enTexto} del ${diaDeActivo(ultima.dia)}.';
       }
     }
 
@@ -373,7 +373,7 @@ class _GastoState extends State<_Gasto>
       final partes = [
         if ((plan.cadaKm ?? plan.cadaHoras, base) case (final cada?, final b?))
           '${numeroConComas(b + cada)} ${plan.cadaKm != null ? 'km' : 'h'}',
-        if ((plan.cadaMeses, _dia) case (final m?, final d?)) 'el ${diaDePagoCorto(masMeses(d, m))}',
+        if ((plan.cadaMeses, _dia) case (final m?, final d?)) 'el ${diaDeActivo(masMeses(d, m))}',
       ];
       if (partes.isNotEmpty) {
         return VidrioDelAzul(
@@ -387,7 +387,7 @@ class _GastoState extends State<_Gasto>
     return switch (_a.servicio.proximo) {
       final p? => VidrioDelAzul(
         titulo: p.vencido ? 'El servicio ya se pasó' : 'Próximo servicio',
-        valor: p.enTexto(diaDePagoCorto),
+        valor: p.enTexto(diaDeActivo),
         nota: p.loQueFalta,
       ),
       null => VidrioDelAzul(titulo: 'Servicio', valor: plan.enTexto, nota: 'todavía sin ninguno registrado'),
@@ -415,10 +415,10 @@ class _GastoState extends State<_Gasto>
           RenglonDelAzul(
             ultima.clase == ClaseDeLectura.km ? 'Último kilometraje' : 'Últimas horas',
             ultima.enTexto,
-            debajo: diaDePagoCorto(ultima.dia),
+            debajo: diaDeActivo(ultima.dia),
           ),
         RenglonDelAzul('Gastado en ${s.anio == 0 ? _hoy.anio : s.anio}', importeEnPantalla(s.gastadoMenores)),
-        if (s.proximo?.ultimoDia case final d?) RenglonDelAzul('Último servicio', diaDePagoCorto(d)),
+        if (s.proximo?.ultimoDia case final d?) RenglonDelAzul('Último servicio', diaDeActivo(d)),
         const SizedBox(height: AppSpacing.md),
         if (proximo != null) proximo,
       ],
@@ -605,7 +605,7 @@ class _LecturaState extends State<_Lectura>
     if (valor == null) {
       f['value'] = _clase == ClaseDeLectura.km ? 'Escribe los kilómetros.' : 'Escribe las horas.';
     } else if (ultima != null && _dia != null && _dia!.diasDesde(ultima.dia) >= 0 && valor < ultima.valor) {
-      f['value'] = 'No puede ser menos que el último: ${ultima.enTexto} del ${diaDePagoCorto(ultima.dia)}.';
+      f['value'] = 'No puede ser menos que el último: ${ultima.enTexto} del ${diaDeActivo(ultima.dia)}.';
     }
     switch (_dia) {
       case null:
@@ -649,11 +649,11 @@ class _LecturaState extends State<_Lectura>
       alAzul: [
         ...encabezadoDelAzul(km ? Icons.speed : Icons.timer_outlined, _clase.nombre, _a.nombre, '${_a.folio} · ${_a.tipo.nombre}'),
         if (ultima != null)
-          RenglonDelAzul('El último', ultima.enTexto, debajo: '${diaDePagoCorto(ultima.dia)} · ${ultima.quien}')
+          RenglonDelAzul('El último', ultima.enTexto, debajo: '${diaDeActivo(ultima.dia)} · ${ultima.quien}')
         else
           const RenglonDelAzul('El último', '—', debajo: 'todavía no se captura ninguno'),
         if (_a.servicio.proximo case final p?)
-          RenglonDelAzul('Próximo servicio', p.corto(diaDePagoCorto), debajo: p.loQueFalta),
+          RenglonDelAzul('Próximo servicio', p.corto(diaDeActivo), debajo: p.loQueFalta),
         const SizedBox(height: AppSpacing.md),
         if ((valor, ultima) case (final v?, final u?) when v >= u.valor)
           VidrioDelAzul(titulo: 'Recorrió desde el último', valor: '${numeroConComas(v - u.valor)} ${_clase.unidad}', nota: 'sólo se agrega · nunca se cambia')
@@ -774,7 +774,7 @@ class _VencimientoState extends State<_Vencimiento>
       case (null, _):
         f['dueOn'] = 'Elige cuándo vence.';
       case (final v?, final r?) when v.diasDesde(r.vence) <= 0:
-        f['dueOn'] = 'Va después del ${diaDePagoCorto(r.vence)}, que es cuando vencía.';
+        f['dueOn'] = 'Va después del ${diaDeActivo(r.vence)}, que es cuando vencía.';
       default:
     }
 
@@ -826,13 +826,13 @@ class _VencimientoState extends State<_Vencimiento>
           _a.nombre,
           '${_a.folio} · ${_a.tipo.nombre}',
         ),
-        if (r != null) RenglonDelAzul('Vencía', diaDePagoCorto(r.vence)),
+        if (r != null) RenglonDelAzul('Vencía', diaDeActivo(r.vence)),
         RenglonDelAzul('Avisa', '${_a.tipo.diasDeAviso} días antes'),
         const SizedBox(height: AppSpacing.md),
         if (_vence case final v?)
           VidrioDelAzul(
             titulo: 'Vence',
-            valor: diaDePagoCorto(v),
+            valor: diaDeActivo(v),
             nota: switch (dias!) {
               < 0 => 'ya pasó: se verá como vencido',
               0 => 'hoy',

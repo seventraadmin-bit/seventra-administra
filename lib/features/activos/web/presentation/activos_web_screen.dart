@@ -14,7 +14,6 @@ import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../../../finanzas/web/presentation/piezas_de_documento.dart';
 import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
-import '../../../personal/web/presentation/dialogos_de_nomina.dart' show diaDePagoCorto;
 import '../../../personal/web/presentation/piezas_de_personal.dart';
 import '../datos/activos_repositorio_http.dart';
 import '../modelos/activo.dart';
@@ -386,14 +385,14 @@ class _ActivosState extends State<ActivosWebScreen> {
             label: deBaja ? 'BAJA' : 'QUIÉN LO TIENE',
             cellBuilder: (a) => switch ((a.donde, a.baja)) {
               (_, final b?) => ArribaYAbajo(
-                diaDePagoCorto(b.dia),
+                diaDeActivo(b.dia),
                 [if (b.comprador case final c?) 'a $c', if (b.nota case final n?) n].join(' · '),
               ),
               (final d?, _) => Row(
                 spacing: AppSpacing.sm,
                 children: [
                   Icon(iconoDeDonde(d.donde), size: 20, color: colors.textMuted),
-                  Expanded(child: ArribaYAbajo(d.nombre, '${d.abajo} · desde ${diaDePagoCorto(d.desde)}')),
+                  Expanded(child: ArribaYAbajo(d.nombre, '${d.abajo} · desde ${diaDeActivo(d.desde)}')),
                 ],
               ),
               _ => const Text('—'),

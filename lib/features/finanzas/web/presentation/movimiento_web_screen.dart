@@ -42,6 +42,7 @@ class MovimientoWebScreen extends StatefulWidget {
     this.alAbrirTiempoExtra,
     this.alAbrirNomina,
     this.alAbrirDescuento,
+    this.alAbrirActivo,
     this.elegir = elegirArchivo,
     this.abrir = abrirArchivo,
     super.key,
@@ -73,6 +74,10 @@ class MovimientoWebScreen extends StatefulWidget {
   /// NÓMINA 8D — abrir el préstamo o descuento del que nació. Nulo si no puede verlos: se
   /// nombra sin enlace.
   final ValueChanged<String>? alAbrirDescuento;
+
+  /// ACTIVOS 9B — abrir el activo del que nació. Nulo si no puede ver Activos: se nombra sin
+  /// enlace.
+  final ValueChanged<String>? alAbrirActivo;
 
   final SelectorDeArchivo elegir;
   final AbridorDeArchivo abrir;
@@ -314,6 +319,12 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
               tono: TonoDeAviso.info,
               mensaje: 'Es el pago ${n.pago} de la nómina ${n.nomina}: se corrige y se cancela desde la nómina.',
             ),
+          if (m.activo case final a?)
+            CajaDeAviso(
+              key: const Key('movimiento-de-un-activo'),
+              tono: TonoDeAviso.info,
+              mensaje: 'Viene del activo ${a.folio} ${a.nombre}: se corrige y se cancela desde ese activo.',
+            ),
           if (m.deUnaDeuda)
             CajaDeAviso(
               key: const Key('movimiento-de-una-deuda'),
@@ -400,6 +411,15 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
                   texto: x.prestamo ? 'Abrir el préstamo' : 'Abrir el descuento',
                   icono: Icons.savings_outlined,
                   alPulsar: () => abrir(x.id),
+                ),
+            ] else if (m.activo case final a?) ...[
+              // ACTIVOS 9B — UN GASTO DEL ACTIVO, O SU VENTA, se corrige o se cancela desde él.
+              if (widget.alAbrirActivo case final abrir?)
+                BotonDePortada(
+                  key: const Key('movimiento-ver-activo'),
+                  texto: 'Abrir el activo',
+                  icono: Icons.directions_car_outlined,
+                  alPulsar: () => abrir(a.id),
                 ),
             ] else if (m.deUnaDeuda) ...[
               if (widget.alAbrirDeuda case final abrir?)

@@ -2173,6 +2173,8 @@ class _PortonWebState extends State<PortonWeb> {
       alAbrirDescuento: apartados.puedeVerDescuentos(contexto.effectivePermissions)
           ? (id) => context.go(_enDescuentos(id))
           : null,
+      // ACTIVOS 9B — el gasto de un activo y su venta se corrigen desde el activo.
+      alAbrirActivo: apartados.puedeVerActivos(contexto.effectivePermissions) ? _abrirActivo : null,
     );
   }
 

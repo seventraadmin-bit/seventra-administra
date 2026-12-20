@@ -24,7 +24,6 @@ import '../../../finanzas/web/modelos/finanzas.dart';
 import '../../../finanzas/web/presentation/cuadro_que_guarda.dart';
 import '../../../finanzas/web/presentation/piezas_de_documento.dart';
 import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
-import '../../../personal/web/presentation/dialogos_de_nomina.dart' show diaDePagoCorto;
 import '../../../personal/web/presentation/piezas_de_captura.dart' show AvisoVerde;
 import '../../../personal/web/presentation/piezas_de_descuento.dart'
     show CajaDeRenglones, RenglonDelAzul, VidrioDelAzul, encabezadoDelAzul;
@@ -1001,10 +1000,10 @@ class _EntregarState extends State<_Entregar>
       ),
       if (hoyEn != null) ...[
         RenglonDelAzul('Hoy está en', hoyEn.nombre),
-        RenglonDelAzul('Desde', diaDePagoCorto(hoyEn.desde)),
+        RenglonDelAzul('Desde', diaDeActivo(hoyEn.desde)),
         if (hoyEn.condicion case final c?) RenglonDelAzul('Condición', c.nombre),
       ] else if (_a.baja case final b?) ...[
-        RenglonDelAzul('Se dio de baja', diaDePagoCorto(b.dia)),
+        RenglonDelAzul('Se dio de baja', diaDeActivo(b.dia)),
         RenglonDelAzul('Motivo', b.motivo.nombre),
       ],
       const SizedBox(height: AppSpacing.md),

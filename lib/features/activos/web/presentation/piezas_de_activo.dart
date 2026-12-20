@@ -5,10 +5,17 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/design_system_web.dart';
+import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
+import '../../../personal/web/presentation/dialogos_de_nomina.dart' show diaDePagoCorto;
 import '../../../personal/web/presentation/piezas_de_personal.dart';
 import '../datos/activos_repositorio_http.dart';
 import '../modelos/activo.dart';
+
+/// `sáb 8/ene`, y con el año si no es éste: `sáb 8/ene/2028`. Lo que vence o se renueva
+/// suele caer en otro año, y sin él no se sabe cuál.
+String diaDeActivo(DiaDeNegocio d) =>
+    d.anio == DiaDeNegocio.hoy().anio ? diaDePagoCorto(d) : '${diaDePagoCorto(d)}/${d.anio}';
 
 /// Ver ya se dio por hecho al abrir la pestaña.
 typedef PermisosDeActivos = ({bool crear, bool modificar, bool operar, bool archivar, bool cancelar});
