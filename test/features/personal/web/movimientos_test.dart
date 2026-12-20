@@ -40,6 +40,9 @@ Map<String, Object?>? _loQueDebe;
 Map<String, Object?>? _aCargo;
 var _activosApagado = false;
 
+/// Compras e inventario 10B: su uniforme al darlo de baja; nulo, nada.
+Map<String, Object?>? _ropa;
+
 /// Lo que 7B lee y escribe; lo demás, lo de Personal 6.
 http.Response? _respuestaDe7B(http.Request p) {
   final ruta = p.url.path;
@@ -57,6 +60,20 @@ http.Response? _respuestaDe7B(http.Request p) {
       'items': <Object>[],
       'costMinor': 0,
       'receipts': <String>[],
+    });
+  }
+  if (p.method == 'GET' && ruta.endsWith('/inventory/holdings/$carlosId')) {
+    return enJson(_ropa ?? {
+      'employeeId': carlosId,
+      'number': 17,
+      'fullName': 'Carlos Fernando Ríos Lugo',
+      'position': 'Guardia',
+      'active': true,
+      'items': <Object>[],
+      'pieces': 0,
+      'valueMinor': 0,
+      'receipts': <String>[],
+      'branches': <Object>[],
     });
   }
   if (p.method == 'GET' && ruta.endsWith('/assets/holders')) {
@@ -191,6 +208,7 @@ void main() {
     _loQueDebe = null;
     _aCargo = null;
     _activosApagado = false;
+    _ropa = null;
   });
 
   Iterable<http.Request> con(String metodo, String fin) =>
@@ -228,6 +246,7 @@ void main() {
     bool cambiaSueldo = false,
     bool veDescuentos = false,
     ({bool darDeBaja, bool cobrar})? bienes,
+    ({bool cobrar})? uniforme,
   }) => ExpedienteWebScreen(
     repositorio: r,
     empresaId: empresaDePrueba,
@@ -241,6 +260,7 @@ void main() {
     cambiaSueldo: cambiaSueldo,
     veDescuentos: veDescuentos,
     bienesEnLaBaja: bienes,
+    uniformeEnLaBaja: uniforme,
     abrir: archivos.add,
   );
 
@@ -629,6 +649,136 @@ void main() {
       await pulsarClave(tester, const Key('baja-guardar'));
 
       expect(cuerpo(con('POST', '/terminate').single).containsKey('assets'), isFalse);
+    });
+
+    testWidgets('10B: su uniforme se recibe al darlo de baja y lo que no regresó se cobra', (tester) async {
+      Map<String, Object?> ropa(String id, String nombre, String talla, int tiene, int costo, {bool reusa = true}) => {
+        'deliveryLineId': id,
+        'deliveryId': 'ent-1',
+        'deliveryCode': 'ENT-000001',
+        'deliveredOn': '2026-12-01',
+        'receiptCode': 'RES-000011',
+        'itemId': 'art-$id',
+        'itemName': nombre,
+        'unit': 'pieza',
+        'size': talla,
+        'condition': 'nuevo',
+        'quantity': tiene,
+        'open': tiene,
+        'unitCostMinor': costo,
+        'reusable': reusa,
+      };
+      _ropa = {
+        'employeeId': carlosId,
+        'number': 17,
+        'fullName': 'Carlos Fernando Ríos Lugo',
+        'position': 'Guardia',
+        'active': true,
+        'items': [
+          ropa('ren-1', 'Playera polo bordada', 'G', 3, 25000),
+          ropa('ren-2', 'Pantalón de trabajo', '32', 2, 32000),
+          ropa('ren-3', 'Chamarra de invierno', 'G', 1, 45000),
+        ],
+        'pieces': 6,
+        'valueMinor': 184000,
+        'receipts': ['RES-000011'],
+        'branches': [
+          {'id': 'suc-1', 'code': 'BOD', 'name': 'Bodega Matriz'},
+        ],
+      };
+      await montar(tester, (r) => expediente(r, uniforme: (cobrar: true)));
+
+      await pulsarClave(tester, const Key('expediente-dar-de-baja'));
+      await pulsarClave(tester, const Key('baja-motivo-abandono_servicio'));
+      await pulsarClave(tester, const Key('baja-guardar'));
+
+      // SE DECIDE EN EL MISMO PASO QUE LOS ACTIVOS; POR OMISIÓN, REGRESÓ TODO.
+      expect(con('POST', '/terminate'), isEmpty);
+      expect(find.byKey(const Key('baja-uniforme')), findsOneWidget);
+      expect(find.byKey(const Key('baja-uniforme-cobro')), findsNothing);
+
+      await escribirEnClave(tester, const Key('baja-uniforme-ren-2-regreso'), '1');
+      await escribirEnClave(tester, const Key('baja-uniforme-ren-3-regreso'), '0');
+      await pulsarClave(tester, const Key('baja-uniforme-ren-1-lavanderia'));
+      expect(find.text(r'1 · se cobra $320.00'), findsOneWidget);
+      expect(find.text(r'1 · se cobra $450.00'), findsOneWidget);
+
+      // FALTA DECIR SI SE COBRA.
+      await pulsarClave(tester, const Key('baja-guardar'));
+      expect(con('POST', '/terminate'), isEmpty);
+      expect(find.text('Elige si se le cobra lo que no regresó.'), findsOneWidget);
+
+      await pulsarClave(tester, const Key('baja-uniforme-cobrar'));
+      expect(find.text(r'Se le cobra $770.00 en su última nómina'), findsOneWidget);
+      await pulsarClave(tester, const Key('baja-guardar'));
+
+      final mandado = cuerpo(con('POST', '/employees/$carlosId/terminate').single);
+      expect(mandado['uniform'], {
+        'branchId': 'suc-1',
+        'charge': true,
+        'items': [
+          {'deliveryLineId': 'ren-1', 'returned': 3, 'outcome': 'lavanderia'},
+          {'deliveryLineId': 'ren-2', 'returned': 1, 'outcome': 'usado'},
+          {'deliveryLineId': 'ren-3', 'returned': 0},
+        ],
+      });
+    });
+
+    testWidgets('10B: sin cobrar descuentos, lo que no regresó no se cobra; sin permiso, ni se pregunta', (tester) async {
+      _ropa = {
+        'employeeId': carlosId,
+        'number': 17,
+        'fullName': 'Carlos Fernando Ríos Lugo',
+        'position': 'Guardia',
+        'active': true,
+        'items': [
+          {
+            'deliveryLineId': 'ren-3',
+            'deliveryId': 'ent-1',
+            'deliveryCode': 'ENT-000001',
+            'deliveredOn': '2026-12-01',
+            'receiptCode': null,
+            'itemId': 'art-3',
+            'itemName': 'Chamarra de invierno',
+            'unit': 'pieza',
+            'size': 'G',
+            'condition': 'usado',
+            'quantity': 1,
+            'open': 1,
+            'unitCostMinor': 22500,
+            'reusable': true,
+          },
+        ],
+        'pieces': 1,
+        'valueMinor': 22500,
+        'receipts': <String>[],
+        'branches': <Object>[],
+      };
+      await montar(tester, (r) => expediente(r, uniforme: (cobrar: false)));
+
+      await pulsarClave(tester, const Key('expediente-dar-de-baja'));
+      await pulsarClave(tester, const Key('baja-motivo-abandono_servicio'));
+      await pulsarClave(tester, const Key('baja-guardar'));
+      await escribirEnClave(tester, const Key('baja-uniforme-ren-3-regreso'), '0');
+      expect(find.byKey(const Key('baja-uniforme-cobrar')), findsNothing);
+      expect(find.text('No se le cobra lo que no regresó'), findsOneWidget);
+      await pulsarClave(tester, const Key('baja-guardar'));
+
+      expect(cuerpo(con('POST', '/terminate').single)['uniform'], {
+        'charge': false,
+        'items': [
+          {'deliveryLineId': 'ren-3', 'returned': 0},
+        ],
+      });
+
+      pedidos.clear();
+      await montar(tester, (r) => expediente(r));
+      await pulsarClave(tester, const Key('expediente-dar-de-baja'));
+      await pulsarClave(tester, const Key('baja-motivo-abandono_servicio'));
+      await pulsarClave(tester, const Key('baja-guardar'));
+
+      expect(con('GET', '/inventory/holdings/$carlosId'), isEmpty);
+      expect(cuerpo(con('POST', '/terminate').single).containsKey('uniform'), isFalse);
     });
 
     testWidgets('9C: sin permiso de Activos ni se pregunta', (tester) async {

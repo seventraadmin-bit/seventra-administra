@@ -13,6 +13,7 @@ import '../modelos/captura.dart';
 import '../modelos/movimientos.dart';
 import '../modelos/plantilla.dart';
 import '../../../activos/web/datos/activos_repositorio_http.dart';
+import '../../../compras_inventario/web/datos/compras_inventario_repositorio_http.dart';
 import 'descuentos_repositorio_http.dart';
 import 'nomina_repositorio_http.dart';
 import 'tiempos_extra_repositorio_http.dart';
@@ -40,6 +41,9 @@ class PersonalRepositorioHttp {
 
   /// ACTIVOS 9C — lo que tiene a cargo quien se da de baja, con la misma conexión.
   ActivosRepositorioHttp get activos => ActivosRepositorioHttp(_api);
+
+  /// COMPRAS E INVENTARIO 10B — el uniforme y equipo de quien se da de baja.
+  ComprasInventarioRepositorioHttp get inventario => ComprasInventarioRepositorioHttp(_api);
 
   /// Una página no se pide de más: con 50 se ve la pantalla llena y «Cargar más» trae el resto.
   static const tamanoDePagina = 50;

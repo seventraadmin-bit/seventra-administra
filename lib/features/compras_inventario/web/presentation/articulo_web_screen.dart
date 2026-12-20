@@ -676,6 +676,8 @@ class _ArticuloState extends State<ArticuloWebScreen> {
       ClaseDeMovimientoDeInventario.traspaso => m.cantidad < 0
           ? 'Traspaso · salen $cuantas$como$talla'
           : 'Traspaso · entran $cuantas$como$talla',
+      ClaseDeMovimientoDeInventario.entrega => 'Entrega · salen $cuantas$como$talla',
+      ClaseDeMovimientoDeInventario.regreso => 'Regreso · entran $cuantas$como$talla',
       ClaseDeMovimientoDeInventario.cancelacion => 'Cancelación · ${m.cantidad > 0 ? '+' : '−'}$cuantas$como$talla',
     };
   }
@@ -688,7 +690,7 @@ class _ArticuloState extends State<ArticuloWebScreen> {
     if (m.compra case final c?) c.folio,
     if (m.proveedor case final p?) p,
     diaDeInventario(m.dia),
-    if (m.costoMenores case final c? when m.cantidad > 0 && m.clase != ClaseDeMovimientoDeInventario.traspaso)
+    if (m.costoMenores case final c? when m.cantidad > 0 && m.clase != ClaseDeMovimientoDeInventario.traspaso && m.clase != ClaseDeMovimientoDeInventario.regreso)
       '${importeEnPantalla(c, d.moneda)} cada uno',
     if (m.quien.isNotEmpty) m.quien,
   ].join(' · ');

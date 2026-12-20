@@ -26,6 +26,7 @@ import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
 import '../../../finanzas/web/presentation/piezas_de_planeacion.dart';
 import '../../../activos/web/modelos/activo.dart' as act;
 import '../../../activos/web/presentation/piezas_de_activo.dart' as pa;
+import '../../../compras_inventario/web/modelos/entregas.dart' as inv;
 import '../modelos/captura.dart';
 import '../modelos/descuento.dart';
 import '../modelos/movimientos.dart';
@@ -83,14 +84,19 @@ Future<bool?> mostrarDarDeBaja(
   required DiaDeNegocio? ingreso,
   bool veDescuentos = false,
   PermisosDeBienesEnLaBaja? bienes,
+  PermisosDeUniformeEnLaBaja? uniforme,
 }) => mostrarCuadro(
   context,
-  _Baja(donde: donde, actual: actual, ingreso: ingreso, veDescuentos: veDescuentos, bienes: bienes),
+  _Baja(donde: donde, actual: actual, ingreso: ingreso, veDescuentos: veDescuentos, bienes: bienes, uniforme: uniforme),
 );
 
 /// ACTIVOS 9C — lo que puede hacer quien da de baja con los bienes que tiene la persona. Nulo
 /// si no puede moverlos: entonces no se pregunta, y lo suyo queda «Sin devolver».
 typedef PermisosDeBienesEnLaBaja = ({bool darDeBaja, bool cobrar});
+
+/// COMPRAS E INVENTARIO 10B — si puede recibir el uniforme de quien se va. Nulo: no se pregunta
+/// y lo suyo sigue a su nombre.
+typedef PermisosDeUniformeEnLaBaja = ({bool cobrar});
 
 Future<bool?> mostrarReingresar(
   BuildContext context, {
@@ -1136,6 +1142,7 @@ class _Baja extends StatefulWidget {
     required this.ingreso,
     required this.veDescuentos,
     this.bienes,
+    this.uniforme,
   });
 
   final DondeCaptura donde;
@@ -1144,6 +1151,9 @@ class _Baja extends StatefulWidget {
 
   /// ACTIVOS 9C — si puede moverlos, antes de dar de baja se resuelve cada bien que tiene.
   final PermisosDeBienesEnLaBaja? bienes;
+
+  /// COMPRAS E INVENTARIO 10B — si puede recibirlo, se decide su uniforme en el mismo paso.
+  final PermisosDeUniformeEnLaBaja? uniforme;
 
   /// NÓMINA 8D — si puede ver los descuentos, antes de dar de baja se pregunta qué pasa con
   /// lo que debe. Si no, no se consulta: el motor rechaza la baja y su mensaje lo dice.
@@ -1255,6 +1265,31 @@ class _BienPorResolver {
   }
 }
 
+/// COMPRAS E INVENTARIO 10B — lo que regresa de un artículo de su uniforme (p10-11).
+class _RopaPorResolver {
+  _RopaPorResolver(this.articulo)
+    : regreso = TextEditingController(text: '${articulo.tiene}'),
+      como = articulo.seVuelveAEntregar ? inv.ComoRegresa.usado : inv.ComoRegresa.lavanderia;
+
+  final inv.LoQueTieneDeUnArticulo articulo;
+  final TextEditingController regreso;
+  inv.ComoRegresa como;
+
+  int? get piezas => int.tryParse(regreso.text.trim());
+  int get faltan => articulo.tiene - (piezas ?? 0).clamp(0, articulo.tiene);
+  int get cobro => faltan * articulo.costoMenores;
+
+  String? get falta => switch (piezas) {
+    null => '${articulo.nombre}: escribe cuántas regresó.',
+    final n when n < 0 || n > articulo.tiene => 'De ${articulo.nombre} tiene ${articulo.tiene}: escribe de 0 a ${articulo.tiene}.',
+    _ => null,
+  };
+
+  inv.ArticuloEnLaBaja get enLaBaja => (renglonId: articulo.renglonId, regreso: piezas ?? 0, como: como);
+
+  void dispose() => regreso.dispose();
+}
+
 /// Los pasos de la baja: los datos, lo que tiene a cargo (9C) y lo que debe (8D).
 const _pasoDeDatos = 1;
 const _pasoDeBienes = 2;
@@ -1276,6 +1311,13 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
   act.BienesACargo? _bienes;
   act.OpcionesDeEntrega? _opciones;
   List<_BienPorResolver> _porResolver = const [];
+
+  /// COMPRAS E INVENTARIO 10B — su uniforme y equipo, y lo que se decide de él.
+  inv.LoQueTiene? _ropa;
+  List<_RopaPorResolver> _ropaPorResolver = const [];
+  String? _bodegaDeLaRopa;
+  bool? _cobrarRopa;
+  bool _yaLeyoLoQueTiene = false;
 
   @override
   String get llave => 'baja';
@@ -1311,6 +1353,9 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
     for (final b in _porResolver) {
       b.dispose();
     }
+    for (final x in _ropaPorResolver) {
+      x.dispose();
+    }
     super.dispose();
   }
 
@@ -1340,7 +1385,7 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
   @override
   bool get listo =>
       _faltasCon(todas: true).isEmpty &&
-      (_paso == _pasoDeDatos || _porResolver.every((b) => b.falta == null)) &&
+      (_paso == _pasoDeDatos || (_porResolver.every((b) => b.falta == null) && _faltaDeLaRopa == null)) &&
       (_paso != _pasoDeSaldos || _porDecidir.every((s) => s.falta == null));
 
   /// ACTIVOS 9C — lo que tiene a cargo, una vez. Si el módulo está apagado para la empresa, no hay nada que resolver.
@@ -1370,16 +1415,70 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
     return true;
   }
 
+  /// COMPRAS E INVENTARIO 10B — su uniforme, una vez. Sin el módulo o sin permiso, nada que recibir.
+  Future<bool> _leerRopa() async {
+    final d = widget.donde;
+    final leido = await d.repositorio.inventario.loQueTiene(d.empresaId, d.empleadoId);
+
+    if (!mounted) return false;
+
+    switch (leido) {
+      case Err(:final failure) when failure is ApiHttpFailure && (failure.statusCode == 403 || failure.statusCode == 404):
+        _ropa = null;
+        _ropaPorResolver = const [];
+        return true;
+      case Err(:final failure):
+        seRechazo(failure);
+        return false;
+      case Ok(value: final t):
+        _ropa = t;
+        _ropaPorResolver = [for (final a in t.articulos) _RopaPorResolver(a)];
+        if (t.bodegas.length == 1) _bodegaDeLaRopa = t.bodegas.single.id;
+        if (widget.uniforme?.cobrar != true) _cobrarRopa = false;
+        return true;
+    }
+  }
+
+  Future<bool> _leerLoQueTiene() async {
+    if (widget.bienes != null && !await _leerBienes()) return false;
+    if (widget.uniforme != null && !await _leerRopa()) return false;
+
+    _yaLeyoLoQueTiene = true;
+    return true;
+  }
+
+  int get _cobroDeLaRopa => _ropaPorResolver.fold(0, (s, x) => s + x.cobro);
+
+  String? get _faltaDeLaRopa {
+    for (final x in _ropaPorResolver) {
+      if (x.falta case final f?) return f;
+    }
+    if (_ropaPorResolver.any((x) => (x.piezas ?? 0) > 0 && x.como == inv.ComoRegresa.usado) && _bodegaDeLaRopa == null) {
+      return 'Elige la bodega a donde entra lo que regresó bien.';
+    }
+    if (_ropaPorResolver.any((x) => x.faltan > 0) && _cobrarRopa == null) return 'Elige si se le cobra lo que no regresó.';
+
+    return null;
+  }
+
+  Map<String, Object?>? get _uniformeEnJson => _ropaPorResolver.isEmpty
+      ? null
+      : inv.UniformeEnLaBaja(
+          bodegaId: _bodegaDeLaRopa,
+          cobrar: _cobrarRopa ?? false,
+          articulos: [for (final x in _ropaPorResolver) x.enLaBaja],
+        ).json;
+
   @override
   Future<void> mandar() async {
     final d = widget.donde;
 
-    // ACTIVOS 9C — ANTES QUE NADA, LO QUE TIENE A CARGO. Se consulta una vez; si tiene algo, se
-    // resuelve en su paso.
-    if (_paso == _pasoDeDatos && widget.bienes != null) {
-      if (_bienes == null && _porResolver.isEmpty && !await _leerBienes()) return;
+    // ACTIVOS 9C Y 10B — ANTES QUE NADA, LO QUE TIENE A CARGO: activos y uniforme. Se consulta
+    // una vez; si tiene algo, se resuelve en su paso.
+    if (_paso == _pasoDeDatos && (widget.bienes != null || widget.uniforme != null)) {
+      if (!_yaLeyoLoQueTiene && !await _leerLoQueTiene()) return;
 
-      if (_porResolver.isNotEmpty) {
+      if (_porResolver.isNotEmpty || _ropaPorResolver.isNotEmpty) {
         setState(() {
           _paso = _pasoDeBienes;
           guardando = false;
@@ -1429,6 +1528,7 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
         notas: _notas.text,
         saldos: [for (final s in _porDecidir) s.enLaBaja],
         bienes: widget.bienes == null || _bienes == null ? null : [for (final b in _porResolver) b.enLaBaja.enJson],
+        uniforme: _uniformeEnJson,
       ),
     );
 
@@ -1592,7 +1692,7 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
           key: const Key('baja-anterior'),
           onPressed: guardando
               ? null
-              : () => setState(() => _paso = _porResolver.isEmpty ? _pasoDeDatos : _pasoDeBienes),
+              : () => setState(() => _paso = _porResolver.isEmpty && _ropaPorResolver.isEmpty ? _pasoDeDatos : _pasoDeBienes),
           icon: const Icon(Icons.chevron_left),
           label: const Text('Anterior'),
         ),
@@ -1617,7 +1717,10 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
   /// ACTIVOS 9C (p9a-10) — **lo que tiene a cargo**: cada bien se resuelve antes de darlo de baja.
   /// Nada viene elegido: lo decide quien da de baja.
   Widget _pasoDeLosBienes() {
-    final b = _bienes!;
+    final b = _bienes;
+    final ropa = _ropa;
+    final piezas = _ropaPorResolver.fold(0, (s, x) => s + x.articulo.tiene);
+    final resguardos = {...?b?.resguardos, ...?ropa?.resguardos}.toList();
     final hayDeuda = widget.veDescuentos && (_saldos == null || _porDecidir.isNotEmpty);
 
     return CuadroDeDosLados(
@@ -1625,10 +1728,18 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
       aviso: rechazo,
       alAzul: [
         ..._quien(widget.donde, 'Dar de baja'),
-        RenglonDelAzul('Tiene a cargo', cuantos(b.bienes.length, 'activo', 'activos')),
-        if (b.costoMenores > 0) RenglonDelAzul('Valen de compra', importeEnPantalla(b.costoMenores)),
+        RenglonDelAzul(
+          'Tiene a cargo',
+          [
+            if (b != null && b.bienes.isNotEmpty) cuantos(b.bienes.length, 'activo', 'activos'),
+            if (piezas > 0) cuantos(piezas, 'artículo', 'artículos'),
+          ].join(' · '),
+        ),
+        if (b != null && b.costoMenores > 0) RenglonDelAzul('Valen de compra', importeEnPantalla(b.costoMenores)),
         // LOS FOLIOS VAN DEBAJO: VARIOS A LA DERECHA APLASTAN EL TÍTULO.
-        if (b.resguardos.isNotEmpty) RenglonDelAzul('Resguardos', '${b.resguardos.length}', debajo: b.resguardos.join(' · ')),
+        if (resguardos.isNotEmpty) RenglonDelAzul('Resguardos', '${resguardos.length}', debajo: resguardos.join(' · ')),
+        if (_cobroDeLaRopa > 0 && _cobrarRopa != false)
+          RenglonDelAzul('Se le cobraría', importeEnPantalla(_cobroDeLaRopa), resaltado: true),
         const SizedBox(height: AppSpacing.md),
         const VidrioDelAzul(
           key: Key('baja-bienes-resuelve'),
@@ -1639,6 +1750,7 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
       ],
       cuerpo: [
         for (final x in _porResolver) _resolver(x),
+        if (ropa != null && _ropaPorResolver.isNotEmpty) ..._laRopa(ropa),
         Text(
           [
             if (widget.bienes?.cobrar ?? false) 'El cobro crea un descuento (DES-…) que entra en su última nómina, igual que en Descuentos.',
@@ -1664,6 +1776,158 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
         ),
       ],
     );
+  }
+
+  /// COMPRAS E INVENTARIO 10B (p10-11) — su uniforme y equipo: cuántas regresó de cada cosa y si
+  /// se cobra lo que falta.
+  List<Widget> _laRopa(inv.LoQueTiene t) {
+    final colors = context.colors;
+    final hayUsado = _ropaPorResolver.any((x) => (x.piezas ?? 0) > 0 && x.como == inv.ComoRegresa.usado);
+    final faltan = _ropaPorResolver.where((x) => x.faltan > 0).toList();
+    final puedeCobrar = widget.uniforme?.cobrar ?? false;
+    final falta = conFaltas ? _faltaDeLaRopa : null;
+
+    String corto(inv.ComoRegresa c) => switch (c) {
+      inv.ComoRegresa.usado => 'Usado',
+      inv.ComoRegresa.lavanderia => 'Lavandería',
+      _ => 'Se desecha',
+    };
+
+    return [
+      Container(
+        key: const Key('baja-uniforme'),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: AppRadius.mdRadius,
+          border: Border.all(color: colors.borderSubtle),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.sm,
+          children: [
+            Row(
+              children: [
+                const Expanded(child: Text('Uniforme y equipo', style: AppTypography.bodyStrong)),
+                Text(t.resguardos.join(' · '), style: AppTypography.caption.copyWith(color: colors.textMuted)),
+              ],
+            ),
+            for (final x in _ropaPorResolver)
+              Container(
+                key: Key('baja-uniforme-${x.articulo.renglonId}'),
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                decoration: BoxDecoration(border: Border(top: BorderSide(color: colors.borderSubtle))),
+                child: Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 220,
+                      child: ArribaYAbajo(
+                        x.articulo.articulo,
+                        [
+                          if (x.articulo.talla.isNotEmpty) 'talla ${x.articulo.talla}',
+                          'tiene ${x.articulo.tiene}',
+                          if (x.articulo.estado.codigo == 'usado') 'usada',
+                        ].join(' · '),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 90,
+                      child: RisegTextField(
+                        key: Key('baja-uniforme-${x.articulo.renglonId}-regreso'),
+                        label: 'Regresó',
+                        controller: x.regreso,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    if ((x.piezas ?? 0) > 0)
+                      Segmentos(
+                        children: [
+                          for (final c in inv.ComoRegresa.alDarDeBaja)
+                            if (c != inv.ComoRegresa.usado || x.articulo.seVuelveAEntregar)
+                              Segmento(
+                                key: Key('baja-uniforme-${x.articulo.renglonId}-${c.codigo}'),
+                                texto: corto(c),
+                                marcado: x.como == c,
+                                alPulsar: () => setState(() => x.como = c),
+                              ),
+                        ],
+                      ),
+                    Text(
+                      x.faltan == 0 ? '—' : '${x.faltan} · se cobra ${importeEnPantalla(x.cobro)}',
+                      style: x.faltan == 0 ? AppTypography.body.copyWith(color: colors.textMuted) : AppTypography.bodyStrong,
+                    ),
+                  ],
+                ),
+              ),
+            if (hayUsado)
+              SizedBox(
+                width: 320,
+                child: RisegSelect<String>(
+                  key: const Key('baja-uniforme-bodega'),
+                  label: 'Lo que regresó bien entra a *',
+                  value: _bodegaDeLaRopa,
+                  hint: 'Elige la bodega',
+                  items: [for (final b in t.bodegas) RisegSelectItem(value: b.id, label: b.nombre)],
+                  onChanged: (v) => setState(() => _bodegaDeLaRopa = v),
+                ),
+              ),
+          ],
+        ),
+      ),
+      if (faltan.isNotEmpty)
+        Container(
+          key: const Key('baja-uniforme-cobro'),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: AppRadius.mdRadius,
+            border: Border.all(color: colors.warning),
+          ),
+          child: Row(
+            spacing: AppSpacing.md,
+            children: [
+              Icon(Icons.payments_outlined, color: colors.warning),
+              Expanded(
+                child: ArribaYAbajo(
+                  _cobrarRopa == false
+                      ? 'No se le cobra lo que no regresó'
+                      : 'Se le cobra ${importeEnPantalla(_cobroDeLaRopa)} en su última nómina',
+                  puedeCobrar
+                      ? 'lo que no regresó, a lo que valía al entregarse'
+                      : 'cobrarlo pide poder registrar descuentos',
+                ),
+              ),
+              if (puedeCobrar)
+                Segmentos(
+                  children: [
+                    Segmento(
+                      key: const Key('baja-uniforme-cobrar'),
+                      texto: 'Cobrar',
+                      marcado: _cobrarRopa == true,
+                      alPulsar: () => setState(() => _cobrarRopa = true),
+                    ),
+                    Segmento(
+                      key: const Key('baja-uniforme-no-cobrar'),
+                      texto: 'No cobrar',
+                      marcado: _cobrarRopa == false,
+                      alPulsar: () => setState(() => _cobrarRopa = false),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      if (falta != null) _Falta(falta),
+      Text(
+        'Lo que regresa entra a la bodega como usado, va a lavandería o se desecha, igual que en «Recibir lo que regresa».',
+        style: AppTypography.caption.copyWith(color: colors.textMuted),
+      ),
+    ];
   }
 
   Widget _resolver(_BienPorResolver x) {

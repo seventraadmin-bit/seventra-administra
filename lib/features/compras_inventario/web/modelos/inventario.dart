@@ -419,6 +419,8 @@ enum ClaseDeMovimientoDeInventario {
   entrada('entrada', 'Entrada'),
   ajuste('ajuste', 'Ajuste'),
   traspaso('traspaso', 'Traspaso'),
+  entrega('entrega', 'Entrega'),
+  regreso('regreso', 'Regreso'),
   cancelacion('cancelacion', 'Cancelación');
 
   const ClaseDeMovimientoDeInventario(this.codigo, this.nombre);
@@ -696,6 +698,11 @@ class SucesoDeInventario {
     'movimiento_cancelado' => 'Se canceló un movimiento',
     'archivo' => 'Se subió la factura',
     'cancelada' => 'Se canceló',
+    'entregado' => 'Se entregó',
+    'regreso' => 'Regresó',
+    'recibido' => 'Se recibió lo que regresó',
+    'baja' => 'Regresó al darlo de baja',
+    'entrega_cancelada' => 'Se canceló una entrega',
     final otro => otro,
   };
 }

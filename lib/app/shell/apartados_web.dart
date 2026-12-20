@@ -444,6 +444,14 @@ const List<ApartadoDeAdministra> apartados = [
         icono: Icons.shopping_cart_outlined,
         permiso: PermisoCompany.comprasVer,
       ),
+      // COMPRAS E INVENTARIO 10B — lo que sale a una persona (con su resguardo) o a un servicio.
+      PestanaDeApartado(
+        id: 'entregas',
+        nombre: 'Entregas',
+        mudada: true,
+        icono: Icons.checkroom_outlined,
+        permiso: PermisoCompany.inventarioVer,
+      ),
     ],
   ),
 
@@ -693,6 +701,13 @@ bool puedeVerActivos(Set<String> permisos) => permisos.contains(PermisoCompany.v
         darDeBaja: permisos.contains(PermisoCompany.vehiculosArchivar),
         cobrar: permisos.contains(PermisoCompany.descuentosCrear),
       )
+    : null;
+
+/// COMPRAS E INVENTARIO 10B — al dar de baja a alguien, ¿puede recibir su uniforme y equipo?
+/// Pide entregar y recibir; cobrar lo que no regresó, registrar descuentos.
+({bool cobrar})? uniformeEnLaBaja(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.inventarioVer) && permisos.contains(PermisoCompany.inventarioCrear)
+    ? (cobrar: permisos.contains(PermisoCompany.descuentosCrear))
     : null;
 
 /// ¿Puede ver lo que debe cada quien? Desde un egreso o ingreso, y al dar de baja.

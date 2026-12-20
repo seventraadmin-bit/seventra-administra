@@ -52,6 +52,7 @@ class ExpedienteWebScreen extends StatefulWidget {
     this.alAbrirTiempoExtra,
     this.veDescuentos = false,
     this.bienesEnLaBaja,
+    this.uniformeEnLaBaja,
     super.key,
   });
 
@@ -69,6 +70,9 @@ class ExpedienteWebScreen extends StatefulWidget {
 
   /// ACTIVOS 9C — si puede mover activos: al dar de baja se resuelve lo que tiene a cargo.
   final PermisosDeBienesEnLaBaja? bienesEnLaBaja;
+
+  /// COMPRAS E INVENTARIO 10B — si puede recibir uniforme: al dar de baja se recibe lo que tiene.
+  final PermisosDeUniformeEnLaBaja? uniformeEnLaBaja;
 
   /// Donde se registran las ventanas de captura. Sin él, no se captura.
   final GuardiaDeSalida? guardia;
@@ -322,6 +326,7 @@ class _ExpedienteState extends State<ExpedienteWebScreen> {
       ingreso: e.ingreso,
       veDescuentos: widget.veDescuentos,
       bienes: widget.bienesEnLaBaja,
+      uniforme: widget.uniformeEnLaBaja,
     ),
   );
 

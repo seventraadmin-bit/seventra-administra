@@ -319,9 +319,15 @@ void main() {
       // **Dos archivos que son diez**: los cuadros de inventario (nuevo artículo, corregirlo,
       // mínimos, entrada, traspaso, ajuste contra lo contado, archivar, categorías y valor de
       // lo usado, sobre una base común) y el de la compra (registrar y corregir).
+      //
+      // ## 52 → 53, el 20 de diciembre de 2026 (Compras e inventario 10B)
+      //
+      // **Un archivo que son cuatro**: entregar, recibir lo que regresa, el «Regresó» de
+      // lavandería o reparación y un paquete. El uniforme en la baja vive en el cuadro de la
+      // baja que ya estaba: no suma.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(52),
+        lessThanOrEqualTo(53),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

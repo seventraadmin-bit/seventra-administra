@@ -37,6 +37,8 @@ import '../../compras_inventario/web/presentation/articulo_web_screen.dart';
 import '../../compras_inventario/web/presentation/articulos_web_screen.dart';
 import '../../compras_inventario/web/presentation/compra_web_screen.dart';
 import '../../compras_inventario/web/presentation/compras_web_screen.dart';
+import '../../compras_inventario/web/presentation/entrega_web_screen.dart';
+import '../../compras_inventario/web/presentation/entregas_web_screen.dart';
 import '../../avisos/web/presentation/campana_de_avisos.dart';
 import '../../../core/fechas/dia_de_negocio.dart';
 import '../../comercial/web/datos/clientes_repositorio_http.dart';
@@ -1913,6 +1915,7 @@ class _PortonWebState extends State<PortonWeb> {
       // COMPRAS E INVENTARIO 10A — `…/articulos/<id>` y `…/compras/<id>` son uno.
       'articulos' when widget.repositorioDeCompras != null => _articulos(deLaPestana, idDeDentro, contexto),
       'compras' when widget.repositorioDeCompras != null => _compras(deLaPestana, idDeDentro, contexto),
+      'entregas' when widget.repositorioDeCompras != null => _entregas(deLaPestana, idDeDentro, contexto),
       'tipos-de-activo' when widget.repositorioDeActivos != null => TiposDeActivoWebScreen(
         repositorio: widget.repositorioDeActivos!,
         empresaId: contexto.companyId,
@@ -2307,6 +2310,37 @@ class _PortonWebState extends State<PortonWeb> {
     );
   }
 
+  /// COMPRAS E INVENTARIO 10B — las entregas; con un id dentro, una.
+  Widget _entregas(String deLaPestana, String? entregaId, CompanyContext contexto) {
+    final permisos = contexto.effectivePermissions;
+    final repositorio = widget.repositorioDeCompras!;
+    final pueden = apartados.loQuePuedeConElInventario(permisos);
+
+    if (entregaId == null) {
+      return EntregasWebScreen(
+        repositorio: repositorio,
+        empresaId: contexto.companyId,
+        permisos: pueden,
+        guardia: widget.guardia,
+        alAbrir: (id) => context.go('$deLaPestana/$id'),
+      );
+    }
+
+    return EntregaWebScreen(
+      key: ValueKey(entregaId),
+      repositorio: repositorio,
+      empresaId: contexto.companyId,
+      entregaId: entregaId,
+      permisos: pueden,
+      guardia: widget.guardia,
+      alVolver: () => context.go(deLaPestana),
+      alConocerElNombre: _conocerElNombre,
+      alAbrirOtra: (id) => context.go('$deLaPestana/$id'),
+      alAbrirArticulo: apartados.puedeVerInventario(permisos) ? _abrirArticulo : null,
+      alAbrirActivo: apartados.puedeVerActivos(permisos) && widget.repositorioDeActivos != null ? _abrirActivo : null,
+    );
+  }
+
   /// ACTIVOS 9A — la lista; con un id dentro, uno.
   Widget _activos(String deLaPestana, String? activoId, CompanyContext contexto) {
     final permisos = contexto.effectivePermissions;
@@ -2402,6 +2436,8 @@ class _PortonWebState extends State<PortonWeb> {
         veDescuentos: apartados.puedeVerDescuentos(contexto.effectivePermissions),
         // ACTIVOS 9C — al dar de baja, lo que tiene a cargo: sólo si puede moverlo.
         bienesEnLaBaja: apartados.bienesEnLaBaja(contexto.effectivePermissions),
+        // COMPRAS E INVENTARIO 10B — y su uniforme: sólo si puede recibirlo.
+        uniformeEnLaBaja: apartados.uniformeEnLaBaja(contexto.effectivePermissions),
         recienDadoDeAlta: alta != null && alta.empleadoId == empleadoId ? alta : null,
       );
     }

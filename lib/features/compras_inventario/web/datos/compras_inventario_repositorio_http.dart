@@ -5,6 +5,7 @@ import '../../../../core/company/company_ruta.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../finanzas/web/datos/leer_respuesta.dart';
+import '../modelos/entregas.dart';
 import '../modelos/inventario.dart';
 
 /// **COMPRAS E INVENTARIO** (10A), contra la API. **Devuelve `Result`, nunca lanza.**
@@ -337,5 +338,179 @@ class ComprasInventarioRepositorioHttp {
     await _api.getBytes(_ruta(empresaId, '/purchases/$id/files/${a.id}/content')),
     nombre: a.nombre,
     tipo: a.tipoDeContenido,
+  );
+
+  // ---------------------------------------------------------------------------
+  // 10B · Paquetes
+  // ---------------------------------------------------------------------------
+
+  Future<Result<List<Paquete>>> paquetes(String empresaId, {bool archivados = false}) async => leerLista(
+    await _api.get(_ruta(empresaId, '/inventory/packages'), query: {'status': archivados ? 'archivados' : 'vigentes'}),
+    'los paquetes',
+    Paquete.deJson,
+  );
+
+  /// Pide `PermisoCompany.inventarioCorregir`. Sin [id]: uno nuevo.
+  Future<Result<Paquete>> guardarPaquete(
+    String empresaId,
+    String nombre,
+    List<({String articuloId, int cantidad})> renglones, {
+    String? id,
+    int? version,
+  }) async => leerUno(
+    await _api.post(
+      _ruta(empresaId, id == null ? '/inventory/packages' : '/inventory/packages/$id/correct'),
+      json: {
+        if (version != null) 'version': version,
+        'name': nombre.trim(),
+        'lines': [
+          for (final r in renglones) {'itemId': r.articuloId, 'quantity': r.cantidad},
+        ],
+      },
+    ),
+    'el paquete',
+    Paquete.deJson,
+  );
+
+  Future<Result<Paquete>> archivarPaquete(String empresaId, String id, {required int version, bool archivar = true}) async =>
+      leerUno(
+        await _api.post(
+          _ruta(empresaId, '/inventory/packages/$id/${archivar ? 'archive' : 'reactivate'}'),
+          json: {'version': version},
+        ),
+        'el paquete',
+        Paquete.deJson,
+      );
+
+  // ---------------------------------------------------------------------------
+  // 10B · Entregas
+  // ---------------------------------------------------------------------------
+
+  Future<Result<ListaDeEntregas>> entregas(String empresaId, {bool canceladas = false, String? buscar}) async => leerUno(
+    await _api.get(
+      _ruta(empresaId, '/inventory/deliveries'),
+      query: sinNulos({'status': canceladas ? 'canceladas' : 'vigentes', 'q': _texto(buscar)}),
+    ),
+    'las entregas',
+    ListaDeEntregas.deJson,
+  );
+
+  Future<Result<DetalleDeEntrega>> entrega(String empresaId, String id) async => leerUno(
+    await _api.get(_ruta(empresaId, '/inventory/deliveries/$id')),
+    'la entrega',
+    DetalleDeEntrega.deJson,
+  );
+
+  Future<Result<List<SucesoDeInventario>>> historialDeEntrega(String empresaId, String id) async => leerLista(
+    await _api.get(_ruta(empresaId, '/inventory/deliveries/$id/history')),
+    'lo que le ha pasado',
+    SucesoDeInventario.deJson,
+  );
+
+  Future<Result<OpcionesDeEntrega>> opcionesDeEntrega(String empresaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/inventory/delivery-options')),
+    'lo que se puede entregar',
+    OpcionesDeEntrega.deJson,
+  );
+
+  /// Pide `PermisoCompany.inventarioCrear`. A una persona sale su resguardo y, si se cobra, su descuento.
+  Future<Result<DetalleDeEntrega>> entregar(String empresaId, EntregaPorGuardar e) async => leerUno(
+    await _api.post(_ruta(empresaId, '/inventory/deliveries'), json: e.json),
+    'la entrega',
+    DetalleDeEntrega.deJson,
+  );
+
+  /// Pide `PermisoCompany.inventarioAjustarExistencia`.
+  Future<Result<DetalleDeEntrega>> cancelarEntrega(
+    String empresaId,
+    String id, {
+    required int version,
+    required String motivo,
+  }) async => leerUno(
+    await _api.post(_ruta(empresaId, '/inventory/deliveries/$id/cancel'), json: {'version': version, 'reason': motivo.trim()}),
+    'la entrega',
+    DetalleDeEntrega.deJson,
+  );
+
+  Future<Result<ArchivoParaAbrir>> bajarResguardoDeEntrega(String empresaId, DetalleDeEntrega e) async => leerArchivo(
+    await _api.getBytes(_ruta(empresaId, '/inventory/deliveries/${e.id}/receipt')),
+    nombre: 'Resguardo_${e.resguardo?.folio ?? e.folio}.pdf',
+    tipo: 'application/pdf',
+  );
+
+  Future<Result<DetalleDeEntrega>> subirResguardoFirmado(String empresaId, String id, ArchivoElegido archivo) async =>
+      leerUno(
+        await _api.postMultipart(
+          _ruta(empresaId, '/inventory/deliveries/$id/signed'),
+          campo: 'file',
+          nombreDeArchivo: archivo.nombre,
+          bytes: archivo.bytes,
+        ),
+        'la entrega',
+        DetalleDeEntrega.deJson,
+      );
+
+  // ---------------------------------------------------------------------------
+  // 10B · Lo que tiene cada persona y lo que regresa
+  // ---------------------------------------------------------------------------
+
+  Future<Result<LoQueTiene>> loQueTiene(String empresaId, String personaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/inventory/holdings/$personaId')),
+    'lo que tiene',
+    LoQueTiene.deJson,
+  );
+
+  Future<Result<ArchivoParaAbrir>> bajarTodoLoQueTiene(String empresaId, LoQueTiene t) async => leerArchivo(
+    await _api.getBytes(_ruta(empresaId, '/inventory/holdings/${t.personaId}/pdf')),
+    nombre: 'Bienes_a_cargo_${t.numero}.pdf',
+    tipo: 'application/pdf',
+  );
+
+  /// Pide `PermisoCompany.inventarioCrear`. Lo usado nunca vuelve a contar como nuevo.
+  Future<Result<LoQueTiene>> recibir(
+    String empresaId,
+    String personaId,
+    List<PartePorRecibir> partes, {
+    required DiaDeNegocio dia,
+    String? notas,
+  }) async => leerUno(
+    await _api.post(
+      _ruta(empresaId, '/inventory/returns'),
+      json: {
+        'employeeId': personaId,
+        'on': dia.enTexto,
+        if (_texto(notas) != null) 'notes': _texto(notas),
+        'parts': [
+          for (final p in partes)
+            {
+              'deliveryLineId': p.renglonId,
+              'quantity': p.cantidad,
+              'outcome': p.como.codigo,
+              if (p.bodegaId != null) 'branchId': p.bodegaId,
+              if (_texto(p.lugar) != null) 'place': _texto(p.lugar),
+              if (_texto(p.motivo) != null) 'reason': _texto(p.motivo),
+            },
+        ],
+      },
+    ),
+    'lo que regresa',
+    LoQueTiene.deJson,
+  );
+
+  /// «Regresó» de lavandería o reparación: sirve (entra como usado) o se desecha.
+  Future<Result<List<Fuera>>> regreso(
+    String empresaId,
+    String parteId, {
+    required DiaDeNegocio dia,
+    required ComoRegresa como,
+    String? bodegaId,
+    String? motivo,
+  }) async => leerLista(
+    await _api.post(
+      _ruta(empresaId, '/inventory/returns/parts/$parteId/back'),
+      json: {'on': dia.enTexto, 'outcome': como.codigo, if (bodegaId != null) 'branchId': bodegaId, if (_texto(motivo) != null) 'reason': _texto(motivo)},
+    ),
+    'lo que regresó',
+    Fuera.deJson,
   );
 }
