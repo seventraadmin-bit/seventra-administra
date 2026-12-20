@@ -284,7 +284,7 @@ class _ArticulosState extends State<ArticulosWebScreen> {
         'Lo usado vale',
         key: const Key('articulos-usado'),
         valor: '${r.usadoPct} %',
-        nota: 'del costo promedio${p.corregir && puede ? ' · se cambia en «Más»' : ''}',
+        nota: 'del costo promedio',
         grande: true,
       ),
     ];
@@ -360,7 +360,11 @@ class _ArticulosState extends State<ArticulosWebScreen> {
     final a = avisos.first;
     final colors = context.colors;
     final talla = a.talla.isEmpty ? '' : ' talla ${a.talla}';
-    final quedan = a.hay == 1 ? 'Queda' : 'Quedan';
+    final queda = switch (a.hay) {
+      0 => 'Ya no hay',
+      1 => 'Queda 1 ${a.unidad} de',
+      _ => 'Quedan ${cantidadCon(a.hay, a.unidad)} de',
+    };
     final puedeComprar = widget.permisosDeCompras.registrar && widget.guardia != null;
 
     return Container(
@@ -380,7 +384,7 @@ class _ArticulosState extends State<ArticulosWebScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '$quedan ${cantidadCon(a.hay, a.unidad)} de ${a.articulo}$talla en ${a.bodega}',
+                  '$queda ${a.articulo}$talla en ${a.bodega}',
                   style: AppTypography.bodyStrong.copyWith(color: colors.warning),
                 ),
                 Text(

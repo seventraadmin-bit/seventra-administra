@@ -666,17 +666,17 @@ class _ArticuloState extends State<ArticuloWebScreen> {
 
   String _queFue(MovimientoDeInventario m, DetalleDeArticulo d) {
     final cuantas = cantidadCon(m.cantidad.abs(), d.unidad);
-    final talla = m.talla.isEmpty ? '' : ' talla ${m.talla}';
-    final como = m.estado == EstadoDePieza.nuevo ? 'nuevo' : 'usado';
+    final talla = m.talla.isEmpty ? '' : ' · talla ${m.talla}';
+    final como = m.estado == EstadoDePieza.nuevo ? ' · nuevo' : ' · usado';
 
     return switch (m.clase) {
-      ClaseDeMovimientoDeInventario.compra => 'Compra · $cuantas $como$talla',
-      ClaseDeMovimientoDeInventario.entrada => 'Entrada · $cuantas $como$talla',
-      ClaseDeMovimientoDeInventario.ajuste => 'Ajuste · ${m.cantidad > 0 ? 'sobran' : 'faltan'} $cuantas $como$talla',
+      ClaseDeMovimientoDeInventario.compra => 'Compra · $cuantas$como$talla',
+      ClaseDeMovimientoDeInventario.entrada => 'Entrada · $cuantas$como$talla',
+      ClaseDeMovimientoDeInventario.ajuste => 'Ajuste · ${m.cantidad > 0 ? 'sobran' : 'faltan'} $cuantas$como$talla',
       ClaseDeMovimientoDeInventario.traspaso => m.cantidad < 0
-          ? 'Traspaso · salen $cuantas $como$talla'
-          : 'Traspaso · entran $cuantas $como$talla',
-      ClaseDeMovimientoDeInventario.cancelacion => 'Cancelación · ${m.cantidad > 0 ? '+' : '−'}$cuantas $como$talla',
+          ? 'Traspaso · salen $cuantas$como$talla'
+          : 'Traspaso · entran $cuantas$como$talla',
+      ClaseDeMovimientoDeInventario.cancelacion => 'Cancelación · ${m.cantidad > 0 ? '+' : '−'}$cuantas$como$talla',
     };
   }
 

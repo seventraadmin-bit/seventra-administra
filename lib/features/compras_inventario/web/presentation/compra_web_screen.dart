@@ -165,7 +165,7 @@ class _CompraState extends State<CompraWebScreen> {
         if (d.totalDe(DestinoDePartida.inventario) > 0)
           ('Sale del inventario lo que entró', 'si ya se entregó o se movió, no alcanza: primero se resuelve eso'),
         if (activos.isNotEmpty)
-          ('Sus activos deben estar dados de baja', activos.map((a) => a.folio).join(' · ')),
+          ('Antes, sus activos se dan de baja', '${activos.map((a) => a.folio).join(' · ')} · si siguen vigentes, no se puede cancelar'),
         ('No se borra', 'queda en «Canceladas» con su motivo, quién y cuándo'),
       ],
       hacer: (m) => widget.repositorio.cancelarCompra(widget.empresaId, d.id, version: d.version, motivo: m),
@@ -287,7 +287,11 @@ class _CompraState extends State<CompraWebScreen> {
         'A inventario',
         key: const Key('compra-a-inventario'),
         valor: importeEnPantalla(d.totalDe(DestinoDePartida.inventario), d.moneda),
-        nota: '${d.partidas.where((x) => x.destino == DestinoDePartida.inventario).length} partidas · entró a su bodega',
+        nota: switch (d.partidas.where((x) => x.destino == DestinoDePartida.inventario).length) {
+          0 => 'nada para la bodega',
+          1 => '1 partida · entró a su bodega',
+          final n => '$n partidas · entraron a su bodega',
+        },
         grande: true,
       ),
       Vidrio(
@@ -301,7 +305,11 @@ class _CompraState extends State<CompraWebScreen> {
         'Gasto directo',
         key: const Key('compra-gasto'),
         valor: importeEnPantalla(d.totalDe(DestinoDePartida.gasto), d.moneda),
-        nota: '${d.partidas.where((x) => x.destino == DestinoDePartida.gasto).length} partidas',
+        nota: switch (d.partidas.where((x) => x.destino == DestinoDePartida.gasto).length) {
+          0 => 'ninguno',
+          1 => '1 partida',
+          final n => '$n partidas',
+        },
         grande: true,
       ),
       Vidrio(

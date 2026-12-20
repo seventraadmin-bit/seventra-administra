@@ -992,7 +992,9 @@ class _MovimientoState extends State<_Movimiento>
       case final d when d.diasDesde(_hoy) > 0:
         f['on'] = 'Esa fecha todavía no llega.';
     }
-    if (_entrada && menoresDeTexto(_costo.text) == null) f['unitCostMinor'] = 'Escribe cuánto costó cada uno.';
+    if (_entrada && _estado == EstadoDePieza.nuevo && menoresDeTexto(_costo.text) == null) {
+      f['unitCostMinor'] = 'Escribe cuánto costó cada uno.';
+    }
     if (_ajuste && _nota.text.trim().isEmpty) f['reason'] = 'Escribe el motivo del ajuste.';
 
     if (_loQueVa.isEmpty) {
@@ -1044,7 +1046,8 @@ class _MovimientoState extends State<_Movimiento>
         bodegaId: _bodegaId!,
         dia: _dia!,
         estado: _estado,
-        costoMenores: menoresDeTexto(_costo.text),
+        // LO USADO NO MUEVE EL COSTO PROMEDIO (es el de lo nuevo): entra con lo que vale lo usado.
+        costoMenores: _estado == EstadoDePieza.usado ? (a.usadaValeMenores ?? 0) : menoresDeTexto(_costo.text),
         nota: _nota.text,
         cantidades: _loQueVa,
       ),
@@ -1136,7 +1139,7 @@ class _MovimientoState extends State<_Movimiento>
           icono: Icons.info_outline,
         ),
       error(falta('condition')),
-      if (_entrada)
+      if (_entrada && _estado == EstadoDePieza.nuevo)
         CampoDeImporte(
           key: const Key('entrada-costo'),
           etiqueta: 'Costo de cada uno *',
@@ -1182,7 +1185,7 @@ class _MovimientoState extends State<_Movimiento>
 
   List<Widget> _azul() {
     final piezas = _piezas;
-    final costo = menoresDeTexto(_costo.text);
+    final costo = _estado == EstadoDePieza.usado ? _a.usadaValeMenores : menoresDeTexto(_costo.text);
 
     return [
       ...encabezadoDelAzul(

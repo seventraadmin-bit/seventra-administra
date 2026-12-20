@@ -543,6 +543,26 @@ void main() {
     });
   });
 
+  group('la entrada de usadas', () {
+    testWidgets('no pide costo: entra con lo que vale lo usado', (tester) async {
+      await montar(tester, (r) => articulo(r));
+      await tocar(tester, 'articulo-entrada');
+
+      await tocar(tester, 'entrada-estado-usado');
+      expect(find.byKey(const Key('entrada-costo')), findsNothing);
+      await escribir(tester, 'entrada-cantidad-28', '4');
+      await tocar(tester, 'entrada-guardar');
+
+      final mandado = cuerpo(con('POST', '/inventory/items/art-1/entries').single);
+      expect(mandado['condition'], 'usado');
+      // EL 50 % DEL COSTO PROMEDIO: LO USADO NO MUEVE EL PROMEDIO DE LO NUEVO.
+      expect(mandado['unitCostMinor'], 42500);
+      expect(mandado['quantities'], [
+        {'size': '28', 'quantity': 4},
+      ]);
+    });
+  });
+
   // =========================================================================
   group('las compras', () {
     testWidgets('el mes, lo que se compró y lo cancelado aparte', (tester) async {
