@@ -865,6 +865,7 @@ class SucesoDeActivo {
     'vencimiento_cancelado' => 'Se canceló un vencimiento',
     'documento' => 'Se subió un documento',
     'servicio' => 'Se cambió cada cuánto le toca servicio',
+    'celular' => 'Se cambió de celular',
     _ => clase,
   };
 

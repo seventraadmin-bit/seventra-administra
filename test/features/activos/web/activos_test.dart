@@ -1408,6 +1408,7 @@ void main() {
       expect(l.linea!.celular!.folio, 'ACT-000041');
       expect(l.linea!.proximo!.cuanto, 'en 4 días');
       expect(l.clasesDeGasto, [ClaseDeGasto.recarga, ClaseDeGasto.otro]);
+      expect(SucesoDeActivo.deJson({'kind': 'celular'}).queFue, 'Se cambió de celular');
 
       final c = DetalleDeActivo.deJson(_celularEnJson());
       expect(c.linea, isNull);

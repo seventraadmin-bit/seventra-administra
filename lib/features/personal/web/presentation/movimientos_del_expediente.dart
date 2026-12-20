@@ -1627,7 +1627,8 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
         ..._quien(widget.donde, 'Dar de baja'),
         RenglonDelAzul('Tiene a cargo', cuantos(b.bienes.length, 'activo', 'activos')),
         if (b.costoMenores > 0) RenglonDelAzul('Valen de compra', importeEnPantalla(b.costoMenores)),
-        if (b.resguardos.isNotEmpty) RenglonDelAzul('Resguardos', b.resguardos.join(' · ')),
+        // LOS FOLIOS VAN DEBAJO: VARIOS A LA DERECHA APLASTAN EL TÍTULO.
+        if (b.resguardos.isNotEmpty) RenglonDelAzul('Resguardos', '${b.resguardos.length}', debajo: b.resguardos.join(' · ')),
         const SizedBox(height: AppSpacing.md),
         const VidrioDelAzul(
           key: Key('baja-bienes-resuelve'),
