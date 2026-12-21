@@ -14,7 +14,6 @@ import 'package:riseg_one/core/design_system/design_system_web.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/features/compras_inventario/web/datos/compras_inventario_repositorio_http.dart';
-import 'package:riseg_one/features/compras_inventario/web/modelos/inventario.dart';
 import 'package:riseg_one/features/compras_inventario/web/presentation/articulo_web_screen.dart';
 import 'package:riseg_one/features/compras_inventario/web/presentation/articulos_web_screen.dart';
 import 'package:riseg_one/features/compras_inventario/web/presentation/compras_web_screen.dart';

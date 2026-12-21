@@ -301,7 +301,8 @@ class _EntregaState extends State<EntregaWebScreen> {
   Widget _portada(DetalleDeEntrega d) {
     final p = widget.permisos;
     final vivo = widget.guardia != null && !d.cancelada;
-    final regresaron = d.piezas - d.tienePiezas;
+    // LO QUE SE QUEDA CON ÉL NO «REGRESA»: SE CUENTAN SÓLO LAS PARTES QUE VOLVIERON.
+    final regresaron = d.renglones.fold(0, (s, r) => s + r.regresos.fold(0, (t, x) => t + x.cantidad));
 
     final vidrios = [
       Vidrio(
@@ -330,7 +331,7 @@ class _EntregaState extends State<EntregaWebScreen> {
           'Ha regresado',
           key: const Key('entrega-regresado'),
           valor: regresaron == 1 ? '1 pieza' : '$regresaron piezas',
-          nota: d.tienePiezas == 0 ? 'ya no tiene nada de esta entrega' : 'todavía tiene ${d.tienePiezas}',
+          nota: d.tienePiezas == 0 ? 'no le queda nada por regresar' : (d.tienePiezas == 1 ? 'le queda 1 por regresar' : 'le quedan ${d.tienePiezas} por regresar'),
           grande: true,
         ),
       ],
@@ -444,10 +445,18 @@ class _EntregaState extends State<EntregaWebScreen> {
                     children: [
                       nombre(r),
                       for (final x in r.regresos)
-                        Text(
-                          '↩ ${diaDeInventario(x.dia)} · ${x.enPalabras}',
+                        Row(
                           key: Key('entrega-regreso-${x.id}'),
-                          style: AppTypography.caption.copyWith(color: colors.textMuted),
+                          spacing: AppSpacing.xs,
+                          children: [
+                            Icon(Icons.subdirectory_arrow_right, size: 14, color: colors.textMuted),
+                            Flexible(
+                              child: Text(
+                                '${diaDeInventario(x.dia)} · ${x.enPalabras}',
+                                style: AppTypography.caption.copyWith(color: colors.textMuted),
+                              ),
+                            ),
+                          ],
                         ),
                     ],
                   ),

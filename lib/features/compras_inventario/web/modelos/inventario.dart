@@ -699,9 +699,9 @@ class SucesoDeInventario {
     'archivo' => 'Se subió la factura',
     'cancelada' => 'Se canceló',
     'entregado' => 'Se entregó',
-    'regreso' => 'Regresó',
+    'regreso' => 'Regresó de lavandería o reparación',
     'recibido' => 'Se recibió lo que regresó',
-    'baja' => 'Regresó al darlo de baja',
+    'baja' => 'Se recibió al darlo de baja',
     'entrega_cancelada' => 'Se canceló una entrega',
     final otro => otro,
   };

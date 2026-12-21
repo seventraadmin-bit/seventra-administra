@@ -313,8 +313,9 @@ class _EntregarState extends State<_Entregar> with DeclaraSuTrabajoSinGuardar<_E
     final repetidos = <String>{};
     for (final l in _lineas) {
       final k = '${l.articuloId}|${l.talla}|${l.estado.codigo}';
-      if (!repetidos.add(k) && f['lines'] == null)
+      if (!repetidos.add(k) && f['lines'] == null) {
         f['lines'] = 'Un artículo con la misma talla y estado está dos veces: súmalo en un renglón.';
+      }
     }
     for (final a in _activos) {
       if (a.activo.pideCondicion && a.condicion == null) f['assets'] = 'Elige cómo está ${a.activo.folio}.';
@@ -583,98 +584,110 @@ class _EntregarState extends State<_Entregar> with DeclaraSuTrabajoSinGuardar<_E
     final usadas = a == null || bodega == null ? 0 : a.cuantasHay(bodega, l.talla, EstadoDePieza.usado);
     final cobro = _cobroDe(l);
 
+    final articulo = RisegSelect<String>(
+      key: Key('$llave-articulo'),
+      label: 'Artículo',
+      value: l.articuloId,
+      hint: o == null ? 'Leyendo…' : (o.articulos.isEmpty ? 'No hay artículos' : 'Elige'),
+      enabled: o != null,
+      items: [
+        for (final x in o?.articulos ?? const <ArticuloParaEntregar>[])
+          RisegSelectItem(
+            value: x.id,
+            label: x.nombre,
+            detalle: [x.categoria, if (x.seRegresa) 'lo regresa' else 'se queda con él'].join(' · '),
+          ),
+      ],
+      onChanged: (v) => cambia(() {
+        l.articuloId = v;
+        l.talla = '';
+        l.estado = EstadoDePieza.nuevo;
+      }),
+    );
+
     return Container(
       key: Key(llave),
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: colors.borderSubtle))),
-      child: Wrap(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.sm,
-        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          SizedBox(
-            width: 240,
-            child: RisegSelect<String>(
-              key: Key('$llave-articulo'),
-              label: 'Artículo',
-              value: l.articuloId,
-              hint: o == null ? 'Leyendo…' : (o.articulos.isEmpty ? 'No hay artículos' : 'Elige'),
-              enabled: o != null,
-              items: [
-                for (final x in o?.articulos ?? const <ArticuloParaEntregar>[])
-                  RisegSelectItem(
-                    value: x.id,
-                    label: x.nombre,
-                    detalle: [x.categoria, if (x.seRegresa) 'lo regresa' else 'se queda con él'].join(' · '),
-                  ),
-              ],
-              onChanged:
-                  (v) => cambia(() {
-                    l.articuloId = v;
-                    l.talla = '';
-                    l.estado = EstadoDePieza.nuevo;
-                  }),
-            ),
-          ),
-          if (a != null && a.tallas.isNotEmpty)
-            SizedBox(
-              width: 100,
-              child: RisegSelect<String>(
-                key: Key('$llave-talla'),
-                label: 'Talla',
-                value: l.talla.isEmpty ? null : l.talla,
-                hint: 'Elige',
-                items: [for (final t in a.tallas) RisegSelectItem(value: t, label: t)],
-                onChanged: (v) => cambia(() => l.talla = v ?? ''),
-              ),
-            ),
-          Segmentos(
+          // ARRIBA, QUÉ: EL ARTÍCULO, SU TALLA Y SI VA NUEVO O USADO.
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            spacing: AppSpacing.sm,
             children: [
-              for (final e in EstadoDePieza.values)
-                Segmento(
-                  key: Key('$llave-${e.codigo}'),
-                  texto: e == EstadoDePieza.nuevo ? 'Nueva' : 'Usada',
-                  marcado: l.estado == e,
-                  alPulsar: () => cambia(() => l.estado = e),
+              Expanded(child: articulo),
+              if (a != null && a.tallas.isNotEmpty)
+                SizedBox(
+                  width: 110,
+                  child: RisegSelect<String>(
+                    key: Key('$llave-talla'),
+                    label: 'Talla',
+                    value: l.talla.isEmpty ? null : l.talla,
+                    hint: 'Elige',
+                    items: [for (final t in a.tallas) RisegSelectItem(value: t, label: t)],
+                    onChanged: (v) => cambia(() => l.talla = v ?? ''),
+                  ),
                 ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Segmentos(
+                  children: [
+                    for (final e in EstadoDePieza.values)
+                      Segmento(
+                        key: Key('$llave-${e.codigo}'),
+                        texto: e == EstadoDePieza.nuevo ? 'Nueva' : 'Usada',
+                        marcado: l.estado == e,
+                        alPulsar: () => cambia(() => l.estado = e),
+                      ),
+                  ],
+                ),
+              ),
             ],
           ),
-          SizedBox(
-            width: 100,
-            child: RisegTextField(
-              key: Key('$llave-cantidad'),
-              label: a == null ? 'Cantidad' : 'Cantidad · ${a.unidad}',
-              controller: l.cantidad,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-              onChanged: (_) => cambia(() {}),
-            ),
-          ),
-          SizedBox(
-            width: 120,
-            child: ArribaYAbajo(
-              a == null ? '—' : 'Hay $nuevas ${nuevas == 1 ? 'nueva' : 'nuevas'}',
-              a == null ? '' : '$usadas ${usadas == 1 ? 'usada' : 'usadas'}',
-            ),
-          ),
-          SizedBox(
-            width: 130,
-            child: ArribaYAbajo(
-              cobro == null ? 'No se cobra' : importeEnPantalla(cobro),
-              cobro == null ? '' : (a!.plazos! > 1 ? 'en ${a.plazos} descuentos' : 'en un descuento'),
-            ),
-          ),
-          if (_lineas.length > 1)
-            IconButton(
-              key: Key('$llave-quitar'),
-              tooltip: 'Quitar',
-              icon: const Icon(Icons.close, size: 18),
-              onPressed:
-                  () => cambia(() {
+          // ABAJO, CUÁNTO: CUÁNTAS, CUÁNTAS HAY Y LO QUE SE COBRA.
+          Row(
+            spacing: AppSpacing.md,
+            children: [
+              SizedBox(
+                width: 140,
+                child: RisegTextField(
+                  key: Key('$llave-cantidad'),
+                  label: a == null ? 'Cantidad' : 'Cantidad · ${a.unidad}',
+                  controller: l.cantidad,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+                  onChanged: (_) => cambia(() {}),
+                ),
+              ),
+              Expanded(
+                child: ArribaYAbajo(
+                  a == null ? '—' : 'Hay $nuevas ${nuevas == 1 ? 'nueva' : 'nuevas'}',
+                  a == null ? '' : '$usadas ${usadas == 1 ? 'usada' : 'usadas'}${bodega == null ? '' : ' en esta bodega'}',
+                ),
+              ),
+              Expanded(
+                child: ArribaYAbajo(
+                  cobro == null ? 'No se cobra' : 'Se cobra ${importeEnPantalla(cobro)}',
+                  cobro == null ? '' : (a!.plazos! > 1 ? 'en ${a.plazos} descuentos' : 'en un descuento'),
+                ),
+              ),
+              if (_lineas.length > 1)
+                IconButton(
+                  key: Key('$llave-quitar'),
+                  tooltip: 'Quitar',
+                  icon: const Icon(Icons.close, size: 18),
+                  onPressed: () => cambia(() {
                     _lineas.remove(l);
                     l.cantidad.dispose();
                   }),
-            ),
+                )
+              else
+                const SizedBox(width: 40),
+            ],
+          ),
         ],
       ),
     );
@@ -817,7 +830,7 @@ class _EntregarState extends State<_Entregar> with DeclaraSuTrabajoSinGuardar<_E
       ),
       const SizedBox(height: AppSpacing.lg),
       RenglonDelAzul('Se lleva', piezas == 0 ? 'nada todavía' : '$piezas ${piezas == 1 ? 'pieza' : 'piezas'}'),
-      RenglonDelAzul('Valor de lo que se lleva', importeEnPantalla(_valor)),
+      RenglonDelAzul('Valor', importeEnPantalla(_valor)),
       if (_aPersona)
         RenglonDelAzul('Se le cobra', _cobro == 0 ? 'nada' : importeEnPantalla(_cobro), resaltado: _cobro > 0),
       if (_activos.isNotEmpty) RenglonDelAzul('Activos', _activos.map((a) => a.activo.folio).join(' · ')),
@@ -973,11 +986,13 @@ class _RecibirState extends State<_Recibir> with DeclaraSuTrabajoSinGuardar<_Rec
       if (suma > a.tiene) return 'De ${a.nombre} tiene ${a.tiene} y escribiste $suma.';
     }
     for (final (a, p) in _conCantidad) {
-      if (p.como == ComoRegresa.usado && !a.seVuelveAEntregar)
+      if (p.como == ComoRegresa.usado && !a.seVuelveAEntregar) {
         return '${a.articulo} no se vuelve a entregar: va a lavandería, a reparación o se desecha.';
+      }
       if (p.como == ComoRegresa.usado && p.bodegaId == null) return '${a.nombre}: elige la bodega a donde entra.';
-      if (p.como == ComoRegresa.desecho && p.motivo.text.trim().isEmpty)
+      if (p.como == ComoRegresa.desecho && p.motivo.text.trim().isEmpty) {
         return '${a.nombre}: escribe por qué se desecha.';
+      }
     }
 
     return null;
@@ -1209,8 +1224,9 @@ class _RecibirState extends State<_Recibir> with DeclaraSuTrabajoSinGuardar<_Rec
                 alPulsar:
                     () => _cambia(() {
                       p.como = c;
-                      if (c == ComoRegresa.usado && p.bodegaId == null && t.bodegas.length == 1)
+                      if (c == ComoRegresa.usado && p.bodegaId == null && t.bodegas.length == 1) {
                         p.bodegaId = t.bodegas.single.id;
+                      }
                     }),
               ),
           ],

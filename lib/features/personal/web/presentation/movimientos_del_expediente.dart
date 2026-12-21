@@ -1754,7 +1754,7 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
         Text(
           [
             if (widget.bienes?.cobrar ?? false) 'El cobro crea un descuento (DES-…) que entra en su última nómina, igual que en Descuentos.',
-            'Lo que pasa a otra persona saca su resguardo nuevo para firmar.',
+            if (_porResolver.isNotEmpty) 'Lo que pasa a otra persona saca su resguardo nuevo para firmar.',
           ].join(' '),
           style: AppTypography.caption.copyWith(color: context.colors.textMuted),
         ),
@@ -2167,10 +2167,19 @@ class _BajaState extends State<_Baja> with DeclaraSuTrabajoSinGuardar<_Baja>, Cu
     );
   }
 
+  /// Sólo la primera letra, y no en un folio ni una sigla («ENT-000001», «IMSS»): lo demás se
+  /// queda como se escribió, con sus nombres propios.
+  static String _conMinuscula(String t) {
+    if (t.isEmpty) return t;
+    if (t.length > 1 && t[1] != t[1].toLowerCase()) return t;
+
+    return t[0].toLowerCase() + t.substring(1);
+  }
+
   List<Widget> _decidir(_SaldoPorDecidir x, SaldosParaLaBaja s, String Function(int) dinero) {
     final d = x.descuento;
     final folio = d.folio;
-    final que = [d.queEs.toLowerCase(), if (d.concepto case final c?) c.toLowerCase()].join(': ');
+    final que = [_conMinuscula(d.queEs), if (d.concepto case final c?) _conMinuscula(c)].join(': ');
     final enSuNomina = s.nomina ?? 'Su última nómina';
     final antes = s.totalAntesDeDescuentosMenores;
 

@@ -249,24 +249,31 @@ void main() {
     final ruta = p.url.path;
     final q = p.url.queryParameters;
 
-    if (p.method == 'GET' && ruta.endsWith('/inventory/deliveries'))
+    if (p.method == 'GET' && ruta.endsWith('/inventory/deliveries')) {
+
       return enJson(_listaEnJson(q['status'] ?? 'vigentes'));
+
+    }
     if (p.method == 'GET' && ruta.endsWith('/inventory/packages')) return enJson(<Object>[]);
     if (p.method == 'GET' && ruta.endsWith('/inventory/delivery-options')) return enJson(_opcionesEnJson());
-    if (p.method == 'GET' && ruta.endsWith('/inventory/deliveries/ent-1'))
+    if (p.method == 'GET' && ruta.endsWith('/inventory/deliveries/ent-1')) {
       return enJson(_detalleEnJson(cancelada: cancelada));
+    }
     if (p.method == 'GET' && ruta.endsWith('/history')) return enJson(<Object>[]);
-    if (p.method == 'GET' && ruta.endsWith('/receipt'))
+    if (p.method == 'GET' && ruta.endsWith('/receipt')) {
       return http.Response.bytes([37, 80, 68, 70], 200, headers: {'content-type': 'application/pdf'});
+    }
     if (p.method == 'GET' && ruta.endsWith('/inventory/holdings/emp-41')) return enJson(_loQueTieneEnJson());
-    if (p.method == 'POST' && ruta.endsWith('/inventory/deliveries'))
+    if (p.method == 'POST' && ruta.endsWith('/inventory/deliveries')) {
       return enJson({..._detalleEnJson(), 'id': 'ent-new', 'code': 'ENT-000002'}, 201);
+    }
     if (p.method == 'POST' && ruta.endsWith('/inventory/deliveries/ent-1/cancel')) {
       cancelada = true;
       return enJson(_detalleEnJson(cancelada: true));
     }
-    if (p.method == 'POST' && ruta.endsWith('/inventory/returns'))
+    if (p.method == 'POST' && ruta.endsWith('/inventory/returns')) {
       return enJson({..._loQueTieneEnJson(), 'items': <Object>[], 'pieces': 0});
+    }
     if (p.method == 'POST' && ruta.endsWith('/inventory/returns/parts/par-7/back')) return enJson(<Object>[]);
 
     return enJson({'code': 'no_encontrado', 'message': 'No existe.'}, 404);
@@ -391,7 +398,7 @@ void main() {
       await elegir(tester, 'entregar-renglon-0-articulo', 'art-1');
       await elegir(tester, 'entregar-renglon-0-talla', 'G');
       expect(dentroDe('entregar-renglon-0', 'Hay 5 nuevas'), findsOneWidget);
-      expect(dentroDe('entregar-renglon-0', '3 usadas'), findsOneWidget);
+      expect(dentroDe('entregar-renglon-0', '3 usadas en esta bodega'), findsOneWidget);
 
       // HAY USADAS: SE SUGIERE DARLAS, PERO SE ELIGE EN CADA ARTÍCULO.
       expect(find.byKey(const Key('entregar-hay-usadas-art-1-G')), findsOneWidget);
@@ -412,7 +419,7 @@ void main() {
       await tocar(tester, 'entregar-agregar');
       await elegir(tester, 'entregar-renglon-1-articulo', 'art-2');
       await elegir(tester, 'entregar-renglon-1-talla', '27');
-      expect(dentroDe('entregar-renglon-1', r'$680.00'), findsOneWidget);
+      expect(dentroDe('entregar-renglon-1', r'Se cobra $680.00'), findsOneWidget);
       expect(dentroDe('entregar-renglon-1', 'en 2 descuentos'), findsOneWidget);
 
       await tocar(tester, 'entregar-guardar');

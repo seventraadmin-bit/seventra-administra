@@ -159,8 +159,9 @@ class _EntregasState extends State<EntregasWebScreen> {
     RisegFeedback.showSuccess(context, 'Quedó lo que regresó de ${hecho.tiene.nombre}.');
     await _cargar();
 
-    if (hecho.reemplazo.isNotEmpty && mounted)
+    if (hecho.reemplazo.isNotEmpty && mounted) {
       await _entregar(personaId: hecho.tiene.personaId, llevar: hecho.reemplazo);
+    }
   }
 
   Future<void> _regreso(Fuera f) async {
@@ -307,10 +308,15 @@ class _EntregasState extends State<EntregasWebScreen> {
         'Entregas del mes',
         key: const Key('entregas-del-mes'),
         valor: '${r.cuantas}',
-        nota:
-            '${r.piezas == 1 ? '1 pieza' : '${r.piezas} piezas'} · '
-            '${r.personas == 1 ? '1 persona' : '${r.personas} personas'} · '
-            '${r.servicios == 1 ? '1 servicio' : '${r.servicios} servicios'}',
+        // CORTA, PARA QUE QUEPA EN UN RENGLÓN: LO QUE ES CERO NO SE DICE.
+        nota: switch ([
+          if (r.piezas > 0) r.piezas == 1 ? '1 pieza' : '${r.piezas} piezas',
+          if (r.personas > 0) r.personas == 1 ? '1 persona' : '${r.personas} personas',
+          if (r.servicios > 0) r.servicios == 1 ? '1 servicio' : '${r.servicios} servicios',
+        ].join(' · ')) {
+          '' => 'ninguna todavía',
+          final x => x,
+        },
         grande: true,
       ),
       Vidrio(
@@ -457,8 +463,6 @@ class _EntregasState extends State<EntregasWebScreen> {
                   [
                     'de ${e.bodega}',
                     if (e.activos > 0) e.activos == 1 ? '1 activo' : '${e.activos} activos',
-                    if (e.aQuien == AQuien.persona && e.tienePiezas < e.piezas)
-                      'regresaron ${e.piezas - e.tienePiezas}',
                   ].join(' · '),
                 ),
           ),
