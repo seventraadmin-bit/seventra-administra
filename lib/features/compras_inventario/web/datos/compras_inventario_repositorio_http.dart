@@ -9,6 +9,7 @@ import '../modelos/conteo.dart';
 import '../modelos/entregas.dart';
 import '../modelos/inventario.dart';
 import '../modelos/por_atender.dart';
+import '../modelos/reportes_de_inventario.dart';
 
 /// **COMPRAS E INVENTARIO** (10A), contra la API. **Devuelve `Result`, nunca lanza.**
 ///
@@ -577,5 +578,31 @@ class ComprasInventarioRepositorioHttp {
     ),
     'lo que regresó',
     Fuera.deJson,
+  );
+
+  // ---------------------------------------------------------------------------
+  // Los reportes (10C)
+  // ---------------------------------------------------------------------------
+
+  /// Pide `PermisoCompany.inventarioVer`. Lo que hay es a hoy; lo demás, del mes.
+  Future<Result<ReportesDeInventario>> reportes(String empresaId, VistaDeReporteDeInventario v) async => leerUno(
+    await _api.get(_ruta(empresaId, '/inventory/reports'), query: sinNulos(v.consulta)),
+    'los reportes',
+    ReportesDeInventario.deJson,
+  );
+
+  /// El PDF lleva el logotipo de la empresa.
+  Future<Result<ArchivoParaAbrir>> bajarReporte(
+    String empresaId,
+    VistaDeReporteDeInventario v,
+    ReporteDeInventario r, {
+    required bool excel,
+  }) async => leerArchivo(
+    await _api.getBytes(
+      _ruta(empresaId, '/inventory/reports/${r.codigo}/${excel ? 'workbook' : 'pdf'}'),
+      query: sinNulos(v.consulta),
+    ),
+    nombre: '${r.nombre} ${v.mes.enTexto.substring(0, 7)}.${excel ? 'xlsx' : 'pdf'}',
+    tipo: excel ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf',
   );
 }

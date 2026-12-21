@@ -461,6 +461,15 @@ const List<ApartadoDeAdministra> apartados = [
         icono: Icons.notification_important_outlined,
         permiso: PermisoCompany.inventarioVer,
       ),
+      // COMPRAS E INVENTARIO 10C — lo que hay, lo que se gasta en cada servicio, las compras y las entregas, en
+      // pantalla, en PDF con el logotipo de la empresa y en Excel.
+      PestanaDeApartado(
+        id: 'reportes',
+        nombre: 'Reportes',
+        mudada: true,
+        icono: Icons.bar_chart_outlined,
+        permiso: PermisoCompany.inventarioVer,
+      ),
     ],
   ),
 

@@ -42,6 +42,8 @@ import '../../compras_inventario/web/presentation/conteo_web_screen.dart';
 import '../../compras_inventario/web/presentation/entregas_web_screen.dart';
 import '../../compras_inventario/web/modelos/por_atender.dart';
 import '../../compras_inventario/web/presentation/por_atender_inventario_web_screen.dart';
+import '../../compras_inventario/web/modelos/reportes_de_inventario.dart';
+import '../../compras_inventario/web/presentation/reportes_inventario_web_screen.dart';
 import '../../avisos/web/presentation/campana_de_avisos.dart';
 import '../../../core/fechas/dia_de_negocio.dart';
 import '../../comercial/web/datos/clientes_repositorio_http.dart';
@@ -1969,6 +1971,15 @@ class _PortonWebState extends State<PortonWeb> {
         guardia: widget.guardia,
         alAbrirArticulo: _abrirArticulo,
         alAbrirEntrega: (id) => context.go(_enComprasInventario('entregas', id)),
+      ),
+      'reportes' when widget.repositorioDeCompras != null => ReportesInventarioWebScreen(
+        repositorio: widget.repositorioDeCompras!,
+        empresaId: contexto.companyId,
+        vista: VistaDeReporteDeInventario.deDireccion(
+          GoRouterState.of(context).uri.queryParameters,
+          hoy: DiaDeNegocio.hoy(),
+        ),
+        alCambiarVista: (v) => context.go(Uri(path: deLaPestana, queryParameters: v.enDireccion).toString()),
       ),
       'tipos-de-activo' when widget.repositorioDeActivos != null => TiposDeActivoWebScreen(
         repositorio: widget.repositorioDeActivos!,
