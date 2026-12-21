@@ -125,6 +125,8 @@ String? nombreDeLoDeDentro(String pestanaId, List<String>? dentro) {
     // servicio «tipos», el servidor no encontraría la fila y la pantalla volvería al
     // listado sin decir por qué. El expediente SÍ es `…/servicios/<id>`, sin palabra,
     // igual que el de un cliente.
+    // 10C · `…/articulos/<id>/conteo` es un conteo físico: el id es el del conteo.
+    ('articulos', 'conteo') => 'Contar',
     ('servicios', 'tipos') => 'Tipos de servicio',
     // ⚠️ **Y ESTA TAMBIÉN ES DE LAS QUE NO SON SÓLO PARA EL RASTRO** (0066): sin ella,
     // `…/servicios/modalidades` se tomaría por el expediente del servicio «modalidades» y la

@@ -29,13 +29,17 @@ import '../../../personal/web/presentation/piezas_de_descuento.dart' show Renglo
 import '../modelos/inventario.dart';
 import 'piezas_de_inventario.dart';
 
-/// [articuloId]: la primera partida ya trae ese artículo.
+/// [articuloId]: la primera partida ya trae ese artículo. [lleva]: además su bodega, su talla y cuántas (desde «Por atender»).
 Future<DetalleDeCompra?> mostrarRegistrarCompra(
   BuildContext context, {
   required DondeInventario donde,
   String? articuloId,
+  ParaComprar? lleva,
   SelectorDeArchivo elegir = elegirArchivo,
-}) => mostrarCuadro(context, _Compra(donde: donde, articuloId: articuloId, elegir: elegir));
+}) => mostrarCuadro(context, _Compra(donde: donde, articuloId: articuloId ?? lleva?.articuloId, lleva: lleva, elegir: elegir));
+
+/// Lo que falta de un artículo en una bodega: la compra lo trae puesto.
+typedef ParaComprar = ({String articuloId, String? bodegaId, String talla, int cantidad});
 
 Future<DetalleDeCompra?> mostrarCorregirCompra(
   BuildContext context, {
@@ -107,10 +111,11 @@ class _Renglon {
 }
 
 class _Compra extends StatefulWidget {
-  const _Compra({required this.donde, required this.elegir, this.articuloId, this.corrige});
+  const _Compra({required this.donde, required this.elegir, this.articuloId, this.lleva, this.corrige});
 
   final DondeInventario donde;
   final String? articuloId;
+  final ParaComprar? lleva;
   final DetalleDeCompra? corrige;
   final SelectorDeArchivo elegir;
 
@@ -196,7 +201,12 @@ class _CompraState extends State<_Compra> with DeclaraSuTrabajoSinGuardar<_Compr
             fija: p.destino == DestinoDePartida.activo,
           ),
       ],
-      null => [_Renglon(articuloId: widget.articuloId)],
+      null => [
+        switch (widget.lleva) {
+          final l? => _Renglon(articuloId: l.articuloId, bodegaId: l.bodegaId, talla: l.talla, cantidad: '${l.cantidad}'),
+          null => _Renglon(articuloId: widget.articuloId),
+        },
+      ],
     };
     if (_antes?.conTarjeta ?? false) _tarjetaId = _antes?.egreso?.deuda?.id;
     _alAbrir = _escrito;

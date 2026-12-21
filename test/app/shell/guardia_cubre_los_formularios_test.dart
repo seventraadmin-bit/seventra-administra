@@ -325,9 +325,14 @@ void main() {
       // **Un archivo que son cuatro**: entregar, recibir lo que regresa, el «Regresó» de
       // lavandería o reparación y un paquete. El uniforme en la baja vive en el cuadro de la
       // baja que ya estaba: no suma.
+      //
+      // ## 53 → 54, el 21 de diciembre de 2026 (Compras e inventario 10C)
+      //
+      // **El conteo físico de una bodega**: se escribe lo contado y el motivo de cada diferencia,
+      // y se guarda el avance para seguir después. Cerrarlo es otro botón de la misma pantalla.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(53),
+        lessThanOrEqualTo(54),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

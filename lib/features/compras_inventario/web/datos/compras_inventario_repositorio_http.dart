@@ -5,8 +5,10 @@ import '../../../../core/company/company_ruta.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../finanzas/web/datos/leer_respuesta.dart';
+import '../modelos/conteo.dart';
 import '../modelos/entregas.dart';
 import '../modelos/inventario.dart';
+import '../modelos/por_atender.dart';
 
 /// **COMPRAS E INVENTARIO** (10A), contra la API. **Devuelve `Result`, nunca lanza.**
 ///
@@ -453,6 +455,69 @@ class ComprasInventarioRepositorioHttp {
   // ---------------------------------------------------------------------------
   // 10B · Lo que tiene cada persona y lo que regresa
   // ---------------------------------------------------------------------------
+
+  /// **Por atender** (10C): lo que falta comprar o traer, lo que está fuera, los resguardos sin firmar y lo que
+  /// no ha regresado alguien que ya se fue. Pide `PermisoCompany.inventarioVer`.
+  Future<Result<PorAtenderInventario>> porAtender(String empresaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/inventory/pending')),
+    'lo que hay por atender',
+    PorAtenderInventario.deJson,
+  );
+
+  // ---------------------------------------------------------------------------
+  // 10C · El conteo físico
+  // ---------------------------------------------------------------------------
+
+  Future<Result<List<BodegaParaContar>>> bodegasParaContar(String empresaId) async => leerLista(
+    await _api.get(_ruta(empresaId, '/inventory/counts/branches')),
+    'las bodegas',
+    BodegaParaContar.deJson,
+  );
+
+  Future<Result<DetalleDeConteo>> conteo(String empresaId, String id) async => leerUno(
+    await _api.get(_ruta(empresaId, '/inventory/counts/$id')),
+    'el conteo',
+    DetalleDeConteo.deJson,
+  );
+
+  /// Pide `PermisoCompany.inventarioCrear`. Si ya hay uno abierto en esa bodega, devuelve ése.
+  Future<Result<DetalleDeConteo>> empezarConteo(String empresaId, String bodegaId) async => leerUno(
+    await _api.post(_ruta(empresaId, '/inventory/counts'), json: {'branchId': bodegaId}),
+    'el conteo',
+    DetalleDeConteo.deJson,
+  );
+
+  static List<Map<String, Object?>> _renglones(List<RenglonContado> r) => [
+    for (final x in r) {'lineId': x.id, 'counted': x.contado, 'reason': _texto(x.motivo)},
+  ];
+
+  /// Pide `PermisoCompany.inventarioCrear`.
+  Future<Result<DetalleDeConteo>> guardarConteo(String empresaId, String id, int version, List<RenglonContado> r) async =>
+      leerUno(
+        await _api.put(_ruta(empresaId, '/inventory/counts/$id'), json: {'version': version, 'lines': _renglones(r)}),
+        'el conteo',
+        DetalleDeConteo.deJson,
+      );
+
+  /// 🔒 Pide `PermisoCompany.inventarioAjustarExistencia`: cada diferencia queda como un ajuste.
+  Future<Result<DetalleDeConteo>> cerrarConteo(String empresaId, String id, int version, List<RenglonContado> r) async =>
+      leerUno(
+        await _api.post(_ruta(empresaId, '/inventory/counts/$id/close'), json: {'version': version, 'lines': _renglones(r)}),
+        'el conteo',
+        DetalleDeConteo.deJson,
+      );
+
+  Future<Result<DetalleDeConteo>> cancelarConteo(String empresaId, String id, int version, String motivo) async => leerUno(
+    await _api.post(_ruta(empresaId, '/inventory/counts/$id/cancel'), json: {'version': version, 'reason': motivo.trim()}),
+    'el conteo',
+    DetalleDeConteo.deJson,
+  );
+
+  Future<Result<ArchivoParaAbrir>> bajarHojaDeConteo(String empresaId, DetalleDeConteo c) async => leerArchivo(
+    await _api.getBytes(_ruta(empresaId, '/inventory/counts/${c.id}/sheet')),
+    nombre: 'Conteo_${c.folio}.pdf',
+    tipo: 'application/pdf',
+  );
 
   Future<Result<LoQueTiene>> loQueTiene(String empresaId, String personaId) async => leerUno(
     await _api.get(_ruta(empresaId, '/inventory/holdings/$personaId')),

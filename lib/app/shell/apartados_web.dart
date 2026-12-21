@@ -452,6 +452,15 @@ const List<ApartadoDeAdministra> apartados = [
         icono: Icons.checkroom_outlined,
         permiso: PermisoCompany.inventarioVer,
       ),
+      // COMPRAS E INVENTARIO 10C — lo que falta comprar, lo que está fuera y lo que no ha regresado.
+      // «por-atender» ya es de Activos: los ids de pestaña no se repiten.
+      PestanaDeApartado(
+        id: 'atender',
+        nombre: 'Por atender',
+        mudada: true,
+        icono: Icons.notification_important_outlined,
+        permiso: PermisoCompany.inventarioVer,
+      ),
     ],
   ),
 

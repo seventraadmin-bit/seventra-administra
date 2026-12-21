@@ -38,7 +38,10 @@ import '../../compras_inventario/web/presentation/articulos_web_screen.dart';
 import '../../compras_inventario/web/presentation/compra_web_screen.dart';
 import '../../compras_inventario/web/presentation/compras_web_screen.dart';
 import '../../compras_inventario/web/presentation/entrega_web_screen.dart';
+import '../../compras_inventario/web/presentation/conteo_web_screen.dart';
 import '../../compras_inventario/web/presentation/entregas_web_screen.dart';
+import '../../compras_inventario/web/modelos/por_atender.dart';
+import '../../compras_inventario/web/presentation/por_atender_inventario_web_screen.dart';
 import '../../avisos/web/presentation/campana_de_avisos.dart';
 import '../../../core/fechas/dia_de_negocio.dart';
 import '../../comercial/web/datos/clientes_repositorio_http.dart';
@@ -892,6 +895,7 @@ class _PortonWebState extends State<PortonWeb> {
         _complementosPendientes(contexto),
       ],
       if (apartados.puedeVerActivos(permisos) && widget.repositorioDeActivos != null) _activosPorAtender(contexto),
+      if (apartados.puedeVerInventario(permisos) && widget.repositorioDeCompras != null) _inventarioPorAtender(contexto),
     ];
   }
 
@@ -924,6 +928,46 @@ class _PortonWebState extends State<PortonWeb> {
     },
     verTodos: () => context.go(rutas.direccionDe(apartados.apartadoActivos.ruta, 'por-atender')),
   );
+
+  /// COMPRAS E INVENTARIO 10C — lo que hay que comprar o traer, lo que lleva más de una semana en
+  /// lavandería o reparación y lo que no ha regresado alguien que ya se fue. Los resguardos sin
+  /// firmar se ven en la pestaña, no suenan aquí.
+  GrupoDeAvisos _inventarioPorAtender(CompanyContext contexto) => GrupoDeAvisos(
+    nombre: 'Inventario por atender',
+    leer: () async {
+      final leido = await widget.repositorioDeCompras!.porAtender(contexto.companyId);
+
+      return leido.when(
+        ok: (p) => [
+          for (final r in p.renglones.where(_suenaEnLaCampana).take(maximoPorGrupo + 1))
+            FilaDeAviso(
+              titulo: '${r.clase.nombre} · ${r.clase == ClaseDePendienteDeInventario.sinRegresar ? r.persona ?? '' : r.articuloConTalla}',
+              detalle: switch (r.clase) {
+                ClaseDePendienteDeInventario.minimo => '${r.bodega ?? ''} · faltan ${r.falta ?? 0}',
+                ClaseDePendienteDeInventario.traer => 'en ${r.deBodega ?? 'otra bodega'} hay ${r.enLaOtra ?? 0}',
+                ClaseDePendienteDeInventario.sinRegresar => r.resumen ?? '',
+                _ => [r.lugar, 'hace ${r.dias ?? 0} días'].nonNulls.join(' · '),
+              },
+              urgencia: r.clase == ClaseDePendienteDeInventario.traer ? RisegStatusTone.warning : RisegStatusTone.error,
+              alAbrir: () => switch ((r.clase, r.articuloId, r.entregaId)) {
+                (ClaseDePendienteDeInventario.minimo || ClaseDePendienteDeInventario.traer, final a?, _) => _abrirArticulo(a),
+                (_, _, final e?) => context.go(_enComprasInventario('entregas', e)),
+                _ => context.go(rutas.direccionDe(apartados.apartadoComprasInventario.ruta, 'atender')),
+              },
+            ),
+        ],
+        failure: (_) => const <FilaDeAviso>[],
+      );
+    },
+    verTodos: () => context.go(rutas.direccionDe(apartados.apartadoComprasInventario.ruta, 'atender')),
+  );
+
+  /// Lo que suena: lavandería y reparación, sólo después de una semana.
+  static bool _suenaEnLaCampana(PendienteDeInventario r) => switch (r.clase) {
+    ClaseDePendienteDeInventario.minimo || ClaseDePendienteDeInventario.traer || ClaseDePendienteDeInventario.sinRegresar => true,
+    ClaseDePendienteDeInventario.lavanderia || ClaseDePendienteDeInventario.reparacion => (r.dias ?? 0) >= 7,
+    ClaseDePendienteDeInventario.resguardo => false,
+  };
 
   /// Los que ya toca sacar, de hoy o atrasados. Vienen por fecha, así que los primeros son
   /// los que más urgen.
@@ -1913,9 +1957,19 @@ class _PortonWebState extends State<PortonWeb> {
         alAbrir: _abrirActivo,
       ),
       // COMPRAS E INVENTARIO 10A — `…/articulos/<id>` y `…/compras/<id>` son uno.
-      'articulos' when widget.repositorioDeCompras != null => _articulos(deLaPestana, idDeDentro, contexto),
+      'articulos' when widget.repositorioDeCompras != null => _articulos(deLaPestana, idDeDentro, contexto, conteo: abierto == 'conteo'),
       'compras' when widget.repositorioDeCompras != null => _compras(deLaPestana, idDeDentro, contexto),
       'entregas' when widget.repositorioDeCompras != null => _entregas(deLaPestana, idDeDentro, contexto),
+      // COMPRAS E INVENTARIO 10C — cada renglón abre su artículo o su entrega.
+      'atender' when widget.repositorioDeCompras != null => PorAtenderInventarioWebScreen(
+        repositorio: widget.repositorioDeCompras!,
+        empresaId: contexto.companyId,
+        inventario: apartados.loQuePuedeConElInventario(contexto.effectivePermissions),
+        compras: apartados.loQuePuedeConLasCompras(contexto.effectivePermissions),
+        guardia: widget.guardia,
+        alAbrirArticulo: _abrirArticulo,
+        alAbrirEntrega: (id) => context.go(_enComprasInventario('entregas', id)),
+      ),
       'tipos-de-activo' when widget.repositorioDeActivos != null => TiposDeActivoWebScreen(
         repositorio: widget.repositorioDeActivos!,
         empresaId: contexto.companyId,
@@ -2246,7 +2300,7 @@ class _PortonWebState extends State<PortonWeb> {
   void _abrirArticulo(String id) => context.go(_enComprasInventario('articulos', id));
 
   /// COMPRAS E INVENTARIO 10A — los artículos; con un id dentro, uno.
-  Widget _articulos(String deLaPestana, String? articuloId, CompanyContext contexto) {
+  Widget _articulos(String deLaPestana, String? articuloId, CompanyContext contexto, {bool conteo = false}) {
     final permisos = contexto.effectivePermissions;
     final repositorio = widget.repositorioDeCompras!;
     final pueden = apartados.loQuePuedeConElInventario(permisos);
@@ -2262,6 +2316,20 @@ class _PortonWebState extends State<PortonWeb> {
         guardia: widget.guardia,
         alAbrir: (id) => context.go('$deLaPestana/$id'),
         alAbrirCompra: abrirCompra,
+        alAbrirConteo: (id) => context.go('$deLaPestana/$id/conteo'),
+      );
+    }
+
+    // 10C · `…/articulos/<id>/conteo`: el conteo físico de una bodega.
+    if (conteo) {
+      return ConteoWebScreen(
+        key: ValueKey('conteo-$articuloId'),
+        repositorio: repositorio,
+        empresaId: contexto.companyId,
+        conteoId: articuloId,
+        permisos: pueden,
+        guardia: widget.guardia,
+        alVolver: () => context.go(deLaPestana),
       );
     }
 

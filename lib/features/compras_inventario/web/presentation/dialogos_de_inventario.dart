@@ -56,7 +56,14 @@ Future<DetalleDeArticulo?> mostrarTraspaso(
   BuildContext context, {
   required DondeInventario donde,
   required DetalleDeArticulo articulo,
-}) => mostrarCuadro(context, _Movimiento(donde: donde, articulo: articulo, clase: ClaseDeMovimientoDeInventario.traspaso));
+  ParaTraspasar? lleva,
+}) => mostrarCuadro(
+  context,
+  _Movimiento(donde: donde, articulo: articulo, clase: ClaseDeMovimientoDeInventario.traspaso, lleva: lleva),
+);
+
+/// De qué bodega a cuál, qué talla y cuántas: «Pasar de bodega» desde «Por atender».
+typedef ParaTraspasar = ({String desde, String hacia, String talla, int cantidad});
 
 /// Lo que se contó contra lo que dice el sistema.
 Future<DetalleDeArticulo?> mostrarAjuste(
@@ -854,11 +861,12 @@ class _MinimosState extends State<_Minimos>
 // ===========================================================================
 
 class _Movimiento extends StatefulWidget {
-  const _Movimiento({required this.donde, required this.articulo, required this.clase});
+  const _Movimiento({required this.donde, required this.articulo, required this.clase, this.lleva});
 
   final DondeInventario donde;
   final DetalleDeArticulo articulo;
   final ClaseDeMovimientoDeInventario clase;
+  final ParaTraspasar? lleva;
 
   @override
   State<_Movimiento> createState() => _MovimientoState();
@@ -873,8 +881,8 @@ class _MovimientoState extends State<_Movimiento>
   bool get _traspaso => widget.clase == ClaseDeMovimientoDeInventario.traspaso;
   bool get _ajuste => widget.clase == ClaseDeMovimientoDeInventario.ajuste;
 
-  late String? _bodegaId = _a.bodegas.length == 1 ? _a.bodegas.single.id : _laQueTieneMas;
-  String? _aBodegaId;
+  late String? _bodegaId = widget.lleva?.desde ?? (_a.bodegas.length == 1 ? _a.bodegas.single.id : _laQueTieneMas);
+  late String? _aBodegaId = widget.lleva?.hacia;
   late DiaDeNegocio? _dia = _hoy;
   EstadoDePieza _estado = EstadoDePieza.nuevo;
   late final _costo = TextEditingController(
@@ -948,6 +956,7 @@ class _MovimientoState extends State<_Movimiento>
   @override
   void initState() {
     super.initState();
+    if (widget.lleva case final l?) _campo(l.talla).text = '${l.cantidad}';
     _alAbrir = _escrito;
   }
 

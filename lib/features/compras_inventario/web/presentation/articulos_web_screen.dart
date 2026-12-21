@@ -18,6 +18,7 @@ import '../../../finanzas/web/presentation/piezas_de_documento.dart';
 import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
 import '../../../personal/web/presentation/piezas_de_personal.dart';
 import '../datos/compras_inventario_repositorio_http.dart';
+import '../modelos/conteo.dart';
 import '../modelos/inventario.dart';
 import 'dialogo_de_compra.dart';
 import 'dialogos_de_inventario.dart';
@@ -32,6 +33,7 @@ class ArticulosWebScreen extends StatefulWidget {
     required this.guardia,
     required this.alAbrir,
     required this.alAbrirCompra,
+    this.alAbrirConteo,
     super.key,
   });
 
@@ -44,6 +46,9 @@ class ArticulosWebScreen extends StatefulWidget {
 
   /// Nulo si no puede ver compras: al registrar una, se queda aquí.
   final ValueChanged<String>? alAbrirCompra;
+
+  /// 10C · Abre un conteo. Nulo: no hay botón «Contar».
+  final ValueChanged<String>? alAbrirConteo;
 
   @override
   State<ArticulosWebScreen> createState() => _ArticulosState();
@@ -135,6 +140,61 @@ class _ArticulosState extends State<ArticulosWebScreen> {
 
     RisegFeedback.showSuccess(context, 'Quedó ${hecho.nombre}. Entra con una compra o con una entrada.');
     widget.alAbrir(hecho.id);
+  }
+
+  /// 10C · Elige la bodega (si hay más de una) y empieza su conteo, o sigue el que está abierto.
+  Future<void> _contar() async {
+    final abrir = widget.alAbrirConteo;
+    if (abrir == null) return;
+
+    final leidas = await widget.repositorio.bodegasParaContar(widget.empresaId);
+    if (!mounted) return;
+
+    final bodegas = leidas.when(
+      ok: (b) => b,
+      failure: (f) {
+        RisegFeedback.showError(context, MensajesHumanos.deEmpresa(f));
+        return null;
+      },
+    );
+    if (bodegas == null) return;
+    if (bodegas.isEmpty) {
+      RisegFeedback.showError(context, 'No hay bodegas activas que contar.');
+      return;
+    }
+
+    final b = bodegas.length == 1
+        ? bodegas.single
+        : await showDialog<BodegaParaContar>(
+            context: context,
+            builder: (context) => SimpleDialog(
+              key: const Key('contar-bodegas'),
+              title: const Text('¿Qué bodega vas a contar?'),
+              children: [
+                for (final x in bodegas)
+                  SimpleDialogOption(
+                    key: Key('contar-bodega-${x.id}'),
+                    onPressed: () => Navigator.pop(context, x),
+                    child: ArribaYAbajo(
+                      x.nombre,
+                      x.conteoAbiertoId != null
+                          ? 'tiene un conteo abierto: sigue donde se quedó'
+                          : x.ultimoCerrado == null
+                          ? 'nunca se ha contado'
+                          : 'último conteo: ${diaDeInventario(x.ultimoCerrado!)}',
+                    ),
+                  ),
+              ],
+            ),
+          );
+    if (b == null || !mounted) return;
+
+    if (b.conteoAbiertoId case final id?) return abrir(id);
+
+    final r = await widget.repositorio.empezarConteo(widget.empresaId, b.id);
+    if (!mounted) return;
+
+    r.when(ok: (c) => abrir(c.id), failure: (f) => RisegFeedback.showError(context, MensajesHumanos.deMutacion(f)));
   }
 
   Future<void> _registrarCompra() async {
@@ -330,6 +390,14 @@ class _ArticulosState extends State<ArticulosWebScreen> {
                         icono: Icons.shopping_cart_outlined,
                         contorno: true,
                         alPulsar: _registrarCompra,
+                      ),
+                    if (p.crear && widget.alAbrirConteo != null)
+                      BotonDePortada(
+                        key: const Key('articulos-contar'),
+                        texto: 'Contar',
+                        icono: Icons.fact_check_outlined,
+                        contorno: true,
+                        alPulsar: _contar,
                       ),
                     if (p.crear)
                       BotonDePortada(
