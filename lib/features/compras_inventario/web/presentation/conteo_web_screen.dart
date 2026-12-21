@@ -350,7 +350,7 @@ class _ConteoState extends State<ConteoWebScreen> with DeclaraSuTrabajoSinGuarda
         valor: '${s.contados} de ${s.total}',
         nota: s.contados == s.total
             ? 'ya está todo'
-            : 'faltan ${s.total - s.contados} por contar',
+            : '${s.total - s.contados == 1 ? 'falta' : 'faltan'} ${s.total - s.contados} por contar',
         grande: true,
       ),
       Vidrio(

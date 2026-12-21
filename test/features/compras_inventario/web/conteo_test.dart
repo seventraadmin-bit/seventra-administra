@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/features/compras_inventario/web/datos/compras_inventario_repositorio_http.dart';
+import 'package:riseg_one/features/compras_inventario/web/modelos/inventario.dart';
 import 'package:riseg_one/features/compras_inventario/web/presentation/conteo_web_screen.dart';
 import 'package:riseg_one/features/compras_inventario/web/presentation/piezas_de_inventario.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
@@ -196,5 +197,18 @@ void main() {
 
     await tocar(tester, 'conteo-hoja');
     expect(abiertos, ['Conteo_CNT-000003.pdf']);
+  });
+
+  test('el ajuste de un conteo no se cancela suelto: dice su folio y no ofrece cancelarse', () {
+    Map<String, dynamic> ajuste({String? conteo}) => {
+      'id': 'mov-1', 'kind': 'ajuste', 'branchId': 'b-1', 'branchName': 'OFICINAS', 'size': '27', 'condition': 'nuevo',
+      'quantity': -1, 'unitCostMinor': 80000, 'reason': 'Se rompió', 'occurredOn': '2026-12-21', 'cancelled': false,
+      'createdBy': 'Ronda', 'createdAt': '2026-12-21T17:00:00Z', if (conteo != null) 'countCode': conteo,
+    };
+
+    final delConteo = MovimientoDeInventario.deJson(ajuste(conteo: 'CNT-000001'));
+    expect(delConteo.conteo, 'CNT-000001');
+    expect(delConteo.seCancelaAqui, isFalse);
+    expect(MovimientoDeInventario.deJson(ajuste()).seCancelaAqui, isTrue);
   });
 }

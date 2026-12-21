@@ -505,7 +505,7 @@ void main() {
 
       // HAY 5 DE LA 27 Y SE CONTARON 4: SE MANDA -1. LA 28 NO SE TOCÓ.
       await escribir(tester, 'ajuste-cantidad-27', '4');
-      expect(find.text('faltan 1'), findsOneWidget);
+      expect(find.text('falta 1'), findsOneWidget);
       await tocar(tester, 'ajuste-guardar');
 
       final mandado = cuerpo(con('POST', '/inventory/items/art-1/adjustments').single);

@@ -664,6 +664,13 @@ class _ArticuloState extends State<ArticuloWebScreen> {
     );
   }
 
+  static String _cuadra(int n) => switch (n) {
+    1 => 'sobra',
+    -1 => 'falta',
+    _ when n > 0 => 'sobran',
+    _ => 'faltan',
+  };
+
   String _queFue(MovimientoDeInventario m, DetalleDeArticulo d) {
     final cuantas = cantidadCon(m.cantidad.abs(), d.unidad);
     final talla = m.talla.isEmpty ? '' : ' · talla ${m.talla}';
@@ -672,7 +679,7 @@ class _ArticuloState extends State<ArticuloWebScreen> {
     return switch (m.clase) {
       ClaseDeMovimientoDeInventario.compra => 'Compra · $cuantas$como$talla',
       ClaseDeMovimientoDeInventario.entrada => 'Entrada · $cuantas$como$talla',
-      ClaseDeMovimientoDeInventario.ajuste => 'Ajuste · ${m.cantidad > 0 ? 'sobran' : 'faltan'} $cuantas$como$talla',
+      ClaseDeMovimientoDeInventario.ajuste => 'Ajuste · ${_cuadra(m.cantidad)} $cuantas$como$talla',
       ClaseDeMovimientoDeInventario.traspaso => m.cantidad < 0
           ? 'Traspaso · salen $cuantas$como$talla'
           : 'Traspaso · entran $cuantas$como$talla',
@@ -688,6 +695,7 @@ class _ArticuloState extends State<ArticuloWebScreen> {
     else
       m.bodega,
     if (m.compra case final c?) c.folio,
+    if (m.conteo case final c?) c,
     if (m.proveedor case final p?) p,
     diaDeInventario(m.dia),
     if (m.costoMenores case final c? when m.cantidad > 0 && m.clase != ClaseDeMovimientoDeInventario.traspaso && m.clase != ClaseDeMovimientoDeInventario.regreso)

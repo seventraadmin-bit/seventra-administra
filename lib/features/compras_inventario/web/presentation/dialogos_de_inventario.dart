@@ -1169,7 +1169,12 @@ class _MovimientoState extends State<_Movimiento>
                 ancho: t.isEmpty ? 160 : 104,
                 ayuda: switch ((_bodegaId, _ajuste, _escritoEn(t))) {
                   (null, _, _) => null,
-                  (_, true, final n?) when n != _hay(t) => n > _hay(t) ? 'sobran ${n - _hay(t)}' : 'faltan ${_hay(t) - n}',
+                  (_, true, final n?) when n != _hay(t) => switch (n - _hay(t)) {
+                    1 => 'sobra 1',
+                    -1 => 'falta 1',
+                    final x when x > 0 => 'sobran $x',
+                    final x => 'faltan ${-x}',
+                  },
                   _ when _entrada => 'hay ${_hay(t)}',
                   _ => 'hay ${_hay(t)}',
                 },

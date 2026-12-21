@@ -452,6 +452,7 @@ class MovimientoDeInventario {
     required this.cancelado,
     required this.quien,
     required this.cuando,
+    this.conteo,
   });
 
   factory MovimientoDeInventario.deJson(Map<String, dynamic> j) => MovimientoDeInventario(
@@ -479,6 +480,7 @@ class MovimientoDeInventario {
     cancelado: j['cancelled'] as bool? ?? false,
     quien: j['createdBy'] as String? ?? '',
     cuando: _cuando(j['createdAt']),
+    conteo: j['countCode'] as String?,
   );
 
   final String id;
@@ -498,6 +500,9 @@ class MovimientoDeInventario {
   final ({String id, String folio})? compra;
   final String? proveedor;
 
+  /// El folio del conteo del que salió el ajuste: ése no se cancela suelto, se cuenta otra vez.
+  final String? conteo;
+
   /// Si éste deshace a otro.
   final String? cancelaA;
 
@@ -511,6 +516,7 @@ class MovimientoDeInventario {
   bool get seCancelaAqui =>
       !cancelado &&
       cancelaA == null &&
+      conteo == null &&
       (clase == ClaseDeMovimientoDeInventario.entrada ||
           clase == ClaseDeMovimientoDeInventario.ajuste ||
           clase == ClaseDeMovimientoDeInventario.traspaso);

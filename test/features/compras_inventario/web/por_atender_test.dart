@@ -170,17 +170,19 @@ void main() {
   late List<http.Request> pedidos;
   late List<String> abiertos;
   late bool vacio;
+  late Map<String, dynamic> cambios;
 
   setUp(() {
     pedidos = [];
     abiertos = [];
     vacio = false;
+    cambios = {};
   });
 
   http.Response respuesta(http.Request p) {
     final ruta = p.url.path;
 
-    if (p.method == 'GET' && ruta.endsWith('/inventory/pending')) return enJson(_pendienteEnJson(vacio: vacio));
+    if (p.method == 'GET' && ruta.endsWith('/inventory/pending')) return enJson({..._pendienteEnJson(vacio: vacio), ...cambios});
     if (p.method == 'GET' && ruta.endsWith('/purchases/options')) return enJson(_opcionesDeCompraEnJson());
     if (p.method == 'GET' && ruta.endsWith('/inventory/delivery-options')) return enJson(_opcionesDeEntregaEnJson());
     if (p.method == 'POST' && ruta.endsWith('/inventory/returns/parts/par-7/back')) return enJson(<Object>[]);
@@ -315,5 +317,13 @@ void main() {
     expect(find.textContaining('Todo al día'), findsOneWidget);
     expect(find.byKey(const Key('inv-atender-todo')), findsNothing);
     expect(dentroDe('inv-atender-fuera', 'nada está fuera'), findsOneWidget);
+  });
+
+  testWidgets('sin tallas no dice «0 tallas», y un resguardo viejo no dice «0 de hoy»', (tester) async {
+    cambios = {'sizesBelow': 0, 'canBring': 0, 'unsignedToday': 0};
+    await montar(tester);
+
+    expect(dentroDe('inv-atender-minimo', '1 artículo'), findsOneWidget);
+    expect(dentroDe('inv-atender-resguardos', 'ninguno es de hoy'), findsOneWidget);
   });
 }

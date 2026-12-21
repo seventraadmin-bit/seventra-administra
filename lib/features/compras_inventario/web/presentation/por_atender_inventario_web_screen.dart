@@ -253,7 +253,7 @@ class _PorAtenderState extends State<PorAtenderInventarioWebScreen> {
             : [
                 if (d.bajoElMinimo > 0) ...[
                   cuantosDe(d.articulosBajo, 'artículo', 'artículos'),
-                  cuantosDe(d.tallasBajo, 'talla', 'tallas'),
+                  if (d.tallasBajo > 0) cuantosDe(d.tallasBajo, 'talla', 'tallas'),
                 ],
                 if (d.seTraen > 0) '${d.seTraen} se ${d.seTraen == 1 ? 'puede' : 'pueden'} traer',
               ].join(' · '),
@@ -274,7 +274,11 @@ class _PorAtenderState extends State<PorAtenderInventarioWebScreen> {
         'Resguardos sin firmar',
         key: const Key('inv-atender-resguardos'),
         valor: '${d.resguardosSinFirmar}',
-        nota: d.resguardosSinFirmar == 0 ? 'todos firmados' : '${d.resguardosDeHoy} de hoy',
+        nota: switch ((d.resguardosSinFirmar, d.resguardosDeHoy)) {
+          (0, _) => 'todos firmados',
+          (_, 0) => 'ninguno es de hoy',
+          (_, final hoy) => '$hoy de hoy',
+        },
         grande: true,
       ),
       Vidrio(
