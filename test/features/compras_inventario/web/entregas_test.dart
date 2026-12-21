@@ -123,7 +123,7 @@ Map<String, dynamic> _opcionesEnJson() => {
   'usedValuePct': 50,
 };
 
-Map<String, dynamic> _detalleEnJson({bool cancelada = false, bool conRegreso = false}) => {
+Map<String, dynamic> _detalleEnJson({bool cancelada = false, bool conRegreso = false, bool conBaja = false}) => {
   'id': 'ent-1',
   'version': 2,
   'code': 'ENT-000001',
@@ -154,9 +154,9 @@ Map<String, dynamic> _detalleEnJson({bool cancelada = false, bool conRegreso = f
       'chargeMinor': null,
       'chargeInstallments': null,
       'deduction': null,
-      'open': conRegreso ? 1 : 3,
+      'open': conBaja ? 0 : (conRegreso ? 1 : 3),
       'returns': [
-        if (conRegreso)
+        if (conRegreso || conBaja)
           {
             'id': 'par-7',
             'receivedOn': '2026-12-19',
@@ -168,6 +168,20 @@ Map<String, dynamic> _detalleEnJson({bool cancelada = false, bool conRegreso = f
             'reason': null,
             'chargeMinor': null,
             'deduction': null,
+            'back': null,
+          },
+        if (conBaja)
+          {
+            'id': 'par-8',
+            'receivedOn': '2026-12-20',
+            'kind': 'baja',
+            'quantity': 1,
+            'outcome': 'no_regreso',
+            'branchName': null,
+            'place': null,
+            'reason': null,
+            'chargeMinor': 25000,
+            'deduction': {'id': 'des-4', 'code': 'DES-000004'},
             'back': null,
           },
       ],
@@ -194,7 +208,7 @@ Map<String, dynamic> _detalleEnJson({bool cancelada = false, bool conRegreso = f
   'valueMinor': 143000,
   'chargeMinor': 68000,
   'pieces': 4,
-  'openPieces': conRegreso ? 1 : 3,
+  'openPieces': conBaja ? 0 : (conRegreso ? 1 : 3),
   'currency': 'MXN',
   'cancellation':
       cancelada
@@ -238,11 +252,13 @@ void main() {
   final pedidos = <http.Request>[];
   final abiertos = <String>[];
   var cancelada = false;
+  var conBaja = false;
 
   setUp(() {
     pedidos.clear();
     abiertos.clear();
     cancelada = false;
+    conBaja = false;
   });
 
   http.Response respuesta(http.Request p) {
@@ -257,7 +273,7 @@ void main() {
     if (p.method == 'GET' && ruta.endsWith('/inventory/packages')) return enJson(<Object>[]);
     if (p.method == 'GET' && ruta.endsWith('/inventory/delivery-options')) return enJson(_opcionesEnJson());
     if (p.method == 'GET' && ruta.endsWith('/inventory/deliveries/ent-1')) {
-      return enJson(_detalleEnJson(cancelada: cancelada));
+      return enJson(_detalleEnJson(cancelada: cancelada, conBaja: conBaja));
     }
     if (p.method == 'GET' && ruta.endsWith('/history')) return enJson(<Object>[]);
     if (p.method == 'GET' && ruta.endsWith('/receipt')) {
@@ -476,6 +492,16 @@ void main() {
       expect(mandado['version'], 2);
       expect(find.byKey(const Key('entrega-cancelada')), findsOneWidget);
       expect(find.byKey(const Key('entrega-cancelar')), findsNothing);
+    });
+
+    testWidgets('lo que no regresó al darlo de baja no cuenta como regresado', (tester) async {
+      conBaja = true;
+      await montar(tester, (r) => entrega(r));
+
+      final regresado = find.byKey(const Key('entrega-regresado'));
+      expect(find.descendant(of: regresado, matching: find.text('2 piezas')), findsOneWidget);
+      expect(find.descendant(of: regresado, matching: find.text('no le queda nada por regresar')), findsOneWidget);
+      expect(find.textContaining('No regresó · se cobra con DES-000004'), findsOneWidget);
     });
 
     testWidgets('recibir: lo que regresa bien entra como usado, a su bodega', (tester) async {

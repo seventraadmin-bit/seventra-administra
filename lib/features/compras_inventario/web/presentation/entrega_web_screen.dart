@@ -302,7 +302,11 @@ class _EntregaState extends State<EntregaWebScreen> {
     final p = widget.permisos;
     final vivo = widget.guardia != null && !d.cancelada;
     // LO QUE SE QUEDA CON ÉL NO «REGRESA»: SE CUENTAN SÓLO LAS PARTES QUE VOLVIERON.
-    final regresaron = d.renglones.fold(0, (s, r) => s + r.regresos.fold(0, (t, x) => t + x.cantidad));
+    // Y LO QUE NO REGRESÓ —lo que se le cobra al darlo de baja— tampoco.
+    final regresaron = d.renglones.fold(
+      0,
+      (s, r) => s + r.regresos.where((x) => x.como != ComoRegresa.noRegreso).fold(0, (t, x) => t + x.cantidad),
+    );
 
     final vidrios = [
       Vidrio(
