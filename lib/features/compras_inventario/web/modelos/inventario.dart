@@ -123,19 +123,36 @@ class AjustesDeInventario {
 }
 
 /// «27 piezas», «1 par»: la unidad tal como la escribió la empresa.
+///
+/// **LA MISMA REGLA QUE EL SERVIDOR** (`RevisionDeInventario.Cantidad`, etapa 15): el
+/// resguardo en PDF y la pantalla tienen que decir lo mismo. El plural sencillo del
+/// español —«pieza» → «piezas», «par» → «pares», «luz» → «luces»— y **nada más**: no
+/// se toca lo que ya viene en plural o abreviado («pzas», «PZAS», «kg», «lt», «pza.»),
+/// ni lo que trae varias palabras («rollo de 50 m»). Antes «2 pzas» salía «2 pzases».
 String cantidadCon(int n, String unidad) {
   final texto = numeroConComas(n);
 
-  if (n == 1 || unidad.isEmpty) return '$texto $unidad'.trim();
+  if (n == 1 || !_llevaPlural(unidad)) return '$texto $unidad'.trim();
 
-  // El plural sencillo del español: «pieza» → «piezas», «par» → «pares». Lo que ya trae
-  // más palabras («caja de 6 rollos») se queda como está.
-  if (unidad.contains(' ')) return '$texto $unidad';
   final ultima = unidad[unidad.length - 1].toLowerCase();
-  final plural = 'aeiouáéó'.contains(ultima) ? '${unidad}s' : '${unidad}es';
+  final plural = 'aeiouáéó'.contains(ultima)
+      ? '${unidad}s'
+      : ultima == 'z'
+      ? '${unidad.substring(0, unidad.length - 1)}ces'
+      : '${unidad}es';
 
   return '$texto $plural';
 }
+
+/// ¿Se le pone plural? Sólo a una palabra de **más de dos letras**, **con alguna vocal**
+/// y que **no termine en s, S ni punto**: lo demás es una abreviatura o ya está en plural.
+bool _llevaPlural(String unidad) =>
+    unidad.length > 2 &&
+    !unidad.contains(' ') &&
+    !unidad.endsWith('s') &&
+    !unidad.endsWith('S') &&
+    !unidad.endsWith('.') &&
+    unidad.split('').any('aeiouáéíóúAEIOUÁÉÍÓÚ'.contains);
 
 /// `1,234`.
 String numeroConComas(int n) {
