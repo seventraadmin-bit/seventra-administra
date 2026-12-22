@@ -149,10 +149,14 @@ class ApartadoDeAdministra {
 const List<ApartadoDeAdministra> apartados = [
   ApartadoDeAdministra(
     ruta: '/dashboard',
-    nombre: 'Dashboard',
+    nombre: 'Inicio',
     icono: Icons.dashboard_outlined,
     modulos: {},
-    pestanas: [],
+    // INICIO 13A — la primera pantalla de todos. No pide permiso propio: cada parte se enseña
+    // sólo si esa sesión puede ver su módulo, y eso lo decide el portón.
+    pestanas: [
+      PestanaDeApartado(id: 'inicio', nombre: 'Inicio', mudada: true, icono: Icons.home_outlined),
+    ],
   ),
 
   // --- MUDADO EN PARTE ---------------------------------------------------
@@ -577,6 +581,9 @@ final ApartadoDeAdministra apartadoComercial = apartados.firstWhere(
   (a) => a.ruta == '/comercial',
 );
 
+/// **El apartado Inicio**: el primero, y donde empieza la sesión.
+final ApartadoDeAdministra apartadoInicio = apartados.first;
+
 /// **El apartado Finanzas**, por lo mismo que [apartadoComercial]: desde un cliente y desde un
 /// servicio se abre su agenda.
 final ApartadoDeAdministra apartadoFinanzas = apartados.firstWhere(
@@ -616,6 +623,14 @@ loQuePuedeCapturar(Set<String> permisos) => (
   administraProtegidos: permisos.contains(PermisoCompany.personalSensitiveManage),
   sueldo: permisos.contains(PermisoCompany.personalSueldoVer),
 );
+
+/// INICIO 13A — qué partes del Inicio ve: el dinero, la plantilla y lo último que pasó. Cada
+/// una con el mismo permiso que la pantalla de donde sale.
+bool puedeVerFinanzas(Set<String> permisos) => permisos.contains(PermisoCompany.finanzasVer);
+
+bool puedeVerPersonal(Set<String> permisos) => permisos.contains(PermisoCompany.personalRead);
+
+bool puedeVerLaAuditoria(Set<String> permisos) => permisos.contains(PermisoCompany.companyAuditRead);
 
 /// PERSONAL 7B — cambiar el sueldo y el bono. **Pide los dos**: quien no ve cuánto gana no
 /// tiene con qué compararlo.
@@ -806,6 +821,17 @@ QueHacerConElApartado queHacerCon(
   // LO QUE NO ESTÁ MUDADO NO SE ENSEÑA. Ver el comentario del enum: su aviso nombraba
   // la aplicación de escritorio, que es un producto que un cliente nuevo no tiene.
   if (!apartado.mudado) return QueHacerConElApartado.noAparece;
+
+  // INICIO 13A — EL INICIO APARECE SÓLO SI HAY OTRO APARTADO QUE ABRIR. Resume los demás; sin
+  // ninguno no tiene nada que decir, y quien no tiene accesos debe ver su pantalla de «sin
+  // accesos», no un Inicio vacío.
+  if (identical(apartado, apartados.first)) {
+    return apartados.skip(1).any(
+          (a) => queHacerCon(a, esMaestro: esMaestro, permisos: permisos) == QueHacerConElApartado.seAbre,
+        )
+        ? QueHacerConElApartado.seAbre
+        : QueHacerConElApartado.noAparece;
+  }
 
   final suyas = pestanasPara(apartado, esMaestro: esMaestro, permisos: permisos);
 

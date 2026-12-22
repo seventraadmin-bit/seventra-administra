@@ -1269,6 +1269,24 @@ void main() {
 
     /// **Todos** los tipos de `AuditEntityType`, en el mismo orden que el servidor.
     const entidades = <String>[
+      // INICIO 13A — las de las etapas 7 a 12, que faltaban aquí y allá.
+      'overtime',
+      'employee_deduction',
+      'payroll',
+      'payroll_calendar',
+      'payroll_payment',
+      'asset',
+      'asset_type',
+      'asset_receipt',
+      'asset_settings',
+      'purchase',
+      'inventory_item',
+      'inventory_category',
+      'inventory_count',
+      'inventory_delivery',
+      'inventory_package',
+      'inventory_settings',
+      'service_event',
       'organization',
       'organization_membership',
       'organization_membership_permission',

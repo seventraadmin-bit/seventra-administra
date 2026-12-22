@@ -273,6 +273,9 @@ typedef PlaneacionConMonedas = ({List<String> monedas, Planeacion planeacion});
 /// En qué se fue el dinero del mes. **Sin nombre** es lo que no tiene categoría.
 typedef GastoDelMes = ({String? nombre, bool intereses, int menores});
 
+/// INICIO 13A — un día del mes: lo que entró y lo gastado ese día. La suma de los días es el mes.
+typedef DiaDelMes = ({DiaDeNegocio dia, int entraMenores, int gastaMenores});
+
 /// Cómo te fue en un mes, con la regla de Categorías: un préstamo no es ingreso, y pagar una
 /// deuda no es gasto, sólo sus intereses. Lo gastado con tarjeta cuenta el día que se cargó.
 class ElMes {
@@ -287,6 +290,7 @@ class ElMes {
     required this.conTarjetaMenores,
     required this.bajasteMenores,
     required this.enQueSeFue,
+    this.dias = const [],
   });
 
   factory ElMes.deJson(Map<String, dynamic> json) => ElMes(
@@ -307,6 +311,15 @@ class ElMes {
         menores: g['amountMinor'] as int,
       ),
     ),
+    // SIN `days` (un servidor anterior a 13A) es un mes sin días, no un resumen que no se lee.
+    dias: _lista(
+      json['days'] ?? const [],
+      (d) => (
+        dia: _dia(d['date']),
+        entraMenores: d['inMinor'] as int,
+        gastaMenores: d['spentMinor'] as int,
+      ),
+    ),
   );
 
   /// El primer día del mes.
@@ -321,6 +334,9 @@ class ElMes {
   final int conTarjetaMenores;
   final int bajasteMenores;
   final List<GastoDelMes> enQueSeFue;
+
+  /// Los días con algo, del primero al último. Vacío si el servidor no los mandó.
+  final List<DiaDelMes> dias;
 
   /// «70 % de lo que entró». Nulo sin ingresos: un porcentaje de nada no dice nada.
   int? get porcentajeQueQuedo =>

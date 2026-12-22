@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../app/shell/shell_breakpoints.dart';
@@ -7,6 +9,7 @@ import '../../../app/shell/widgets/app_breadcrumb.dart';
 import '../../../app/shell/widgets/app_sidebar.dart';
 import '../../../app/theme/modo_de_tema_web.dart';
 import '../../avisos/web/presentation/campana_de_avisos.dart';
+import '../../inicio/web/presentation/buscador_global.dart';
 import '../../../core/company/company_remota.dart';
 import '../../../core/company/logotipos_de_empresa.dart';
 import '../../../core/design_system/design_system_web.dart';
@@ -67,8 +70,12 @@ class MarcoAdministra extends StatefulWidget {
     this.modoDeTema,
     this.avisos = const [],
     this.relecturaDeAvisos,
+    this.buscador = const [],
     super.key,
   });
+
+  /// INICIO 13A — dónde busca la caja de la barra, ya filtrado por permiso. Vacío, no se pinta.
+  final List<FuenteDeBusqueda> buscador;
 
   /// **Los grupos de avisos de la campana**, ya filtrados por permiso.
   ///
@@ -173,7 +180,11 @@ class _MarcoAdministraState extends State<MarcoAdministra> {
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    return Scaffold(
+    return CallbackShortcuts(
+      bindings: widget.buscador.isEmpty
+          ? const {}
+          : atajosDelBuscador(() => unawaited(abrirBuscador(context, widget.buscador))),
+      child: Scaffold(
       key: const Key('marco_administra'),
       body: LayoutBuilder(
         builder: (context, limites) {
@@ -235,6 +246,7 @@ class _MarcoAdministraState extends State<MarcoAdministra> {
           );
         },
       ),
+      ),
     );
   }
 }
@@ -293,6 +305,10 @@ class _BarraSuperior extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
+              if (marco.buscador.isNotEmpty) ...[
+                CajaDeBusqueda(fuentes: marco.buscador, compacta: perfilCompacto),
+                const SizedBox(width: AppSpacing.sm),
+              ],
               if (marco.modoDeTema case final modo?)
                 _SelectorDeTema(modoDeTema: modo),
               // LA CAMPANA JUNTO AL SELECTOR, como pidió el dueño. Sin grupos no se

@@ -1417,6 +1417,32 @@ class _ObjetoDeAuditoria {
     'cash_outflow': _ObjetoDeAuditoria('el egreso', 'un egreso'),
     'account_transfer': _ObjetoDeAuditoria('la transferencia', 'una transferencia'),
     'debt': _ObjetoDeAuditoria('la deuda', 'una deuda'),
+
+    // --- Personal y nómina (etapas 7 y 8) ----------------------------------------
+    // INICIO 13A — «Lo último que pasó» las enseñó: salían «un registro de tipo Service event».
+    'overtime': _ObjetoDeAuditoria('el tiempo extra', 'un tiempo extra'),
+    'employee_deduction': _ObjetoDeAuditoria('el descuento', 'un descuento'),
+    'payroll': _ObjetoDeAuditoria('la nómina', 'una nómina'),
+    'payroll_calendar': _ObjetoDeAuditoria('el calendario de pago', 'un calendario de pago'),
+    'payroll_payment': _ObjetoDeAuditoria('el pago de nómina', 'un pago de nómina'),
+
+    // --- Activos (etapa 9) ---------------------------------------------------------
+    'asset': _ObjetoDeAuditoria('el activo', 'un activo'),
+    'asset_type': _ObjetoDeAuditoria('el tipo de activo', 'un tipo de activo'),
+    'asset_receipt': _ObjetoDeAuditoria('el resguardo', 'un resguardo'),
+    'asset_settings': _ObjetoDeAuditoria('los ajustes de activos', 'los ajustes de activos'),
+
+    // --- Compras e inventario (etapa 10) ------------------------------------------
+    'purchase': _ObjetoDeAuditoria('la compra', 'una compra'),
+    'inventory_item': _ObjetoDeAuditoria('el artículo', 'un artículo'),
+    'inventory_category': _ObjetoDeAuditoria('la categoría de inventario', 'una categoría de inventario'),
+    'inventory_count': _ObjetoDeAuditoria('el conteo', 'un conteo'),
+    'inventory_delivery': _ObjetoDeAuditoria('la entrega', 'una entrega'),
+    'inventory_package': _ObjetoDeAuditoria('el paquete', 'un paquete'),
+    'inventory_settings': _ObjetoDeAuditoria('los ajustes de inventario', 'los ajustes de inventario'),
+
+    // --- Eventos (etapa 12) --------------------------------------------------------
+    'service_event': _ObjetoDeAuditoria('el evento', 'un evento'),
   };
 
   /// Una entidad que todavía no tiene frase. **Se nombra legible, nunca con su código

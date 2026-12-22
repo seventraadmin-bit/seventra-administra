@@ -35,17 +35,16 @@ void main() {
 
   group('la dirección que no dice nada', () {
     test('la raíz lleva al primer apartado CON PANTALLA', () {
-      // No al primero del menú: Dashboard no está mudado, y recibir a todo el mundo
-      // con un «Próximamente» haría pensar que no hay nada hecho.
+      // Desde la etapa 13 es el Inicio: el primero del menú, ya con pantalla.
       final destino = redireccion('/', esMaestro: false, permisos: deEstructura);
 
-      expect(destino, '/organizacion/sucursales');
+      expect(destino, '/dashboard/inicio');
     });
 
     test('una errata también', () {
       expect(
         redireccion('/inventado', esMaestro: false, permisos: deEstructura),
-        '/organizacion/sucursales',
+        '/dashboard/inicio',
       );
     });
   });
@@ -68,15 +67,16 @@ void main() {
           esMaestro: false,
           permisos: const {PermisoCompany.organizacionVer},
         ),
-        '/organizacion/sucursales',
+        '/dashboard/inicio',
       );
     });
 
-    test('un apartado NO MUDADO lleva al primero con pantalla', () {
+    test('el Inicio sin pestaña se completa con la suya', () {
+      // EL INICIO SE MUDÓ EN LA ETAPA 13, y era el último sin pantalla: ya no queda un
+      // apartado real con que probar «no mudado».
       expect(
-        // COMPRAS SE MUDÓ EN LA ETAPA 10: el ejemplo es ahora el Dashboard.
         redireccion('/dashboard', esMaestro: false, permisos: deEstructura),
-        '/organizacion/sucursales',
+        '/dashboard/inicio',
       );
     });
   });

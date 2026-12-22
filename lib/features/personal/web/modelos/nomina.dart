@@ -1328,6 +1328,7 @@ class ProximaDeUnCalendario {
     required this.pago,
     this.folio,
     this.totalMenores,
+    this.estado,
   });
 
   factory ProximaDeUnCalendario.deJson(Map<String, dynamic> j) => ProximaDeUnCalendario(
@@ -1338,7 +1339,11 @@ class ProximaDeUnCalendario {
     pago: _dia(j['payDate']),
     folio: j['payrollCode'] as String?,
     totalMenores: _enteroONada(j['totalMinor']),
+    estado: j['payrollStatus'] as String?,
   );
+
+  /// `borrador`, `cerrada`, `pagada`… o nulo si todavía no se genera.
+  final String? estado;
 
   final String calendarioId;
   final String calendario;

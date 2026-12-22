@@ -402,7 +402,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Widget lista(EventualesRepositorioHttp r, {PermisosDeEventos permisos = _todo}) => EventosWebScreen(
+  Widget lista(EventualesRepositorioHttp r, {PermisosDeEventos permisos = _todo, bool abrirAlEntrar = false}) => EventosWebScreen(
+    abrirAlEntrar: abrirAlEntrar,
     repositorio: r,
     empresaId: empresaDePrueba,
     permisos: permisos,
@@ -507,6 +508,16 @@ void main() {
 
       expect(find.byKey(const Key('eventos-portada')), findsOneWidget);
       expect(find.byKey(const Key('eventos-registrar')), findsNothing);
+    });
+
+    testWidgets('INICIO 13A — el atajo «Nuevo evento» entra con el registro abierto, sólo con permiso', (tester) async {
+      await montar(tester, (r) => lista(r, abrirAlEntrar: true));
+      expect(find.byKey(const Key('evento-nombre')), findsOneWidget);
+    });
+
+    testWidgets('INICIO 13A — sin permiso de registrar, el atajo no abre nada', (tester) async {
+      await montar(tester, (r) => lista(r, permisos: sinPermisosDeEventos, abrirAlEntrar: true));
+      expect(find.byKey(const Key('evento-nombre')), findsNothing);
     });
 
     testWidgets('registrar: dos pasos, la hora del lugar, las partidas y el anticipo', (tester) async {

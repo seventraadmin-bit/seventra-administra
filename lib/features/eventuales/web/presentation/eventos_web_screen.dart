@@ -36,6 +36,7 @@ class EventosWebScreen extends StatefulWidget {
     required this.permisos,
     required this.guardia,
     required this.alAbrir,
+    this.abrirAlEntrar = false,
     super.key,
   });
 
@@ -44,6 +45,9 @@ class EventosWebScreen extends StatefulWidget {
   final PermisosDeEventos permisos;
   final GuardiaDeSalida? guardia;
   final ValueChanged<String> alAbrir;
+
+  /// INICIO 13A — entrar con el formulario de alta ya abierto: lo pide un atajo del Inicio.
+  final bool abrirAlEntrar;
 
   @override
   State<EventosWebScreen> createState() => _EventosState();
@@ -65,6 +69,11 @@ class _EventosState extends State<EventosWebScreen> {
   void initState() {
     super.initState();
     _cargar();
+    if (widget.abrirAlEntrar) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.permisos.registrar && widget.guardia != null) _registrar();
+      });
+    }
   }
 
   @override

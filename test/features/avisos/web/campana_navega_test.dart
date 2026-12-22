@@ -31,6 +31,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:riseg_one/app/shell/apartados_web.dart' as apartados;
 import 'package:riseg_one/app/shell/router_web.dart';
 import 'package:riseg_one/app/theme/modo_de_tema_web.dart';
 import 'package:riseg_one/core/api/api_client.dart';
@@ -422,6 +423,19 @@ void main() {
 
     // SIN `pumpAndSettle`: mientras se resuelve la empresa el portón enseña una rueda, que
     // es una animación infinita. Se avanza cuadro a cuadro.
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+
+    // INICIO 13A — LA SESIÓN EMPIEZA EN EL INICIO, y su «Requiere atención» repite las filas de
+    // la campana. Aquí se mide la campana, así que se sale del Inicio al siguiente apartado
+    // que esta sesión ve: cada fila se encuentra una sola vez, la de la campana.
+    final otro = apartados.apartados.skip(1).firstWhere(
+      (a) =>
+          apartados.queHacerCon(a, esMaestro: false, permisos: permisos.toSet()) ==
+          apartados.QueHacerConElApartado.seAbre,
+    );
+    router.go(otro.ruta);
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 10));
     }

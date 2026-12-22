@@ -49,6 +49,7 @@ class PagosWebScreen extends StatefulWidget {
     required this.alCambiarVista,
     required this.alAbrirPago,
     this.elegir = elegirArchivo,
+    this.abrirAlEntrar = false,
     super.key,
   });
 
@@ -67,6 +68,9 @@ class PagosWebScreen extends StatefulWidget {
   final ValueChanged<VistaDePagos> alCambiarVista;
   final ValueChanged<String> alAbrirPago;
   final SelectorDeArchivo elegir;
+
+  /// INICIO 13A — entrar con el formulario de alta ya abierto: lo pide un atajo del Inicio.
+  final bool abrirAlEntrar;
 
   @override
   State<PagosWebScreen> createState() => _PagosWebScreenState();
@@ -97,6 +101,11 @@ class _PagosWebScreenState extends State<PagosWebScreen> {
     super.initState();
     _cargar();
     _cargarClientes();
+    if (widget.abrirAlEntrar) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.puedeRegistrar) _registrar();
+      });
+    }
   }
 
   @override

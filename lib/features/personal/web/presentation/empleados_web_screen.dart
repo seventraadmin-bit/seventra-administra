@@ -31,6 +31,7 @@ class EmpleadosWebScreen extends StatefulWidget {
     this.guardia,
     this.alDarDeAlta,
     this.elegir = elegirArchivo,
+    this.abrirAlEntrar = false,
     super.key,
   });
 
@@ -46,6 +47,9 @@ class EmpleadosWebScreen extends StatefulWidget {
   /// Tras el alta: el portón abre el expediente nuevo.
   final ValueChanged<AltaHecha>? alDarDeAlta;
   final SelectorDeArchivo elegir;
+
+  /// INICIO 13A — entrar con el formulario de alta ya abierto: lo pide un atajo del Inicio.
+  final bool abrirAlEntrar;
 
   @override
   State<EmpleadosWebScreen> createState() => _EmpleadosState();
@@ -77,6 +81,11 @@ class _EmpleadosState extends State<EmpleadosWebScreen> {
   void initState() {
     super.initState();
     _todo();
+    if (widget.abrirAlEntrar) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _puedeDarDeAlta) _darDeAlta();
+      });
+    }
   }
 
   @override

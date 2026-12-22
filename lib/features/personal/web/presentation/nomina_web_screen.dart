@@ -9,6 +9,8 @@
 /// generar, `nomina.crear`.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/design_system_web.dart';
@@ -50,8 +52,12 @@ class NominaWebScreen extends StatefulWidget {
     this.alVolver,
     this.alConocerElNombre,
     this.personal,
+    this.abrirAlEntrar = false,
     super.key,
   });
+
+  /// INICIO 13A — entrar con «Generar nómina» ya abierto, cuando ya se leyeron los calendarios.
+  final bool abrirAlEntrar;
 
   final NominaRepositorioHttp repositorio;
   final String empresaId;
@@ -221,7 +227,15 @@ class _NominasState extends State<_Nominas> {
       _resumen = resumen.when(ok: (r) => r, failure: (_) => null);
       _calendarios = calendarios.when(ok: (c) => c.calendarios, failure: (_) => const []);
     });
+
+    if (_p.abrirAlEntrar && !_yaSeAbrio && _p.permisos.generar && _p.guardia != null && _calendarios.isNotEmpty) {
+      _yaSeAbrio = true;
+      unawaited(_generar());
+    }
   }
+
+  /// El alta que pidió el Inicio se abre una sola vez, no en cada lectura.
+  bool _yaSeAbrio = false;
 
   void _filtrar(VoidCallback cambio) {
     setState(cambio);

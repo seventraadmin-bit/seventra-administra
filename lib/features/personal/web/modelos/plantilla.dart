@@ -843,3 +843,60 @@ class TipoDeDocumento {
   /// certificado o una constancia puede haber varias.
   final bool variasCopias;
 }
+
+/// INICIO 13A — las plazas de un servicio activo: cuántas personas piden sus líneas vigentes y cuántas
+/// trabajan hoy en ellas. La misma X y la misma Y de las vacantes, sumadas por servicio.
+class PlazasDeUnServicio {
+  const PlazasDeUnServicio({
+    required this.servicioId,
+    required this.servicio,
+    required this.cliente,
+    required this.pide,
+    required this.tiene,
+  });
+
+  factory PlazasDeUnServicio.deJson(Map<String, dynamic> j) => PlazasDeUnServicio(
+    servicioId: j['serviceId'] as String,
+    servicio: j['serviceName'] as String,
+    cliente: j['clientName'] as String?,
+    pide: j['headcount'] as int,
+    tiene: j['assigned'] as int,
+  );
+
+  final String servicioId;
+  final String servicio;
+  final String? cliente;
+  final int pide;
+  final int tiene;
+
+  int get faltan => pide > tiene ? pide - tiene : 0;
+}
+
+/// INICIO 13A — los servicios activos, cuántos terminan este mes y sus plazas, lo que más falta primero.
+class PlazasDeLaEmpresa {
+  const PlazasDeLaEmpresa({
+    required this.serviciosActivos,
+    required this.terminanEsteMes,
+    required this.pide,
+    required this.tiene,
+    required this.servicios,
+  });
+
+  factory PlazasDeLaEmpresa.deJson(Map<String, dynamic> j) => PlazasDeLaEmpresa(
+    serviciosActivos: j['activeServices'] as int,
+    terminanEsteMes: j['endingThisMonth'] as int,
+    pide: j['headcount'] as int,
+    tiene: j['assigned'] as int,
+    servicios: [
+      for (final s in (j['services'] as List? ?? const [])) PlazasDeUnServicio.deJson(s as Map<String, dynamic>),
+    ],
+  );
+
+  final int serviciosActivos;
+  final int terminanEsteMes;
+  final int pide;
+  final int tiene;
+  final List<PlazasDeUnServicio> servicios;
+
+  int get faltan => servicios.fold(0, (s, x) => s + x.faltan);
+}

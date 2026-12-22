@@ -37,7 +37,7 @@ import '../../compras_inventario/web/presentation/articulo_web_screen.dart';
 import '../../compras_inventario/web/presentation/articulos_web_screen.dart';
 import '../../compras_inventario/web/presentation/compra_web_screen.dart';
 import '../../eventuales/web/datos/eventuales_repositorio_http.dart';
-import '../../eventuales/web/modelos/eventos.dart' show ClaseDeEventoPorAtender;
+import '../../eventuales/web/modelos/eventos.dart' show ClaseDeEventoPorAtender, Evento;
 import '../../eventuales/web/presentation/evento_web_screen.dart';
 import '../../eventuales/web/presentation/eventos_web_screen.dart';
 import '../../compras_inventario/web/presentation/compras_web_screen.dart';
@@ -49,6 +49,7 @@ import '../../compras_inventario/web/presentation/por_atender_inventario_web_scr
 import '../../compras_inventario/web/modelos/reportes_de_inventario.dart';
 import '../../compras_inventario/web/presentation/reportes_inventario_web_screen.dart';
 import '../../avisos/web/presentation/campana_de_avisos.dart';
+import '../../../core/error/result.dart';
 import '../../../core/fechas/dia_de_negocio.dart';
 import '../../comercial/web/datos/clientes_repositorio_http.dart';
 import '../../comercial/web/datos/cobro_repositorio_http.dart';
@@ -129,6 +130,10 @@ import 'datos/usuarios_repositorio_http.dart';
 import 'login_web_screen.dart';
 import 'marca_seventra.dart';
 import 'marco_administra.dart';
+import '../../inicio/web/presentation/buscador_global.dart';
+import '../../inicio/web/presentation/inicio_web_screen.dart';
+import '../../personal/web/modelos/plantilla.dart' show FiltrosDeEmpleados;
+import 'presentation/auditoria_legible.dart';
 import 'presentation/auditoria_web_screen.dart';
 import 'presentation/sin_accesos_web_screen.dart';
 import 'presentation/usuarios_web_screen.dart';
@@ -922,6 +927,283 @@ class _PortonWebState extends State<PortonWeb> {
 
   void _abrirEvento(String id) => context.go('${rutas.direccionDe(apartados.apartadoComercial.ruta, 'eventuales')}/$id');
 
+  /// INICIO 13A — **DÓNDE BUSCA LA CAJA DE LA BARRA**: en cada módulo que esta sesión puede ver,
+  /// con la misma lista que su pantalla. Nunca por CURP, RFC ni NSS.
+  List<FuenteDeBusqueda> _dondeBuscar(CompanyContext contexto) {
+    final permisos = contexto.effectivePermissions;
+    final id = contexto.companyId;
+    String en(apartados.ApartadoDeAdministra a, String pestana, String fila) => '${rutas.direccionDe(a.ruta, pestana)}/$fila';
+    List<ResultadoDeBusqueda> o<T>(Result<T> r, List<ResultadoDeBusqueda> Function(T) leer) =>
+        r.when(ok: leer, failure: (f) => throw f);
+    String juntos(List<String?> partes) => partes.nonNulls.where((p) => p.isNotEmpty).join(' · ');
+
+    return [
+      if (apartados.puedeVerPersonal(permisos))
+        (
+          nombre: 'Personal',
+          icono: Icons.badge_outlined,
+          buscar: (texto) async => o(
+            await widget.repositorioDePersonal.empleados(id, filtros: FiltrosDeEmpleados(texto: texto)),
+            (p) => [
+              for (final e in p.empleados)
+                (
+                  titulo: e.nombreCompleto,
+                  detalle: juntos([e.puesto, e.servicio ?? e.sucursal, e.estaActivo ? null : 'dado de baja']),
+                  alAbrir: () => context.go(en(apartados.apartadoPersonal, 'empleados', e.id)),
+                ),
+            ],
+          ),
+        ),
+      if (apartados.puedeVerComercial(permisos)) ...[
+        (
+          nombre: 'Clientes',
+          icono: Icons.storefront_outlined,
+          buscar: (texto) async => o(
+            await widget.repositorioDeClientes.listar(id, texto: texto, limite: 6),
+            (p) => [
+              for (final c in p.clientes)
+                (
+                  titulo: c.cliente.nombreComercial,
+                  detalle: juntos([c.cliente.codigo, c.ubicacion]),
+                  alAbrir: () => context.go(en(apartados.apartadoComercial, 'clientes', c.cliente.id)),
+                ),
+            ],
+          ),
+        ),
+        (
+          nombre: 'Servicios',
+          icono: Icons.handshake_outlined,
+          buscar: (texto) async => o(
+            await widget.repositorioDeServicios.listar(id, texto: texto, limite: 6),
+            (p) => [
+              for (final s in p.servicios)
+                (
+                  titulo: s.nombre,
+                  detalle: juntos([s.codigo, s.clienteNombreComercial, s.estatus == 'activo' ? null : s.estatus]),
+                  alAbrir: () => context.go(en(apartados.apartadoComercial, 'servicios', s.id)),
+                ),
+            ],
+          ),
+        ),
+      ],
+      if (apartados.puedeVerEventos(permisos) && widget.repositorioDeEventos != null)
+        (
+          nombre: 'Eventos',
+          icono: Icons.event_outlined,
+          buscar: (texto) async => o(
+            await widget.repositorioDeEventos!.eventos(id, mes: DateTime.now(), buscar: texto),
+            (l) => [
+              for (final e in l.eventos)
+                (
+                  titulo: e.nombre,
+                  detalle: juntos([e.folio, e.lugar]),
+                  alAbrir: () => _abrirEvento(e.id),
+                ),
+            ],
+          ),
+        ),
+      if (apartados.puedeVerActivos(permisos) && widget.repositorioDeActivos != null)
+        (
+          nombre: 'Activos',
+          icono: Icons.inventory_2_outlined,
+          buscar: (texto) async => o(
+            await widget.repositorioDeActivos!.lista(id, buscar: texto),
+            (l) => [
+              for (final a in l.activos)
+                (
+                  titulo: a.nombre,
+                  detalle: juntos([a.folio, a.tipo, a.placas ?? a.serie]),
+                  alAbrir: () => _abrirActivo(a.id),
+                ),
+            ],
+          ),
+        ),
+      if (apartados.puedeVerInventario(permisos) && widget.repositorioDeCompras != null)
+        (
+          nombre: 'Artículos',
+          icono: Icons.category_outlined,
+          buscar: (texto) async => o(
+            await widget.repositorioDeCompras!.articulos(id, buscar: texto),
+            (l) => [
+              for (final a in l.articulos)
+                (
+                  titulo: a.nombre,
+                  detalle: juntos([a.categoria, '${a.nuevas + a.usadas} ${a.unidad}']),
+                  alAbrir: () => context.go(en(apartados.apartadoComprasInventario, 'articulos', a.id)),
+                ),
+            ],
+          ),
+        ),
+      if (apartados.puedeVerCompras(permisos) && widget.repositorioDeCompras != null)
+        (
+          nombre: 'Compras',
+          icono: Icons.shopping_cart_outlined,
+          buscar: (texto) async => o(
+            await widget.repositorioDeCompras!.compras(id, buscar: texto),
+            (l) => [
+              for (final c in l.compras)
+                (
+                  titulo: '${c.folio} · ${c.proveedor}',
+                  detalle: juntos([c.resumen]),
+                  alAbrir: () => context.go(en(apartados.apartadoComprasInventario, 'compras', c.id)),
+                ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  /// INICIO 13A — un atajo del Inicio llega con `?nuevo=1`: la pantalla abre su alta al entrar.
+  bool get _pideAlta => GoRouterState.of(context).uri.queryParameters['nuevo'] == '1';
+
+  void _ir(apartados.ApartadoDeAdministra apartado, String pestana, {bool nuevo = false}) =>
+      context.go('${rutas.direccionDe(apartado.ruta, pestana)}${nuevo ? '?nuevo=1' : ''}');
+
+  /// INICIO 13A — **AQUÍ SE DECIDE QUÉ VE CADA QUIEN EN EL INICIO**: una fuente sólo se le pasa
+  /// si su sesión puede ver el módulo de donde sale, con el mismo permiso que esa pantalla.
+  Widget _inicio(CompanyContext contexto) {
+    final permisos = contexto.effectivePermissions;
+    final id = contexto.companyId;
+    final finanzas = apartados.puedeVerFinanzas(permisos);
+    final personal = apartados.puedeVerPersonal(permisos);
+    final nomina = apartados.puedeVerLaNomina(permisos);
+    final eventos = apartados.puedeVerEventos(permisos) && widget.repositorioDeEventos != null;
+    final auditoria = apartados.puedeVerLaAuditoria(permisos);
+    final comercial = apartados.puedeVerComercial(permisos);
+    final hoy = DiaDeNegocio.hoy();
+    final sesion = widget.gestorDeSesion.estado;
+
+    Future<Result<List<Evento>>> leerEventos() async {
+      final repositorio = widget.repositorioDeEventos!;
+      final domingo = hoy.masDias(7 - hoy.comoFechaLocal.weekday);
+      final meses = {
+        DateTime(hoy.anio, hoy.mes),
+        DateTime(domingo.anio, domingo.mes),
+      };
+      final leidos = await Future.wait([for (final m in meses) repositorio.eventos(id, mes: m)]);
+      final eventos = <Evento>[];
+      for (final r in leidos) {
+        switch (r) {
+          case Ok(value: final l):
+            eventos.addAll(l.eventos);
+          case Err(failure: final f):
+            return Result.failure(f);
+        }
+      }
+      return Result.ok(eventos);
+    }
+
+    Future<Result<List<LoQuePaso>>> leerLoUltimo() async {
+      final usuarios = widget.repositorioDeUsuarios;
+      // LOS NOMBRES SON A PRUEBA DE FALLO: el directorio es del Maestro, y sin él se nombra a
+      // la persona por su identidad abreviada, igual que en Auditoría.
+      final (pagina, miembros, catalogo) = await (
+        usuarios.auditoria(id),
+        usuarios.listarMiembros(id),
+        usuarios.listarCatalogo(id),
+      ).wait;
+      final legible = AuditoriaLegible(
+        nombrePorIdentidad: miembros.when(
+          ok: (l) => {for (final m in l) m.identidadId: m.nombreVisible},
+          failure: (_) => const {},
+        ),
+        nombrePorPermiso: catalogo.when(ok: (l) => {for (final p in l) p.codigo: p.nombre}, failure: (_) => const {}),
+      );
+      return pagina.when(
+        ok: (p) => Result.ok([
+          for (final e in p.eventos.take(6))
+            (titulo: legible.titulo(e), quien: legible.actor(e), cuando: e.cuando, tipo: e.tipoDeEntidad),
+        ]),
+        failure: Result.failure,
+      );
+    }
+
+    final pagos = apartados.puedeRegistrarPagos(permisos);
+    final alta = apartados.loQuePuedeCapturar(permisos).administra;
+    final evento = eventos && apartados.loQuePuedeConLosEventos(permisos).registrar;
+    final compra = apartados.puedeVerCompras(permisos) &&
+        widget.repositorioDeCompras != null &&
+        apartados.loQuePuedeConLasCompras(permisos).registrar;
+    final generar = nomina && apartados.loQuePuedeConLaNomina(permisos).generar;
+
+    return InicioWebScreen(
+      key: ValueKey('inicio-$id'),
+      empresa: contexto.companyName,
+      usuario: sesion is Autenticado ? sesion.sesion.displayName ?? '' : '',
+      fuentes: FuentesDelInicio(
+        dinero: finanzas ? (mes) => widget.repositorioDeFinanzas.panorama(empresaId: id, mes: mes) : null,
+        credito: finanzas
+            ? () async => (await widget.repositorioDeFinanzas.deudas(empresaId: id)).when(
+                ok: (d) => Result.ok(d.enPesos),
+                failure: Result.failure,
+              )
+            : null,
+        nomina: nomina ? () => widget.repositorioDePersonal.nomina.resumen(id) : null,
+        plantilla: personal ? () => widget.repositorioDePersonal.resumen(id) : null,
+        plazas: personal ? () => widget.repositorioDePersonal.plazas(id) : null,
+        tiemposExtra: apartados.puedeVerTiemposExtra(permisos)
+            ? () => widget.repositorioDePersonal.tiemposExtra.resumen(
+                id,
+                desde: DiaDeNegocio(hoy.anio, hoy.mes, 1),
+                hasta: hoy,
+              )
+            : null,
+        eventos: eventos ? leerEventos : null,
+        ultimos: auditoria ? leerLoUltimo : null,
+        avisos: _gruposDeAvisos(contexto),
+      ),
+      acciones: AccionesDelInicio(
+        alAbrirFinanzas: finanzas ? () => _ir(apartados.apartadoFinanzas, 'resumen') : null,
+        alAbrirCobranza: apartados.puedeVerCuentasPorCobrar(permisos)
+            ? () => _ir(apartados.apartadoFinanzas, 'cuentas-por-cobrar')
+            : null,
+        alAbrirDeudas: finanzas ? () => _ir(apartados.apartadoFinanzas, 'deudas-y-credito') : null,
+        alAbrirNomina: nomina ? (_) => _ir(apartados.apartadoPersonal, 'nomina') : null,
+        alAbrirPersonal: personal ? () => _ir(apartados.apartadoPersonal, 'empleados') : null,
+        alAbrirServicio: comercial
+            ? (s) => context.go('${rutas.direccionDe(apartados.apartadoComercial.ruta, 'servicios')}/$s')
+            : null,
+        alAbrirServicios: comercial ? () => _ir(apartados.apartadoComercial, 'servicios') : null,
+        alAbrirEventos: eventos ? () => _ir(apartados.apartadoComercial, 'eventuales') : null,
+        alAbrirAuditoria: auditoria
+            ? () => _ir(apartados.apartados.firstWhere((a) => a.ruta == '/configuracion'), 'auditoria')
+            : null,
+      ),
+      atajos: [
+        if (alta)
+          (
+            icono: Icons.person_add_alt_1_outlined,
+            texto: 'Alta de personal',
+            alPulsar: () => _ir(apartados.apartadoPersonal, 'empleados', nuevo: true),
+          ),
+        if (pagos)
+          (
+            icono: Icons.payments_outlined,
+            texto: 'Registrar un cobro',
+            alPulsar: () => _ir(apartados.apartadoFinanzas, 'pagos', nuevo: true),
+          ),
+        if (evento)
+          (
+            icono: Icons.event_outlined,
+            texto: 'Nuevo evento',
+            alPulsar: () => _ir(apartados.apartadoComercial, 'eventuales', nuevo: true),
+          ),
+        if (compra)
+          (
+            icono: Icons.shopping_cart_outlined,
+            texto: 'Registrar una compra',
+            alPulsar: () => _ir(apartados.apartadoComprasInventario, 'compras', nuevo: true),
+          ),
+        if (generar)
+          (
+            icono: Icons.receipt_long_outlined,
+            texto: 'Generar nómina',
+            alPulsar: () => _ir(apartados.apartadoPersonal, 'nomina', nuevo: true),
+          ),
+      ],
+    );
+  }
+
   /// EVENTUALES 12C — los que empiezan en tres días sin nadie, el personal por pagar aparte de los
   /// que ya terminaron y lo que falta cobrar.
   GrupoDeAvisos _eventosPorAtender(CompanyContext contexto) => GrupoDeAvisos(
@@ -1307,6 +1589,7 @@ class _PortonWebState extends State<PortonWeb> {
       modoDeTema: widget.modoDeTema,
       avisos: _gruposDeAvisos(contexto),
       relecturaDeAvisos: _relecturaDeAvisos,
+      buscador: _dondeBuscar(contexto),
       destinos: destinos,
       indiceActivo: visibles.indexOf(activo),
       // EL MENÚ NAVEGA, no cambia un campo. Y vuelve a la última dirección de ese
@@ -2051,7 +2334,10 @@ class _PortonWebState extends State<PortonWeb> {
         guardia: widget.guardia,
       ),
       // NÓMINA 8A — sus dos partes, Nóminas y Cómo pagas.
+      // INICIO 13A — la primera pantalla de todos.
+      'inicio' => _inicio(contexto),
       'nomina' => NominaWebScreen(
+        abrirAlEntrar: idDeDentro == null && _pideAlta,
         repositorio: widget.repositorioDePersonal.nomina,
         empresaId: contexto.companyId,
         permisos: apartados.loQuePuedeConLaNomina(contexto.effectivePermissions),
@@ -2166,6 +2452,7 @@ class _PortonWebState extends State<PortonWeb> {
       _ultimosPagos = (empresaId: contexto.companyId, vista: vista);
 
       return PagosWebScreen(
+        abrirAlEntrar: _pideAlta,
         repositorio: widget.repositorioDePagos,
         cuentas: widget.repositorioDeCuentasPorCobrar,
         clientes: apartados.puedeVerComercial(permisos) ? widget.repositorioDeClientes : null,
@@ -2338,6 +2625,7 @@ class _PortonWebState extends State<PortonWeb> {
 
     if (eventoId == null) {
       return EventosWebScreen(
+        abrirAlEntrar: _pideAlta,
         repositorio: repositorio,
         empresaId: contexto.companyId,
         permisos: pueden,
@@ -2464,6 +2752,7 @@ class _PortonWebState extends State<PortonWeb> {
 
     if (compraId == null) {
       return ComprasWebScreen(
+        abrirAlEntrar: _pideAlta,
         repositorio: repositorio,
         empresaId: contexto.companyId,
         permisos: pueden,
@@ -2628,6 +2917,7 @@ class _PortonWebState extends State<PortonWeb> {
     }
 
     return EmpleadosWebScreen(
+      abrirAlEntrar: _pideAlta,
       repositorio: widget.repositorioDePersonal,
       empresaId: contexto.companyId,
       alAbrir: (id) => context.go('$deLaPestana/$id'),

@@ -102,12 +102,13 @@ void main() {
       expect(menuDe(esMaestro: false, permisos: const {}), isEmpty);
     });
 
-    test('con sólo «Consultar la organización» queda Organización', () {
+    test('con sólo «Consultar la organización» quedan el Inicio y Organización', () {
       // EL CONTRAPUNTO: sin él, lo de arriba pasaría también si el menú estuviera
-      // siempre vacío, que sería otro defecto.
+      // siempre vacío, que sería otro defecto. El Inicio aparece porque hay otro apartado
+      // que abrir; con cero permisos no aparece (la prueba de arriba).
       expect(
         menuDe(esMaestro: false, permisos: {PermisoCompany.organizacionVer}),
-        ['Organización'],
+        ['Inicio', 'Organización'],
       );
     });
   });

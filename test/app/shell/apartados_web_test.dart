@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riseg_one/app/shell/apartados_web.dart';
 import 'package:riseg_one/core/company/permiso_company.dart';
@@ -34,7 +35,7 @@ void main() {
 
     test('los nueve están, en el orden del menú', () {
       const decididos = [
-        'Dashboard',
+        'Inicio',
         'Organización',
         'Comercial',
         'Finanzas',
@@ -121,7 +122,7 @@ void main() {
       // contratado. Si uno reclamara un módulo, apagarlo escondería la estructura o
       // la auditoría, que son core.
       for (final nombre in [
-        'Dashboard',
+        'Inicio',
         'Organización',
         'Reportes',
         'Configuración',
@@ -501,8 +502,15 @@ void main() {
   group('Qué hacer con un apartado, según quién pregunta', () {
     final organizacion = apartados.firstWhere((a) => a.nombre == 'Organización');
     final configuracion = apartados.firstWhere((a) => a.nombre == 'Configuración');
-    // COMPRAS SE MUDÓ EN LA ETAPA 10: el ejemplo de apartado sin mudar es ahora el Dashboard.
-    final sinMudar = apartados.firstWhere((a) => a.nombre == 'Dashboard');
+    // EL INICIO SE MUDÓ EN LA ETAPA 13 y ya no queda ninguno sin mudar: el ejemplo es uno
+    // inventado, con la misma forma que tuvieron todos antes de tener pantalla.
+    const sinMudar = ApartadoDeAdministra(
+      ruta: '/por-mudar',
+      nombre: 'Por mudar',
+      icono: Icons.hourglass_empty,
+      modulos: {},
+      pestanas: [PestanaDeApartado(id: 'x', nombre: 'X', mudada: false)],
+    );
 
     test('un apartado SIN mudar NO APARECE, ni para el Maestro', () {
       // ⚠️ ESTA PRUEBA AFIRMABA «Próximamente», y el valor del enum ya no existe.
@@ -874,21 +882,20 @@ void main() {
       expect(primeraDisponible(ninguna), isNull);
     });
 
-    test('la SESIÓN empieza en el primer apartado con pantalla, no en Dashboard', () {
-      // Dashboard es el primero del menú y está en «Próximamente»: recibir ahí haría
-      // pensar que no hay nada hecho. Y sale del MISMO registro, así que el día que
-      // Dashboard se mude, la sesión empezará ahí sin tocar una línea de la pantalla.
+    test('la SESIÓN empieza en el Inicio, que ya tiene pantalla (etapa 13)', () {
+      // Antes el Dashboard estaba sin pantalla y la sesión empezaba en Organización. Como
+      // sale del MISMO registro, al mudarse el Inicio la sesión empezó ahí sin tocar la pantalla.
       final primero = primerApartadoConPantalla(
         esMaestro: true,
         permisos: PermisoCompany.todos,
       );
 
-      expect(primero?.nombre, 'Organización');
-      expect(apartados.first.nombre, 'Dashboard');
-      expect(apartados.first.mudado, isFalse);
+      expect(primero?.nombre, 'Inicio');
+      expect(apartados.first.nombre, 'Inicio');
+      expect(apartados.first.mudado, isTrue);
     });
 
-    test('quien no es Maestro empieza en Organización SI puede consultarla', () {
+    test('quien no es Maestro empieza en el Inicio SI puede consultar algo más', () {
       // ⚠️ ANTES DECÍA «también empieza en Organización», con cero permisos, porque
       // «su estructura se lee con sólo tener acceso». Eso era el defecto, no la
       // propiedad.
@@ -897,7 +904,7 @@ void main() {
           esMaestro: false,
           permisos: {PermisoCompany.organizacionVer},
         )?.nombre,
-        'Organización',
+        'Inicio',
       );
     });
 

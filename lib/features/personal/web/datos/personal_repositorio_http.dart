@@ -433,6 +433,13 @@ class PersonalRepositorioHttp {
       );
 
   /// Las posiciones contratadas que hoy tienen menos gente de la que pide el cliente.
+  /// INICIO 13A — las plazas de cada servicio activo.
+  Future<Result<PlazasDeLaEmpresa>> plazas(String empresaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/personnel/coverage')),
+    'las plazas',
+    PlazasDeLaEmpresa.deJson,
+  );
+
   Future<Result<List<Vacante>>> vacantes(String empresaId) async => leerLista(
     await _api.get(_ruta(empresaId, '/personnel/vacancies')),
     'las posiciones sin cubrir',
