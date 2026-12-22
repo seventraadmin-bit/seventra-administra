@@ -79,6 +79,7 @@ import '../../finanzas/web/modelos/documento_por_emitir.dart';
 import '../../finanzas/web/modelos/finanzas.dart';
 import '../../finanzas/web/modelos/pago.dart';
 import '../../finanzas/web/modelos/reporte_de_cobranza.dart';
+import '../../finanzas/web/modelos/reportes_del_periodo.dart';
 import '../../finanzas/web/presentation/agenda_web_screen.dart';
 import '../../finanzas/web/presentation/bancos_y_efectivo_web_screen.dart';
 import '../../finanzas/web/presentation/categorias_web_screen.dart';
@@ -97,6 +98,7 @@ import '../../finanzas/web/presentation/pago_web_screen.dart';
 import '../../finanzas/web/presentation/pagos_web_screen.dart';
 import '../../finanzas/web/presentation/piezas_de_documento.dart' show importeEnPantalla;
 import '../../finanzas/web/presentation/planeacion_web_screen.dart';
+import '../../finanzas/web/presentation/reporte_general_web_screen.dart';
 import '../../finanzas/web/presentation/reportes_web_screen.dart';
 import '../../finanzas/web/presentation/resumen_web_screen.dart';
 import '../../personal/web/datos/empleados_repositorio_http.dart';
@@ -2286,6 +2288,8 @@ class _PortonWebState extends State<PortonWeb> {
         guardia: widget.guardia,
       ),
       'finanzas' => _reportes(deLaPestana, contexto),
+      // REPORTES 13B — el General, por periodo; el periodo vive en la dirección.
+      'general' => _reporteGeneral(deLaPestana, contexto),
       // PERSONAL 6 — `…/empleados/<id>` y `…/bajas/<id>` son el expediente de una persona.
       'empleados' || 'bajas' => _personal(pestana.id, deLaPestana, idDeDentro, contexto),
       // PERSONAL 7C — `…/tiempos-extra/<id>` es uno.
@@ -3010,6 +3014,28 @@ class _PortonWebState extends State<PortonWeb> {
           }}/${linea.origenId}',
         ),
       ),
+    );
+  }
+
+  Widget _reporteGeneral(String deLaPestana, CompanyContext contexto) {
+    final comercial = apartados.puedeVerComercial(contexto.effectivePermissions);
+
+    return ReporteGeneralWebScreen(
+      repositorio: widget.repositorioDeReportes,
+      empresaId: contexto.companyId,
+      periodo: PeriodoPedido.deDireccion(GoRouterState.of(context).uri.queryParameters),
+      alCambiarPeriodo: (p) => context.go(
+        Uri(path: deLaPestana, queryParameters: p.enDireccion.isEmpty ? null : p.enDireccion).toString(),
+      ),
+      // LA CARTERA es la vista de al lado: el General ya pidió los mismos permisos.
+      alVerCartera: () => context.go(
+        Uri(
+          path: rutas.direccionDe(apartados.apartadoReportes.ruta, 'finanzas'),
+          queryParameters: {'ver': ReporteDeCobranza.cartera.codigo},
+        ).toString(),
+      ),
+      // LAS PLAZAS se ven en los servicios, que son de Comercial.
+      alVerPlazas: comercial ? () => _ir(apartados.apartadoComercial, 'servicios') : null,
     );
   }
 

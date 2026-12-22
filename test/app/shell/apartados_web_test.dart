@@ -426,7 +426,7 @@ void main() {
 
       expect(suyas({PermisoCompany.reportesVer}), isEmpty);
       expect(suyas({PermisoCompany.finanzasVer}), isEmpty);
-      expect(suyas({PermisoCompany.reportesVer, PermisoCompany.finanzasVer}), ['finanzas']);
+      expect(suyas({PermisoCompany.reportesVer, PermisoCompany.finanzasVer}), ['general', 'finanzas']);
 
       expect(reportes.pintaRotulos(reportes.pestanas), isTrue);
       expect(reportes.pintaRotulos(const []), isFalse);

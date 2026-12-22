@@ -5,6 +5,7 @@ library;
 import '../../../../core/fechas/dia_de_negocio.dart';
 import 'cuenta_por_cobrar.dart';
 import 'pago.dart';
+import 'reportes_del_periodo.dart';
 
 DiaDeNegocio _dia(Object? json) => DiaDeNegocio.deTexto(json as String)!;
 
@@ -249,22 +250,34 @@ class CarteraAHoy {
 // Qué se está viendo
 // ===========================================================================
 
+/// Las vistas de Reportes · Finanzas (g13-6). El nombre viene de F7, cuando sólo eran las dos de
+/// cobranza; 13B agregó el Resumen, los Pagos y las Deudas, que van por periodo.
 enum ReporteDeCobranza {
+  resumen('resumen', 'Resumen'),
   delMes('mes', 'Cobranza del mes'),
-  cartera('cartera', 'Cartera a hoy');
+  cartera('cartera', 'Cartera a hoy'),
+  pagos('pagos', 'Pagos'),
+  deudas('deudas', 'Deudas');
 
   const ReporteDeCobranza(this.codigo, this.nombre);
 
   final String codigo;
   final String nombre;
+
+  /// Las de 13B: van por periodo y no por mes.
+  bool get porPeriodo => this == resumen || this == pagos || this == deudas;
+
+  /// Las deudas son de toda la empresa: no se filtran por cliente.
+  bool get porCliente => this != deudas;
 }
 
 /// Viaja en la dirección, como en las demás pantallas de Finanzas.
 class VistaDeReporte {
   const VistaDeReporte({
     required this.mes,
-    this.reporte = ReporteDeCobranza.delMes,
+    this.reporte = ReporteDeCobranza.resumen,
     this.clienteId,
+    this.periodo = const PeriodoPedido(),
   });
 
   /// **Lo que no se entienda se ignora.** Un mes que no ha empezado no tiene reporte: se
@@ -276,9 +289,10 @@ class VistaDeReporte {
     return VistaDeReporte(
       reporte:
           ReporteDeCobranza.values.where((r) => r.codigo == p['ver']).firstOrNull ??
-          ReporteDeCobranza.delMes,
+          ReporteDeCobranza.resumen,
       mes: pedido.diasDesde(deHoy) > 0 ? deHoy : pedido,
       clienteId: p['cliente'],
+      periodo: PeriodoPedido.deDireccion(p),
     );
   }
 
@@ -289,20 +303,26 @@ class VistaDeReporte {
 
   final String? clienteId;
 
+  /// El de las vistas de 13B; se conserva al pasar por las otras.
+  final PeriodoPedido periodo;
+
   VistaDeReporte con({
     ReporteDeCobranza? reporte,
     DiaDeNegocio? mes,
     String? Function()? clienteId,
+    PeriodoPedido? periodo,
   }) => VistaDeReporte(
     reporte: reporte ?? this.reporte,
     mes: mes ?? this.mes,
     clienteId: clienteId == null ? this.clienteId : clienteId(),
+    periodo: periodo ?? this.periodo,
   );
 
   Map<String, String> get enDireccion => {
     'ver': reporte.codigo,
     'mes': mesEnLaDireccion(mes),
     if (clienteId case final c?) 'cliente': c,
+    ...periodo.enDireccion,
   };
 
   @override
@@ -310,8 +330,9 @@ class VistaDeReporte {
       other is VistaDeReporte &&
       other.reporte == reporte &&
       other.mes == mes &&
-      other.clienteId == clienteId;
+      other.clienteId == clienteId &&
+      other.periodo == periodo;
 
   @override
-  int get hashCode => Object.hash(reporte, mes, clienteId);
+  int get hashCode => Object.hash(reporte, mes, clienteId, periodo);
 }

@@ -516,8 +516,18 @@ const List<ApartadoDeAdministra> apartados = [
     modulos: {},
     pintaUnaSola: true,
     pestanas: [
-      // COBRANZA F7 — la cobranza del mes y la cartera a hoy. Las demás de RISEG One llegan
-      // con su módulo.
+      // REPORTES 13B — cómo le fue a la empresa en un periodo, contra el anterior, en PDF y Excel.
+      // Habla de dinero: pide también ver Finanzas. Lo de Personal lo decide el servidor.
+      PestanaDeApartado(
+        id: 'general',
+        nombre: 'General',
+        mudada: true,
+        icono: Icons.insights_outlined,
+        permiso: PermisoCompany.reportesVer,
+        ademas: PermisoCompany.finanzasVer,
+      ),
+      // COBRANZA F7 y 13B — el Resumen, la cobranza del mes, la cartera a hoy, los Pagos y las
+      // Deudas. Las demás de RISEG One llegan con su módulo.
       PestanaDeApartado(
         id: 'finanzas',
         nombre: 'Finanzas',
@@ -588,6 +598,11 @@ final ApartadoDeAdministra apartadoInicio = apartados.first;
 /// servicio se abre su agenda.
 final ApartadoDeAdministra apartadoFinanzas = apartados.firstWhere(
   (a) => a.ruta == '/finanzas',
+);
+
+/// **El apartado Reportes** (13B): el General lleva a la cartera de Finanzas.
+final ApartadoDeAdministra apartadoReportes = apartados.firstWhere(
+  (a) => a.ruta == '/reportes',
 );
 
 /// **El apartado Personal**: desde Empleados se abre Bajas, y de las dos un expediente.

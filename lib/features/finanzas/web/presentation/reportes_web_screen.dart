@@ -10,13 +10,16 @@ import '../datos/cuentas_por_cobrar_repositorio_http.dart';
 import '../datos/reportes_repositorio_http.dart';
 import '../modelos/cuenta_por_cobrar.dart';
 import '../modelos/reporte_de_cobranza.dart';
+import '../modelos/reportes_del_periodo.dart';
 import 'cartera_a_hoy.dart';
 import 'cobranza_del_mes.dart';
 import 'filtros_de_finanzas.dart';
-import 'piezas_de_documento.dart';
+import 'piezas_de_reportes.dart';
+import 'vistas_de_finanzas.dart';
 
-/// **LOS REPORTES DE FINANZAS** (f7-1 y f7-2): la cobranza del mes y la cartera a hoy, y los
-/// dos en Excel. Lo que se ve vive en la dirección.
+/// **LOS REPORTES DE FINANZAS** (f7-1, f7-2 y g13-6): el Resumen, la cobranza del mes, la cartera a
+/// hoy, los Pagos y las Deudas, cada uno en PDF con el logo de la empresa y en Excel. Lo que se ve
+/// vive en la dirección.
 class ReportesWebScreen extends StatefulWidget {
   const ReportesWebScreen({
     required this.repositorio,
@@ -58,8 +61,11 @@ class ReportesWebScreen extends StatefulWidget {
 class _ReportesWebScreenState extends State<ReportesWebScreen> {
   CobranzaDelMes? _delMes;
   CarteraAHoy? _cartera;
+  ReporteDeFinanzas? _finanzas;
   Failure? _fallo;
-  bool _bajando = false;
+
+  /// Cuál se está bajando: `true` el PDF, `false` el Excel.
+  bool? _bajando;
   List<ClientePorElegir> _clientes = const [];
 
   /// Cada lectura lleva su número: la que llega tarde, de lo que ya no se ve, se tira.
@@ -102,6 +108,7 @@ class _ReportesWebScreenState extends State<ReportesWebScreen> {
     setState(() {
       _delMes = null;
       _cartera = null;
+      _finanzas = null;
       _fallo = null;
     });
 
@@ -109,7 +116,18 @@ class _ReportesWebScreenState extends State<ReportesWebScreen> {
       if (mounted && lectura == _lectura) setState(que);
     }
 
-    if (_esDelMes) {
+    if (_vista.reporte.porPeriodo) {
+      final leido = await widget.repositorio.finanzas(
+        empresaId: widget.empresaId,
+        periodo: _vista.periodo,
+        clienteId: _vista.reporte.porCliente ? _vista.clienteId : null,
+      );
+
+      leido.when(
+        ok: (r) => poner(() => _finanzas = r),
+        failure: (f) => poner(() => _fallo = f),
+      );
+    } else if (_esDelMes) {
       final leido = await widget.repositorio.delMes(
         empresaId: widget.empresaId,
         mes: _vista.mes,
@@ -133,15 +151,19 @@ class _ReportesWebScreenState extends State<ReportesWebScreen> {
     }
   }
 
-  Future<void> _bajarExcel() async {
-    setState(() => _bajando = true);
+  Future<void> _bajar(bool pdf) async {
+    setState(() => _bajando = pdf);
 
-    final libro = await widget.repositorio.excel(empresaId: widget.empresaId, vista: _vista);
+    final archivo = await widget.repositorio.archivoDeFinanzas(
+      empresaId: widget.empresaId,
+      vista: _vista.reporte.porCliente ? _vista : _vista.con(clienteId: () => null),
+      pdf: pdf,
+    );
 
     if (!mounted) return;
 
-    setState(() => _bajando = false);
-    libro.when(
+    setState(() => _bajando = null);
+    archivo.when(
       ok: widget.abrir,
       failure: (f) => RisegFeedback.showError(context, MensajesHumanos.deEmpresa(f)),
     );
@@ -155,31 +177,56 @@ class _ReportesWebScreenState extends State<ReportesWebScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.md,
-        children: [_barra(), ..._reporte()],
+        children: [_barra(), _vistas(), const SizedBox(height: AppSpacing.xs), ..._reporte()],
       ),
     ),
   );
 
-  Widget _barra() {
-    final excel = RisegButton(
-      key: const Key('reportes-excel'),
-      label: 'Descargar Excel',
-      variant: RisegButtonVariant.secondary,
-      loading: _bajando,
-      onPressed: _delMes == null && _cartera == null ? null : _bajarExcel,
-    );
-    final filtros = [
-      Segmentos(
-        children: [
-          for (final r in ReporteDeCobranza.values)
-            Segmento(
+  /// «Resumen · Cobranza del mes · Cartera a hoy · Pagos · Deudas», como píldoras (g13-6).
+  Widget _vistas() {
+    final colors = context.colors;
+
+    return Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
+      children: [
+        for (final r in ReporteDeCobranza.values)
+          Semantics(
+            button: true,
+            selected: r == _vista.reporte,
+            child: Material(
               key: Key('reportes-${r.codigo}'),
-              texto: r.nombre,
-              marcado: r == _vista.reporte,
-              alPulsar: () => widget.alCambiarVista(_vista.con(reporte: r)),
+              color: r == _vista.reporte ? colors.textPrimary : colors.surface,
+              shape: StadiumBorder(side: BorderSide(color: r == _vista.reporte ? colors.textPrimary : colors.borderSubtle)),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: r == _vista.reporte ? null : () => widget.alCambiarVista(_vista.con(reporte: r)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+                  child: Text(
+                    r.nombre,
+                    style: (r == _vista.reporte ? AppTypography.bodyStrong : AppTypography.body).copyWith(
+                      color: r == _vista.reporte ? colors.surface : colors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
             ),
-        ],
-      ),
+          ),
+      ],
+    );
+  }
+
+  Widget _barra() {
+    final hay = _delMes != null || _cartera != null || _finanzas != null;
+    final descargas = BotonesDeDescarga(bajando: _bajando, alBajar: hay ? _bajar : null);
+    final filtros = [
+      if (_vista.reporte.porPeriodo)
+        BarraDePeriodo(
+          pedido: _vista.periodo,
+          etiqueta: _finanzas?.periodo.etiqueta,
+          alElegir: (p) => widget.alCambiarVista(_vista.con(periodo: p)),
+        ),
       if (_esDelMes)
         SizedBox(
           width: 190,
@@ -191,31 +238,35 @@ class _ReportesWebScreenState extends State<ReportesWebScreen> {
             alElegir: (m) => widget.alCambiarVista(_vista.con(mes: m)),
           ),
         ),
-      SizedBox(
-        width: 260,
-        child: FiltroDeCliente(
-          key: const Key('reportes-filtro-cliente'),
-          clientes: _clientes,
-          elegido: _vista.clienteId,
-          nombreDelElegido: null,
-          alElegir: (c) => widget.alCambiarVista(_vista.con(clienteId: () => c)),
+      if (_vista.reporte.porCliente)
+        SizedBox(
+          width: 260,
+          child: FiltroDeCliente(
+            key: const Key('reportes-filtro-cliente'),
+            clientes: _clientes,
+            elegido: _vista.clienteId,
+            nombreDelElegido: null,
+            alElegir: (c) => widget.alCambiarVista(_vista.con(clienteId: () => c)),
+          ),
         ),
-      ),
     ];
 
-    return LayoutBuilder(
-      builder: (context, caja) => caja.maxWidth < 1000
-          ? Wrap(
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.sm,
-              crossAxisAlignment: WrapCrossAlignment.end,
-              children: [...filtros, excel],
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              spacing: AppSpacing.md,
-              children: [...filtros, const Spacer(), excel],
-            ),
+    // EL PERIODO CON SU ETIQUETA Y EL CLIENTE no siempre caben en un renglón: lo que no quepa
+    // baja, y las descargas se quedan a la derecha.
+    return Wrap(
+      spacing: AppSpacing.md,
+      runSpacing: AppSpacing.sm,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.end,
+      children: [
+        Wrap(
+          spacing: AppSpacing.md,
+          runSpacing: AppSpacing.sm,
+          crossAxisAlignment: WrapCrossAlignment.end,
+          children: filtros,
+        ),
+        descargas,
+      ],
     );
   }
 
@@ -235,6 +286,16 @@ class _ReportesWebScreenState extends State<ReportesWebScreen> {
 
     Widget deMoneda(String moneda) =>
         Text(moneda == 'MXN' ? 'En pesos' : 'En $moneda', style: AppTypography.heading3);
+
+    if (_finanzas case final r?) {
+      return [
+        switch (_vista.reporte) {
+          ReporteDeCobranza.pagos => PagosDelPeriodoEnPantalla(r),
+          ReporteDeCobranza.deudas => DeudasDelPeriodoEnPantalla(r),
+          _ => ResumenDeFinanzasEnPantalla(r),
+        },
+      ];
+    }
 
     if (_delMes case final r?) {
       return [

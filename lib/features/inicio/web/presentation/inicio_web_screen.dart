@@ -990,14 +990,15 @@ class _InicioState extends State<InicioWebScreen> {
     final t = tipo.toLowerCase();
     bool tiene(List<String> partes) => partes.any(t.contains);
     return switch (t) {
-      _ when tiene(['payment', 'pago', 'income', 'collection', 'receivable']) => Icons.payments_outlined,
+      _ when tiene(['payment', 'pago', 'income', 'collection', 'receivable', 'inflow']) =>
+        Icons.payments_outlined,
       _ when tiene(['event']) => Icons.event_outlined,
       _ when tiene(['payroll', 'nomina']) => Icons.receipt_long_outlined,
       _ when tiene(['purchase', 'compra', 'inventory', 'item']) => Icons.shopping_cart_outlined,
       _ when tiene(['employee', 'personnel', 'empleado', 'staff']) => Icons.person_add_alt_outlined,
       _ when tiene(['asset', 'vehicle']) => Icons.inventory_2_outlined,
       _ when tiene(['service', 'contract', 'client']) => Icons.handshake_outlined,
-      _ when tiene(['expense', 'debt', 'account', 'transfer']) => Icons.account_balance_outlined,
+      _ when tiene(['expense', 'outflow', 'debt', 'account', 'transfer']) => Icons.account_balance_outlined,
       _ => Icons.history,
     };
   }

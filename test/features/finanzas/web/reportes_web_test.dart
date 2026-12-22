@@ -13,11 +13,13 @@ import 'package:riseg_one/features/comercial/web/datos/clientes_repositorio_http
 import 'package:riseg_one/features/finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart';
 import 'package:riseg_one/features/finanzas/web/datos/reportes_repositorio_http.dart';
 import 'package:riseg_one/features/finanzas/web/modelos/reporte_de_cobranza.dart';
+import 'package:riseg_one/features/finanzas/web/modelos/reportes_del_periodo.dart';
 import 'package:riseg_one/features/finanzas/web/presentation/reportes_web_screen.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 
 import '../../comercial/web/cobro_de_prueba.dart';
 import 'documentos_de_prueba.dart';
+import 'reporte_general_web_test.dart' show periodoEnJson;
 import 'reportes_de_prueba.dart';
 
 void main() {
@@ -37,9 +39,10 @@ void main() {
 
   Future<void> abrir(
     WidgetTester tester, {
-    VistaDeReporte vista = const VistaDeReporte(mes: enero),
+    VistaDeReporte vista = const VistaDeReporte(mes: enero, reporte: ReporteDeCobranza.delMes),
     Map<String, dynamic>? delMes,
     Map<String, dynamic>? cartera,
+    Map<String, dynamic>? finanzas,
     bool veLaAgenda = true,
     http.Response? Function(http.Request p)? responde,
   }) async {
@@ -53,7 +56,8 @@ void main() {
 
       return responde?.call(p) ??
           switch (ruta) {
-            _ when ruta.endsWith('/workbook') => http.Response.bytes([80, 75], 200),
+            _ when ruta.endsWith('/workbook') || ruta.endsWith('/pdf') => http.Response.bytes([80, 75], 200),
+            _ when ruta.endsWith('/reports/finance') => enJson(finanzas ?? finanzasEnJson()),
             _ when ruta.endsWith('/month') => enJson(delMes ?? delMesEnJson()),
             _ when ruta.endsWith('/portfolio') => enJson(cartera ?? carteraAHoyEnJson()),
             _ => enJson({
@@ -186,7 +190,7 @@ void main() {
     });
 
     testWidgets('el Excel baja lo que se está viendo', (tester) async {
-      await abrir(tester, vista: const VistaDeReporte(mes: enero, clienteId: 'c1'));
+      await abrir(tester, vista: const VistaDeReporte(mes: enero, reporte: ReporteDeCobranza.delMes, clienteId: 'c1'));
       await tocar(tester, 'reportes-excel');
 
       expect(ultimo('/month/workbook').queryParameters, {
@@ -284,9 +288,155 @@ void main() {
     });
   });
 
+  group('finanzas por periodo', () {
+    const resumen = VistaDeReporte(mes: enero);
+
+    Finder en(String llave, String texto) =>
+        find.descendant(of: find.byKey(Key(llave)), matching: find.text(texto));
+
+    testWidgets('se abre en el resumen, con lo que entró, lo que salió y la tarjeta aparte', (tester) async {
+      await abrir(tester, vista: resumen);
+
+      expect(ultimo('/reports/finance').queryParameters, {'period': 'este_mes'});
+      expect(find.byKey(const Key('reportes-filtro-mes')), findsNothing);
+      expect(find.byKey(const Key('reportes-filtro-cliente')), findsOneWidget);
+
+      expect(en('finanzas-cifra-ingresos', r'$272,000.00'), findsOneWidget);
+      expect(en('finanzas-cifra-ingresos', r'cobranza $250,000.00 · eventos $22,000.00'), findsOneWidget);
+      expect(en('finanzas-cifra-egresos', r'$15,000.00 fueron pagos de deudas'), findsOneWidget);
+      expect(en('finanzas-cifra-tarjeta', r'$8,000.00'), findsOneWidget);
+      expect(en('finanzas-cifra-deben', 'te deben 3.0 veces lo que debes'), findsOneWidget);
+      expect(en('finanzas-ingresos', 'Guardia fija'), findsOneWidget);
+      expect(en('finanzas-egresos', 'Manuales · Renta'), findsOneWidget);
+    });
+
+    testWidgets('con un cliente, sólo los ingresos son suyos', (tester) async {
+      await abrir(
+        tester,
+        vista: const VistaDeReporte(mes: enero, clienteId: 'c1'),
+        finanzas: finanzasEnJson(cliente: true),
+      );
+
+      expect(ultimo('/reports/finance').queryParameters, {'period': 'este_mes', 'clientId': 'c1'});
+      expect(find.text('Lo que entró de Residencial Los Encinos'), findsOneWidget);
+      expect(find.textContaining('los egresos son de toda la empresa'), findsOneWidget);
+    });
+
+    testWidgets('los pagos dicen de qué, de quién y cómo', (tester) async {
+      await abrir(tester, vista: const VistaDeReporte(mes: enero, reporte: ReporteDeCobranza.pagos));
+
+      expect(en('finanzas-pago-P-0101', 'Cobranza'), findsOneWidget);
+      expect(en('finanzas-pago-P-0101', 'Residencial Los Encinos'), findsOneWidget);
+      expect(en('finanzas-pago-P-0101', 'Transferencia'), findsOneWidget);
+      expect(en('finanzas-pago-E-0007', 'Evento'), findsOneWidget);
+      expect(en('finanzas-pago-E-0007', 'Boda Jardín Real'), findsOneWidget);
+      expect(en('finanzas-pago-E-0007', 'Efectivo'), findsOneWidget);
+    });
+
+    testWidgets('las deudas son de toda la empresa: no se filtran por cliente', (tester) async {
+      await abrir(tester, vista: const VistaDeReporte(mes: enero, reporte: ReporteDeCobranza.deudas));
+
+      expect(find.byKey(const Key('reportes-filtro-cliente')), findsNothing);
+      expect(en('finanzas-deuda-D-001', 'Crédito Banorte · D-001'), findsOneWidget);
+      expect(en('finanzas-deuda-D-001', r'$2,500.00'), findsOneWidget);
+      expect(find.text(r'de eso, $2,500.00 en intereses'), findsOneWidget);
+    });
+
+    testWidgets('el periodo viaja al servidor y el PDF baja la vista que se ve', (tester) async {
+      await abrir(tester, vista: resumen);
+
+      await tocar(tester, 'reporte-periodo-mes_anterior');
+      expect(ultimo('/reports/finance').queryParameters, {'period': 'mes_anterior'});
+
+      await tocar(tester, 'reportes-pdf');
+      expect(ultimo('/reports/finance/resumen/pdf').queryParameters, {'period': 'mes_anterior'});
+      expect(bajados.last.nombre, endsWith('.pdf'));
+
+      await tocar(tester, 'reportes-excel');
+      expect(ultimo('/reports/finance/resumen/workbook').queryParameters, {'period': 'mes_anterior'});
+    });
+
+    testWidgets('la cobranza del mes baja su PDF con el mes y el cliente', (tester) async {
+      await abrir(
+        tester,
+        vista: const VistaDeReporte(mes: enero, reporte: ReporteDeCobranza.delMes, clienteId: 'c1'),
+      );
+      await tocar(tester, 'reportes-pdf');
+
+      expect(ultimo('/collections/month/pdf').queryParameters, {'month': '2027-01-01', 'clientId': 'c1'});
+      expect(bajados.single.nombre, 'Cobranza 2027-01.pdf');
+    });
+
+    test('el periodo también viaja en la dirección', () {
+      const vista = VistaDeReporte(
+        mes: enero,
+        reporte: ReporteDeCobranza.pagos,
+        periodo: PeriodoPedido(PeriodoElegible.esteAnio),
+      );
+
+      expect(VistaDeReporte.deDireccion(vista.enDireccion, hoy: const DiaDeNegocio(2027, 1, 28)), vista);
+    });
+  });
+
   test('el porcentaje lleva un decimal sólo si hace falta', () {
     expect(porcentajeEnPantalla(62.4), '62.4 %');
     expect(porcentajeEnPantalla(100), '100 %');
     expect(porcentajeEnPantalla(null), '—');
   });
 }
+
+Map<String, dynamic> finanzasEnJson({bool cliente = false}) => {
+  'period': periodoEnJson(),
+  'clientId': cliente ? 'c1' : null,
+  'clientName': cliente ? 'Residencial Los Encinos' : null,
+  'inMinor': 27200000,
+  'collectedMinor': 25000000,
+  'eventsMinor': 2200000,
+  'otherInMinor': 0,
+  'outMinor': 18240000,
+  'debtPaymentsMinor': 1500000,
+  'withCardMinor': 800000,
+  'owedToYouMinor': 9000000,
+  'youOweMinor': 3000000,
+  'income': [
+    {'name': 'Guardia fija', 'amountMinor': 25000000, 'percent': 91.9},
+    {'name': 'Eventos', 'amountMinor': 2200000, 'percent': 8.1},
+  ],
+  'spending': [
+    {'name': 'Nómina', 'amountMinor': 11290000, 'percent': 61.9},
+    {'name': 'Manuales · Renta', 'amountMinor': 6950000, 'percent': 38.1},
+  ],
+  'payments': [
+    {
+      'on': '2026-12-05',
+      'code': 'P-0101',
+      'kind': 'cobranza',
+      'clientName': 'Residencial Los Encinos',
+      'concept': 'Pago de diciembre',
+      'form': 'transferencia',
+      'amountMinor': 25000000,
+    },
+    {
+      'on': '2026-12-12',
+      'code': 'E-0007',
+      'kind': 'evento',
+      'clientName': null,
+      'concept': 'Boda Jardín Real',
+      'form': 'efectivo',
+      'amountMinor': 2200000,
+    },
+  ],
+  'debts': [
+    {
+      'id': 'd1',
+      'code': 'D-001',
+      'name': 'Crédito Banorte',
+      'creditor': 'Banorte',
+      'paidMinor': 1500000,
+      'interestMinor': 250000,
+      'chargedMinor': 0,
+      'balanceMinor': 3000000,
+    },
+  ],
+  'otherCurrencies': <String>[],
+};
