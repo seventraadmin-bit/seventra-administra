@@ -160,6 +160,7 @@ class _EntregarState extends State<_Entregar> with DeclaraSuTrabajoSinGuardar<_E
   AQuien _aQuien = AQuien.persona;
   late String? _personaId = widget.personaId;
   String? _servicioId;
+  String? _eventoId;
   String? _bodegaId;
   late DiaDeNegocio? _dia = _hoy;
   String? _paqueteId;
@@ -184,6 +185,7 @@ class _EntregarState extends State<_Entregar> with DeclaraSuTrabajoSinGuardar<_E
     _aQuien.codigo,
     _personaId,
     _servicioId,
+    _eventoId,
     _bodegaId,
     _dia?.enTexto,
     _paqueteId,
@@ -248,7 +250,11 @@ class _EntregarState extends State<_Entregar> with DeclaraSuTrabajoSinGuardar<_E
   ArticuloParaEntregar? _articulo(_Linea l) => _opciones?.articulos.where((a) => a.id == l.articuloId).firstOrNull;
 
   PersonaParaEntregar? get _persona => _opciones?.personas.where((p) => p.id == _personaId).firstOrNull;
-  ServicioParaEntregar? get _servicio => _opciones?.servicios.where((s) => s.id == _servicioId).firstOrNull;
+  /// El servicio o el evento elegido.
+  ServicioParaEntregar? get _servicio => switch (_aQuien) {
+    AQuien.evento => _opciones?.eventos.where((s) => s.id == _eventoId).firstOrNull,
+    _ => _opciones?.servicios.where((s) => s.id == _servicioId).firstOrNull,
+  };
   bool get _aPersona => _aQuien == AQuien.persona;
 
   int _valorDe(_Linea l) => (_articulo(l)?.valorDe(l.estado) ?? 0) * (l.piezas ?? 0);
@@ -295,7 +301,8 @@ class _EntregarState extends State<_Entregar> with DeclaraSuTrabajoSinGuardar<_E
     final f = <String, String>{};
 
     if (_aPersona && _personaId == null) f['employeeId'] = 'Elige a quién se le entrega.';
-    if (!_aPersona && _servicioId == null) f['serviceId'] = 'Elige el servicio.';
+    if (_aQuien == AQuien.servicio && _servicioId == null) f['serviceId'] = 'Elige el servicio.';
+    if (_aQuien == AQuien.evento && _eventoId == null) f['serviceEventId'] = 'Elige el evento.';
     if (_bodegaId == null) f['branchId'] = 'Elige de qué bodega sale.';
     switch (_dia) {
       case null:
@@ -331,6 +338,7 @@ class _EntregarState extends State<_Entregar> with DeclaraSuTrabajoSinGuardar<_E
     aQuien: _aQuien,
     personaId: _personaId,
     servicioId: _servicioId,
+    eventoId: _eventoId,
     bodegaId: _bodegaId,
     dia: _dia!,
     paqueteId: _paqueteId,
@@ -424,7 +432,7 @@ class _EntregarState extends State<_Entregar> with DeclaraSuTrabajoSinGuardar<_E
                     key: Key('entregar-a-${q.codigo}'),
                     texto: q.nombre,
                     marcado: _aQuien == q,
-                    alPulsar: () => _cambia(['employeeId', 'serviceId', 'assets'], () => _aQuien = q),
+                    alPulsar: () => _cambia(['employeeId', 'serviceId', 'serviceEventId', 'assets'], () => _aQuien = q),
                   ),
               ],
             ),
@@ -443,6 +451,21 @@ class _EntregarState extends State<_Entregar> with DeclaraSuTrabajoSinGuardar<_E
                   RisegSelectItem(value: p.id, label: '${p.nombre} · No. ${p.numero}', detalle: p.puesto),
               ],
               onChanged: (v) => _cambia(['employeeId'], () => _personaId = v),
+            )
+          else if (_aQuien == AQuien.evento)
+            RisegSelect<String>(
+              key: const Key('entregar-evento'),
+              label: 'Evento *',
+              value: _eventoId,
+              hint: o == null ? 'Leyendo…' : (o.eventos.isEmpty ? 'No hay eventos vigentes' : 'Elige el evento'),
+              errorText: _falta('serviceEventId'),
+              helperText: 'Lo que vale aparece solo en los costos del evento.',
+              enabled: o != null && o.eventos.isNotEmpty,
+              items: [
+                for (final s in o?.eventos ?? const <ServicioParaEntregar>[])
+                  RisegSelectItem(value: s.id, label: '${s.codigo} · ${s.nombre}', detalle: s.cliente),
+              ],
+              onChanged: (v) => _cambia(['serviceEventId'], () => _eventoId = v),
             )
           else
             RisegSelect<String>(
@@ -545,6 +568,8 @@ class _EntregarState extends State<_Entregar> with DeclaraSuTrabajoSinGuardar<_E
               _aPersona
                   ? 'Sale de la bodega con lo que vale cada pieza (lo usado, al ${o?.usadoPct ?? 50} % del costo). Lo que se '
                       'cobra crea su descuento (DES-…) desde la siguiente nómina.'
+                  : _aQuien == AQuien.evento
+                  ? 'A un evento es consumo: no regresa, no se cobra y no lleva resguardo. Lo que vale se suma a los costos del evento.'
                   : 'A un servicio es consumo: no regresa, no se cobra y no lleva resguardo.',
         ),
       ],
@@ -810,11 +835,18 @@ class _EntregarState extends State<_Entregar> with DeclaraSuTrabajoSinGuardar<_E
   List<Widget> _azul() {
     final p = _persona;
     final s = _servicio;
-    final nombre = _aPersona ? (p?.nombre ?? 'Elige a quién') : (s?.nombre ?? 'Elige el servicio');
+    final nombre = switch (_aQuien) {
+      AQuien.persona => p?.nombre ?? 'Elige a quién',
+      AQuien.servicio => s?.nombre ?? 'Elige el servicio',
+      AQuien.evento => s == null ? 'Elige el evento' : '${s.codigo} · ${s.nombre}',
+    };
     final piezas = _lineas.fold(0, (x, l) => x + (l.piezas ?? 0));
 
     return [
-      if ((_aPersona && p != null) || (!_aPersona && s != null))
+      // Un evento no tiene iniciales: su folio daría «E·».
+      if (_aQuien == AQuien.evento)
+        const IconoClaro(Icons.event_outlined)
+      else if ((_aPersona && p != null) || (!_aPersona && s != null))
         _Iniciales(nombre)
       else
         const IconoClaro(Icons.checkroom_outlined),
@@ -825,7 +857,7 @@ class _EntregarState extends State<_Entregar> with DeclaraSuTrabajoSinGuardar<_E
         [
           if (_aPersona && p != null) ...['No. ${p.numero}', if (p.puesto case final w?) w],
           if (!_aPersona && s?.cliente != null) s!.cliente!,
-          if (_dia case final d?) fechaDeNegocioCorta(d),
+          if (_dia case final d?) _aQuien == AQuien.evento ? 'se entrega el ${fechaDeNegocioCorta(d)}' : fechaDeNegocioCorta(d),
         ].join(' · '),
       ),
       const SizedBox(height: AppSpacing.lg),
@@ -840,7 +872,7 @@ class _EntregarState extends State<_Entregar> with DeclaraSuTrabajoSinGuardar<_E
         valor: !_aPersona ? 'es consumo' : (_conResguardo ? 'sale su resguardo' : 'sin resguardo'),
         nota:
             !_aPersona
-                ? 'del servicio: no regresa ni se cobra'
+                ? (_aQuien == AQuien.evento ? 'del evento: no regresa ni se cobra' : 'del servicio: no regresa ni se cobra')
                 : (_conResguardo ? 'RES-… para imprimir y firmar' : 'lo puedes pedir con «Sí»'),
       ),
     ];

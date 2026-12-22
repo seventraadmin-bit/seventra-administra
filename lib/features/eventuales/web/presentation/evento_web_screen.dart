@@ -2,7 +2,10 @@
 /// y lo que le ha pasado.
 ///
 /// Corregir pide `PermisoCompany.eventualesCorregir`; los cobros, `eventualesCobrar`; la factura, `eventualesFacturar`;
-/// cancelar, `eventualesCancelar`. El personal y los otros costos llegan en 12B.
+/// cancelar, `eventualesCancelar`.
+///
+/// El personal y los otros costos (12B, g12-5 y g12-8) van en sus pestañas: agregarlos y corregirlos pide
+/// `eventualesCorregir`; pagarlos, `eventualesPagar`; revertir un pago, `eventualesRevertirPago`.
 library;
 
 import 'package:flutter/material.dart';
@@ -28,9 +31,11 @@ import '../datos/eventuales_repositorio_http.dart';
 import '../modelos/eventos.dart';
 import 'dialogo_de_evento.dart';
 import 'dialogos_de_evento.dart';
+import 'dialogos_de_personal.dart';
+import 'pestanas_de_personal.dart';
 import 'piezas_de_eventos.dart';
 
-enum _Seccion { resumen, cobro }
+enum _Seccion { resumen, personal, costos, cobro }
 
 class EventoWebScreen extends StatefulWidget {
   const EventoWebScreen({
@@ -213,6 +218,120 @@ class _EventoState extends State<EventoWebScreen> {
     );
   }
 
+  // -------------------------------------------------------------------------
+  // 12B · el personal y los otros costos
+  // -------------------------------------------------------------------------
+
+  Future<void> _agregarPersona() =>
+      _conCuadro((donde, d) => mostrarPersonaDeEvento(context, donde: donde, evento: d), 'Quedó en el evento.');
+
+  Future<void> _corregirPersona(PersonaDeEvento p) => _conCuadro(
+    (donde, d) => mostrarPersonaDeEvento(context, donde: donde, evento: d, persona: p),
+    'Quedó corregido ${p.nombre}.',
+  );
+
+  Future<void> _pagarAlPersonal() =>
+      _conCuadro((donde, d) => mostrarPagarAlPersonal(context, donde: donde, evento: d), 'Quedó el pago al personal.');
+
+  Future<void> _quitarPersona(PersonaDeEvento p) => _conCuadro(
+    (donde, d) => mostrarConMotivo<DetalleDeEvento>(
+      context,
+      guardia: donde.guardia,
+      llave: 'quitar-persona',
+      titulo: '¿Por qué se quita a ${p.nombre} del evento?',
+      icono: Icons.person_remove_outlined,
+      rotulo: 'Quitar del evento',
+      queEs: '${p.nombre} · ${p.puesto}',
+      detalle: '${d.evento.folio} · ${p.turnosVigentes.length == 1 ? '1 turno' : '${p.turnosVigentes.length} turnos'} · '
+          '${importeEnPantalla(p.pagoMenores)}',
+      boton: 'Quitar con este motivo',
+      etiquetaDelMotivo: 'Por qué se quita',
+      loQuePasa: [
+        ('Se cancelan sus turnos', 'ya no cuentan en lo que cuesta el evento'),
+        ('No se borra', 'queda en «Quitados», con su motivo, quién y cuándo'),
+      ],
+      hacer: (m) => widget.repositorio.quitarPersona(widget.empresaId, d.evento.id, p.id, version: d.evento.version, motivo: m),
+    ),
+    'Se quitó a ${p.nombre} del evento.',
+  );
+
+  Future<void> _cancelarTurno(PersonaDeEvento p, TurnoDeEvento t) => _conCuadro(
+    (donde, d) => mostrarConMotivo<DetalleDeEvento>(
+      context,
+      guardia: donde.guardia,
+      llave: 'cancelar-turno',
+      titulo: '¿Por qué se cancela este turno?',
+      icono: Icons.event_busy_outlined,
+      rotulo: 'Cancelar un turno',
+      queEs: '${p.nombre} · ${diaDeEvento(t.entra)}',
+      detalle: '${turnoEnTexto(t.entra, t.sale)} · ${importeEnPantalla(t.pagoMenores)}',
+      boton: 'Cancelar con este motivo',
+      etiquetaDelMotivo: 'Por qué se cancela: por ejemplo, no se presentó',
+      loQuePasa: [
+        ('Ya no se le paga', 'el evento cuesta ${importeEnPantalla(t.pagoMenores)} menos'),
+        ('No se borra', 'queda tachado, con su motivo, quién y cuándo'),
+      ],
+      hacer: (m) =>
+          widget.repositorio.cancelarTurno(widget.empresaId, d.evento.id, p.id, t.id, version: d.evento.version, motivo: m),
+    ),
+    'Se canceló el turno.',
+  );
+
+  Future<void> _revertirPago(PagoDeEvento pago) => _conCuadro(
+    (donde, d) => mostrarConMotivo<DetalleDeEvento>(
+      context,
+      guardia: donde.guardia,
+      llave: 'revertir-pago',
+      titulo: '¿Por qué se revierte el pago ${pago.egreso.folio}?',
+      icono: Icons.undo,
+      rotulo: 'Revertir un pago',
+      queEs: '${pago.para} · ${importeEnPantalla(pago.importeMenores)}',
+      detalle: '${comoSePago(pago.egreso)} · ${fechaDeNegocioCorta(pago.egreso.fecha)}',
+      boton: 'Revertir con este motivo',
+      etiquetaDelMotivo: 'Por qué se revierte',
+      loQuePasa: [
+        ('Se cancela su egreso en Finanzas', 'el dinero vuelve a contar en ${pago.egreso.cuenta?.nombre ?? 'su cuenta o tarjeta'}'),
+        (
+          pago.clase == 'costo' ? 'El costo vuelve a «Por pagar»' : 'Sus turnos vuelven a «Por pagar»',
+          'se puede volver a pagar desde el evento',
+        ),
+        ('No se borra', 'el egreso queda cancelado, con su motivo, quién y cuándo'),
+      ],
+      hacer: (m) => widget.repositorio.revertirPago(widget.empresaId, d.evento.id, pago.id, version: d.evento.version, motivo: m),
+    ),
+    'Se revirtió el pago ${pago.egreso.folio}.',
+  );
+
+  Future<void> _agregarCosto() =>
+      _conCuadro((donde, d) => mostrarCostoDeEvento(context, donde: donde, evento: d), 'Quedó el costo.');
+
+  Future<void> _corregirCosto(CostoDeEvento c) =>
+      _conCuadro((donde, d) => mostrarCostoDeEvento(context, donde: donde, evento: d, costo: c), 'Quedó corregido el costo.');
+
+  Future<void> _pagarCosto(CostoDeEvento c) =>
+      _conCuadro((donde, d) => mostrarPagarCosto(context, donde: donde, evento: d, costo: c), 'Quedó pagado ${c.concepto}.');
+
+  Future<void> _cancelarCosto(CostoDeEvento c) => _conCuadro(
+    (donde, d) => mostrarConMotivo<DetalleDeEvento>(
+      context,
+      guardia: donde.guardia,
+      llave: 'cancelar-costo',
+      titulo: '¿Por qué se cancela ${c.concepto}?',
+      icono: Icons.block,
+      rotulo: 'Cancelar un costo',
+      queEs: '${c.concepto} · ${importeEnPantalla(c.importeMenores)}',
+      detalle: [d.evento.folio, fechaDeNegocioCorta(c.dia), if (c.detalle case final x?) x].join(' · '),
+      boton: 'Cancelar con este motivo',
+      etiquetaDelMotivo: 'Por qué se cancela',
+      loQuePasa: [
+        ('Ya no cuenta', 'el evento cuesta ${importeEnPantalla(c.importeMenores)} menos'),
+        ('No se borra', 'queda en «Cancelados», con su motivo, quién y cuándo'),
+      ],
+      hacer: (m) => widget.repositorio.cancelarCosto(widget.empresaId, d.evento.id, c.id, version: d.evento.version, motivo: m),
+    ),
+    'Se canceló ${c.concepto}.',
+  );
+
   Future<void> _ocupadoEn<T>(String que, Future<Result<T>> Function() hacer, void Function(T) alTerminar) async {
     setState(() => _ocupado = que);
 
@@ -307,6 +426,18 @@ class _EventoState extends State<EventoWebScreen> {
               alPulsar: () => setState(() => _seccion = _Seccion.resumen),
             ),
             Pastilla(
+              key: const Key('evento-personal'),
+              texto: 'Personal y turnos (${d.personalVigente.length})',
+              elegida: _seccion == _Seccion.personal,
+              alPulsar: () => setState(() => _seccion = _Seccion.personal),
+            ),
+            Pastilla(
+              key: const Key('evento-costos'),
+              texto: 'Otros costos (${d.costos.where((c) => c.vigente).length + d.material.where((x) => !x.cancelada).length})',
+              elegida: _seccion == _Seccion.costos,
+              alPulsar: () => setState(() => _seccion = _Seccion.costos),
+            ),
+            Pastilla(
               key: const Key('evento-cobro-y-factura'),
               texto: 'Cobro y factura',
               elegida: _seccion == _Seccion.cobro,
@@ -314,13 +445,62 @@ class _EventoState extends State<EventoWebScreen> {
             ),
           ],
         ),
-        if (_seccion == _Seccion.resumen) ...[
-          _dosColumnas(_elEvento(d), Column(spacing: AppSpacing.md, children: [_loQueSeCobra(d), _historialDe()])),
-        ] else
-          _dosColumnas(_cuentaPorCobrar(d), _factura(d)),
+        switch (_seccion) {
+          _Seccion.resumen => _dosColumnas(
+            _elEvento(d),
+            Column(spacing: AppSpacing.md, children: [_loQueSeCobra(d), _historialDe()]),
+          ),
+          _Seccion.personal => PestanaDePersonal(key: const Key('evento-pestana-personal'), detalle: d, acciones: _accionesDePersonal(d)),
+          _Seccion.costos => PestanaDeCostos(
+            key: const Key('evento-pestana-costos'),
+            detalle: d,
+            acciones: _accionesDeCostos(d),
+            alAbrirEgreso: switch (widget.alAbrirMovimiento) {
+              final abrir? => (m) => abrir(m, egreso: true),
+              null => null,
+            },
+          ),
+          _Seccion.cobro => _dosColumnas(_cuentaPorCobrar(d), _factura(d)),
+        },
       ],
     ),
   );
+
+  AccionesDePersonal _accionesDePersonal(DetalleDeEvento d) {
+    final p = widget.permisos;
+    final vivo = widget.guardia != null && !d.evento.cancelado;
+
+    return (
+      agregar: vivo && p.corregir ? _agregarPersona : null,
+      pagar: vivo && p.pagar ? _pagarAlPersonal : null,
+      corregir: vivo && p.corregir ? _corregirPersona : null,
+      quitar: vivo && p.corregir ? _quitarPersona : null,
+      cancelarTurno: vivo && p.corregir ? _cancelarTurno : null,
+      revertir: vivo && p.revertirPago ? _revertirPago : null,
+      recibo: _recibo,
+    );
+  }
+
+  /// El recibo para firmar de un pago al personal: basta con ver el evento.
+  Future<void> _recibo(PagoDeEvento pago) async {
+    final d = _detalle;
+    if (d == null) return;
+
+    await _ocupadoEn('recibo', () => widget.repositorio.bajarRecibo(widget.empresaId, d.evento.id, pago), widget.abrir);
+  }
+
+  AccionesDeCostos _accionesDeCostos(DetalleDeEvento d) {
+    final p = widget.permisos;
+    final vivo = widget.guardia != null && !d.evento.cancelado;
+
+    return (
+      agregar: vivo && p.corregir ? _agregarCosto : null,
+      pagar: vivo && p.pagar ? _pagarCosto : null,
+      corregir: vivo && p.corregir ? _corregirCosto : null,
+      cancelar: vivo && p.corregir ? _cancelarCosto : null,
+      revertir: vivo && p.revertirPago ? _revertirPago : null,
+    );
+  }
 
   Widget _portada(DetalleDeEvento d) {
     final e = d.evento;
@@ -363,7 +543,12 @@ class _EventoState extends State<EventoWebScreen> {
         valor: importeEnPantalla(r.costoMenores),
         nota: r.costoMenores == 0
             ? 'el personal y los otros costos se agregan aquí'
-            : 'personal ${importeEnPantalla(r.personalMenores)} · otros ${importeEnPantalla(r.otrosMenores)}',
+            : [
+                if (r.personalMenores > 0 || r.otrosMenores == 0 && r.materialMenores == 0)
+                  'personal ${importeEnPantalla(r.personalMenores)}',
+                if (r.otrosMenores > 0) 'otros ${importeEnPantalla(r.otrosMenores)}',
+                if (r.materialMenores > 0) 'material ${importeEnPantalla(r.materialMenores)}',
+              ].join(' · '),
         grande: true,
       ),
       Vidrio(
@@ -798,7 +983,12 @@ class _EventoState extends State<EventoWebScreen> {
                   children: [
                     Text(s.titulo, style: AppTypography.bodyStrong),
                     Text(
-                      [if (s.quien case final v?) v, if (s.cuando case final c?) fechaYHora(c), ...s.cambios].join(' · '),
+                      // «Prueba Uno:» encabeza sus cambios: va seguido de un espacio, no de « · ».
+                      [
+                        if (s.quien case final v?) v,
+                        if (s.cuando case final c?) fechaYHora(c),
+                        ...s.cambios,
+                      ].join(' · ').replaceAll(': · ', ': '),
                       style: AppTypography.caption.copyWith(color: colors.textMuted),
                     ),
                     if (s.motivo case final m?) Text('Motivo: $m', style: AppTypography.caption.copyWith(color: colors.textMuted)),

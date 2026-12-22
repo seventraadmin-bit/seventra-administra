@@ -335,9 +335,14 @@ void main() {
       //
       // **El evento, en dos pasos**: qué, quién lo pide, cuándo y dónde, y lo que se cobra con su
       // anticipo. Corregirlo es el mismo cuadro.
+      //
+      // ## 55 → 56, el 22 de diciembre de 2026 (Eventuales 12B)
+      //
+      // **El personal y los otros costos de un evento**: quién va con sus turnos, pagarles aparte,
+      // y agregar o pagar un costo. Son cuatro cuadros en un mismo archivo, con lo común compartido.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(55),
+        lessThanOrEqualTo(56),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

@@ -151,6 +151,12 @@ class PermisoCompany {
   /// Registrar la factura de un evento, subir su PDF y XML, y cancelarla.
   static const String eventualesFacturar = 'servicios_eventuales.facturar';
 
+  /// Pagarle al personal de un evento y pagar sus otros costos (12B).
+  static const String eventualesPagar = 'servicios_eventuales.pagar';
+
+  /// Revertir un pago al personal o de un costo, con motivo (12B).
+  static const String eventualesRevertirPago = 'servicios_eventuales.revertir_pago';
+
   /// Dar de alta artículos, entradas y traspasos.
   static const String inventarioCrear = 'inventario.crear';
 
@@ -432,6 +438,8 @@ class PermisoCompany {
     eventualesCancelar,
     eventualesCobrar,
     eventualesFacturar,
+    eventualesPagar,
+    eventualesRevertirPago,
     payrollRead,
     payrollClose,
     nominaConfigurar,

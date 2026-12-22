@@ -704,13 +704,16 @@ bool puedeVerTiemposExtra(Set<String> permisos) =>
 /// ¿Puede abrir una compra desde su egreso o desde un artículo? Es el permiso de la pestaña.
 bool puedeVerCompras(Set<String> permisos) => permisos.contains(PermisoCompany.comprasVer);
 
-/// EVENTUALES 12A — los actos de un evento. Verlos es `PermisoCompany.eventualesVer`.
-({bool registrar, bool corregir, bool cancelar, bool cobrar, bool facturar}) loQuePuedeConLosEventos(Set<String> permisos) => (
+/// EVENTUALES 12A y 12B — los actos de un evento. Verlos es `PermisoCompany.eventualesVer`.
+({bool registrar, bool corregir, bool cancelar, bool cobrar, bool facturar, bool pagar, bool revertirPago})
+loQuePuedeConLosEventos(Set<String> permisos) => (
   registrar: permisos.contains(PermisoCompany.eventualesCrear),
   corregir: permisos.contains(PermisoCompany.eventualesCorregir),
   cancelar: permisos.contains(PermisoCompany.eventualesCancelar),
   cobrar: permisos.contains(PermisoCompany.eventualesCobrar),
   facturar: permisos.contains(PermisoCompany.eventualesFacturar),
+  pagar: permisos.contains(PermisoCompany.eventualesPagar),
+  revertirPago: permisos.contains(PermisoCompany.eventualesRevertirPago),
 );
 
 /// ¿Puede abrir un evento desde su cobro en Finanzas? Es el permiso de la pestaña.

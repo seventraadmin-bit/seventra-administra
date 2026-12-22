@@ -492,7 +492,7 @@ class _EntregasState extends State<EntregasWebScreen> {
             cellBuilder:
                 (e) => switch ((e.resguardo, e.firmado)) {
                   (null, _) => Text(
-                    e.aQuien == AQuien.servicio ? 'consumo' : '—',
+                    e.aQuien != AQuien.persona ? 'consumo' : '—',
                     style: AppTypography.body.copyWith(color: colors.textMuted),
                   ),
                   (final r?, true) => Etiqueta('$r · firmado', tono: TonoDeEtiqueta.verde),

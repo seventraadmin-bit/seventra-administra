@@ -53,17 +53,18 @@ CancelacionDeEntrega? _cancelacion(Object? json) => switch (json) {
   _ => null,
 };
 
-/// A quién: una persona o un servicio.
+/// A quién: una persona, un servicio o un evento (EVENTUALES 12B: su costo aparece en el evento).
 enum AQuien {
   persona('persona', 'Una persona'),
-  servicio('servicio', 'Un servicio');
+  servicio('servicio', 'Un servicio'),
+  evento('evento', 'Un evento');
 
   const AQuien(this.codigo, this.nombre);
 
   final String codigo;
   final String nombre;
 
-  static AQuien deCodigo(String? c) => c == 'servicio' ? servicio : persona;
+  static AQuien deCodigo(String? c) => values.firstWhere((q) => q.codigo == c, orElse: () => persona);
 }
 
 /// Cómo regresa una parte.
@@ -609,6 +610,7 @@ class OpcionesDeEntrega {
     required this.servicios,
     required this.activos,
     required this.usadoPct,
+    this.eventos = const [],
   });
 
   factory OpcionesDeEntrega.deJson(Map<String, dynamic> j) => OpcionesDeEntrega(
@@ -635,6 +637,10 @@ class OpcionesDeEntrega {
       ),
     ),
     usadoPct: j['usedValuePct'] as int? ?? 50,
+    eventos: _lista(
+      j['events'],
+      (s) => (id: s['id'] as String, codigo: s['code'] as String, nombre: s['name'] as String, cliente: s['detail'] as String?),
+    ),
   );
 
   final List<ArticuloParaEntregar> articulos;
@@ -644,6 +650,9 @@ class OpcionesDeEntrega {
   final List<ServicioParaEntregar> servicios;
   final List<ActivoParaEntregar> activos;
   final int usadoPct;
+
+  /// Los eventos vigentes: «EVT-000003 · Boda Garza Treviño», con su lugar y su día.
+  final List<ServicioParaEntregar> eventos;
 }
 
 // ===========================================================================
@@ -761,9 +770,13 @@ class EntregaPorGuardar {
     required this.notas,
     required this.renglones,
     required this.activos,
+    this.eventoId,
   });
 
   final AQuien aQuien;
+
+  /// Con [AQuien.evento]: a cuál.
+  final String? eventoId;
   final String? personaId;
   final String? servicioId;
   final String? bodegaId;
@@ -778,6 +791,7 @@ class EntregaPorGuardar {
     'holderKind': aQuien.codigo,
     if (aQuien == AQuien.persona) 'employeeId': personaId,
     if (aQuien == AQuien.servicio) 'serviceId': servicioId,
+    if (aQuien == AQuien.evento) 'serviceEventId': eventoId,
     'branchId': bodegaId,
     'on': dia.enTexto,
     if (paqueteId != null) 'packageId': paqueteId,

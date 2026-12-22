@@ -589,10 +589,13 @@ class _EntregaState extends State<EntregaWebScreen> {
 
   Widget _consumo(DetalleDeEntrega d) => TarjetaConIcono(
     key: const Key('entrega-consumo'),
-    icono: Icons.apartment_outlined,
-    titulo: 'Consumo del servicio',
+    icono: d.aQuien == AQuien.evento ? Icons.celebration_outlined : Icons.apartment_outlined,
+    titulo: d.aQuien == AQuien.evento ? 'Material del evento' : 'Consumo del servicio',
     child: Text(
-      'Lo que se entrega a un servicio no regresa, no se cobra y no lleva resguardo: es parte de lo que cuesta atenderlo.',
+      d.aQuien == AQuien.evento
+          ? 'Lo que se entrega a un evento no regresa, no se cobra y no lleva resguardo: lo que vale aparece solo en los '
+                'costos del evento. Si se cancela la entrega, ya no cuesta.'
+          : 'Lo que se entrega a un servicio no regresa, no se cobra y no lleva resguardo: es parte de lo que cuesta atenderlo.',
       style: AppTypography.body.copyWith(color: context.colors.textMuted),
     ),
   );

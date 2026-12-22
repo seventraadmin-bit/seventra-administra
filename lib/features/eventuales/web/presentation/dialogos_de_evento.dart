@@ -45,7 +45,7 @@ Future<DetalleDeEvento?> mostrarCancelarEvento(
 }) => mostrarCuadro(context, _Cancelar(donde: donde, detalle: evento, antes: antes));
 
 /// El rechazo en su campo, como en todos los cuadros del dinero.
-mixin _ConCampos<W extends StatefulWidget> on State<W>, DeclaraSuTrabajoSinGuardar<W>, CuadroQueGuarda<W> {
+mixin ConCamposDeEvento<W extends StatefulWidget> on State<W>, DeclaraSuTrabajoSinGuardar<W>, CuadroQueGuarda<W> {
   final delServidor = <String, String>{};
 
   Set<String> get camposConLugar;
@@ -93,7 +93,7 @@ class _Cobro extends StatefulWidget {
   State<_Cobro> createState() => _CobroState();
 }
 
-class _CobroState extends State<_Cobro> with DeclaraSuTrabajoSinGuardar<_Cobro>, CuadroQueGuarda<_Cobro>, _ConCampos<_Cobro> {
+class _CobroState extends State<_Cobro> with DeclaraSuTrabajoSinGuardar<_Cobro>, CuadroQueGuarda<_Cobro>, ConCamposDeEvento<_Cobro> {
   final _hoy = DiaDeNegocio.hoy();
 
   Evento get _ev => widget.detalle.evento;
@@ -310,7 +310,7 @@ class _Factura extends StatefulWidget {
 }
 
 class _FacturaState extends State<_Factura>
-    with DeclaraSuTrabajoSinGuardar<_Factura>, CuadroQueGuarda<_Factura>, _ConCampos<_Factura> {
+    with DeclaraSuTrabajoSinGuardar<_Factura>, CuadroQueGuarda<_Factura>, ConCamposDeEvento<_Factura> {
   final _hoy = DiaDeNegocio.hoy();
 
   Evento get _ev => widget.detalle.evento;
@@ -633,6 +633,33 @@ class _CancelarState extends State<_Cancelar> with DeclaraSuTrabajoSinGuardar<_C
             ...cobrosEnRenglones,
           ]),
         ],
+        if (a.turnosPorPagar > 0 || a.personalPagadoMenores > 0 || a.costosPorPagar > 0 || a.costosPagadosMenores > 0)
+          _caja('El personal y los otros costos', key: const Key('cancelar-evento-personal-y-costos'), [
+            if (a.turnosPorPagar > 0)
+              _renglon(
+                a.turnosPorPagar == 1 ? 'Se cancela 1 turno por pagar' : 'Se cancelan ${a.turnosPorPagar} turnos por pagar',
+                'ya no se le pagan: quedan tachados, con el motivo',
+                importeEnPantalla(a.personalPorPagarMenores),
+              ),
+            if (a.personalPagadoMenores > 0)
+              _renglon(
+                'Lo ya pagado al personal',
+                'se queda pagado; si hay que recuperarlo, primero se revierte su pago',
+                importeEnPantalla(a.personalPagadoMenores),
+              ),
+            if (a.costosPorPagar > 0)
+              _renglon(
+                a.costosPorPagar == 1 ? 'Se cancela 1 costo por pagar' : 'Se cancelan ${a.costosPorPagar} costos por pagar',
+                'ya no se pagan',
+                importeEnPantalla(a.costosPorPagarMenores),
+              ),
+            if (a.costosPagadosMenores > 0)
+              _renglon(
+                'Los costos ya pagados',
+                'se quedan pagados; si hay que recuperarlos, primero se revierte su pago',
+                importeEnPantalla(a.costosPagadosMenores),
+              ),
+          ]),
         _caja('Se deshace', key: const Key('cancelar-evento-se-deshace'), [
           _renglon(
             'Lo que falta cobrar',

@@ -8,10 +8,27 @@ import '../../../personal/web/presentation/piezas_de_personal.dart';
 import '../datos/eventuales_repositorio_http.dart';
 import '../modelos/eventos.dart';
 
-/// Ver ya se dio por hecho al abrir la pestaña.
-typedef PermisosDeEventos = ({bool registrar, bool corregir, bool cancelar, bool cobrar, bool facturar});
+/// Ver ya se dio por hecho al abrir la pestaña. Corregir también agrega y quita personal y costos; pagar es pagar al
+/// personal y los costos; revertir, deshacer esos pagos (12B).
+typedef PermisosDeEventos = ({
+  bool registrar,
+  bool corregir,
+  bool cancelar,
+  bool cobrar,
+  bool facturar,
+  bool pagar,
+  bool revertirPago,
+});
 
-const PermisosDeEventos sinPermisosDeEventos = (registrar: false, corregir: false, cancelar: false, cobrar: false, facturar: false);
+const PermisosDeEventos sinPermisosDeEventos = (
+  registrar: false,
+  corregir: false,
+  cancelar: false,
+  cobrar: false,
+  facturar: false,
+  pagar: false,
+  revertirPago: false,
+);
 
 /// Lo que los cuadros necesitan.
 typedef DondeEventos = ({EventualesRepositorioHttp repositorio, String empresaId, GuardiaDeSalida guardia});

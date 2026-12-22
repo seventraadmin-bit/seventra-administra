@@ -121,6 +121,9 @@ Map<String, dynamic> _opcionesEnJson() => {
   ],
   'assets': <Object>[],
   'usedValuePct': 50,
+  'events': [
+    {'id': 'evt-3', 'code': 'EVT-000003', 'name': 'Boda Garza Treviño', 'detail': 'Hacienda Los Encinos · 09/ene/2027 17:00'},
+  ],
 };
 
 Map<String, dynamic> _detalleEnJson({bool cancelada = false, bool conRegreso = false, bool conBaja = false}) => {
@@ -467,6 +470,26 @@ void main() {
       expect(mandado['holderKind'], 'servicio');
       expect(mandado['serviceId'], 'srv-1');
       expect(mandado.containsKey('employeeId'), isFalse);
+      expect(mandado.containsKey('receipt'), isFalse);
+    });
+
+    testWidgets('a un evento: su costo aparece en el evento, sin resguardo ni cobro', (tester) async {
+      await montar(tester, (r) => entregas(r));
+      await tocar(tester, 'entregas-entregar');
+
+      await tocar(tester, 'entregar-a-evento');
+      expect(find.byKey(const Key('entregar-resguardo')), findsNothing);
+      expect(find.byKey(const Key('entregar-servicio')), findsNothing);
+      await elegir(tester, 'entregar-evento', 'evt-3');
+      expect(find.text('EVT-000003 · Boda Garza Treviño'), findsWidgets);
+      await elegir(tester, 'entregar-renglon-0-articulo', 'art-2');
+      await elegir(tester, 'entregar-renglon-0-talla', '27');
+
+      await tocar(tester, 'entregar-guardar');
+      final mandado = cuerpo(con('POST', '/inventory/deliveries').single);
+      expect(mandado['holderKind'], 'evento');
+      expect(mandado['serviceEventId'], 'evt-3');
+      expect(mandado.containsKey('serviceId'), isFalse);
       expect(mandado.containsKey('receipt'), isFalse);
     });
   });

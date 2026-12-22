@@ -154,6 +154,104 @@ class EventualesRepositorioHttp {
     DetalleDeEvento.deJson,
   );
 
+  // -------------------------------------------------------------------------
+  // 12B · el personal, sus turnos, sus pagos y los otros costos
+  // -------------------------------------------------------------------------
+
+  Future<Result<DetalleDeEvento>> _acto(String empresaId, String id, String resto, Map<String, dynamic> json) async =>
+      leerUno(await _api.post(_ruta(empresaId, '/service-events/$id$resto'), json: json), 'el evento', DetalleDeEvento.deJson);
+
+  /// Los turnos de un empleado en otros eventos, del día antes al día después de éste.
+  Future<Result<List<TurnoEnOtroEvento>>> agendaDelEmpleado(String empresaId, String id, String empleadoId) async => leerLista(
+    await _api.get(_ruta(empresaId, '/service-events/$id/employee-schedule'), query: {'employeeId': empleadoId}),
+    'sus otros turnos',
+    TurnoEnOtroEvento.deJson,
+  );
+
+  Future<Result<DetalleDeEvento>> agregarPersona(String empresaId, String id, PersonaPorGuardar p, {required int version}) =>
+      _acto(empresaId, id, '/staff', {...p.json, 'version': version});
+
+  /// Un turno pagado no cambia; los turnos por pagar que ya no vienen se cancelan.
+  Future<Result<DetalleDeEvento>> corregirPersona(
+    String empresaId,
+    String id,
+    String personaId,
+    PersonaPorGuardar p, {
+    required int version,
+    String? motivo,
+  }) => _acto(empresaId, id, '/staff/$personaId/correct', {
+    ...p.json,
+    'version': version,
+    if (motivo?.trim().isNotEmpty ?? false) 'reason': motivo!.trim(),
+  });
+
+  Future<Result<DetalleDeEvento>> quitarPersona(
+    String empresaId,
+    String id,
+    String personaId, {
+    required int version,
+    required String motivo,
+  }) => _acto(empresaId, id, '/staff/$personaId/cancel', {'version': version, 'reason': motivo.trim()});
+
+  Future<Result<DetalleDeEvento>> cancelarTurno(
+    String empresaId,
+    String id,
+    String personaId,
+    String turnoId, {
+    required int version,
+    required String motivo,
+  }) => _acto(empresaId, id, '/staff/$personaId/shifts/$turnoId/cancel', {'version': version, 'reason': motivo.trim()});
+
+  /// A cada persona, todos sus turnos por pagar, con un egreso suyo.
+  Future<Result<DetalleDeEvento>> pagarAlPersonal(
+    String empresaId,
+    String id,
+    List<String> personas,
+    PagoPorGuardar pago, {
+    required int version,
+  }) => _acto(empresaId, id, '/staff-payments', {...pago.json, 'staffIds': personas, 'version': version});
+
+  /// Un pago al personal o de un costo: su egreso se cancela y vuelve a «Por pagar».
+  Future<Result<DetalleDeEvento>> revertirPago(
+    String empresaId,
+    String id,
+    String pagoId, {
+    required int version,
+    required String motivo,
+  }) => _acto(empresaId, id, '/staff-payments/$pagoId/revert', {'version': version, 'reason': motivo.trim()});
+
+  Future<Result<DetalleDeEvento>> agregarCosto(String empresaId, String id, CostoPorGuardar c, {required int version}) =>
+      _acto(empresaId, id, '/costs', {...c.json, 'version': version});
+
+  Future<Result<DetalleDeEvento>> corregirCosto(
+    String empresaId,
+    String id,
+    String costoId,
+    CostoPorGuardar c, {
+    required int version,
+    String? motivo,
+  }) => _acto(empresaId, id, '/costs/$costoId/correct', {
+    ...c.json,
+    'version': version,
+    if (motivo?.trim().isNotEmpty ?? false) 'reason': motivo!.trim(),
+  });
+
+  Future<Result<DetalleDeEvento>> cancelarCosto(
+    String empresaId,
+    String id,
+    String costoId, {
+    required int version,
+    required String motivo,
+  }) => _acto(empresaId, id, '/costs/$costoId/cancel', {'version': version, 'reason': motivo.trim()});
+
+  Future<Result<DetalleDeEvento>> pagarCosto(
+    String empresaId,
+    String id,
+    String costoId,
+    PagoPorGuardar pago, {
+    required int version,
+  }) => _acto(empresaId, id, '/costs/$costoId/pay', {...pago.json, 'version': version});
+
   /// Un .xml es el XML; si no, el PDF (o su foto). El nuevo sustituye al de su clase.
   Future<Result<DetalleDeEvento>> subirFactura(String empresaId, String id, ArchivoElegido archivo) async => leerUno(
     await _api.postMultipart(
@@ -164,6 +262,13 @@ class EventualesRepositorioHttp {
     ),
     'el evento',
     DetalleDeEvento.deJson,
+  );
+
+  /// El recibo en PDF de un pago al personal, para que lo firme quien lo recibió.
+  Future<Result<ArchivoParaAbrir>> bajarRecibo(String empresaId, String id, PagoDeEvento pago) async => leerArchivo(
+    await _api.getBytes(_ruta(empresaId, '/service-events/$id/staff-payments/${pago.id}/receipt.pdf')),
+    nombre: 'recibo-${pago.egreso.folio}.pdf',
+    tipo: 'application/pdf',
   );
 
   Future<Result<ArchivoParaAbrir>> bajarArchivo(String empresaId, String id, ArchivoDeEvento a) async => leerArchivo(

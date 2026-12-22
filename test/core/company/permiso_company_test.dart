@@ -79,6 +79,10 @@ void main() {
         'servicios_eventuales.cobrar',
         'servicios_eventuales.facturar',
 
+        // EVENTUALES 12B · pagar aparte al personal y los otros costos, y revertir esos pagos.
+        'servicios_eventuales.pagar',
+        'servicios_eventuales.revertir_pago',
+
         'payroll.read',
 
         // NÓMINA 8A · decir cómo paga la empresa (sus calendarios y quién va en cada uno) y
@@ -456,6 +460,9 @@ void main() {
         'servicios_eventuales.cancelar',
         'servicios_eventuales.cobrar',
         'servicios_eventuales.facturar',
+        // Eventuales 12B, también de RISEG One.
+        'servicios_eventuales.pagar',
+        'servicios_eventuales.revertir_pago',
         // En `payroll` (Nómina 8A, 8B y 8C).
         'nomina.configurar',
         'nomina.crear',

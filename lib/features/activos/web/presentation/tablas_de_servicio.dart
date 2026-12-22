@@ -17,7 +17,7 @@ typedef AccionDeRenglon = ({String texto, IconData icono, VoidCallback alPulsar,
 
 /// Encabezado en versalitas y renglones con la misma proporción.
 class TablaSencilla extends StatelessWidget {
-  const TablaSencilla({required this.columnas, required this.filas, this.vacia, super.key});
+  const TablaSencilla({required this.columnas, required this.filas, this.vacia, this.aLaDerecha = const {}, super.key});
 
   /// El título de cada columna y cuánto ocupa.
   final List<(String, int)> columnas;
@@ -25,6 +25,9 @@ class TablaSencilla extends StatelessWidget {
 
   /// Lo que se dice si no hay renglones.
   final String? vacia;
+
+  /// Las columnas de importes (por su número, desde 0): su título va a la derecha, como sus cifras.
+  final Set<int> aLaDerecha;
 
   @override
   Widget build(BuildContext context) {
@@ -47,8 +50,12 @@ class TablaSencilla extends StatelessWidget {
       children: [
         fila(
           [
-            for (final (t, _) in columnas)
-              Text(t.toUpperCase(), style: AppTypography.label.copyWith(color: colors.textMuted, letterSpacing: 0.6)),
+            for (final (i, (t, _)) in columnas.indexed)
+              Text(
+                t.toUpperCase(),
+                textAlign: aLaDerecha.contains(i) ? TextAlign.right : TextAlign.left,
+                style: AppTypography.label.copyWith(color: colors.textMuted, letterSpacing: 0.6),
+              ),
             const SizedBox(width: 40),
           ],
           arriba: true,

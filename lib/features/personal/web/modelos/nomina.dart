@@ -645,6 +645,40 @@ class AjusteDelRenglon {
 }
 
 /// NÓMINA 8D — un pago de un préstamo o descuento que entra en el renglón (p8e-4).
+/// EVENTUALES 12B — un turno de un evento que entra a la nómina de la persona.
+class TurnoDelRenglon {
+  const TurnoDelRenglon({
+    required this.turnoId,
+    required this.eventoCodigo,
+    required this.eventoNombre,
+    required this.puesto,
+    required this.inicia,
+    required this.termina,
+    required this.horas,
+    required this.pagoMenores,
+  });
+
+  factory TurnoDelRenglon.deJson(Map<String, dynamic> j) => TurnoDelRenglon(
+    turnoId: j['shiftId'] as String,
+    eventoCodigo: j['eventCode'] as String? ?? '',
+    eventoNombre: j['eventName'] as String? ?? '',
+    puesto: j['position'] as String? ?? '',
+    inicia: DateTime.parse(j['startsAt'] as String),
+    termina: DateTime.parse(j['endsAt'] as String),
+    horas: (j['hours'] as num?)?.toDouble() ?? 0,
+    pagoMenores: _entero(j['payMinor']),
+  );
+
+  final String turnoId;
+  final String eventoCodigo;
+  final String eventoNombre;
+  final String puesto;
+  final DateTime inicia;
+  final DateTime termina;
+  final double horas;
+  final int pagoMenores;
+}
+
 class CobroDelRenglon {
   const CobroDelRenglon({
     required this.pagoId,
@@ -775,6 +809,8 @@ class RenglonDeNomina {
     this.cuentaEnPantalla,
     this.descuentosProgramadosMenores = 0,
     this.cobros = const [],
+    this.turnosDeEventos = const [],
+    this.eventosMenores = 0,
   });
 
   factory RenglonDeNomina.deJson(Map<String, dynamic> j) => RenglonDeNomina(
@@ -807,6 +843,8 @@ class RenglonDeNomina {
     cuentaEnPantalla: j['bankLabel'] as String?,
     descuentosProgramadosMenores: _entero(j['scheduledDeductionsMinor']),
     cobros: _lista(j['deductions'], CobroDelRenglon.deJson),
+    turnosDeEventos: _lista(j['eventShifts'], TurnoDelRenglon.deJson),
+    eventosMenores: _entero(j['eventPayMinor']),
   );
 
   final String empleadoId;
@@ -857,6 +895,19 @@ class RenglonDeNomina {
   final int descuentosProgramadosMenores;
   final List<CobroDelRenglon> cobros;
 
+  /// EVENTUALES 12B — los turnos de eventos que se le pagan con su nómina, y lo que suman.
+  final List<TurnoDelRenglon> turnosDeEventos;
+  final int eventosMenores;
+
+  /// Sus turnos de eventos por evento, en el orden en que llegaron: «EVT-000001» → sus turnos.
+  Map<String, List<TurnoDelRenglon>> get turnosPorEvento {
+    final porEvento = <String, List<TurnoDelRenglon>>{};
+    for (final t in turnosDeEventos) {
+      (porEvento[t.eventoCodigo] ??= []).add(t);
+    }
+    return porEvento;
+  }
+
   /// Los pagos de descuentos a los que no les alcanza y falta decidir.
   int get descuentosPorDecidir => cobros.where((c) => c.porDecidir).length;
 
@@ -871,7 +922,7 @@ class RenglonDeNomina {
   /// Las faltas que cuentan: las sin cubrir y las cubiertas que se descuentan.
   int get faltasQueCuentan => faltas + faltasCubiertas.where((f) => f.seDescuenta).length;
 
-  int get bonosYPagosMenores => bonosMenores + otrosPagosMenores;
+  int get bonosYPagosMenores => bonosMenores + otrosPagosMenores + eventosMenores;
   int get descuentosMenores =>
       descuentoPorFaltasMenores + otrosDescuentosMenores + descuentosProgramadosMenores;
 

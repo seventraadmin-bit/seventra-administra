@@ -357,6 +357,8 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
     final faltas = n.renglones.fold(0, (s, r) => s + r.faltasQueCuentan);
     final descuentosExtra = n.renglones.fold(0, (s, r) => s + r.ajustes.where((a) => !a.esPago).length);
     final pagosExtra = n.renglones.fold(0, (s, r) => s + r.ajustes.where((a) => a.esPago).length);
+    // EVENTUALES 12B — los turnos de eventos que entran solos con su nómina.
+    final turnosDeEventos = n.renglones.fold(0, (s, r) => s + r.turnosDeEventos.length);
     // NÓMINA 8D — los pagos de préstamos y descuentos al personal que esta nómina cobra.
     final programados = n.renglones.fold(0, (s, r) => s + r.cobros.where((c) => c.cobraMenores > 0).length);
     final conBonos = {
@@ -388,6 +390,8 @@ class _NominaDetalleState extends State<NominaDetalleWeb> {
               nota: [
                 if (conBonos.isNotEmpty) conBonos.take(2).join(', '),
                 if (pagosExtra > 0) pagosExtra == 1 ? '1 pago extra' : '$pagosExtra pagos extra',
+                if (turnosDeEventos > 0)
+                  turnosDeEventos == 1 ? '1 turno de evento' : '$turnosDeEventos turnos de eventos',
               ].join(' y ').ifEmpty('Ninguno'),
               grande: true,
             ),

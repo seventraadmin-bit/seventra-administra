@@ -17,6 +17,8 @@ import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../../../comercial/web/presentation/caja_de_aviso.dart';
+import '../../../eventuales/web/presentation/dialogos_de_personal.dart' show turnoEnTexto;
+import '../../../eventuales/web/presentation/piezas_de_eventos.dart' show diaDeEvento;
 import '../../../finanzas/web/presentation/cuadro_que_guarda.dart';
 import '../../../finanzas/web/presentation/piezas_de_documento.dart';
 import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
@@ -424,6 +426,7 @@ class _RenglonState extends State<_Renglon>
       if (_r.faltasCubiertas.isNotEmpty) _faltasCubiertas(),
       if (_r.porDia) _diasTrabajados() else _otrasFaltas(),
       if (_r.bonos.isNotEmpty) _seccionDeBonos(),
+      if (_r.turnosDeEventos.isNotEmpty) _turnosDeEventos(),
       if (_cobrosVistos.isNotEmpty) _descuentosProgramados(),
       _otrosPagos(),
       RisegTextField(
@@ -497,6 +500,22 @@ class _RenglonState extends State<_Renglon>
               onPressed: guardando ? null : () => setState(() => _quitando = true),
             ),
           ),
+    ],
+  );
+
+  /// EVENTUALES 12B — sus turnos de eventos «con su nómina». Aquí sólo se ven: entran solos y se
+  /// corrigen en el evento, que pone al día esta nómina mientras sea borrador.
+  Widget _turnosDeEventos() => _Seccion(
+    llave: 'renglon-eventos',
+    titulo: 'Turnos de eventos',
+    hijos: [
+      for (final t in _r.turnosDeEventos)
+        _Linea(
+          '${t.eventoCodigo} · ${t.eventoNombre}',
+          _dinero(t.pagoMenores, _r.moneda),
+          debajo: '${t.puesto} · ${diaDeEvento(t.inicia)}, ${turnoEnTexto(t.inicia, t.termina)}',
+        ),
+      const _Nota('Entran solos con su nómina. Para cambiarlos, se corrigen en el evento.'),
     ],
   );
 
@@ -1061,6 +1080,19 @@ class _RenglonParaVer extends StatelessWidget {
                 ),
             ],
           ),
+        if (r.turnosDeEventos.isNotEmpty)
+          _Seccion(
+            llave: 'ver-eventos',
+            titulo: 'Turnos de eventos',
+            hijos: [
+              for (final t in r.turnosDeEventos)
+                _Linea(
+                  '${t.eventoCodigo} · ${t.eventoNombre}',
+                  '+ ${_dinero(t.pagoMenores, r.moneda)}',
+                  debajo: '${t.puesto} · ${diaDeEvento(t.inicia)}, ${turnoEnTexto(t.inicia, t.termina)}',
+                ),
+            ],
+          ),
         if (r.cobros.isNotEmpty)
           _Seccion(
             llave: 'ver-descuentos',
@@ -1158,6 +1190,12 @@ List<Widget> _azulDelRenglon(DetalleDeNomina n, RenglonDeNomina r, {RenglonDeNom
       _Claro(r.faltas == 1 ? '1 falta' : '${r.faltas} faltas', '− ${_dinero(otrasFaltas, r.moneda)}'),
     for (final a in r.ajustes)
       _Claro(a.concepto, '${a.esPago ? '+' : '−'} ${_dinero(a.montoMenores, r.moneda)}'),
+    // EVENTUALES 12B — sus turnos de eventos, uno por evento.
+    for (final MapEntry(key: evento, value: turnos) in r.turnosPorEvento.entries)
+      _Claro(
+        'Evento $evento · ${turnos.length == 1 ? '1 turno' : '${turnos.length} turnos'}',
+        _dinero(turnos.fold(0, (s, t) => s + t.pagoMenores), r.moneda),
+      ),
     // NÓMINA 8D — sus préstamos y descuentos, después de todo lo demás.
     if (r.cobros.isNotEmpty) ...[
       _Claro('Antes de descuentos', _dinero(r.antesDeDescuentosMenores, r.moneda)),

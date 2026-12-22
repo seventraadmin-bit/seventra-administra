@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:riseg_one/core/design_system/design_system_web.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/features/personal/web/datos/personal_repositorio_http.dart';
+import 'package:riseg_one/features/personal/web/modelos/nomina.dart' show RenglonDeNomina;
 import 'package:riseg_one/features/personal/web/presentation/nomina_detalle_web.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 
@@ -42,6 +43,7 @@ Map<String, dynamic> _renglon({
   String decision = 'pendiente',
   int total = 740000,
   List<Map<String, dynamic>> ajustes = const [],
+  bool conEventos = false,
 }) => {
   'employeeId': 'emp-17',
   'number': 17,
@@ -81,9 +83,31 @@ Map<String, dynamic> _renglon({
     },
   ],
   'adjustments': ajustes,
+  if (conEventos) ...{
+    'eventPayMinor': 180000,
+    'eventShifts': [
+      for (final (id, dia) in [('t-1', '09'), ('t-2', '10')])
+        {
+          'shiftId': id,
+          'eventId': 'evt-3',
+          'eventCode': 'EVT-000003',
+          'eventName': 'Boda Garza Treviño',
+          'position': 'Guardia',
+          'startsAt': '2026-12-${dia}T17:00:00',
+          'endsAt': '2026-12-${dia}T23:00:00',
+          'hours': 6,
+          'payMinor': 90000,
+        },
+    ],
+  },
 };
 
-Map<String, dynamic> _detalle({String estado = 'borrador', String decision = 'pendiente', int version = 4}) => {
+Map<String, dynamic> _detalle({
+  String estado = 'borrador',
+  String decision = 'pendiente',
+  int version = 4,
+  bool conEventos = false,
+}) => {
   'id': 'nom-1',
   'code': 'NOM-000001',
   'version': version,
@@ -94,7 +118,7 @@ Map<String, dynamic> _detalle({String estado = 'borrador', String decision = 'pe
   'periodEnd': '2026-12-15',
   'payDate': '2026-12-18',
   'status': estado,
-  'lines': [_renglon(decision: decision)],
+  'lines': [_renglon(decision: decision, conEventos: conEventos)],
   'excluded': [
     {'employeeId': 'emp-29', 'number': 29, 'fullName': 'Jorge Lara', 'reason': 'No tiene sueldo acordado.'},
   ],
@@ -214,6 +238,26 @@ void main() {
 
     await tocar(tester, 'nomina-pestana-historial');
     expect(find.byKey(const Key('nomina-suceso-0')), findsOneWidget);
+  });
+
+  testWidgets('los turnos de eventos con su nómina se ven en su renglón, uno por evento', (tester) async {
+    nomina = _detalle(conEventos: true);
+    await montar(tester);
+    await tocar(tester, 'nomina-renglon-17');
+
+    expect(find.text('Evento EVT-000003 · 2 turnos'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('renglon-eventos')), matching: find.text('EVT-000003 · Boda Garza Treviño')), findsNWidgets(2));
+    expect(find.textContaining('se corrigen en el evento'), findsOneWidget);
+    expect(find.text('\$1,800.00'), findsWidgets);
+  });
+
+  test('el renglón suma sus turnos de eventos a bonos y pagos', () {
+    final r = RenglonDeNomina.deJson(_renglon(conEventos: true));
+    expect(r.eventosMenores, 180000);
+    expect(r.bonosYPagosMenores, 180000, reason: 'Sin bonos ni otros pagos, son sólo sus turnos.');
+    expect(r.turnosPorEvento.keys, ['EVT-000003']);
+    expect(r.turnosPorEvento['EVT-000003']!.map((t) => t.turnoId), ['t-1', 't-2']);
+    expect(r.turnosDeEventos.first.inicia, DateTime(2026, 12, 9, 17));
   });
 
   testWidgets('una falta cubierta con «Otro» pide importe y motivo, y se manda con lo demás', (tester) async {

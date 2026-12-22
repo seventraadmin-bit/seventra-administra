@@ -102,8 +102,10 @@ mixin CuadroQueGuarda<W extends StatefulWidget> on State<W>, DeclaraSuTrabajoSin
     required List<Widget> cuerpo,
     bool destruye = false,
     bool sePuede = true,
+    double altoMinimo = 440,
   }) => CuadroDeDosLados(
     alAzul: alAzul,
+    altoMinimo: altoMinimo,
     titulo: titulo,
     aviso: rechazo,
     cuerpo: cuerpo,
