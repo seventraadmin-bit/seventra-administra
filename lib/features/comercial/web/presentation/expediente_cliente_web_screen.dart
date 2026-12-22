@@ -34,6 +34,7 @@ import '../modelos/servicio.dart';
 import 'asistente_de_aumento.dart';
 import 'aviso_de_terminar_cliente.dart';
 import 'cifra_de_documentos.dart';
+import 'eliminar_sin_historia.dart';
 import 'insignia_temporal.dart';
 import 'seccion_de_contactos.dart';
 import 'seccion_de_contratos.dart';
@@ -122,8 +123,13 @@ class ExpedienteClienteWebScreen extends StatefulWidget {
     this.cuantosDocumentosFaltan,
     this.alVerDocumentos,
     this.susCuentas,
+    this.esMaestro = false,
     super.key,
   });
+
+  /// D-112 · **Sólo el Maestro ve «Eliminar».** Sale del contexto que confirmó el
+  /// servidor, igual que el de una sucursal; el servidor contesta 403 a cualquier otro.
+  final bool esMaestro;
 
   /// D-95 · Nulo si no puede consultar Finanzas.
   final CuentasDeUnCliente? susCuentas;
@@ -265,6 +271,9 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
   Failure? _fallo;
   bool _cargando = true;
   bool _guardando = false;
+
+  /// D-112 · mientras se pregunta si se puede eliminar, o se elimina.
+  bool _eliminando = false;
 
   final _nombre = TextEditingController();
   final _observaciones = TextEditingController();
@@ -822,6 +831,18 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
             onPressed: _guardando ? null : () => widget.alIrADentro('editar'),
           ),
         ],
+        // D-112 · ELIMINAR VA AL FINAL Y EN ROJO, como el de una sucursal: no se pulsa
+        // por error, y es de otra categoría que terminar. Sólo el Maestro lo ve.
+        if (!widget.editando &&
+            widget.esMaestro &&
+            widget.capacidades.puedeArchivar)
+          RisegButton(
+            label: 'Eliminar',
+            variant: RisegButtonVariant.danger,
+            icon: Icons.delete_outline,
+            loading: _eliminando,
+            onPressed: _guardando || _eliminando ? null : _eliminar,
+          ),
       ],
       cifras: [
         // LA RAZÓN SOCIAL Y EL RFC SÓLO CON **UNA** ENTIDAD FISCAL ACTIVA: con 0 o 2+
@@ -1602,14 +1623,19 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
   /// los que tiene», que contradice la decisión del dueño —se bloquea crear, no editar— y
   /// además describía una restricción que el servidor no aplica. Un aviso que promete
   /// más de lo que pasa es peor que no avisar: enseña a desconfiar de los avisos.
-  Future<void> _cambiarEstatus() async {
+  ///
+  /// [yaElegido] salta el selector: es como entra «Terminarlo» desde el aviso de que no
+  /// se puede eliminar (D-112), donde ya se sabe a qué estatus va.
+  Future<void> _cambiarEstatus([EstatusDeCliente? yaElegido]) async {
     final cliente = _cliente;
     if (cliente == null) return;
 
-    final elegido = await showDialog<EstatusDeCliente>(
-      context: context,
-      builder: (_) => _DialogoDeEstatus(actual: cliente.estado),
-    );
+    final elegido =
+        yaElegido ??
+        await showDialog<EstatusDeCliente>(
+          context: context,
+          builder: (_) => _DialogoDeEstatus(actual: cliente.estado),
+        );
 
     if (elegido == null || !mounted) return;
 
@@ -1770,6 +1796,61 @@ class _ExpedienteClienteWebScreenState extends State<ExpedienteClienteWebScreen>
           ),
       ],
     );
+  }
+
+  /// D-112 · **Elimina el cliente, sólo si no tiene historia.**
+  ///
+  /// Primero pregunta al servidor. Con historia lo explica y ofrece terminarlo —si quien
+  /// mira puede cambiar el estatus y no está ya terminado—; sin historia pide el motivo y
+  /// borra. Al borrar **se vuelve a la lista**, que se recarga al montarse: el expediente
+  /// que se estaba mirando ya no existe.
+  Future<void> _eliminar() async {
+    final cliente = _cliente;
+    if (cliente == null) return;
+
+    final puedeTerminarlo =
+        widget.capacidades.puedeModificar &&
+        cliente.estado != EstatusDeCliente.terminado;
+
+    setState(() => _eliminando = true);
+
+    final borrado = await eliminarSiNoTieneHistoria(
+      context,
+      queEs: 'el cliente',
+      comoSeLlama: '${cliente.codigo} · ${cliente.nombreComercial}',
+      queSePierde:
+          'El cliente desaparece de la cartera, y con él sus contactos, razones '
+          'sociales y portales.',
+      verificar: () => widget.repositorio.verificarEliminacion(
+        empresaId: widget.empresaId,
+        clienteId: cliente.id,
+      ),
+      eliminar: (motivo) => widget.repositorio.eliminar(
+        empresaId: widget.empresaId,
+        clienteId: cliente.id,
+        motivo: motivo,
+      ),
+      enSuLugarDice: puedeTerminarlo ? 'Terminar el cliente' : null,
+      enSuLugar: puedeTerminarlo
+          ? () async {
+              if (mounted) setState(() => _eliminando = false);
+              await _cambiarEstatus(EstatusDeCliente.terminado);
+            }
+          : null,
+    );
+
+    if (!mounted) return;
+
+    setState(() => _eliminando = false);
+
+    if (borrado == null) return;
+
+    RisegFeedback.showSuccess(
+      context,
+      'Se eliminó el cliente ${borrado.nombre}.',
+    );
+
+    widget.alVolver();
   }
 
   /// Elige un logotipo nuevo y lo sube, o quita el que hay.

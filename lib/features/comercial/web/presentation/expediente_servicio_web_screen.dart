@@ -43,6 +43,7 @@ import 'cifra_de_documentos.dart';
 import 'detalle_de_contrato.dart';
 import 'dialogo_de_renovacion.dart';
 import 'dialogo_del_termino_del_servicio.dart';
+import 'eliminar_sin_historia.dart';
 import 'insignia_temporal.dart';
 import 'puestos_contratados.dart';
 import 'renglones_de_renovacion.dart';
@@ -129,8 +130,19 @@ class ExpedienteServicioWebScreen extends StatefulWidget {
     this.cuantosDocumentosFaltan,
     this.alVerDocumentos,
     this.hoy = DiaDeNegocio.hoy,
+    this.esMaestro = false,
+    this.alEliminarse,
     super.key,
   });
+
+  /// D-112 · **Sólo el Maestro ve «Eliminar».** Sale del contexto que confirmó el
+  /// servidor; el servidor contesta 403 a cualquier otro.
+  final bool esMaestro;
+
+  /// D-112 · Adónde ir **después de eliminar el servicio**, con el id de su cliente: el
+  /// portón sabe si se llegó desde la ficha del cliente o desde la lista. Nulo vuelve con
+  /// [alVolver].
+  final void Function(String clienteId)? alEliminarse;
 
   /// **Qué día es hoy, para la insignia «Termina el…».**
   ///
@@ -340,6 +352,9 @@ class _ExpedienteServicioWebScreenState
   Failure? _fallo;
   bool _cargando = true;
   bool _guardando = false;
+
+  /// D-112 · mientras se pregunta si se puede eliminar, o se elimina.
+  bool _eliminando = false;
 
   final _nombre = TextEditingController();
   final _observaciones = TextEditingController();
@@ -901,6 +916,18 @@ class _ExpedienteServicioWebScreenState
             onPressed: _guardando ? null : () => widget.alIrADentro('editar'),
           ),
         ],
+        // D-112 · ELIMINAR VA AL FINAL Y EN ROJO, como el de una sucursal. Sólo el
+        // Maestro lo ve.
+        if (!widget.editando &&
+            widget.esMaestro &&
+            widget.capacidades.puedeArchivar)
+          RisegButton(
+            label: 'Eliminar',
+            variant: RisegButtonVariant.danger,
+            icon: Icons.delete_outline,
+            loading: _eliminando,
+            onPressed: _guardando || _eliminando ? null : _eliminar,
+          ),
       ],
       cifras: [
         // EL PAR «X DE Y», Y LA DECISIÓN DE CÓMO SE LEE NO ESTÁ AQUÍ: está en el modelo,
@@ -1281,6 +1308,8 @@ class _ExpedienteServicioWebScreenState
     // 🚫 EL AVISO HACIA ARRIBA, que es lo que faltaba: sin esto el encabezado seguía
     // diciendo «Sin condiciones vigentes» después de guardar una condición que sí cobra.
     alCambiarLoQueCobra: _relerLosIndicadores,
+    // D-112 · «Eliminar» en el menú de cada línea, sólo para el Maestro.
+    esMaestro: widget.esMaestro,
   );
 
   /// Vuelve a leer **los indicadores y lo contratado**, que es lo que mueve un precio.
@@ -2113,6 +2142,68 @@ class _ExpedienteServicioWebScreenState
       context,
       yaTermino ? 'El servicio quedó terminado.' : 'Se programó el término.',
     );
+  }
+
+  /// D-112 · **Elimina el servicio, sólo si no tiene historia.**
+  ///
+  /// Primero pregunta al servidor. Con historia lo explica y ofrece terminarlo —con el
+  /// mismo cuadro de «Terminar o programar su término»— si quien mira puede y no está ya
+  /// terminado; sin historia pide el motivo y borra, y **sale del expediente**, que ya no
+  /// existe.
+  Future<void> _eliminar() async {
+    final s = _servicio;
+    if (s == null) return;
+
+    final puedeTerminarlo =
+        widget.capacidades.puedeModificar && !(s.estado?.esFinalizado ?? false);
+
+    setState(() => _eliminando = true);
+
+    final borrado = await eliminarSiNoTieneHistoria(
+      context,
+      queEs: 'el servicio',
+      comoSeLlama: '${s.codigo} · ${s.nombre}',
+      queSePierde:
+          'El servicio desaparece, con sus líneas comerciales y su domicilio.',
+      verificar: () => widget.repositorio.verificarEliminacion(
+        empresaId: widget.empresaId,
+        servicioId: s.id,
+      ),
+      eliminar: (motivo) => widget.repositorio.eliminar(
+        empresaId: widget.empresaId,
+        servicioId: s.id,
+        motivo: motivo,
+      ),
+      enSuLugarDice: puedeTerminarlo ? 'Terminar el servicio' : null,
+      enSuLugar: puedeTerminarlo
+          ? () async {
+              if (mounted) setState(() => _eliminando = false);
+              await _terminarOProgramar();
+            }
+          : null,
+    );
+
+    if (!mounted) return;
+
+    setState(() => _eliminando = false);
+
+    if (borrado == null) return;
+
+    RisegFeedback.showSuccess(
+      context,
+      'Se eliminó el servicio ${borrado.nombre}.',
+    );
+
+    // LO QUE SE MOVIÓ ES LO QUE LA CAMPANA CUENTA: un servicio con término programado que
+    // desaparece deja de avisar.
+    widget.alMoverElTermino();
+
+    final alEliminarse = widget.alEliminarse;
+    if (alEliminarse != null) {
+      alEliminarse(s.clienteId);
+    } else {
+      widget.alVolver();
+    }
   }
 
   // =========================================================================

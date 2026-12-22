@@ -17,6 +17,7 @@ import '../modelos/condicion_comercial.dart';
 import 'asistente_de_aumento.dart';
 import 'caja_de_aviso.dart';
 import 'dialogo_de_condicion.dart';
+import 'eliminar_sin_historia.dart';
 import 'seccion_de_sueldo_de_referencia.dart';
 
 /// **La configuración comercial de un servicio**: sus líneas, lo que cobra cada una hoy y
@@ -68,8 +69,13 @@ class SeccionComercial extends StatefulWidget {
     this.alCambiarLoQueCobra,
     this.clienteId,
     this.nombreDelCliente,
+    this.esMaestro = false,
     super.key,
   });
+
+  /// D-112 · **Sólo el Maestro ve «Eliminar» en el menú de una línea.** El servidor
+  /// contesta 403 a cualquier otro.
+  final bool esMaestro;
 
   final CondicionesRepositorioHttp repositorio;
   final String empresaId;
@@ -432,6 +438,7 @@ class _SeccionComercialState extends State<SeccionComercial> {
     puedeAdministrar: widget.puedeAdministrar,
     puedeTocarPrecios: widget.puedeTocarPrecios,
     puedeVerSueldos: widget.puedeVerSueldos,
+    esMaestro: widget.esMaestro,
     ocupado: _guardando,
     alAbrirCerrar: () => setState(() {
       _abiertas.contains(linea.id)
@@ -577,7 +584,62 @@ class _SeccionComercialState extends State<SeccionComercial> {
         await _cambiarTermino(linea);
       case _AccionDeLinea.sueldoDeReferencia:
         await _sueldo(linea);
+      case _AccionDeLinea.eliminar:
+        await _eliminar(linea);
     }
+  }
+
+  /// D-112 · **Elimina la línea, sólo si no tiene historia.**
+  ///
+  /// Primero pregunta al servidor. Con historia —condiciones que ya cobraron, personal,
+  /// contratos— lo explica y ofrece **darla de baja**, que es retirarla, si la línea sigue
+  /// activa y quien mira puede; sin historia pide el motivo y borra. **Se queda en el
+  /// expediente** y las líneas se vuelven a leer.
+  Future<void> _eliminar(LineaComercial linea) async {
+    final puedeRetirarla =
+        linea.estaActiva && widget.puedeAdministrar && widget.puedeTocarPrecios;
+
+    setState(() => _guardando = true);
+
+    final borrado = await eliminarSiNoTieneHistoria(
+      context,
+      queEs: 'la línea',
+      comoSeLlama: linea.nombre,
+      queSePierde: 'La línea desaparece del servicio.',
+      siSoloQuieresDejarDeUsarlo:
+          'Si sólo quieres que deje de cobrar, dala de baja en lugar de eliminarla.',
+      verificar: () => widget.repositorio.verificarEliminacionDeLinea(
+        empresaId: widget.empresaId,
+        servicioId: widget.servicioId,
+        lineaId: linea.id,
+      ),
+      eliminar: (motivo) => widget.repositorio.eliminarLinea(
+        empresaId: widget.empresaId,
+        servicioId: widget.servicioId,
+        lineaId: linea.id,
+        motivo: motivo,
+      ),
+      enSuLugarDice: puedeRetirarla ? 'Dar de baja la línea' : null,
+      enSuLugar: puedeRetirarla
+          ? () async {
+              if (mounted) setState(() => _guardando = false);
+              await _retirar(linea);
+            }
+          : null,
+    );
+
+    if (!mounted) return;
+
+    setState(() => _guardando = false);
+
+    if (borrado == null) return;
+
+    RisegFeedback.showSuccess(context, 'Se eliminó la línea «${linea.nombre}».');
+
+    // EL ENCABEZADO SE RELEE COMO DESPUÉS DE CUALQUIER CAMBIO DE LÍNEA, y la pestaña
+    // vuelve a leer sus líneas: la borrada ya no existe.
+    widget.alCambiarLoQueCobra?.call();
+    await _cargar();
   }
 
   Future<void> _renombrar(LineaComercial linea) async {
@@ -1145,6 +1207,9 @@ enum _AccionDeLinea {
   /// qué.
   cambiarTermino,
   sueldoDeReferencia,
+
+  /// D-112 · borrarla, sólo si no tiene historia y sólo el Maestro.
+  eliminar,
 }
 
 /// Cuál de los tres actos sobre una condición se está haciendo. **No es un CRUD**: los tres
@@ -1260,10 +1325,14 @@ class _RenglonDeLinea extends StatelessWidget {
     required this.puedeAdministrar,
     required this.puedeTocarPrecios,
     required this.puedeVerSueldos,
+    required this.esMaestro,
     required this.ocupado,
     required this.alAbrirCerrar,
     required this.alActuar,
   });
+
+  /// D-112 · para «Eliminar» en el menú.
+  final bool esMaestro;
 
   final LineaComercial linea;
   final bool desplegada;
@@ -1441,6 +1510,7 @@ class _RenglonDeLinea extends StatelessWidget {
               puedeAdministrar: puedeAdministrar,
               puedeTocarPrecios: puedeTocarPrecios,
               puedeVerSueldos: puedeVerSueldos,
+              esMaestro: esMaestro,
               ocupado: ocupado,
               alActuar: alActuar,
             ),
@@ -1817,9 +1887,13 @@ class _Menu extends StatelessWidget {
     required this.puedeAdministrar,
     required this.puedeTocarPrecios,
     required this.puedeVerSueldos,
+    required this.esMaestro,
     required this.ocupado,
     required this.alActuar,
   });
+
+  /// D-112 · sólo el Maestro ve «Eliminar».
+  final bool esMaestro;
 
   final LineaComercial linea;
   final bool tieneVigente;
@@ -1942,6 +2016,15 @@ class _Menu extends StatelessWidget {
             onTap: pulsar(_AccionDeLinea.reactivar),
           ),
       ],
+      // D-112 · ELIMINAR VA AL FINAL Y EN ROJO, y sólo para el Maestro. Si la línea tiene
+      // historia, el servidor lo dice y se ofrece darla de baja.
+      if (esMaestro && puedeAdministrar)
+        RisegMenuAction(
+          label: 'Eliminar',
+          icon: Icons.delete_outline,
+          destructive: true,
+          onTap: pulsar(_AccionDeLinea.eliminar),
+        ),
     ];
 
     if (opciones.isEmpty) return const SizedBox.shrink();

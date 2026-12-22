@@ -2004,6 +2004,9 @@ class _PortonWebState extends State<PortonWeb> {
               alVolver: () => context.go(deLaPestana),
               // Y EL NOMBRE PARA EL RASTRO, de los datos que la pantalla ya cargó.
               alConocerElNombre: _conocerElNombre,
+              // D-112 · «Eliminar» sólo para el Maestro, del contexto que confirmó el
+              // servidor. Al eliminar, `alVolver` lleva a la lista, que se recarga.
+              esMaestro: contexto.isMaestro,
               // C2 — LOS SERVICIOS DE ESTE CLIENTE, dentro de su expediente.
               repositorioDeServicios: widget.repositorioDeServicios,
               // W1-C — PARA RENOVAR EL CONTRATO hay que leer el precio de cada línea de
@@ -2042,8 +2045,11 @@ class _PortonWebState extends State<PortonWeb> {
                       ),
                     )
                   : null,
+              // D-112 · `?desde=cliente` PARA QUE, SI ESE SERVICIO SE ELIMINA, se vuelva
+              // aquí y no a la lista de Servicios. No cambia nada más del expediente.
               alAbrirServicio: (servicioId) => context.go(
-                '${rutas.direccionDe(apartado.ruta, 'servicios')}/$servicioId',
+                '${rutas.direccionDe(apartado.ruta, 'servicios')}/$servicioId'
+                '?desde=cliente',
               ),
               // ⚠️ **EL FILTRO VIAJA EN LA DIRECCIÓN**, y no en un campo del portón: así
               // la pantalla de Servicios no tiene que recordar de dónde vino nadie, el
@@ -2193,6 +2199,17 @@ class _PortonWebState extends State<PortonWeb> {
                 ),
                 alVolver: () => context.go(deLaPestana),
                 alConocerElNombre: _conocerElNombre,
+                // D-112 · «Eliminar» sólo para el Maestro. Después de eliminar se vuelve
+                // a donde se vino: la ficha del cliente si se abrió desde ahí
+                // (`?desde=cliente`), y si no, la lista de Servicios. Las dos se
+                // recargan al montarse.
+                esMaestro: contexto.isMaestro,
+                alEliminarse: (clienteId) => context.go(
+                  GoRouterState.of(context).uri.queryParameters['desde'] ==
+                          'cliente'
+                      ? '${rutas.direccionDe(apartado.ruta, 'clientes')}/$clienteId'
+                      : deLaPestana,
+                ),
                 // TERMINAR, RENOVAR O PROGRAMAR EL TÉRMINO CAMBIAN LO QUE LA CAMPANA
                 // CUENTA, y pasan sin salir de esta pantalla: nadie más se enteraría.
                 alMoverElTermino: _relecturaDeAvisos.vuelveAPreguntar,
