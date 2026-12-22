@@ -7,7 +7,9 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../modelos/condicion_comercial.dart';
+import '../modelos/eliminacion_sin_historia.dart';
 import '../modelos/precio_del_cliente.dart';
+import 'eliminacion_sin_historia_http.dart' as eliminacion;
 
 /// Las líneas comerciales de un servicio, sus condiciones y el sueldo de referencia, contra
 /// la API.
@@ -162,6 +164,30 @@ class CondicionesRepositorioHttp {
     required String lineaId,
   }) async => _unaLinea(
     await _api.post('${_lineasDe(empresaId, servicioId)}/$lineaId/reactivate'),
+  );
+
+  /// D-112 · ¿Se puede eliminar esta línea? **Sólo Maestro.** Una línea con condiciones
+  /// que ya cobraron, personal o contratos tiene historia, y la salida es retirarla.
+  Future<Result<VerificacionDeEliminacion>> verificarEliminacionDeLinea({
+    required String empresaId,
+    required String servicioId,
+    required String lineaId,
+  }) => eliminacion.verificarEliminacion(
+    _api,
+    '${_lineasDe(empresaId, servicioId)}/$lineaId',
+  );
+
+  /// D-112 · Elimina una línea **sin historia**, con motivo. **Sólo Maestro.** Si
+  /// entretanto le colgaron historia, el servidor contesta 409 `tiene_historia`.
+  Future<Result<EliminadoSinHistoria>> eliminarLinea({
+    required String empresaId,
+    required String servicioId,
+    required String lineaId,
+    required String motivo,
+  }) => eliminacion.eliminarSinHistoria(
+    _api,
+    '${_lineasDe(empresaId, servicioId)}/$lineaId',
+    motivo: motivo,
   );
 
   // =========================================================================

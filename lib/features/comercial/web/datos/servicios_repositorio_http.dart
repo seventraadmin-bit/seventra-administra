@@ -7,8 +7,10 @@ import '../../../../core/direcciones/direccion.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
+import '../modelos/eliminacion_sin_historia.dart';
 import '../modelos/servicio.dart';
 import 'cobro_repositorio_http.dart' show CobroEnviado;
+import 'eliminacion_sin_historia_http.dart' as eliminacion;
 
 /// Los servicios de una empresa, contra la API.
 ///
@@ -147,6 +149,30 @@ class ServiciosRepositorioHttp {
     required String servicioId,
   }) async => _uno(
     await _api.get(CompanyRuta.de(empresaId, '/services/$servicioId')),
+  );
+
+  /// D-112 · ¿Se puede eliminar este servicio? **Sólo Maestro.** Contesta si tiene
+  /// historia —contratos, condiciones que cobraron, personal, cobros…— y cuál.
+  Future<Result<VerificacionDeEliminacion>> verificarEliminacion({
+    required String empresaId,
+    required String servicioId,
+  }) => eliminacion.verificarEliminacion(
+    _api,
+    CompanyRuta.de(empresaId, '/services/$servicioId'),
+  );
+
+  /// D-112 · Elimina un servicio **sin historia**, con motivo. **Sólo Maestro.**
+  ///
+  /// Si entretanto le colgaron historia, el servidor contesta 409 `tiene_historia` y la
+  /// salida es terminarlo.
+  Future<Result<EliminadoSinHistoria>> eliminar({
+    required String empresaId,
+    required String servicioId,
+    required String motivo,
+  }) => eliminacion.eliminarSinHistoria(
+    _api,
+    CompanyRuta.de(empresaId, '/services/$servicioId'),
+    motivo: motivo,
   );
 
   /// Los indicadores de la ficha: importe mensual y antigüedad.

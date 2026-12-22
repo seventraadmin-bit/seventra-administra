@@ -60,6 +60,11 @@ class ApiErrorParser {
     // ETAPA 14 · al reactivar una empresa sin lugar en el plan: TODOS los topes que
     // faltan, en una frase («Sumaría 4 empresas… Además sumaría 169 empleados…»).
     'detail',
+
+    // D-112 · al eliminar algo que resultó tener historia (409 `tiene_historia`): lo
+    // que lo detiene, ya contado («2 contratos», «1 cobro»). Son las mismas palabras
+    // que ya van dentro de `message`, en renglones.
+    'reasons',
   };
 
   static ApiHttpFailure interpretar(ApiRespuesta respuesta) {

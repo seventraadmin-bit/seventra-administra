@@ -12,8 +12,10 @@ import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fiscal/regimen_fiscal.dart';
 import '../modelos/cliente.dart';
 import '../modelos/contacto.dart';
+import '../modelos/eliminacion_sin_historia.dart';
 import '../modelos/entidad_fiscal.dart';
 import '../modelos/portal_de_cliente.dart';
+import 'eliminacion_sin_historia_http.dart' as eliminacion;
 
 /// Los clientes de una empresa, contra la API.
 ///
@@ -118,6 +120,31 @@ class ClientesRepositorioHttp {
 
     return _uno(respuesta);
   }
+
+  /// D-112 · ¿Se puede eliminar este cliente? **Sólo Maestro.** Contesta si tiene
+  /// historia —contratos, servicios, cobros…— y, si la tiene, cuál.
+  Future<Result<VerificacionDeEliminacion>> verificarEliminacion({
+    required String empresaId,
+    required String clienteId,
+  }) => eliminacion.verificarEliminacion(
+    _api,
+    CompanyRuta.de(empresaId, '/clients/$clienteId'),
+  );
+
+  /// D-112 · Elimina un cliente **sin historia**, con motivo. **Sólo Maestro.**
+  ///
+  /// Se van con él sus contactos, razones sociales y portales; la auditoría lo cuenta en
+  /// `deleted_along`. Si entretanto le colgaron historia, el servidor contesta 409
+  /// `tiene_historia` y la salida es terminarlo.
+  Future<Result<EliminadoSinHistoria>> eliminar({
+    required String empresaId,
+    required String clienteId,
+    required String motivo,
+  }) => eliminacion.eliminarSinHistoria(
+    _api,
+    CompanyRuta.de(empresaId, '/clients/$clienteId'),
+    motivo: motivo,
+  );
 
   /// Da de alta un cliente.
   ///
