@@ -816,48 +816,16 @@ class _Fila extends StatelessWidget {
           vertical: AppSpacing.md,
           horizontal: AppSpacing.sm,
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          miembro.nombreVisible,
-                          style: AppTypography.bodyStrong,
-                        ),
-                      ),
-                      if (soyYo)
-                        Text(
-                          ' (tú)',
-                          style: AppTypography.caption.copyWith(
-                            color: colors.textMuted,
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    miembro.correo,
-                    style: AppTypography.caption.copyWith(color: colors.textMuted),
-                  ),
-                ],
-              ),
-            ),
-
-            // QUÉ PUEDE HACER, DICHO EN PALABRAS. Antes decía «6 + su rol», que es
-            // jerga: sólo se entiende sabiendo que los permisos de un Maestro no son
-            // filas. Lo que una persona necesita leer es qué alcance tiene.
-            Text(
+        // EN CELULAR, EL ALCANCE Y LA INSIGNIA BAJAN DE RENGLÓN. En una sola fila se
+        // comían el ancho y el nombre salía letra por letra, de arriba abajo.
+        child: LayoutBuilder(
+          builder: (context, limites) {
+            final angosta = limites.maxWidth < 560;
+            final alcance = Text(
               miembro.alcanceVisible,
               style: AppTypography.caption.copyWith(color: colors.textMuted),
-            ),
-            const SizedBox(width: AppSpacing.md),
-
-            RisegStatusBadge(
+            );
+            final insignia = RisegStatusBadge(
               label: miembro.esMaestro ? 'Maestro' : 'Usuario',
               tone: miembro.esMaestro
                   ? RisegStatusTone.info
@@ -865,10 +833,60 @@ class _Fila extends StatelessWidget {
               icon: miembro.esMaestro
                   ? Icons.shield_outlined
                   : Icons.person_outline,
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            Icon(Icons.chevron_right, color: colors.textMuted),
-          ],
+            );
+            return Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              miembro.nombreVisible,
+                              style: AppTypography.bodyStrong,
+                            ),
+                          ),
+                          if (soyYo)
+                            Text(
+                              ' (tú)',
+                              style: AppTypography.caption.copyWith(
+                                color: colors.textMuted,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        miembro.correo,
+                        style: AppTypography.caption.copyWith(color: colors.textMuted),
+                      ),
+                      if (angosta) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.xxs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [insignia, alcance],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (!angosta) ...[
+                  // QUÉ PUEDE HACER, DICHO EN PALABRAS. Antes decía «6 + su rol», que es
+                  // jerga: sólo se entiende sabiendo que los permisos de un Maestro no son
+                  // filas. Lo que una persona necesita leer es qué alcance tiene.
+                  alcance,
+                  const SizedBox(width: AppSpacing.md),
+                  insignia,
+                ],
+                const SizedBox(width: AppSpacing.xs),
+                Icon(Icons.chevron_right, color: colors.textMuted),
+              ],
+            );
+          },
         ),
       ),
     );

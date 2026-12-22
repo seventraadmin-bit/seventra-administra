@@ -255,4 +255,22 @@ void main() {
       );
     });
   });
+
+  group('en celular', () {
+    testWidgets('el nombre se lee entero y el alcance baja de renglón', (tester) async {
+      // Antes, el alcance y la insignia se comían el ancho de la fila y el nombre
+      // salía letra por letra, de arriba abajo.
+      tester.view.physicalSize = const Size(360, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await montar(tester, await cliente(capacidad: capacidadDe(total: 5, usados: 2)));
+
+      expect(tester.takeException(), isNull);
+      final nombre = tester.getRect(find.text('Ana Torres'));
+      expect(nombre.height, lessThan(30), reason: 'el nombre cabe en un renglón');
+      final insignia = tester.getRect(find.text('Maestro'));
+      expect(insignia.top, greaterThan(nombre.bottom), reason: 'la insignia va debajo');
+    });
+  });
 }
