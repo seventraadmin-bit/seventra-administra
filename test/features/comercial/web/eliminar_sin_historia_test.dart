@@ -559,7 +559,7 @@ void main() {
     bool desdeElCliente = false,
     http.Response? Function(_Pedida pedida)? responder,
     double ancho = 1600,
-    bool puedeTocarPrecios = false,
+    bool puedeTocarPrecios = true,
   }) async {
     ventana(tester, ancho: ancho, alto: 3200);
 
@@ -674,6 +674,14 @@ void main() {
 
       expect(find.text('Eliminar'), findsNothing);
       expect(find.text('Cambiar estatus'), findsOneWidget);
+    });
+
+    testWidgets('un Maestro sin el permiso de precios NO lo ve: el DELETE lo pide', (
+      tester,
+    ) async {
+      await montarServicio(tester, puedeTocarPrecios: false);
+
+      expect(find.text('Eliminar'), findsNothing);
     });
 
     testWidgets('el motivo es obligatorio', (tester) async {

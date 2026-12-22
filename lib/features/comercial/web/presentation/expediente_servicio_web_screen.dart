@@ -918,10 +918,12 @@ class _ExpedienteServicioWebScreenState
           ),
         ],
         // D-112 · ELIMINAR VA AL FINAL Y EN ROJO, como el de una sucursal. Sólo el
-        // Maestro lo ve.
+        // Maestro lo ve, y sólo con los dos permisos que el `DELETE` exige: el de
+        // servicios y el de precios.
         if (!widget.editando &&
             widget.esMaestro &&
-            widget.capacidades.puedeArchivar)
+            widget.capacidades.puedeArchivar &&
+            widget.puedeTocarPrecios)
           RisegButton(
             label: 'Eliminar',
             variant: RisegButtonVariant.danger,

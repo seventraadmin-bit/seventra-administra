@@ -2017,8 +2017,9 @@ class _Menu extends StatelessWidget {
           ),
       ],
       // D-112 · ELIMINAR VA AL FINAL Y EN ROJO, y sólo para el Maestro. Si la línea tiene
-      // historia, el servidor lo dice y se ofrece darla de baja.
-      if (esMaestro && puedeAdministrar)
+      // historia, el servidor lo dice y se ofrece darla de baja. Pide los mismos dos
+      // permisos que el `DELETE`: el de servicios y el de precios.
+      if (esMaestro && puedeAdministrar && puedeTocarPrecios)
         RisegMenuAction(
           label: 'Eliminar',
           icon: Icons.delete_outline,
