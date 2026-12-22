@@ -349,39 +349,41 @@ class _EventosState extends State<EventosWebScreen> {
             message: 'Lo que se cancela queda aquí con su motivo.',
           ),
         },
+        // El nombre del evento es lo que se busca con la vista; con columnas más anchas quedaba en
+        // «Limpieza prof…» (ronda del 21-dic-2026).
         columns: [
           RisegColumn(
             label: 'EVENTO',
             cellBuilder: (e) => ArribaYAbajo(e.nombre, '${e.folio} · ${diaDeEvento(e.inicia)} · ${e.lugar}'),
           ),
-          RisegColumn(label: 'QUIÉN LO PIDE', width: 230, cellBuilder: (e) => ArribaYAbajo(e.quien.nombre, quienEsDeEvento(e))),
+          RisegColumn(label: 'QUIÉN LO PIDE', width: 190, cellBuilder: (e) => ArribaYAbajo(e.quien.nombre, quienEsDeEvento(e))),
           RisegColumn(
             label: 'SE VENDE',
-            width: 130,
+            width: 115,
             alignment: TextAlign.right,
             cellBuilder: (e) => Text(importeEnPantalla(e.resultado.vendidoMenores), style: cifra()),
           ),
           RisegColumn(
             label: 'CUESTA',
-            width: 120,
+            width: 105,
             alignment: TextAlign.right,
             cellBuilder: (e) => Text(importeEnPantalla(e.resultado.costoMenores), style: cifra()),
           ),
           RisegColumn(
             label: 'DEJA',
-            width: 130,
+            width: 115,
             alignment: TextAlign.right,
             cellBuilder: (e) => Text(importeEnPantalla(e.resultado.dejaMenores), style: cifra(true)),
           ),
           RisegColumn(
             label: 'POR COBRAR',
-            width: 130,
+            width: 115,
             alignment: TextAlign.right,
             cellBuilder: (e) => Text(e.faltaMenores == 0 ? '—' : importeEnPantalla(e.faltaMenores), style: cifra()),
           ),
           RisegColumn(
             label: 'ESTADO',
-            width: 190,
+            width: 180,
             cellBuilder: (e) {
               final s = estadoDeEvento(e);
               return Etiqueta(s.texto, tono: s.tono);

@@ -755,8 +755,9 @@ class _EventoState extends State<_Evento> with DeclaraSuTrabajoSinGuardar<_Event
               Expanded(
                 child: _texto('partida-$i-concepto', 'Concepto', p.concepto, hint: 'Ej. Guardias · 10 h', largo: 200, enabled: !_cobroFijo),
               ),
+              // El concepto es lo que más se lee: en la ronda del 21-dic quedaba en «Ej. Guard…».
               SizedBox(
-                width: 100,
+                width: 76,
                 child: RisegTextField(
                   key: Key('evento-partida-$i-cantidad'),
                   label: 'Cantidad',
@@ -768,7 +769,7 @@ class _EventoState extends State<_Evento> with DeclaraSuTrabajoSinGuardar<_Event
                 ),
               ),
               SizedBox(
-                width: 140,
+                width: 116,
                 child: RisegTextField(
                   key: Key('evento-partida-$i-precio'),
                   label: 'Precio',
@@ -780,7 +781,7 @@ class _EventoState extends State<_Evento> with DeclaraSuTrabajoSinGuardar<_Event
                 ),
               ),
               SizedBox(
-                width: 120,
+                width: 96,
                 child: AlturaDelCampo(
                   Align(
                     alignment: Alignment.centerRight,
@@ -792,7 +793,7 @@ class _EventoState extends State<_Evento> with DeclaraSuTrabajoSinGuardar<_Event
                 ),
               ),
               SizedBox(
-                width: 40,
+                width: 32,
                 child: _partidas.length > 1 && !_cobroFijo
                     ? AlturaDelCampo(
                         IconButton(
@@ -896,12 +897,13 @@ class _EventoState extends State<_Evento> with DeclaraSuTrabajoSinGuardar<_Event
             EnFila([
               RisegSelect<String>(
                 key: const Key('evento-anticipo-cuenta'),
-                label: 'Entró a *',
+                label: _forma == FormaDePago.efectivo ? '¿A qué caja entró? *' : 'Entró a *',
                 value: _cuentaId,
                 hint: o == null ? 'Leyendo…' : (o.cuentas.isEmpty ? 'No hay cuentas en pesos: se dan de alta en Finanzas' : 'Elige la cuenta'),
                 errorText: _falta('accountId'),
+                helperText: siNoHayCaja(o?.cuentas, enEfectivo: _forma == FormaDePago.efectivo),
                 enabled: o != null && o.cuentas.isNotEmpty,
-                items: cuentasPorElegir(o?.cuentas ?? const []),
+                items: cuentasPorElegir(o?.cuentas ?? const [], enEfectivo: _forma == FormaDePago.efectivo),
                 onChanged: (v) => _cambia(['accountId', 'occurredOn'], () => _cuentaId = v),
               ),
               CampoDeFecha(

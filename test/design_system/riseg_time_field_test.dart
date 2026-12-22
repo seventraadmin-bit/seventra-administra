@@ -80,6 +80,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('🚫 escribir la hora a mano acepta de 0 a 23: «19:15» no es «hora no válida»', (tester) async {
+    // 🚫 LO ENCONTRÓ LA RONDA DE EVENTUALES (21-dic-2026): con el reloj en modo de escribir,
+    // Flutter sólo acepta 1 a 12 si `alwaysUse24HourFormat` es falso, aunque la carátula se
+    // vea de 24 horas. Quien registraba un evento que termina a las 19:00 no podía.
+    TimeOfDay? seleccionada;
+    await pumpRiseg(
+      tester,
+      RisegTimeField(label: 'Termina', value: null, onChanged: (value) => seleccionada = value),
+    );
+
+    await tester.tap(find.byType(TextFormField));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.keyboard_outlined));
+    await tester.pumpAndSettle();
+
+    final casillas = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
+    await tester.enterText(casillas.at(0), '19');
+    await tester.enterText(casillas.at(1), '15');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    expect(seleccionada, const TimeOfDay(hour: 19, minute: 15));
+  });
+
   testWidgets('enabled: false no abre el selector', (tester) async {
     await pumpRiseg(
       tester,

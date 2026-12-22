@@ -257,12 +257,13 @@ class _CobroState extends State<_Cobro> with DeclaraSuTrabajoSinGuardar<_Cobro>,
         EnFila([
           RisegSelect<String>(
             key: const Key('cobro-cuenta'),
-            label: 'Entró a *',
+            label: _forma == FormaDePago.efectivo ? '¿A qué caja entró? *' : 'Entró a *',
             value: _cuentaId,
             hint: o == null ? 'Leyendo…' : (o.cuentas.isEmpty ? 'No hay cuentas en pesos' : 'Elige la cuenta'),
             errorText: falta('accountId'),
+            helperText: siNoHayCaja(o?.cuentas, enEfectivo: _forma == FormaDePago.efectivo),
             enabled: o != null && o.cuentas.isNotEmpty,
-            items: cuentasPorElegir(o?.cuentas ?? const []),
+            items: cuentasPorElegir(o?.cuentas ?? const [], enEfectivo: _forma == FormaDePago.efectivo),
             onChanged: (v) => cambia(['accountId', 'occurredOn'], () => _cuentaId = v),
           ),
           CampoDeFecha(

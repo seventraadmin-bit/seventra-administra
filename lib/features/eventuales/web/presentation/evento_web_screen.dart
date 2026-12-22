@@ -329,6 +329,17 @@ class _EventoState extends State<EventoWebScreen> {
     final r = e.resultado;
     final estado = estadoDeEvento(e);
     final dias = DateTime(e.inicia.year, e.inicia.month, e.inicia.day).difference(DateTime.now().copyWith(hour: 0, minute: 0, second: 0, millisecond: 0, microsecond: 0)).inDays;
+    // Cancelado ya no falta nada, pero eso no es «ya está cobrado todo»: lo cobrado se regresó o
+    // se quedó, y eso es lo que se dice (ronda del 21-dic-2026).
+    final regresado = d.devoluciones.where((x) => x.cancelacion == null).fold(0, (s, x) => s + x.importeMenores);
+    final notaDeCobrado = switch ((e.cancelado, e.cobradoMenores, regresado)) {
+      (true, 0, _) => 'no se cobró nada',
+      (true, final c, 0) => 'se quedó todo: ${importeEnPantalla(c)}',
+      (true, final c, final g) when g >= c => 'se regresó todo',
+      (true, final c, final g) => 'se regresaron ${importeEnPantalla(g)} · se quedaron ${importeEnPantalla(c - g)}',
+      _ when e.faltaMenores == 0 => 'ya está cobrado todo',
+      _ => 'faltan ${importeEnPantalla(e.faltaMenores)}',
+    };
 
     final mas = [
       if (vivo && p.facturar && e.conFactura)
@@ -341,7 +352,9 @@ class _EventoState extends State<EventoWebScreen> {
         'Se vende',
         key: const Key('evento-se-vende'),
         valor: importeEnPantalla(r.vendidoMenores),
-        nota: e.iva == TratoDeIva.sinIva ? 'sin IVA' : 'sin IVA · ${importeEnPantalla(e.totalMenores)} con IVA',
+        nota: e.cancelado
+            ? 'se iba a vender: se canceló'
+            : (e.iva == TratoDeIva.sinIva ? 'sin IVA' : 'sin IVA · ${importeEnPantalla(e.totalMenores)} con IVA'),
         grande: true,
       ),
       Vidrio(
@@ -357,14 +370,14 @@ class _EventoState extends State<EventoWebScreen> {
         'Deja',
         key: const Key('evento-deja'),
         valor: importeEnPantalla(r.dejaMenores),
-        nota: '${r.dejaPct.toStringAsFixed(1)} % de lo vendido',
+        nota: e.cancelado ? 'si se hubiera hecho' : '${r.dejaPct.toStringAsFixed(1)} % de lo vendido',
         grande: true,
       ),
       Vidrio(
         'Cobrado',
         key: const Key('evento-cobrado'),
         valor: importeEnPantalla(e.cobradoMenores),
-        nota: e.faltaMenores == 0 ? 'ya está cobrado todo' : 'faltan ${importeEnPantalla(e.faltaMenores)}',
+        nota: notaDeCobrado,
         grande: true,
       ),
     ];
@@ -487,7 +500,12 @@ class _EventoState extends State<EventoWebScreen> {
           ),
           _dato('Factura', switch ((e.llevaFactura, r)) {
             (false, _) => 'no lleva',
-            (true, final x?) => [x.nombre, if (x.rfc case final v?) v, if (x.codigoPostal case final cp?) 'CP $cp'].join(' · '),
+            (true, final x?) => [
+              x.nombre,
+              if (x.rfc case final v?) v,
+              if (x.regimen case final g?) 'régimen $g',
+              if (x.codigoPostal case final cp?) 'CP $cp',
+            ].join(' · '),
             _ => 'sí lleva',
           }),
           if (d.instrucciones case final i?) _dato('Instrucciones', i),
@@ -511,7 +529,8 @@ class _EventoState extends State<EventoWebScreen> {
         spacing: AppSpacing.sm,
         children: [
           TablaSencilla(
-            columnas: const [('Concepto', 7), ('Cantidad', 2), ('Precio', 3), ('Importe', 3)],
+            // «CANTIDAD» en mayúsculas no cabía en 2 y se partía en dos renglones (ronda del 21-dic).
+            columnas: const [('Concepto', 6), ('Cantidad', 3), ('Precio', 3), ('Importe', 3)],
             filas: [
               for (final p in d.partidas)
                 [
@@ -599,7 +618,8 @@ class _EventoState extends State<EventoWebScreen> {
           renglon(
             'Falta',
             switch ((e.seEspera, e.cancelado)) {
-              (_, true) => 'el evento se canceló',
+              (_, true) => 'el evento se canceló: ya no se cobra',
+              _ when e.faltaMenores <= 0 => 'ya está cobrado todo',
               (final s?, _) => 'se espera el ${fechaDeNegocioCorta(s)}',
               _ => 'sin fecha esperada',
             },
@@ -612,7 +632,8 @@ class _EventoState extends State<EventoWebScreen> {
             Text('Todavía no hay cobros.', style: AppTypography.body.copyWith(color: colors.textMuted))
           else
             TablaSencilla(
-              columnas: const [('Ingreso', 3), ('Fecha', 3), ('Cómo', 5), ('Monto', 3), ('', 2)],
+              // Con 2 el botón se partía en «Canc / elar» (ronda del 21-dic-2026).
+              columnas: const [('Ingreso', 3), ('Fecha', 3), ('Cómo', 4), ('Monto', 3), ('', 3)],
               filas: [
                 for (final c in d.cobros)
                   [

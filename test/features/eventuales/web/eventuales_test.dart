@@ -17,6 +17,7 @@ import 'package:riseg_one/features/eventuales/web/modelos/eventos.dart';
 import 'package:riseg_one/features/eventuales/web/presentation/evento_web_screen.dart';
 import 'package:riseg_one/features/eventuales/web/presentation/eventos_web_screen.dart';
 import 'package:riseg_one/features/eventuales/web/presentation/piezas_de_eventos.dart';
+import 'package:riseg_one/features/finanzas/web/modelos/finanzas.dart';
 import 'package:riseg_one/features/finanzas/web/presentation/piezas_de_finanzas.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 
@@ -262,6 +263,22 @@ void main() {
     expect(TratoDeIva.masIva.cuenta(1220000), (subtotal: 1220000, iva: 195200, total: 1415200));
     expect(TratoDeIva.ivaIncluido.cuenta(1160000), (subtotal: 1000000, iva: 160000, total: 1160000));
     expect(TratoDeIva.sinIva.cuenta(500000), (subtotal: 500000, iva: 0, total: 500000));
+  });
+
+  test('en efectivo la caja va primero, el banco dice «se depositó» y sin caja se avisa', () {
+    // LO ENCONTRÓ LA RONDA DEL 21-DIC-2026: el cobro en efectivo ofrecía sólo bancos, sin decir
+    // a qué caja entró. Es lo mismo que al registrar un pago de cliente en Finanzas.
+    final banco = CuentaFinanciera.deJson(Map<String, dynamic>.from((_opcionesEnJson['accounts']! as List).single as Map));
+    final caja = CuentaFinanciera.deJson({...(_opcionesEnJson['accounts']! as List).single as Map<String, dynamic>, 'id': 'caja-1', 'kind': 'efectivo', 'name': 'Caja de la oficina'});
+
+    final enEfectivo = cuentasPorElegir([banco, caja], enEfectivo: true);
+    expect(enEfectivo.map((i) => i.value), ['caja-1', 'banco-1']);
+    expect(enEfectivo.last.label, endsWith('· se depositó'));
+    expect(cuentasPorElegir([banco, caja]).map((i) => i.value), ['banco-1', 'caja-1']);
+
+    expect(siNoHayCaja([banco], enEfectivo: true), contains('Bancos y efectivo'));
+    expect(siNoHayCaja([banco, caja], enEfectivo: true), isNull);
+    expect(siNoHayCaja([banco], enEfectivo: false), isNull);
   });
 
   test('la duración y el cuándo se dicen en palabras', () {

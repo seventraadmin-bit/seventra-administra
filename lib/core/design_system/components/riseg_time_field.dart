@@ -33,6 +33,13 @@ class RisegTimeField extends StatelessWidget {
     final seleccionada = await showTimePicker(
       context: context,
       initialTime: value ?? const TimeOfDay(hour: 9, minute: 0),
+      // El reloj ya se ve de 24 horas (así lo da el español), pero al ESCRIBIR la hora Flutter
+      // sólo mira esta bandera: sin ella, «19» sale como «Indica una hora válida» y no hay
+      // a. m. / p. m. que elegir. Lo encontró la ronda de Eventuales del 21-dic-2026.
+      builder: (context, hijo) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: hijo!,
+      ),
     );
     if (seleccionada != null) onChanged(seleccionada);
   }

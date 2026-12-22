@@ -841,14 +841,18 @@ String? siNoAlcanza(CuentaFinanciera cuenta, int sale, {int yaSalia = 0}) {
 
 /// Las cuentas que se pueden elegir, cada una con lo que tiene. [laQueTenia] sigue ahí al
 /// corregir, aunque hoy esté inactiva.
+///
+/// Con [enEfectivo] las cajas van primero y los bancos dicen «se depositó», como al registrar
+/// un pago de cliente: el efectivo dice a qué caja entró (decidido el 16-dic-2026).
 List<RisegSelectItem<String>> cuentasPorElegir(
   List<CuentaFinanciera> cuentas, {
   CuentaCorta? laQueTenia,
+  bool enEfectivo = false,
 }) => [
-  for (final c in cuentas)
+  for (final c in enEfectivo ? [...cuentas.where((c) => c.esCaja), ...cuentas.where((c) => !c.esCaja)] : cuentas)
     RisegSelectItem(
       value: c.id!,
-      label: c.etiqueta,
+      label: enEfectivo && !c.esCaja ? '${c.etiqueta} · se depositó' : c.etiqueta,
       icono: c.esCaja ? Icons.payments_outlined : Icons.account_balance_outlined,
       detalle: 'Tiene ${importeEnPantalla(c.saldoMenores, c.moneda)}',
     ),
@@ -856,6 +860,12 @@ List<RisegSelectItem<String>> cuentasPorElegir(
       when !cuentas.any((c) => c.id == id))
     RisegSelectItem(value: id, label: '$nombre · inactiva'),
 ];
+
+/// Si entra en efectivo y la empresa no tiene caja, se le dice dónde agregarla. Nulo si no hace falta.
+String? siNoHayCaja(List<CuentaFinanciera>? cuentas, {required bool enEfectivo}) =>
+    enEfectivo && cuentas != null && !cuentas.any((c) => c.esCaja)
+        ? 'Todavía no tienes una caja: agrégala en Finanzas, en Bancos y efectivo.'
+        : null;
 
 /// Lo de antes de empezar ya está en el saldo inicial. Nulo si la fecha vale.
 String? siEsAntesDeEmpezar(CuentaFinanciera? cuenta, DiaDeNegocio? dia) =>
