@@ -24,6 +24,7 @@ import 'package:riseg_one/features/organizacion/web/datos/empresas_repositorio_h
 import 'package:riseg_one/features/organizacion/web/modelos/empresa_administrada.dart';
 import 'package:riseg_one/core/fechas/fecha_en_pantalla.dart';
 import 'package:riseg_one/features/organizacion/web/modelos/organizacion_propia.dart';
+import 'package:riseg_one/features/organizacion/web/modelos/uso_del_plan.dart';
 import 'package:riseg_one/features/organizacion/web/presentation/empresas_administracion_screen.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 
@@ -44,16 +45,59 @@ EmpresaAdministrada _empresa({
   required String nombre,
   String estado = 'activa',
   int accesos = 1,
+  Map<String, Object?> mas = const {},
 }) => EmpresaAdministrada.desdeJson({
   'companyId': id,
   'name': nombre,
   'status': estado,
   'accessCount': accesos,
   'createdAt': '2026-10-01T12:00:00Z',
+  ...mas,
 }).when(ok: (e) => e, failure: (f) => throw StateError(f.message));
 
+/// ETAPA 14 · el uso del plan como lo manda `GET …/capacity`.
+UsoDelPlan _uso({int empresas = 2, int totalDeEmpresas = 5, int? empleados = 138}) =>
+    UsoDelPlan.desdeJson({
+      'planCode': 'base',
+      'planName': 'Base',
+      'subscriptionStatus': 'active',
+      'companies': {
+        'included': totalDeEmpresas,
+        'extra': 0,
+        'total': totalDeEmpresas,
+        'usage': empresas,
+        'remaining': totalDeEmpresas - empresas,
+      },
+      'accesses': {'included': 10, 'extra': 0, 'total': 10, 'usage': 8, 'remaining': 2},
+      'employees': {
+        'included': 150,
+        'extra': 0,
+        'total': 150,
+        'toleranceBasisPoints': 1000,
+        'toleranceAllowance': 15,
+        'toleranceThreshold': 165,
+        'usage': empleados,
+        'measurement': empleados == null ? 'NotAvailable' : 'Measured',
+      },
+      'storage': {
+        'includedBytes': 10737418240,
+        'fromCompanyAddonsBytes': 0,
+        'fromStorageAddonsBytes': 0,
+        'totalBytes': 10737418240,
+      },
+      'modules': ['Organización', 'Finanzas'],
+    }).when(ok: (u) => u, failure: (f) => throw StateError(f.message));
+
 class _RepositorioFalso implements EmpresasRepositorioHttp {
-  _RepositorioFalso(this._empresas, {this.fallo});
+  _RepositorioFalso(this._empresas, {this.fallo, UsoDelPlan? uso}) : _uso = uso;
+
+  final UsoDelPlan? _uso;
+
+  @override
+  Future<Result<UsoDelPlan>> usoDelPlan(String organizationId) async =>
+      _uso == null
+          ? const Result.failure(ApiRespuestaInesperadaFailure('sin plan'))
+          : Result.ok(_uso);
 
   List<EmpresaAdministrada> _empresas;
 
@@ -132,12 +176,13 @@ void main() {
     required String activaId,
     List<String?>? avisos,
     ApiHttpFailure? fallo,
+    UsoDelPlan? uso,
   }) async {
     tester.view.physicalSize = const Size(1400, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final repositorio = _RepositorioFalso(empresas, fallo: fallo);
+    final repositorio = _RepositorioFalso(empresas, fallo: fallo, uso: uso);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -439,10 +484,123 @@ void main() {
       // backend. El formato tiene sus propias pruebas en `fecha_en_pantalla_test`.
       final cuando = fechaCorta(DateTime.utc(2026, 10, 1, 12));
 
+      expect(find.text('3 accesos'), findsOneWidget);
+      expect(find.text('creada el $cuando'), findsOneWidget);
+    });
+
+    // =======================================================================
+    // ETAPA 14 · el plan, las pestañas y lo que dice cada empresa
+    // =======================================================================
+
+    Finder dentroDe(String llave, String texto) =>
+        find.descendant(of: find.byKey(Key(llave)), matching: find.textContaining(texto));
+
+    testWidgets('arriba dice el plan y lo que se usa de cada tope', (tester) async {
+      await montar(
+        tester,
+        empresas: [_empresa(id: _idA, nombre: 'Servicios del Valle')],
+        activaId: _idA,
+        uso: _uso(),
+      );
+
+      expect(dentroDe('admin_empresas_plan', 'Plan Base'), findsOneWidget);
+      expect(dentroDe('plan_empresas', 'te quedan 3'), findsOneWidget);
+      expect(dentroDe('plan_accesos', 'personas que pueden entrar'), findsOneWidget);
+      expect(dentroDe('plan_empleados', 'te quedan 12'), findsOneWidget);
+      expect(dentroDe('plan_espacio', '10 GB'), findsOneWidget);
+      expect(tester.widget<RisegButton>(_botonDe('Nueva empresa')).onPressed, isNotNull);
+
+      // QUÉ INCLUYE: el desglose, el margen de los empleados y los módulos.
+      await tester.tap(find.byKey(const Key('admin_empresas_que_incluye')));
+      await tester.pumpAndSettle();
+      expect(dentroDe('admin_empresas_dialogo_plan', 'margen de 10 %'), findsOneWidget);
+      expect(dentroDe('admin_empresas_dialogo_plan', 'Finanzas'), findsOneWidget);
+    });
+
+    testWidgets('los empleados SIN medir no se pintan como cero', (tester) async {
+      await montar(
+        tester,
+        empresas: [_empresa(id: _idA, nombre: 'Servicios del Valle')],
+        activaId: _idA,
+        uso: _uso(empleados: null),
+      );
+
+      expect(dentroDe('plan_empleados', 'todavía no se cuentan'), findsOneWidget);
+    });
+
+    testWidgets('sin lugar en el plan, Nueva empresa no deja y dice por qué', (tester) async {
+      await montar(
+        tester,
+        empresas: [
+          _empresa(id: _idA, nombre: 'Servicios del Valle'),
+          _empresa(id: _idB, nombre: 'Limpieza Valle Norte'),
+        ],
+        activaId: _idA,
+        uso: _uso(empresas: 2, totalDeEmpresas: 2),
+      );
+
+      expect(tester.widget<RisegButton>(_botonDe('Nueva empresa')).onPressed, isNull);
       expect(
-        find.textContaining('3 personas con acceso · creada el $cuando'),
+        dentroDe('admin_empresas_sin_lugar', 'Tu plan permite 2 empresas y ya tienes 2'),
         findsOneWidget,
       );
+      expect(dentroDe('plan_empresas', 'ya no queda lugar'), findsOneWidget);
+    });
+
+    testWidgets('si el plan no se pudo leer, la lista se enseña igual', (tester) async {
+      await montar(
+        tester,
+        empresas: [_empresa(id: _idA, nombre: 'Servicios del Valle')],
+        activaId: _idA,
+      );
+
+      expect(dentroDe('admin_empresas_plan', 'No se pudo leer tu plan'), findsOneWidget);
+      expect(find.byKey(const Key('admin_empresa_$_idA')), findsOneWidget);
+    });
+
+    testWidgets('las inactivas van en su pestaña, con quién, cuándo y por qué', (
+      tester,
+    ) async {
+      await montar(
+        tester,
+        empresas: [
+          _empresa(
+            id: _idA,
+            nombre: 'Servicios del Valle',
+            mas: {'activeEmployees': 112},
+          ),
+          _empresa(
+            id: _idB,
+            nombre: 'Vigilancia del Sur',
+            estado: 'inactiva',
+            accesos: 2,
+            mas: {
+              'activeEmployees': 31,
+              'deactivatedAt': '2026-12-03T18:00:00Z',
+              'deactivatedByName': 'Laura Méndez',
+              'deactivationReason': 'Se terminó el contrato',
+            },
+          ),
+        ],
+        activaId: _idA,
+        uso: _uso(),
+      );
+
+      // EN ACTIVAS NO SALE LA INACTIVA, y la activa dice sus empleados.
+      expect(find.byKey(const Key('admin_empresa_$_idB')), findsNothing);
+      expect(find.text('112 empleados activos'), findsOneWidget);
+      expect(find.text('Inactivas · 1'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('admin_empresas_ver_inactivas')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('admin_empresa_$_idA')), findsNothing);
+      expect(find.byKey(const Key('admin_empresa_$_idB')), findsOneWidget);
+      expect(find.text('2 accesos guardados'), findsOneWidget);
+      expect(find.text('31 empleados'), findsOneWidget);
+      expect(dentroDe('admin_historia_$_idB', 'Laura Méndez la desactivó'), findsOneWidget);
+      expect(dentroDe('admin_historia_$_idB', 'Se terminó el contrato'), findsOneWidget);
+      expect(find.byKey(const Key('admin_reactivar_$_idB')), findsOneWidget);
     });
   });
 }

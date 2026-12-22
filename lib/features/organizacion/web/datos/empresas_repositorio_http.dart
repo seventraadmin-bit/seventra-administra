@@ -5,6 +5,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../modelos/empresa_administrada.dart';
 import '../modelos/organizacion_propia.dart';
+import '../modelos/uso_del_plan.dart';
 
 /// E2 · La administración de empresas de una Organization, contra la API.
 ///
@@ -251,6 +252,47 @@ class EmpresasRepositorioHttp {
   ///
   /// No es un atajo que esconda nada: la pantalla lo dice —«tú serás su Maestro»— y dar
   /// acceso a otras personas se hace después, desde Usuarios.
+  /// ETAPA 14 · lo que el plan permite y lo que se usa, con lo que dice la suscripción.
+  ///
+  /// La suscripción es un adorno —cada cuánto se paga y hasta cuándo—: si su lectura
+  /// falla, el uso se enseña igual.
+  Future<Result<UsoDelPlan>> usoDelPlan(String organizationId) async {
+    final (capacidad, suscripcion) = await (
+      _api.get('/organizations/$organizationId/capacity'),
+      _api.get('/organizations/$organizationId/subscription'),
+    ).wait;
+
+    final uso = capacidad.when<Result<UsoDelPlan>>(
+      failure: Result.failure,
+      ok: (r) {
+        if (!r.esExitosa) return Result.failure(ApiErrorParser.interpretar(r));
+        return r.decodificar().when(
+          failure: Result.failure,
+          ok: (json) => json is Map<String, Object?>
+              ? UsoDelPlan.desdeJson(json)
+              : const Result.failure(
+                  ApiJsonInvalidoFailure('El uso del plan no es un objeto.'),
+                ),
+        );
+      },
+    );
+
+    return uso.when(
+      failure: Result.failure,
+      ok: (u) => Result.ok(
+        suscripcion.when(
+          failure: (_) => u,
+          ok: (r) => r.esExitosa
+              ? r.decodificar().when(
+                  failure: (_) => u,
+                  ok: (json) => json is Map<String, Object?> ? u.conSuscripcion(json) : u,
+                )
+              : u,
+        ),
+      ),
+    );
+  }
+
   Future<Result<void>> crear({
     required String organizationId,
     required String nombre,

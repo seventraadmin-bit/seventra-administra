@@ -18,7 +18,20 @@ class EmpresaAdministrada {
     required this.accesos,
     required this.creada,
     this.razonSocial,
+    this.empleadosActivos,
+    this.desactivadaEl,
+    this.desactivadaPor,
+    this.motivoDeDesactivacion,
   });
+
+  /// ETAPA 14 · empleados con periodo abierto en ESTA empresa. Nulo si el servidor no lo
+  /// manda: ausencia nunca es cero.
+  final int? empleadosActivos;
+
+  /// ETAPA 14 · de la última vez que se desactivó, para la pestaña de inactivas.
+  final DateTime? desactivadaEl;
+  final String? desactivadaPor;
+  final String? motivoDeDesactivacion;
 
   final String companyId;
   final String nombre;
@@ -84,6 +97,13 @@ class EmpresaAdministrada {
         // expediente, y un servidor anterior a E1-B no manda el campo. Las dos cosas
         // significan lo mismo para la pantalla.
         razonSocial: _texto(json['legalName']),
+        empleadosActivos: json['activeEmployees'] is int ? json['activeEmployees'] as int : null,
+        desactivadaEl: switch (_texto(json['deactivatedAt'])) {
+          final t? => DateTime.tryParse(t)?.toLocal(),
+          null => null,
+        },
+        desactivadaPor: _texto(json['deactivatedByName']),
+        motivoDeDesactivacion: _texto(json['deactivationReason']),
       ),
     );
   }

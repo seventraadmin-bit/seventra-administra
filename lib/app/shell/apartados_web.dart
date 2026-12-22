@@ -53,6 +53,7 @@ class PestanaDeApartado {
     this.ademas,
     this.algunoDe = const [],
     this.soloMaestro = false,
+    this.deOrganizacion = false,
   });
 
   /// Clave corta y estable. Se usa para las `Key` de prueba y para saber qué pintar.
@@ -89,6 +90,14 @@ class PestanaDeApartado {
 
   /// ¿Sólo para el Maestro de la empresa? El rol no es un permiso, así que va aparte.
   final bool soloMaestro;
+
+  /// ¿Pide autoridad de **Organization** —Owner, o Admin con `companies.manage`— en vez
+  /// de un permiso de Company? Es la de Configuración › Empresas y plan (etapa 14).
+  ///
+  /// Esa autoridad llega **después** del contexto, en otra petición, así que el guardia
+  /// del router no la conoce: deja pasar la dirección y la pantalla decide (ver
+  /// [esDeOrganizacion]). El menú sí la oculta a quien no la tiene.
+  final bool deOrganizacion;
 }
 
 /// Un apartado del menú lateral.
@@ -608,6 +617,15 @@ const List<ApartadoDeAdministra> apartados = [
         icono: Icons.event_busy_outlined,
         permiso: PermisoCompany.clientsServicesRead,
       ),
+      // ETAPA 14 — las empresas de la organización y el uso del plan. No es de una
+      // empresa sino de la organización, y por eso no pide un permiso de Company.
+      PestanaDeApartado(
+        id: 'empresas',
+        nombre: 'Empresas y plan',
+        mudada: true,
+        icono: Icons.workspace_premium_outlined,
+        deOrganizacion: true,
+      ),
     ],
   ),
 ];
@@ -908,12 +926,22 @@ List<PestanaDeApartado> pestanasPara(
   ApartadoDeAdministra apartado, {
   required bool esMaestro,
   required Set<String> permisos,
+  bool puedeAdministrarEmpresas = false,
 }) => [
   for (final p in apartado.pestanas)
+    if (!p.deOrganizacion || puedeAdministrarEmpresas)
     if (!p.soloMaestro || esMaestro)
       if ([p.permiso, p.ademas].nonNulls.every(permisos.contains))
         if (p.algunoDe.isEmpty || p.algunoDe.any(permisos.contains)) p,
 ];
+
+/// ¿La pestaña [pestanaId] de [apartado] pide autoridad de Organization?
+///
+/// El guardia del router **no la redirige**: esa autoridad llega en otra petición,
+/// después del contexto, y redirigir antes de saberla echaría de la pantalla a quien sí
+/// la tiene al recargar. La pantalla espera la respuesta y, sin autoridad, lo dice.
+bool esDeOrganizacion(ApartadoDeAdministra apartado, String? pestanaId) =>
+    apartado.pestanas.any((p) => p.id == pestanaId && p.deOrganizacion);
 
 /// ¿Puede esta persona **editar** la configuración de la empresa?
 ///

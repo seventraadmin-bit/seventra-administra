@@ -69,6 +69,7 @@ import 'package:riseg_one/features/organizacion/web/datos/puestos_repositorio_ht
 import 'package:riseg_one/features/organizacion/web/datos/sucursales_repositorio_http.dart';
 import 'package:riseg_one/features/organizacion/web/modelos/empresa_administrada.dart';
 import 'package:riseg_one/features/organizacion/web/modelos/organizacion_propia.dart';
+import 'package:riseg_one/features/organizacion/web/modelos/uso_del_plan.dart';
 import 'package:riseg_one/features/organizacion/web/presentation/primera_empresa_screen.dart';
 import 'package:riseg_one/features/usuarios/web/datos/usuarios_repositorio_http.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
@@ -129,6 +130,10 @@ class _RepositorioFalso implements EmpresasRepositorioHttp {
   @override
   Future<Result<List<EmpresaAdministrada>>> listar(String organizationId) async =>
       throw UnimplementedError('aquí no hay ninguna empresa que listar');
+
+  @override
+  Future<Result<UsoDelPlan>> usoDelPlan(String organizationId) async =>
+      throw UnimplementedError('la primera empresa no enseña el plan');
 
   @override
   Future<Result<void>> desactivar({

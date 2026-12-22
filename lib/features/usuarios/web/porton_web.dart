@@ -124,6 +124,7 @@ import '../../organizacion/web/datos/sucursales_repositorio_http.dart';
 import '../../organizacion/web/modelos/organizacion_propia.dart';
 import '../../organizacion/web/presentation/areas_web_screen.dart';
 import '../../organizacion/web/presentation/cuentas_bancarias_web_screen.dart';
+import '../../organizacion/web/presentation/empresas_administracion_screen.dart';
 import '../../organizacion/web/presentation/empresas_web_screen.dart';
 import '../../organizacion/web/presentation/primera_empresa_screen.dart';
 import '../../organizacion/web/presentation/puestos_web_screen.dart';
@@ -1545,6 +1546,9 @@ class _PortonWebState extends State<PortonWeb> {
               a,
               esMaestro: esMaestro,
               permisos: permisos,
+              // ETAPA 14 — Configuración › Empresas y plan sólo con autoridad de la
+              // organización, que llega después del contexto.
+              puedeAdministrarEmpresas: _autoridad?.puedeAdministrarEmpresas ?? false,
             ),
           ),
     ];
@@ -1819,7 +1823,9 @@ class _PortonWebState extends State<PortonWeb> {
         // Organization**. Nula es el caso de la mayoría: un Maestro que no gobierna la
         // organización ve la ficha y nada más.
         organizationId: contexto.organizationId,
-        autoridad: _autoridad,
+        // ETAPA 14 — la administración se mudó a Configuración › Empresas y plan, así
+        // que aquí ya no se ofrece: la ficha queda sola.
+        autoridad: null,
         repositorioDeEmpresas: widget.repositorioDeEmpresas,
         cacheDeLogotipos: _logotipos,
         // CUANDO LA ADMINISTRACIÓN CAMBIA ALGO, el menú de la barra tiene que enterarse:
@@ -2282,6 +2288,23 @@ class _PortonWebState extends State<PortonWeb> {
         repositorio: widget.repositorioDeUsuarios,
         empresaId: contexto.companyId,
       ),
+      // ETAPA 14 — las empresas de la organización y el uso del plan. La pestaña sólo
+      // existe con autoridad, así que aquí ya está; si se perdió entre dos pintadas, se
+      // dice en vez de pintar una pantalla que respondería 403.
+      'empresas' => switch (_autoridad) {
+        final autoridad? when autoridad.puedeAdministrarEmpresas =>
+          EmpresasAdministracionScreen(
+            key: ValueKey('empresas-y-plan-${contexto.organizationId}'),
+            repositorio: widget.repositorioDeEmpresas,
+            logotipos: _logotipos,
+            organizationId: contexto.organizationId,
+            autoridad: autoridad,
+            empresaActivaId: contexto.companyId,
+            alCambiarLaLista: (companyId) =>
+                _refrescarTrasAdministrar(companyId, contexto.companyId),
+          ),
+        _ => const Center(child: CircularProgressIndicator()),
+      },
       // COBRANZA F7 — los días festivos, y los reportes de Finanzas.
       'festivos' => FestivosWebScreen(
         repositorio: widget.repositorioDeFestivos,

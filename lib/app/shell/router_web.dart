@@ -95,6 +95,11 @@ String? redireccion(
   // UNA PESTAÑA QUE ESTA SESIÓN NO VE —una de Maestro, sin serlo— lleva a la primera
   // visible DE SU APARTADO, no al primer apartado: quien pidió Configuración quería
   // Configuración, y echarlo a Organización sería perderle el sitio.
+  //
+  // LA DE ORGANIZACIÓN NO SE REDIRIGE: su autoridad llega después del contexto, en otra
+  // petición, y aquí todavía no se sabe. La pantalla la espera y, sin ella, lo dice.
+  if (apartados.esDeOrganizacion(apartado, ubicacion.pestana)) return null;
+
   final existe = visibles.any((p) => p.id == ubicacion.pestana);
 
   if (!existe) {

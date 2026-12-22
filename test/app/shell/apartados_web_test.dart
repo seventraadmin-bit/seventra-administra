@@ -445,7 +445,32 @@ void main() {
     test('Configuración lleva Usuarios, Auditoría y Días festivos, con sus exigencias', () {
       final config = apartados.firstWhere((a) => a.nombre == 'Configuración');
 
-      expect(config.pestanas.map((p) => p.nombre), ['Usuarios', 'Auditoría', 'Días festivos']);
+      expect(
+        config.pestanas.map((p) => p.nombre),
+        ['Usuarios', 'Auditoría', 'Días festivos', 'Empresas y plan'],
+      );
+
+      // ETAPA 14 · EMPRESAS Y PLAN ES DE LA ORGANIZACIÓN, no de la empresa: no pide un
+      // permiso de Company y sólo se ofrece con la autoridad de la organización.
+      final empresas = config.pestanas.firstWhere((p) => p.id == 'empresas');
+      expect(empresas.deOrganizacion, isTrue);
+      expect(empresas.permiso, isNull);
+      expect(
+        pestanasPara(config, esMaestro: true, permisos: PermisoCompany.todos)
+            .map((p) => p.id),
+        isNot(contains('empresas')),
+      );
+      expect(
+        pestanasPara(
+          config,
+          esMaestro: true,
+          permisos: PermisoCompany.todos,
+          puedeAdministrarEmpresas: true,
+        ).map((p) => p.id),
+        contains('empresas'),
+      );
+      expect(esDeOrganizacion(config, 'empresas'), isTrue);
+      expect(esDeOrganizacion(config, 'usuarios'), isFalse);
       expect(
         config.pestanas.firstWhere((p) => p.id == 'festivos').permiso,
         PermisoCompany.clientsServicesRead,
