@@ -609,7 +609,12 @@ void main() {
       await montarFicha(tester, logotipo: unPng);
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(Image), findsOneWidget);
+      // LA DE MEMORIA, que es el logotipo: desde la etapa 15 la portada azul trae
+      // también la palomita de SEVENTRA, que es otra imagen y no cuenta aquí.
+      expect(
+        find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage),
+        findsOneWidget,
+      );
     });
 
     testWidgets('si falta algo para la tarjeta fiscal, se dice QUÉ falta', (
@@ -717,8 +722,9 @@ void main() {
 
       expect(copiado.last, '601 · General de Ley Personas Morales');
 
-      // 2 · Y EL BLOQUE lo lleva igual, con su etiqueta.
-      await tester.tap(find.text('Copiar datos'));
+      // 2 · Y EL BLOQUE lo lleva igual, con su etiqueta. Desde la etapa 15 el botón
+      // vive en la portada y dice lo que copia.
+      await tester.tap(find.text('Copiar datos fiscales'));
       await tester.pumpAndSettle();
 
       expect(

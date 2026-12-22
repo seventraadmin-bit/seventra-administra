@@ -14,6 +14,7 @@ import '../datos/areas_repositorio_http.dart';
 import '../modelos/area.dart';
 import '../modelos/codigo_sugerido.dart';
 import 'eliminar_estructura.dart';
+import 'piezas_de_organizacion.dart';
 
 /// Áreas, en la web.
 ///
@@ -77,10 +78,13 @@ class _AreasWebScreenState extends State<AreasWebScreen> {
   Failure? _fallo;
   bool _cargando = true;
 
-  /// **Las inactivas se ocultan por omisión**, y el filtro vive aquí y no en la
-  /// petición: pedirle al servidor sólo las activas obligaría a una segunda petición
-  /// al encender el interruptor, y a tener dos listas que pueden discrepar.
-  bool _mostrarInactivas = false;
+  /// ¿Se está mirando la pestaña de las inactivas?
+  ///
+  /// **Pestañas y no el interruptor de «Mostrar inactivas» que había** (etapa 15): lo
+  /// activo y lo archivado van separados. El filtro sigue viviendo aquí y no en la
+  /// petición: pedirle al servidor sólo unas obligaría a una segunda petición al cambiar
+  /// de pestaña, y a tener dos listas que pueden discrepar.
+  bool _verInactivas = false;
 
   final _buscador = TextEditingController();
 
@@ -129,7 +133,7 @@ class _AreasWebScreenState extends State<AreasWebScreen> {
     final texto = _buscador.text.trim().toLowerCase();
 
     return todas.where((a) {
-      if (!_mostrarInactivas && !a.activa) return false;
+      if (a.activa == _verInactivas) return false;
       if (texto.isEmpty) return true;
 
       return a.nombre.toLowerCase().contains(texto) ||
@@ -142,36 +146,44 @@ class _AreasWebScreenState extends State<AreasWebScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final total = _areas?.length ?? 0;
 
     return Scaffold(
-      backgroundColor: colors.surface,
+      backgroundColor: colors.canvas,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _Encabezado(
-                total: _areas?.length ?? 0,
-                inactivas: _inactivas,
-                // SIN PERMISO NO HAY BOTÓN, y no es lo mismo que un botón apagado:
-                // `null` lo deshabilitaría y seguiría ahí, enseñando una capacidad
-                // que esta persona no tiene.
-                onNueva: widget.capacidades.puedeCrear
-                    ? (_cargando ? null : _abrirPanelDeAlta)
-                    : null,
-                ofrecerNueva: widget.capacidades.puedeCrear,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              _Filtros(
-                buscador: _buscador,
-                mostrarInactivas: _mostrarInactivas,
-                // EL INTERRUPTOR SÓLO APARECE SI HAY ALGO QUE MOSTRAR. Ofrecer
-                // «Mostrar inactivas» cuando no hay ninguna es prometer algo que no
-                // pasa al pulsarlo.
-                hayInactivas: _inactivas > 0,
-                onBuscar: (_) => setState(() {}),
-                onMostrarInactivas: (v) => setState(() => _mostrarInactivas = v),
+              // EL MISMO LENGUAJE QUE SUCURSALES Y PUESTOS (etapa 15): pestañas de
+              // activas e inactivas, buscador y el alta a la derecha. Sin título: ya lo
+              // dicen la pestaña y el rastro.
+              BarraDeLista(
+                izquierda: [
+                  PestanasDeEstado(
+                    activas: total - _inactivas,
+                    inactivas: _inactivas,
+                    enInactivas: _verInactivas,
+                    alElegir: (v) => setState(() => _verInactivas = v),
+                  ),
+                  RisegSearchField(
+                    hint: 'Buscar por nombre o código',
+                    controller: _buscador,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
+                derecha: [
+                  // SIN PERMISO NO HAY BOTÓN, y no es lo mismo que un botón apagado:
+                  // apagado seguiría ahí, enseñando una capacidad que esta persona no
+                  // tiene.
+                  if (widget.capacidades.puedeCrear)
+                    RisegButton(
+                      label: 'Nueva área',
+                      icon: Icons.add,
+                      onPressed: _cargando ? null : _abrirPanelDeAlta,
+                    ),
+                ],
               ),
               const SizedBox(height: AppSpacing.md),
               Expanded(child: _cuerpo()),
@@ -214,29 +226,51 @@ class _AreasWebScreenState extends State<AreasWebScreen> {
       );
     }
 
-    // VACÍO POR FILTRO: hay áreas, pero ninguna encaja. Es un mensaje DISTINTO, y
-    // confundirlos haría pensar que no hay nada capturado.
-    if (_visibles.isEmpty) {
+    final visibles = _visibles;
+
+    // VACÍO POR PESTAÑA O POR BÚSQUEDA: hay áreas, pero ninguna aquí. Es un mensaje
+    // DISTINTO, y confundirlos haría pensar que no hay nada capturado.
+    if (visibles.isEmpty) {
+      final buscado = _buscador.text.trim();
+
       return RisegEmptyState(
         icon: Icons.search_off_outlined,
-        title: 'Ninguna área coincide',
-        message: _buscador.text.trim().isEmpty
-            ? 'Todas las áreas están inactivas. Enciende «Mostrar inactivas» para '
-                  'verlas.'
-            : 'Ninguna área se llama o se codifica como «${_buscador.text.trim()}».',
+        title: buscado.isNotEmpty
+            ? 'Ninguna área coincide'
+            : (_verInactivas
+                  ? 'No hay áreas inactivas'
+                  : 'Todas las áreas están inactivas'),
+        message: buscado.isNotEmpty
+            ? 'Ninguna área ${_verInactivas ? 'inactiva' : 'activa'} se llama o se '
+                  'codifica como «$buscado».'
+            : (_verInactivas
+                  ? 'Cuando desactives un área, aparecerá aquí.'
+                  : 'Están en la pestaña «Inactivas».'),
       );
     }
 
-    return ListView.separated(
-      itemCount: _visibles.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
-      itemBuilder: (_, i) => _Fila(
-        area: _visibles[i],
-        onTocar: () => _abrirPanelDeEdicion(_visibles[i]),
+    // COLUMNA Y NO LISTA PEREZOSA (`CuadriculaDeTarjetas` explica por qué).
+    return SingleChildScrollView(
+      child: CuadriculaDeTarjetas(
+        hijos: [
+          for (final a in visibles)
+            _TarjetaDeArea(
+              area: a,
+              // EL COLOR POR SU LUGAR EN LA LISTA COMPLETA, no en la filtrada: así un
+              // área no cambia de color al buscar.
+              color: colorDeGrupo(context, (_areas ?? const <Area>[]).indexOf(a)),
+              // SIN PERMISO, LA TARJETA ABRE UNA FICHA y lo dice: tocarla sigue
+              // sirviendo para consultar.
+              pie: widget.capacidades.puedeModificar ||
+                      widget.capacidades.puedeArchivar
+                  ? 'Ver y editar'
+                  : 'Ver',
+              onTocar: () => _abrirPanelDeEdicion(a),
+            ),
+        ],
       ),
     );
   }
-
   // =========================================================================
   // El panel lateral
   // =========================================================================
@@ -281,160 +315,72 @@ class _AreasWebScreenState extends State<AreasWebScreen> {
 }
 
 // ===========================================================================
-// Encabezado
+// Una tarjeta
 // ===========================================================================
 
-class _Encabezado extends StatelessWidget {
-  const _Encabezado({
-    required this.total,
-    required this.inactivas,
-    required this.onNueva,
-    required this.ofrecerNueva,
+/// Un área en la cuadrícula: su barrita de color —el mismo que la agrupa en Puestos—,
+/// su nombre, su código y si está activa.
+class _TarjetaDeArea extends StatelessWidget {
+  const _TarjetaDeArea({
+    required this.area,
+    required this.color,
+    required this.pie,
+    required this.onTocar,
   });
-
-  final int total;
-  final int inactivas;
-  final VoidCallback? onNueva;
-
-  /// Si el botón de alta **se pinta**. Distinto de `onNueva == null`, que lo dejaría
-  /// visible y apagado: lo que esta persona no puede hacer no se le enseña.
-  final bool ofrecerNueva;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Áreas', style: AppTypography.heading1),
-              const SizedBox(height: AppSpacing.xxs),
-              Text(_resumen(), style: AppTypography.caption.copyWith(color: colors.textMuted)),
-            ],
-          ),
-        ),
-        // UN SOLO BOTÓN PRINCIPAL, arriba a la derecha.
-        if (ofrecerNueva)
-          RisegButton(label: 'Nueva área', icon: Icons.add, onPressed: onNueva),
-      ],
-    );
-  }
-
-  /// **Un cero no se anuncia.** «3 áreas» a secas cuando ninguna está inactiva; el
-  /// «· 1 inactiva» sólo aparece cuando hay algo que decir.
-  String _resumen() {
-    final areas = total == 1 ? '1 área' : '$total áreas';
-
-    if (inactivas == 0) return areas;
-
-    return '$areas · ${inactivas == 1 ? '1 inactiva' : '$inactivas inactivas'}';
-  }
-}
-
-// ===========================================================================
-// Buscador e interruptor
-// ===========================================================================
-
-class _Filtros extends StatelessWidget {
-  const _Filtros({
-    required this.buscador,
-    required this.mostrarInactivas,
-    required this.hayInactivas,
-    required this.onBuscar,
-    required this.onMostrarInactivas,
-  });
-
-  final TextEditingController buscador;
-  final bool mostrarInactivas;
-  final bool hayInactivas;
-  final ValueChanged<String> onBuscar;
-  final ValueChanged<bool> onMostrarInactivas;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Row(
-      children: [
-        Expanded(
-          child: RisegSearchField(
-            hint: 'Buscar por nombre o código',
-            controller: buscador,
-            onChanged: onBuscar,
-          ),
-        ),
-        if (hayInactivas) ...[
-          const SizedBox(width: AppSpacing.md),
-          Row(
-            children: [
-              Switch(value: mostrarInactivas, onChanged: onMostrarInactivas),
-              const SizedBox(width: AppSpacing.xs),
-              Text(
-                'Mostrar inactivas',
-                style: AppTypography.body.copyWith(color: colors.textMuted),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-// ===========================================================================
-// Una fila
-// ===========================================================================
-
-class _Fila extends StatelessWidget {
-  const _Fila({required this.area, required this.onTocar});
 
   final Area area;
+  final Color color;
+  final String pie;
   final VoidCallback onTocar;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    return InkWell(
-      onTap: onTocar,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          vertical: AppSpacing.md,
-          horizontal: AppSpacing.sm,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // EL NOMBRE ES LO QUE IDENTIFICA, y va grande.
-                  Text(area.nombre, style: AppTypography.bodyStrong),
-                  const SizedBox(height: AppSpacing.xxs),
-                  // EL CÓDIGO, PEQUEÑO Y EN GRIS. Lo escribe el cliente y lo
-                  // reconoce, pero no es lo que busca con la vista.
-                  Text(
-                    area.codigo,
-                    style: AppTypography.caption.copyWith(color: colors.textMuted),
-                  ),
-                ],
+    return TarjetaDeOrganizacion(
+      alTocar: onTocar,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              IconoEnRecuadro(
+                Icons.account_tree_outlined,
+                fondo: color.withValues(alpha: 0.14),
+                tinta: color,
               ),
-            ),
-            // COLOR MÁS ÍCONO, no sólo color: quien no distingue verde de gris sigue
-            // viendo la diferencia.
-            RisegStatusBadge(
-              label: area.activa ? 'Activa' : 'Inactiva',
-              tone: area.activa ? RisegStatusTone.success : RisegStatusTone.neutral,
-              icon: area.activa
-                  ? Icons.check_circle_outline
-                  : Icons.remove_circle_outline,
-            ),
-          ],
-        ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // EL NOMBRE ES LO QUE IDENTIFICA, y va grande.
+                    Text(area.nombre, style: AppTypography.heading3),
+                    // EL CÓDIGO, PEQUEÑO Y EN GRIS. Lo escribe el cliente y lo
+                    // reconoce, pero no es lo que busca con la vista.
+                    Text(
+                      area.codigo,
+                      style: AppTypography.caption.copyWith(color: colors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              // COLOR MÁS ÍCONO, no sólo color: quien no distingue verde de gris sigue
+              // viendo la diferencia.
+              RisegStatusBadge(
+                label: area.activa ? 'Activa' : 'Inactiva',
+                tone: area.activa ? RisegStatusTone.success : RisegStatusTone.neutral,
+                icon: area.activa
+                    ? Icons.check_circle_outline
+                    : Icons.remove_circle_outline,
+              ),
+            ],
+          ),
+          const Spacer(),
+          PieDeTarjeta(pie),
+        ],
       ),
     );
   }

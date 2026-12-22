@@ -17,6 +17,7 @@ import '../modelos/sucursal.dart';
 import '../modelos/tipo_de_sucursal.dart';
 import 'eliminar_estructura.dart';
 import 'expediente_sucursal_web_screen.dart';
+import 'piezas_de_organizacion.dart';
 import 'tipos_de_sucursal_web_screen.dart';
 
 /// Sucursales: los destinos **administrativos** de la empresa.
@@ -144,10 +145,14 @@ class _SucursalesWebScreenState extends State<SucursalesWebScreen> {
   Failure? _fallo;
   bool _cargando = true;
 
-  /// **Las inactivas se ocultan por omisión**, y el filtro vive aquí y no en la
-  /// petición: pedirle al servidor sólo las activas obligaría a una segunda petición
-  /// al encender el interruptor, y a tener dos listas que pueden discrepar.
-  bool _mostrarInactivas = false;
+  /// ¿Se está mirando la pestaña de las inactivas?
+  ///
+  /// **Pestañas y no el interruptor de «Mostrar inactivas» que había** (etapa 15): el
+  /// interruptor mezclaba las de baja con las vivas en una sola lista, y la regla es que
+  /// lo activo y lo archivado van separados. El filtro sigue viviendo aquí y no en la
+  /// petición: pedirle al servidor sólo unas obligaría a una segunda petición al cambiar
+  /// de pestaña, y a dos listas que pueden discrepar.
+  bool _verInactivas = false;
 
   /// Pide entrar o salir del catálogo de tipos.
   ///
@@ -245,7 +250,7 @@ class _SucursalesWebScreenState extends State<SucursalesWebScreen> {
     final texto = _buscador.text.trim().toLowerCase();
 
     return todas.where((s) {
-      if (!_mostrarInactivas && !s.activa) return false;
+      if (s.activa == _verInactivas) return false;
       if (texto.isEmpty) return true;
 
       return s.nombre.toLowerCase().contains(texto) ||
@@ -345,53 +350,50 @@ class _SucursalesWebScreenState extends State<SucursalesWebScreen> {
     }
 
     return Scaffold(
-      backgroundColor: colors.surface,
+      backgroundColor: colors.canvas,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _Encabezado(
-                total: _sucursales?.length ?? 0,
-                inactivas: _inactivas,
-                onTipos: () => _verTipos(true),
-                onNueva: _cargando ? null : () => _abrirPanel(),
-                // «NUEVA SUCURSAL» ES CREAR; «TIPOS DE SUCURSAL» ES UNA LISTA que
-                // se consulta y que por dentro se administra con los mismos cuatro
-                // permisos, así que basta `puedeVer` para entrar.
-                ofrecerNueva: widget.capacidades.puedeCrear,
-                ofrecerTipos: widget.capacidades.puedeVer,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Row(
-                children: [
-                  Expanded(
-                    child: RisegSearchField(
-                      hint: 'Buscar por nombre o código',
-                      controller: _buscador,
-                      onChanged: (_) => setState(() {}),
-                    ),
+              // SIN TÍTULO «SUCURSALES»: ya lo dicen la pestaña y el rastro de arriba, y
+              // repetirlo era lo que hacía a esta pantalla distinta de las demás.
+              BarraDeLista(
+                izquierda: [
+                  PestanasDeEstado(
+                    activas: (_sucursales?.length ?? 0) - _inactivas,
+                    inactivas: _inactivas,
+                    enInactivas: _verInactivas,
+                    alElegir: (v) => setState(() => _verInactivas = v),
                   ),
-                  // EL INTERRUPTOR SÓLO APARECE SI HAY ALGO QUE MOSTRAR.
-                  if (_inactivas > 0) ...[
-                    const SizedBox(width: AppSpacing.md),
-                    Row(
-                      children: [
-                        Switch(
-                          value: _mostrarInactivas,
-                          onChanged: (v) => setState(() => _mostrarInactivas = v),
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Text(
-                          'Mostrar inactivas',
-                          style: AppTypography.body.copyWith(
-                            color: colors.textMuted,
-                          ),
-                        ),
-                      ],
+                  RisegSearchField(
+                    hint: 'Buscar por nombre o código',
+                    controller: _buscador,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
+                derecha: [
+                  // LOS TIPOS, SECUNDARIOS Y A LA IZQUIERDA del principal: son el
+                  // catálogo que ordena la lista, no la acción que se viene a hacer.
+                  //
+                  // «NUEVA SUCURSAL» ES CREAR; «TIPOS DE SUCURSAL» ES UNA LISTA que se
+                  // consulta y que por dentro se administra con los mismos cuatro
+                  // permisos, así que basta `puedeVer` para entrar. Lo que no se puede
+                  // hacer **no se pinta**, ni siquiera apagado.
+                  if (widget.capacidades.puedeVer)
+                    RisegButton(
+                      label: 'Tipos de sucursal',
+                      variant: RisegButtonVariant.secondary,
+                      icon: Icons.category_outlined,
+                      onPressed: () => _verTipos(true),
                     ),
-                  ],
+                  if (widget.capacidades.puedeCrear)
+                    RisegButton(
+                      label: 'Nueva sucursal',
+                      icon: Icons.add,
+                      onPressed: _cargando ? null : () => _abrirPanel(),
+                    ),
                 ],
               ),
               const SizedBox(height: AppSpacing.md),
@@ -437,30 +439,40 @@ class _SucursalesWebScreenState extends State<SucursalesWebScreen> {
 
     // VACÍO POR FILTRO: hay sucursales, pero ninguna encaja. Es un mensaje DISTINTO, y
     // confundirlos haría pensar que no hay nada capturado.
-    if (_visibles.isEmpty) {
+    final visibles = _visibles;
+
+    if (visibles.isEmpty) {
       return RisegEmptyState(
         icon: Icons.search_off_outlined,
-        title: 'Ninguna sucursal coincide',
+        title: _buscador.text.trim().isEmpty
+            ? (_verInactivas
+                  ? 'No hay sucursales inactivas'
+                  : 'Todas las sucursales están inactivas')
+            : 'Ninguna sucursal coincide',
         message: _buscador.text.trim().isEmpty
-            ? 'Todas las sucursales están inactivas. Enciende «Mostrar inactivas» '
-                  'para verlas.'
-            : 'Ninguna sucursal se llama o se codifica como '
-                  '«${_buscador.text.trim()}».',
+            ? (_verInactivas
+                  ? 'Cuando desactives una sucursal, aparecerá aquí.'
+                  : 'Están en la pestaña «Inactivas».')
+            : 'Ninguna sucursal ${_verInactivas ? 'inactiva' : 'activa'} se llama o se '
+                  'codifica como «${_buscador.text.trim()}».',
       );
     }
 
-    return ListView.separated(
-      itemCount: _visibles.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
-      itemBuilder: (_, i) => _Fila(
-        sucursal: _visibles[i],
-        tipo: _nombreDelTipo(_visibles[i].tipoId),
-        // ⚠️ LA FILA ABRE EL EXPEDIENTE, y antes abría un panel lateral con el nombre,
-        // el tipo y el estado. Aquí decía que el expediente tenía «su propio botón» y
-        // que mover el toque de la fila cambiaría la acción común de sitio — pero eran
-        // DOS sitios para editar una sucursal, con dos peticiones para una sola
-        // intención. **Ahora hay un solo lugar por sucursal**, y es el expediente.
-        onTocar: () => _verExpediente(_visibles[i]),
+    // COLUMNA Y NO LISTA PEREZOSA (`CuadriculaDeTarjetas` explica por qué).
+    return SingleChildScrollView(
+      child: CuadriculaDeTarjetas(
+        hijos: [
+          for (final s in visibles)
+            _TarjetaDeSucursal(
+              sucursal: s,
+              tipo: _nombreDelTipo(s.tipoId),
+              // ⚠️ LA TARJETA ABRE EL EXPEDIENTE, y antes la fila abría un panel
+              // lateral con el nombre, el tipo y el estado. Eran DOS sitios para editar
+              // una sucursal, con dos peticiones para una sola intención. **Hay un solo
+              // lugar por sucursal**, y es el expediente.
+              onTocar: () => _verExpediente(s),
+            ),
+        ],
       ),
     );
   }
@@ -523,84 +535,18 @@ class _SucursalesWebScreenState extends State<SucursalesWebScreen> {
 }
 
 // ===========================================================================
-// Encabezado
+// Una tarjeta
 // ===========================================================================
 
-class _Encabezado extends StatelessWidget {
-  const _Encabezado({
-    required this.total,
-    required this.inactivas,
-    required this.onTipos,
-    required this.onNueva,
-    required this.ofrecerNueva,
-    required this.ofrecerTipos,
-  });
-
-  final int total;
-  final int inactivas;
-  final VoidCallback onTipos;
-  final VoidCallback? onNueva;
-
-  /// Si el botón de alta **se pinta**. Distinto de pasarlo deshabilitado, que lo
-  /// dejaría visible: lo que esta persona no puede hacer no se le enseña.
-  final bool ofrecerNueva;
-
-  /// Si el catálogo de tipos se ofrece. Es una LISTA, así que basta poder consultar;
-  /// dentro, cada acción vuelve a pedir la suya.
-  final bool ofrecerTipos;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Sucursales', style: AppTypography.heading1),
-              const SizedBox(height: AppSpacing.xxs),
-              Text(
-                _resumen(),
-                style: AppTypography.caption.copyWith(color: colors.textMuted),
-              ),
-            ],
-          ),
-        ),
-        // LOS TIPOS, SECUNDARIOS Y A LA IZQUIERDA del principal: son el catálogo que
-        // ordena la lista, no la acción que se viene a hacer.
-        if (ofrecerTipos)
-          RisegButton(
-            label: 'Tipos de sucursal',
-            variant: RisegButtonVariant.secondary,
-            icon: Icons.category_outlined,
-            onPressed: onTipos,
-          ),
-        if (ofrecerTipos && ofrecerNueva) const SizedBox(width: AppSpacing.sm),
-        if (ofrecerNueva)
-          RisegButton(label: 'Nueva sucursal', icon: Icons.add, onPressed: onNueva),
-      ],
-    );
-  }
-
-  /// **Un cero no se anuncia.** «3 sucursales» a secas cuando ninguna está inactiva.
-  String _resumen() {
-    final cuantas = total == 1 ? '1 sucursal' : '$total sucursales';
-
-    if (inactivas == 0) return cuantas;
-
-    return '$cuantas · ${inactivas == 1 ? '1 inactiva' : '$inactivas inactivas'}';
-  }
-}
-
-// ===========================================================================
-// Una fila
-// ===========================================================================
-
-class _Fila extends StatelessWidget {
-  const _Fila({
+/// Una sucursal en la cuadrícula: su icono, su nombre, «código · tipo», si está abierta
+/// y «Ver expediente».
+///
+/// ⚠️ **SIN DOMICILIO NI HORARIO, aunque el diseño los tenga**: la lista del servidor no
+/// los trae —viven en el expediente de cada sucursal— y pedir un expediente por tarjeta
+/// sería una petición por sucursal sólo para adornar. Cuando la lista los mande, van
+/// aquí.
+class _TarjetaDeSucursal extends StatelessWidget {
+  const _TarjetaDeSucursal({
     required this.sucursal,
     required this.tipo,
     required this.onTocar,
@@ -613,63 +559,76 @@ class _Fila extends StatelessWidget {
   /// domicilio, horario y sus tres operaciones de estado.
   final VoidCallback onTocar;
 
+  /// El icono **por el nombre del tipo**, que es lo único que dice qué clase de lugar
+  /// es. Los tipos los inventa cada empresa, así que esto adivina por palabras y, si no
+  /// reconoce ninguna, pone una tienda: nunca un hueco.
+  static IconData _iconoDe(String? tipo) {
+    final t = (tipo ?? '').toLowerCase();
+
+    if (t.contains('oficina') || t.contains('corporativ') || t.contains('matriz')) {
+      return Icons.business_outlined;
+    }
+    if (t.contains('bodega') || t.contains('almac')) return Icons.warehouse_outlined;
+    if (t.contains('hospital') || t.contains('clínica') || t.contains('clinica')) {
+      return Icons.local_hospital_outlined;
+    }
+    if (t.contains('plaza') || t.contains('tienda') || t.contains('punto')) {
+      return Icons.storefront_outlined;
+    }
+
+    return Icons.store_outlined;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    return InkWell(
-      onTap: onTocar,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          vertical: AppSpacing.md,
-          horizontal: AppSpacing.sm,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(sucursal.nombre, style: AppTypography.bodyStrong),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    // SIN TIPO SE DICE «sin tipo», no se calla: la columna es
-                    // opcional por historia, y un hueco parecería un fallo de carga.
-                    tipo == null
-                        ? '${sucursal.codigo} · sin tipo'
-                        : '${sucursal.codigo} · $tipo',
-                    style: AppTypography.caption.copyWith(color: colors.textMuted),
-                  ),
-                ],
-              ),
-            ),
+    // TRES ESTADOS PARA LA INSIGNIA, y no son el mismo dato: **inactiva** es de baja;
+    // **cerrada** sólo está cerrada hoy. Color más texto, nunca sólo color.
+    final (etiqueta, tono, fondo, tinta) = !sucursal.activa
+        ? ('Inactiva', RisegStatusTone.neutral, colors.neutralBg, colors.neutralText)
+        : sucursal.estadoOperativo != 'operando'
+        ? ('Cerrada', RisegStatusTone.warning, colors.warningBg, colors.warning)
+        : ('Abierta', RisegStatusTone.success, colors.successBg, colors.success);
 
-            // CERRADA TEMPORALMENTE SE AVISA APARTE DE INACTIVA, porque no son lo
-            // mismo: una está de baja y la otra sólo cerrada hoy.
-            if (sucursal.estadoOperativo != 'operando') ...[
-              const RisegStatusBadge(
-                label: 'Cerrada',
-                tone: RisegStatusTone.warning,
-                icon: Icons.door_front_door_outlined,
+    return TarjetaDeOrganizacion(
+      alTocar: onTocar,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              IconoEnRecuadro(_iconoDe(tipo), fondo: fondo, tinta: tinta),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(sucursal.nombre, style: AppTypography.heading3),
+                    Text(
+                      // SIN TIPO SE DICE «sin tipo», no se calla: la columna es
+                      // opcional por historia, y un hueco parecería un fallo de carga.
+                      '${sucursal.codigo} · ${tipo ?? 'sin tipo'}',
+                      style: AppTypography.caption.copyWith(color: colors.textMuted),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(width: AppSpacing.xs),
+              RisegStatusBadge(
+                label: etiqueta,
+                tone: tono,
+                icon: tono == RisegStatusTone.warning
+                    ? Icons.door_front_door_outlined
+                    : null,
+              ),
             ],
-
-            RisegStatusBadge(
-              label: sucursal.activa ? 'Activa' : 'Inactiva',
-              tone: sucursal.activa
-                  ? RisegStatusTone.success
-                  : RisegStatusTone.neutral,
-              icon: sucursal.activa
-                  ? Icons.check_circle_outline
-                  : Icons.remove_circle_outline,
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            // SIN BOTÓN DE EXPEDIENTE: lo abre la fila. Dejarlo sería ofrecer dos
-            // caminos al mismo sitio, y uno de los dos parecería llevar a otra parte.
-            Icon(Icons.chevron_right, color: colors.textMuted),
-          ],
-        ),
+          ),
+          const Spacer(),
+          // SIN BOTÓN DE EXPEDIENTE: lo abre la tarjeta entera. Esto sólo lo dice.
+          const PieDeTarjeta('Ver expediente'),
+        ],
       ),
     );
   }

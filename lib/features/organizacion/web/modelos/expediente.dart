@@ -153,6 +153,7 @@ class ExpedienteDeEmpresa {
     this.regimenFiscal,
     this.direccion,
     this.contacto,
+    this.colorDeDocumentos,
   });
 
   factory ExpedienteDeEmpresa.deJson(Map<String, dynamic> json) =>
@@ -172,6 +173,13 @@ class ExpedienteDeEmpresa {
             : Contacto.deJson(json['contact'] as Map<String, dynamic>),
         version: json['profileVersion'] as int,
         tarjetaFiscalLista: json['fiscalCardReady'] as bool,
+        // TOLERANTE A PROPÓSITO: el campo es de la etapa 15 y el servidor lo agrega en
+        // paralelo. Un servidor que todavía no lo manda —o que mandara algo que no es
+        // texto— deja nulo, que se lee Marino; nunca la ficha en rojo por un color.
+        colorDeDocumentos: switch (json['documentColor']) {
+          final String c => c,
+          _ => null,
+        },
       );
 
   final String empresaId;
@@ -194,6 +202,13 @@ class ExpedienteDeEmpresa {
 
   /// **Lo decide el servidor.** Razón social + RFC + domicilio.
   final bool tarjetaFiscalLista;
+
+  /// El código del color de sus PDF —`'verde'`, `'vino'`…—, o nulo si nunca eligió.
+  ///
+  /// **Se guarda el código tal como llegó**, no ya convertido: así el formulario lo
+  /// devuelve intacto al guardar, aunque sea uno que esta versión no conoce. Para
+  /// pintarlo está `ColorDeDocumentos.deCodigo`.
+  final String? colorDeDocumentos;
 }
 
 /// El expediente de una sucursal: domicilio y horario.

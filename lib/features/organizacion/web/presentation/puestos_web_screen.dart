@@ -17,6 +17,7 @@ import '../modelos/area.dart';
 import '../modelos/codigo_sugerido.dart';
 import '../modelos/puesto.dart';
 import 'eliminar_estructura.dart';
+import 'piezas_de_organizacion.dart';
 
 /// Puestos: el cargo, no la persona.
 ///
@@ -97,10 +98,13 @@ class _PuestosWebScreenState extends State<PuestosWebScreen> {
   Failure? _fallo;
   bool _cargando = true;
 
-  /// **Los inactivos se ocultan por omisión**, y el filtro vive aquí y no en la
-  /// petición: pedirle al servidor sólo los activos obligaría a una segunda petición al
-  /// encender el interruptor, y a tener dos listas que pueden discrepar.
-  bool _mostrarInactivos = false;
+  /// ¿Se está mirando la pestaña de los inactivos?
+  ///
+  /// **Pestañas y no el interruptor de «Mostrar inactivos» que había** (etapa 15): lo
+  /// activo y lo archivado van separados. El filtro sigue viviendo aquí y no en la
+  /// petición: pedirle al servidor sólo unos obligaría a una segunda petición al cambiar
+  /// de pestaña, y a tener dos listas que pueden discrepar.
+  bool _verInactivos = false;
 
   final _buscador = TextEditingController();
 
@@ -152,7 +156,7 @@ class _PuestosWebScreenState extends State<PuestosWebScreen> {
     final texto = _buscador.text.trim().toLowerCase();
 
     return todos.where((p) {
-      if (!_mostrarInactivos && !p.activo) return false;
+      if (p.activo == _verInactivos) return false;
       if (texto.isEmpty) return true;
 
       return p.nombre.toLowerCase().contains(texto) ||
@@ -176,50 +180,42 @@ class _PuestosWebScreenState extends State<PuestosWebScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final total = _puestos?.length ?? 0;
 
     return Scaffold(
-      backgroundColor: colors.surface,
+      backgroundColor: colors.canvas,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _Encabezado(
-                ofrecerNuevo: widget.capacidades.puedeCrear,
-                total: _puestos?.length ?? 0,
-                inactivos: _inactivos,
-                onNuevo: _cargando ? null : () => _abrirPanel(),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Row(
-                children: [
-                  Expanded(
-                    child: RisegSearchField(
-                      hint: 'Buscar por nombre, código o área',
-                      controller: _buscador,
-                      onChanged: (_) => setState(() {}),
-                    ),
+              // EL MISMO LENGUAJE QUE SUCURSALES Y ÁREAS (etapa 15). Sin título: ya lo
+              // dicen la pestaña y el rastro de arriba.
+              BarraDeLista(
+                izquierda: [
+                  PestanasDeEstado(
+                    activas: total - _inactivos,
+                    inactivas: _inactivos,
+                    enInactivas: _verInactivos,
+                    masculino: true,
+                    alElegir: (v) => setState(() => _verInactivos = v),
                   ),
-                  // EL INTERRUPTOR SÓLO APARECE SI HAY ALGO QUE MOSTRAR.
-                  if (_inactivos > 0) ...[
-                    const SizedBox(width: AppSpacing.md),
-                    Row(
-                      children: [
-                        Switch(
-                          value: _mostrarInactivos,
-                          onChanged: (v) => setState(() => _mostrarInactivos = v),
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Text(
-                          'Mostrar inactivos',
-                          style: AppTypography.body.copyWith(
-                            color: colors.textMuted,
-                          ),
-                        ),
-                      ],
+                  RisegSearchField(
+                    hint: 'Buscar por nombre, código o área',
+                    controller: _buscador,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
+                derecha: [
+                  // UN SOLO BOTÓN. Los puestos no tienen catálogo detrás, a diferencia
+                  // de las sucursales con sus tipos. Sin permiso no se pinta.
+                  if (widget.capacidades.puedeCrear)
+                    RisegButton(
+                      label: 'Nuevo puesto',
+                      icon: Icons.add,
+                      onPressed: _cargando ? null : () => _abrirPanel(),
                     ),
-                  ],
                 ],
               ),
               const SizedBox(height: AppSpacing.md),
@@ -265,32 +261,74 @@ class _PuestosWebScreenState extends State<PuestosWebScreen> {
       );
     }
 
-    // VACÍO POR FILTRO: hay puestos, pero ninguno encaja. Es un mensaje DISTINTO, y
-    // confundirlos haría pensar que no hay nada capturado.
-    if (_visibles.isEmpty) {
+    final visibles = _visibles;
+
+    // VACÍO POR PESTAÑA O POR BÚSQUEDA: hay puestos, pero ninguno aquí. Es un mensaje
+    // DISTINTO, y confundirlos haría pensar que no hay nada capturado.
+    if (visibles.isEmpty) {
+      final buscado = _buscador.text.trim();
+
       return RisegEmptyState(
         icon: Icons.search_off_outlined,
-        title: 'Ningún puesto coincide',
-        message: _buscador.text.trim().isEmpty
-            ? 'Todos los puestos están inactivos. Enciende «Mostrar inactivos» para '
-                  'verlos.'
-            : 'Ningún puesto se llama, se codifica o pertenece a un área como '
-                  '«${_buscador.text.trim()}».',
+        title: buscado.isNotEmpty
+            ? 'Ningún puesto coincide'
+            : (_verInactivos
+                  ? 'No hay puestos inactivos'
+                  : 'Todos los puestos están inactivos'),
+        message: buscado.isNotEmpty
+            ? 'Ningún puesto ${_verInactivos ? 'inactivo' : 'activo'} se llama, se '
+                  'codifica o pertenece a un área como «$buscado».'
+            : (_verInactivos
+                  ? 'Cuando desactives un puesto, aparecerá aquí.'
+                  : 'Están en la pestaña «Inactivos».'),
       );
     }
 
-    return ListView.separated(
-      itemCount: _visibles.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
-      itemBuilder: (_, i) => _Fila(
-        puesto: _visibles[i],
-        area: _nombreDelArea(_visibles[i].areaId),
-        onTocar: () => _abrirPanel(puesto: _visibles[i]),
+    // AGRUPADOS POR ÁREA, en el orden de las áreas. Los de un área que no se pudo leer
+    // —o que ya no está en la lista— van al final en «Sin área»: esconderlos haría
+    // pensar que no existen.
+    final areas = _areas ?? const <Area>[];
+    final porArea = <String, List<Puesto>>{};
+
+    for (final p in visibles) {
+      porArea.putIfAbsent(p.areaId, () => []).add(p);
+    }
+
+    final grupos = [
+      for (final (i, a) in areas.indexed)
+        if (porArea[a.id] case final lista?) (area: a, indice: i, puestos: lista),
+      for (final entrada in porArea.entries)
+        if (!areas.any((a) => a.id == entrada.key))
+          (area: null, indice: areas.length, puestos: entrada.value),
+    ];
+
+    // COLUMNA Y NO LISTA PEREZOSA: son pocas áreas, y una lista perezosa desmonta lo
+    // que sale de la vista.
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.md,
+        children: [
+          for (final g in grupos)
+            _GrupoDeArea(
+              area: g.area,
+              color: colorDeGrupo(context, g.indice),
+              puestos: g.puestos,
+              // «PUESTO EN ESTA ÁREA» SÓLO DONDE SE PUEDE: con el permiso de crear y en
+              // un área activa, que es lo único que el alta ofrece.
+              alAgregar: widget.capacidades.puedeCrear &&
+                      !_verInactivos &&
+                      (g.area?.activa ?? false)
+                  ? () => _abrirPanel(areaId: g.area!.id)
+                  : null,
+              alTocar: (p) => _abrirPanel(puesto: p),
+            ),
+        ],
       ),
     );
   }
 
-  Future<void> _abrirPanel({Puesto? puesto}) async {
+  Future<void> _abrirPanel({Puesto? puesto, String? areaId}) async {
     // SÓLO LAS ÁREAS ACTIVAS, y al editar también la del puesto aunque esté inactiva:
     // ocultarla haría pensar que el puesto no tiene área.
     //
@@ -342,6 +380,9 @@ class _PuestosWebScreenState extends State<PuestosWebScreen> {
         // consultar, sin un campo editable ni un botón que guarde.
         capacidades: widget.capacidades,
         guardia: widget.guardia,
+        // DESDE «PUESTO EN ESTA ÁREA», con el área ya puesta. Sólo si sigue entre las
+        // que se ofrecen: un área inactiva no se propone para algo nuevo.
+        areaElegida: areas.any((a) => a.id == areaId) ? areaId : null,
       ),
     );
 
@@ -350,145 +391,188 @@ class _PuestosWebScreenState extends State<PuestosWebScreen> {
 }
 
 // ===========================================================================
-// Encabezado
+// Un área con sus puestos
 // ===========================================================================
 
-class _Encabezado extends StatelessWidget {
-  const _Encabezado({
-    required this.total,
-    required this.inactivos,
-    required this.onNuevo,
-    required this.ofrecerNuevo,
+/// La tarjeta de un área: su barrita de color, su nombre, su código y cuántos puestos,
+/// y debajo un renglón por puesto.
+class _GrupoDeArea extends StatelessWidget {
+  const _GrupoDeArea({
+    required this.area,
+    required this.color,
+    required this.puestos,
+    required this.alAgregar,
+    required this.alTocar,
   });
 
-  /// Si el botón de alta **se pinta**. Distinto de `onNuevo == null`, que lo dejaría
-  /// visible y apagado: lo que esta persona no puede hacer no se le enseña.
-  final bool ofrecerNuevo;
+  /// Nula para los puestos cuya área no se pudo leer.
+  final Area? area;
+  final Color color;
+  final List<Puesto> puestos;
 
-  final int total;
-  final int inactivos;
-  final VoidCallback? onNuevo;
+  /// Nulo es «aquí no se ofrece dar de alta».
+  final VoidCallback? alAgregar;
+  final ValueChanged<Puesto> alTocar;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final cuantos = puestos.length == 1 ? '1 puesto' : '${puestos.length} puestos';
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return TarjetaDeOrganizacion(
+      relleno: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.sm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              const Text('Puestos', style: AppTypography.heading1),
-              const SizedBox(height: AppSpacing.xxs),
-              Text(
-                _resumen(),
-                style: AppTypography.caption.copyWith(color: colors.textMuted),
+              Container(
+                width: 5,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: const BorderRadius.all(Radius.circular(3)),
+                ),
               ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // SIN ÁREA SE DICE «Sin área», no se calla: pasa cuando las áreas
+                    // no se pudieron leer, y un hueco parecería un fallo de carga.
+                    Text(area?.nombre ?? 'Sin área', style: AppTypography.heading3),
+                    Text(
+                      area == null ? cuantos : '${area!.codigo} · $cuantos',
+                      style: AppTypography.caption.copyWith(color: colors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              if (alAgregar case final agregar?)
+                RisegButton(
+                  label: 'Puesto en esta área',
+                  icon: Icons.add,
+                  variant: RisegButtonVariant.ghost,
+                  size: RisegButtonSize.compact,
+                  onPressed: agregar,
+                ),
             ],
           ),
-        ),
-        // UN SOLO BOTÓN. Los puestos no tienen catálogo detrás, a diferencia de las
-        // sucursales con sus tipos.
-        if (ofrecerNuevo)
-          RisegButton(label: 'Nuevo puesto', icon: Icons.add, onPressed: onNuevo),
-      ],
+          const SizedBox(height: AppSpacing.sm),
+          for (final p in puestos) ...[
+            Divider(height: 1, color: colors.borderSubtle),
+            _Fila(puesto: p, onTocar: () => alTocar(p)),
+          ],
+        ],
+      ),
     );
-  }
-
-  /// **Un cero no se anuncia.** «4 puestos» a secas cuando ninguno está inactivo.
-  String _resumen() {
-    final cuantos = total == 1 ? '1 puesto' : '$total puestos';
-
-    if (inactivos == 0) return cuantos;
-
-    return '$cuantos · ${inactivos == 1 ? '1 inactivo' : '$inactivos inactivos'}';
   }
 }
 
-// ===========================================================================
-// Una fila
-// ===========================================================================
-
+/// Un puesto dentro de su área: icono, nombre, «código · descripción» y sus insignias.
 class _Fila extends StatelessWidget {
-  const _Fila({required this.puesto, required this.area, required this.onTocar});
+  const _Fila({required this.puesto, required this.onTocar});
 
   final Puesto puesto;
-  final String? area;
   final VoidCallback onTocar;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
 
+    final insignias = Wrap(
+      spacing: AppSpacing.xs,
+      runSpacing: AppSpacing.xxs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        // TIPO Y NIVEL COMO PASTILLAS, como en el escritorio.
+        RisegStatusBadge(
+          label: puesto.esOperativo ? 'Operativo' : 'Administrativo',
+          tone: puesto.esOperativo ? RisegStatusTone.info : RisegStatusTone.neutral,
+          icon: puesto.esOperativo
+              ? Icons.shield_outlined
+              : Icons.business_center_outlined,
+        ),
+
+        // SIN NIVEL SE DICE «sin nivel», NUNCA «Nivel 0». La columna es opcional en la
+        // base y hay puestos viejos sin él: ausencia no es cero.
+        //
+        // EL NIVEL NO LLEVA ÍCONO, y es una corrección: `stairs_outlined` se leía como
+        // un lápiz y parecía un botón de editar. Un número no necesita ícono, y el
+        // Design System pide ícono para que un ESTADO no dependa sólo del color. Un
+        // nivel no es un estado; «sin nivel» SÍ lo es —es lo único de esta fila que
+        // alguien tendría que ir a corregir—, y por eso ése sí lo lleva.
+        RisegStatusBadge(
+          label: puesto.nivel == null ? 'sin nivel' : 'Nivel ${puesto.nivel}',
+          tone: puesto.nivel == null ? RisegStatusTone.warning : RisegStatusTone.neutral,
+          icon: puesto.nivel == null ? Icons.help_outline : null,
+        ),
+
+        RisegStatusBadge(
+          label: puesto.activo ? 'Activo' : 'Inactivo',
+          tone: puesto.activo ? RisegStatusTone.success : RisegStatusTone.neutral,
+          icon: puesto.activo ? Icons.check_circle_outline : Icons.remove_circle_outline,
+        ),
+      ],
+    );
+
+    final datos = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(puesto.nombre, style: AppTypography.bodyStrong),
+        Text(
+          // LA DESCRIPCIÓN SÓLO SI HAY: «PUE-0001 · » con un hueco al final parecería
+          // cortado.
+          [
+            puesto.codigo,
+            if (puesto.descripcion case final d? when d.trim().isNotEmpty) d,
+          ].join(' · '),
+          style: AppTypography.caption.copyWith(color: colors.textMuted),
+        ),
+      ],
+    );
+
     return InkWell(
       onTap: onTocar,
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          vertical: AppSpacing.md,
-          horizontal: AppSpacing.sm,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(puesto.nombre, style: AppTypography.bodyStrong),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    // SIN ÁREA SE DICE «sin área», no se calla: un hueco parecería un
-                    // fallo de carga. Pasa cuando las áreas no se pudieron leer.
-                    '${puesto.codigo} · ${area ?? 'sin área'}',
-                    style: AppTypography.caption.copyWith(color: colors.textMuted),
-                  ),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        // EN UN CELULAR LAS INSIGNIAS BAJAN DEBAJO DEL NOMBRE: al lado no caben tres
+        // pastillas y un nombre largo a la vez, y la fila se saldría de la tarjeta.
+        child: LayoutBuilder(
+          builder: (context, caja) {
+            final angosta = caja.maxWidth < 640;
+
+            return Row(
+              crossAxisAlignment: angosta
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
+              children: [
+                const IconoEnRecuadro(Icons.badge_outlined, lado: 40),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: angosta
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: AppSpacing.xs,
+                          children: [datos, insignias],
+                        )
+                      : datos,
+                ),
+                if (!angosta) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  insignias,
                 ],
-              ),
-            ),
-
-            // TIPO Y NIVEL COMO PASTILLAS, como en el escritorio. El nivel va «N3»
-            // para que ocupe poco y siga leyéndose como nivel.
-            RisegStatusBadge(
-              label: puesto.esOperativo ? 'Operativo' : 'Administrativo',
-              tone: puesto.esOperativo
-                  ? RisegStatusTone.info
-                  : RisegStatusTone.neutral,
-              icon: puesto.esOperativo
-                  ? Icons.shield_outlined
-                  : Icons.business_center_outlined,
-            ),
-            const SizedBox(width: AppSpacing.xs),
-
-            // SIN NIVEL SE DICE «sin nivel», NUNCA «N0». La columna es opcional en la
-            // base y hay puestos viejos sin él: ausencia no es cero.
-            //
-            // EL NIVEL NO LLEVA ÍCONO, y es una corrección: `stairs_outlined` se leía
-            // como un lápiz y parecía un botón de editar. Un número no necesita
-            // ícono — «N3» ya dice lo que es—, y el Design System pide ícono para que
-            // un ESTADO no dependa sólo del color. Un nivel no es un estado.
-            //
-            // «Sin nivel» SÍ lo lleva, porque eso sí es un estado: es lo único de
-            // esta fila que alguien tendría que ir a corregir.
-            RisegStatusBadge(
-              label: puesto.nivel == null ? 'sin nivel' : 'N${puesto.nivel}',
-              tone: puesto.nivel == null
-                  ? RisegStatusTone.warning
-                  : RisegStatusTone.neutral,
-              icon: puesto.nivel == null ? Icons.help_outline : null,
-            ),
-            const SizedBox(width: AppSpacing.xs),
-
-            RisegStatusBadge(
-              label: puesto.activo ? 'Activo' : 'Inactivo',
-              tone: puesto.activo ? RisegStatusTone.success : RisegStatusTone.neutral,
-              icon: puesto.activo
-                  ? Icons.check_circle_outline
-                  : Icons.remove_circle_outline,
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            Icon(Icons.chevron_right, color: colors.textMuted),
-          ],
+                const SizedBox(width: AppSpacing.xs),
+                Icon(Icons.chevron_right, color: colors.textMuted),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -510,10 +594,17 @@ class _PanelDePuesto extends StatefulWidget {
     required this.esMaestro,
     required this.capacidades,
     required this.guardia,
+    this.areaElegida,
   });
 
   /// D-56 · dónde declara que tiene algo que perder.
   final GuardiaDeSalida guardia;
+
+  /// El área con que abre el alta cuando se llegó desde «Puesto en esta área», o nula.
+  ///
+  /// **Sólo propone**: el selector sigue ahí y se puede cambiar. Y cuenta como lo que
+  /// el panel puso solo, así que cerrar sin tocar nada no pregunta.
+  final String? areaElegida;
 
   final Puesto? puesto;
   final List<Area> areas;
@@ -562,6 +653,7 @@ class _PanelDePuestoState extends State<_PanelDePuesto>
   late final String _descripcionInicial = widget.puesto?.descripcion ?? '';
   late final String? _areaInicial =
       widget.puesto?.areaId ??
+      widget.areaElegida ??
       (widget.areas.length == 1 ? widget.areas.single.id : null);
   late final String? _tipoInicial = widget.puesto?.tipo;
   late final int? _nivelInicial = widget.puesto?.nivel;
@@ -621,8 +713,11 @@ class _PanelDePuestoState extends State<_PanelDePuesto>
       if (widget.sePudoCalcularElCodigo) _codigo.text = widget.codigoSugerido;
 
       // CON UNA SOLA ÁREA SE PRESELECCIONA, porque elegir entre una no es una
-      // decisión. Con dos o más no se adivina.
-      if (widget.areas.length == 1) _areaId = widget.areas.single.id;
+      // decisión. Con dos o más no se adivina — salvo que se haya llegado desde
+      // «Puesto en esta área», que ya dijo cuál.
+      _areaId =
+          widget.areaElegida ??
+          (widget.areas.length == 1 ? widget.areas.single.id : null);
     }
   }
 

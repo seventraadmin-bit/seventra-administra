@@ -77,6 +77,13 @@ class ExpedientesRepositorioHttp {
   /// **Se puede cambiar desde el 21 de octubre de 2026.** Antes no había ninguna ruta
   /// que renombrara una empresa, así que era una función del escritorio perdida: allá
   /// el nombre comercial es un campo del expediente.
+  ///
+  /// ## El color de los documentos viaja siempre (etapa 15)
+  ///
+  /// `documentColor` va en cada guardado, también desde el formulario que no lo
+  /// enseña: este `PUT` reemplaza, y omitirlo podría devolver a Marino el color que la
+  /// empresa eligió sólo porque alguien corrigió su teléfono. Quien guarda sin tocarlo
+  /// manda el que leyó.
   Future<Result<ExpedienteDeEmpresa>> guardarDeEmpresa({
     required String empresaId,
     required int version,
@@ -88,6 +95,7 @@ class ExpedientesRepositorioHttp {
     String? regimenFiscal,
     Direccion? direccion,
     Contacto? contacto,
+    String? colorDeDocumentos,
   }) async {
     final respuesta = await _api.put(
       CompanyRuta.de(empresaId, '/profile'),
@@ -102,6 +110,7 @@ class ExpedientesRepositorioHttp {
         'fiscalRegimeCode': regimenFiscal,
         'address': direccion?.aJson(),
         'contact': contacto?.aJson(),
+        'documentColor': colorDeDocumentos,
         'profileVersion': version,
       },
     );

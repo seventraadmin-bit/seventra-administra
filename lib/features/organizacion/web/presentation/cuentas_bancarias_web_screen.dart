@@ -6,8 +6,10 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
+import '../../../finanzas/web/presentation/piezas_de_finanzas.dart';
 import '../datos/cuentas_bancarias_repositorio_http.dart';
 import '../modelos/cuenta_bancaria.dart';
+import 'piezas_de_organizacion.dart';
 
 /// **Organización › Cuentas bancarias** (Cobranza F1, imagen 5): dónde depositan los
 /// clientes. En cada servicio se elige a cuál.
@@ -80,24 +82,28 @@ class _CuentasBancariasWebScreenState extends State<CuentasBancariasWebScreen> {
     if (cambio == true && mounted) await _cargar();
   }
 
+  /// ¿Se está mirando la pestaña de las inactivas? Lo activo y lo archivado van
+  /// separados, como en el resto de Organización.
+  bool _verInactivas = false;
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: context.colors.canvas,
     body: SafeArea(
+      // COLUMNA Y NO LISTA PEREZOSA: son unas cuantas cuentas, y así ninguna tarjeta
+      // se desmonta al salir de la vista.
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.lg),
-        child: RisegTarjeta(
-          titulo: 'Cuentas bancarias de la empresa',
-          nota: 'Dónde te depositan tus clientes. En cada servicio eliges a cuál.',
-          alDerecha: widget.puedeEditar
-              ? RisegButton(
-                  key: const Key('cuentas-nueva'),
-                  label: 'Nueva cuenta',
-                  icon: Icons.add,
-                  onPressed: () => _abrir(null),
-                )
-              : null,
-          hijo: _cuerpo(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Portada(
+              activas: _cuentas?.where((c) => c.activa).length,
+              alAgregar: widget.puedeEditar ? () => _abrir(null) : null,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            _cuerpo(),
+          ],
         ),
       ),
     ),
@@ -115,7 +121,12 @@ class _CuentasBancariasWebScreenState extends State<CuentasBancariasWebScreen> {
 
     final cuentas = _cuentas;
 
-    if (cuentas == null) return const Center(child: CircularProgressIndicator());
+    if (cuentas == null) {
+      return const Padding(
+        padding: EdgeInsets.all(AppSpacing.xl),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
 
     if (cuentas.isEmpty) {
       return const RisegEmptyState(
@@ -127,35 +138,286 @@ class _CuentasBancariasWebScreenState extends State<CuentasBancariasWebScreen> {
       );
     }
 
-    return RisegTableBase<CuentaBancaria>(
-      rows: cuentas,
-      onRowTap: _abrir,
-      rowActionsBuilder: (c) => TextButton(
-        key: Key('cuenta-abrir-${c.id}'),
-        onPressed: () => _abrir(c),
-        child: const Text('Abrir'),
-      ),
-      columns: [
-        RisegColumn(
-          label: 'Nombre',
-          cellBuilder: (c) => Text(c.alias, style: AppTypography.bodyStrong),
-        ),
-        RisegColumn(label: 'Banco', cellBuilder: (c) => Text(c.banco)),
-        RisegColumn(label: 'Termina en', cellBuilder: (c) => Text(c.ultimosCuatro)),
-        RisegColumn(label: 'Moneda', cellBuilder: (c) => Text(c.moneda)),
-        RisegColumn(
-          label: 'Servicios que la usan',
-          alignment: TextAlign.right,
-          cellBuilder: (c) => Text('${c.servicios}'),
-        ),
-        RisegColumn(
-          label: 'Estatus',
-          cellBuilder: (c) => RisegStatusBadge(
-            label: c.activa ? 'Activa' : 'Inactiva',
-            tone: c.activa ? RisegStatusTone.success : RisegStatusTone.neutral,
+    final activas = cuentas.where((c) => c.activa).toList();
+    final inactivas = cuentas.where((c) => !c.activa).toList();
+    final visibles = _verInactivas ? inactivas : activas;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: PestanasDeEstado(
+            activas: activas.length,
+            inactivas: inactivas.length,
+            enInactivas: _verInactivas,
+            alElegir: (v) => setState(() => _verInactivas = v),
           ),
         ),
+        const SizedBox(height: AppSpacing.md),
+        if (visibles.isEmpty && (_verInactivas || !widget.puedeEditar))
+          RisegEmptyState(
+            icon: Icons.account_balance_outlined,
+            title: _verInactivas
+                ? 'No hay cuentas inactivas'
+                : 'Todas las cuentas están inactivas',
+            message: _verInactivas
+                ? 'Cuando desactives una cuenta, aparecerá aquí.'
+                : 'Están en la pestaña «Inactivas».',
+          )
+        else
+          CuadriculaDeTarjetas(
+            hijos: [
+              for (final (i, c) in cuentas.indexed)
+                if (c.activa != _verInactivas)
+                  // EL COLOR DEL PLÁSTICO POR SU LUGAR EN LA LISTA COMPLETA, no en la
+                  // pestaña: así una cuenta no cambia de color al desactivar otra.
+                  _Plastico(cuenta: c, indice: i, alTocar: () => _abrir(c)),
+
+              // LA TARJETA PUNTEADA SÓLO DONDE SE PUEDE AGREGAR: en las activas y con
+              // permiso. Entre las inactivas no se da de alta nada.
+              if (widget.puedeEditar && !_verInactivas)
+                TarjetaPunteada(
+                  key: const Key('cuentas-agregar-otra'),
+                  alPulsar: () => _abrir(null),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.add, size: 30, color: context.colors.accent),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        'Agregar otra cuenta',
+                        style: AppTypography.bodyStrong.copyWith(
+                          color: context.colors.accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
       ],
+    );
+  }
+}
+
+/// Las monedas con su nombre, para el plástico de cada cuenta.
+const _nombresDeMoneda = {'MXN': 'Pesos (MXN)', 'USD': 'Dólares (USD)'};
+
+/// La portada azul: cuántas cuentas activas hay y «Nueva cuenta».
+class _Portada extends StatelessWidget {
+  const _Portada({required this.activas, required this.alAgregar});
+
+  /// Nulo mientras no se leen: entonces no se dice un número.
+  final int? activas;
+
+  /// Nulo sin permiso: el botón no se pinta.
+  final VoidCallback? alAgregar;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = activas;
+
+    final texto = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const RotuloClaro('Cuentas bancarias'),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          switch (n) {
+            null => 'Tus cuentas',
+            0 => 'Sin cuentas activas',
+            1 => '1 cuenta activa',
+            _ => '$n cuentas activas',
+          },
+          style: AppTypography.heading1.copyWith(color: Colors.white, fontSize: 30),
+        ),
+        const TextoClaro(
+          'Donde te depositan tus clientes. En cada servicio eliges a cuál.',
+        ),
+      ],
+    );
+
+    final boton = alAgregar == null
+        ? null
+        : BotonDePortada(
+            key: const Key('cuentas-nueva'),
+            texto: 'Nueva cuenta',
+            icono: Icons.add,
+            alPulsar: alAgregar,
+          );
+
+    return PortadaAzul(
+      child: LayoutBuilder(
+        builder: (context, caja) => caja.maxWidth >= 640
+            ? Row(
+                children: [
+                  Expanded(child: texto),
+                  if (boton != null) boton,
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: AppSpacing.md,
+                children: [texto, if (boton != null) boton],
+              ),
+      ),
+    );
+  }
+}
+
+/// Una cuenta como el plástico de su banco: alias, banco, los últimos cuatro, la moneda
+/// y cuántos servicios la usan.
+///
+/// **Sin la CLABE**: la lista sólo trae los últimos cuatro —el número completo se ve
+/// únicamente al abrir la cuenta— así que aquí no hay nada completo que copiar.
+class _Plastico extends StatelessWidget {
+  const _Plastico({
+    required this.cuenta,
+    required this.indice,
+    required this.alTocar,
+  });
+
+  final CuentaBancaria cuenta;
+  final int indice;
+  final VoidCallback alTocar;
+
+  static const _radio = BorderRadius.all(Radius.circular(18));
+
+  /// Los plásticos, por turno. **Una inactiva va siempre en gris**: de lejos tiene que
+  /// verse que ya no se usa.
+  static const _tonos = [
+    [Color(0xFF1F4F93), Color(0xFF122F5C), AppColors.tinta],
+    [Color(0xFFA8231F), Color(0xFF7E1A1A), Color(0xFF561111)],
+    AppColors.tarjetaDeVerde,
+    [Color(0xFF4A4A55), Color(0xFF2E2E38), Color(0xFF1C1C22)],
+  ];
+
+  static const _gris = [Color(0xFF8A8F98), Color(0xFF636872), Color(0xFF4B4F57)];
+
+  @override
+  Widget build(BuildContext context) {
+    final claro = AppTypography.body.copyWith(color: Colors.white.withValues(alpha: 0.85));
+    final servicios = switch (cuenta.servicios) {
+      0 => 'ningún servicio la usa',
+      1 => '1 servicio la usa',
+      final n => '$n servicios la usan',
+    };
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: _radio,
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.tinta.withValues(alpha: 0.18),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: _radio,
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: cuenta.activa ? _tonos[indice % _tonos.length] : _gris,
+            ),
+          ),
+          child: InkWell(
+            key: Key('cuenta-abrir-${cuenta.id}'),
+            onTap: alTocar,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      IconoEnRecuadro(
+                        Icons.account_balance_outlined,
+                        fondo: Colors.white.withValues(alpha: 0.16),
+                        tinta: Colors.white,
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              cuenta.alias,
+                              style: AppTypography.heading3.copyWith(color: Colors.white),
+                            ),
+                            Text(cuenta.banco, style: claro),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: AppSpacing.xxs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.18),
+                          borderRadius: AppRadius.fullRadius,
+                        ),
+                        child: Text(
+                          cuenta.activa ? 'Activa' : 'Inactiva',
+                          style: AppTypography.caption.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  // LOS ÚLTIMOS CUATRO EN SU PROPIO TEXTO: el número completo sólo se ve
+                  // al abrir la cuenta, y los puntos dicen que hay más sin decir cuánto.
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        '••••  ••••',
+                        style: AppTypography.heading3.copyWith(
+                          color: Colors.white.withValues(alpha: 0.75),
+                          letterSpacing: 3,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Text(
+                        cuenta.ultimosCuatro,
+                        style: AppTypography.heading1.copyWith(
+                          color: Colors.white,
+                          fontSize: 26,
+                          letterSpacing: 4,
+                          fontFeatures: AppTypography.dataFeatures,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  const SizedBox(height: AppSpacing.md),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: AppSpacing.md,
+                    runSpacing: AppSpacing.xxs,
+                    children: [
+                      Text(_nombresDeMoneda[cuenta.moneda] ?? cuenta.moneda, style: claro),
+                      Text(servicios, style: claro),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

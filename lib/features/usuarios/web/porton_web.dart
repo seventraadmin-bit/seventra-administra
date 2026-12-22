@@ -1842,6 +1842,13 @@ class _PortonWebState extends State<PortonWeb> {
         // Y LA PANTALLA PIDE, no navega: quien conoce la ruta del apartado es el portón.
         alIrADentro: (aDonde) =>
             context.go(aDonde == null ? deLaPestana : '$deLaPestana/$aDonde'),
+        // ETAPA 15 — LOS CUADROS DE LA PORTADA: cuántas sucursales, puestos, áreas y
+        // cuentas hay. Los mismos repositorios de las otras pestañas; el que no se
+        // pueda leer con los permisos de esta persona simplemente no se pinta.
+        repositorioDeSucursales: widget.repositorioDeSucursales,
+        repositorioDePuestos: widget.repositorioDePuestos,
+        repositorioDeAreas: widget.repositorioDeAreas,
+        repositorioDeCuentas: widget.repositorioDeCuentas,
       ),
       'areas' => AreasWebScreen(
         repositorio: widget.repositorioDeAreas,

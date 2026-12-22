@@ -7,12 +7,19 @@ import '../../../../core/company/gestor_de_company.dart';
 import '../../../../core/company/logotipos_de_empresa.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
+import '../../../../core/error/result.dart';
 import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
+import '../datos/areas_repositorio_http.dart';
+import '../datos/cuentas_bancarias_repositorio_http.dart';
 import '../datos/empresas_repositorio_http.dart';
 import '../datos/expedientes_repositorio_http.dart';
 import '../datos/logotipo_repositorio_http.dart';
+import '../datos/puestos_repositorio_http.dart';
+import '../datos/sucursales_repositorio_http.dart';
+import '../modelos/color_de_documentos.dart';
 import '../modelos/expediente.dart';
+import 'eliminar_estructura.dart' show mostrarRechazoDelServidor;
 import 'empresa_ficha.dart';
 import 'empresas_administracion_screen.dart';
 import 'empresa_web_screen.dart';
@@ -71,8 +78,24 @@ class EmpresasWebScreen extends StatefulWidget {
     required this.alIrADentro,
     this.autoridad,
     this.alCambiarLasEmpresas,
+    this.repositorioDeSucursales,
+    this.repositorioDePuestos,
+    this.repositorioDeAreas,
+    this.repositorioDeCuentas,
     super.key,
   });
+
+  // --- Etapa 15 · los cuadros de la portada --------------------------------
+
+  /// Para contar cuántas sucursales, puestos, áreas y cuentas hay.
+  ///
+  /// **Opcionales, y cada uno por su cuenta**: sin el repositorio, o si la lista no se
+  /// puede leer —quien no tiene permiso de ver las cuentas recibe un 403—, ese cuadro
+  /// no se pinta. Un cero ahí sería mentira: no es que no haya, es que no se sabe.
+  final SucursalesRepositorioHttp? repositorioDeSucursales;
+  final PuestosRepositorioHttp? repositorioDePuestos;
+  final AreasRepositorioHttp? repositorioDeAreas;
+  final CuentasBancariasRepositorioHttp? repositorioDeCuentas;
 
   final ExpedientesRepositorioHttp repositorio;
 
@@ -216,6 +239,9 @@ class _EmpresasWebScreenState extends State<EmpresasWebScreen>
   /// Lo pregunta el formulario cuando se intenta salir con cambios.
   bool Function()? _hayCambiosSinGuardar;
 
+  /// Los cuadros de la portada, **sólo los que se pudieron contar**.
+  List<CifraDeLaEmpresa> _cifras = const [];
+
   @override
   void initState() {
     super.initState();
@@ -260,7 +286,13 @@ class _EmpresasWebScreenState extends State<EmpresasWebScreen>
       _cargando = true;
       _fallo = null;
       _logotipoFallo = false;
+      // LOS DE OTRA EMPRESA NO SE QUEDAN mientras llegan los de ésta.
+      _cifras = const [];
     });
+
+    // LOS CUADROS VAN POR SU LADO y no se esperan: la ficha es lo que se vino a ver, y
+    // cuatro listas más no tienen por qué retrasarla. Aparecen cuando llegan.
+    _contar();
 
     // LAS TRES PETICIONES A LA VEZ: son independientes y encadenarlas triplicaría la
     // espera de abrir la pestaña. **La lista no se pide**: llega del marco.
@@ -301,6 +333,148 @@ class _EmpresasWebScreenState extends State<EmpresasWebScreen>
         failure: (_) => _regimenes = const [],
       );
     });
+  }
+
+  /// Cuenta lo que hay para los cuadros de la portada.
+  ///
+  /// **Cada lista por su cuenta, y la que falla no se pinta**: un 403 en las cuentas
+  /// —quien no tiene ese permiso— no tiene por qué esconder las sucursales, y tampoco
+  /// convertirse en «0 cuentas». Se cuenta lo activo, que es lo que está en uso.
+  Future<void> _contar() async {
+    final empresa = widget.empresaActivaId;
+
+    Future<List<T>?> leer<T>(Future<Result<List<T>>>? peticion) async =>
+        peticion == null
+        ? null
+        : (await peticion).when(ok: (l) => l, failure: (_) => null);
+
+    final (sucursales, puestos, areas, cuentas) = await (
+      leer(widget.repositorioDeSucursales?.listar(empresa)),
+      leer(widget.repositorioDePuestos?.listar(empresa)),
+      leer(widget.repositorioDeAreas?.listar(empresa)),
+      leer(widget.repositorioDeCuentas?.listar(empresa)),
+    ).wait;
+
+    // LA EMPRESA PUDO CAMBIAR MIENTRAS TANTO, y entonces estas cifras son de otra.
+    if (!mounted || widget.empresaActivaId != empresa) return;
+
+    String cuantas(int n, String una, String varias) => n == 1 ? '1 $una' : '$n $varias';
+
+    setState(() {
+      _cifras = [
+        if (sucursales != null)
+          () {
+            final activas = sucursales.where((s) => s.activa).toList();
+            final cerradas =
+                activas.where((s) => s.estadoOperativo != 'operando').length;
+            final abiertas = activas.length - cerradas;
+
+            return CifraDeLaEmpresa(
+              titulo: 'Sucursales',
+              valor: '${activas.length}',
+              nota: activas.isEmpty
+                  ? 'todavía ninguna'
+                  : cerradas == 0
+                  ? (abiertas == 1 ? 'abierta' : 'todas abiertas')
+                  : '${cuantas(abiertas, 'abierta', 'abiertas')} · '
+                        '${cuantas(cerradas, 'cerrada', 'cerradas')} por ahora',
+            );
+          }(),
+        if (puestos != null)
+          () {
+            final activos = puestos.where((p) => p.activo).toList();
+            final enAreas = activos.map((p) => p.areaId).toSet().length;
+
+            return CifraDeLaEmpresa(
+              titulo: 'Puestos',
+              valor: '${activos.length}',
+              nota: activos.isEmpty
+                  ? 'todavía ninguno'
+                  : 'en ${cuantas(enAreas, 'área', 'áreas')}',
+            );
+          }(),
+        if (areas != null)
+          () {
+            final activas = areas.where((a) => a.activa).toList();
+
+            return CifraDeLaEmpresa(
+              titulo: 'Áreas',
+              valor: '${activas.length}',
+              nota: activas.isEmpty
+                  ? 'todavía ninguna'
+                  : activas.map((a) => a.nombre).join(', '),
+            );
+          }(),
+        if (cuentas != null)
+          CifraDeLaEmpresa(
+            titulo: 'Cuentas bancarias',
+            valor: '${cuentas.where((c) => c.activa).length}',
+            nota: 'donde te depositan',
+          ),
+      ];
+    });
+  }
+
+  /// Guarda el color de los PDF de la empresa, **con el mismo `PUT` del expediente**.
+  ///
+  /// Manda lo demás tal como se leyó —este `PUT` reemplaza— y la versión que se leyó: si
+  /// alguien guardó mientras tanto, el servidor contesta 409 y no se pisa su trabajo; se
+  /// recarga y se pide elegir otra vez.
+  Future<void> _guardarColor(ColorDeDocumentos color) async {
+    final e = _expediente;
+    if (e == null) return;
+
+    final resultado = await widget.repositorio.guardarDeEmpresa(
+      empresaId: widget.empresaActivaId,
+      version: e.version,
+      razonSocial: e.razonSocial,
+      rfc: e.rfc,
+      representanteLegal: e.representanteLegal,
+      eslogan: e.eslogan,
+      regimenFiscal: e.regimenFiscal,
+      direccion: e.direccion,
+      contacto: e.contacto,
+      colorDeDocumentos: color.codigo,
+    );
+
+    if (!mounted) return;
+
+    resultado.when(
+      ok: (nuevo) {
+        setState(() => _expediente = nuevo);
+
+        // ⚠️ SE COMPRUEBA LO QUE EL SERVIDOR DEVOLVIÓ, no lo que se mandó. Un servidor que
+        // todavía no conoce `documentColor` contesta 200 y lo ignora; decir «guardado» ahí
+        // sería prometer unos PDF verdes que van a salir marinos.
+        final quedo = ColorDeDocumentos.deCodigo(nuevo.colorDeDocumentos);
+
+        if (quedo != color) {
+          RisegFeedback.showError(
+            context,
+            'Todavía no se puede guardar el color de los documentos. Siguen saliendo '
+            'en ${quedo.nombre}.',
+          );
+
+          return;
+        }
+
+        RisegFeedback.showSuccess(context, 'Tus documentos saldrán en ${color.nombre}.');
+      },
+      failure: (f) {
+        if (ExpedientesRepositorioHttp.esDesactualizado(f)) {
+          RisegFeedback.showError(
+            context,
+            'Alguien más guardó el expediente mientras tanto. Ya ves lo más reciente: '
+            'vuelve a elegir el color.',
+          );
+          _cargar();
+
+          return;
+        }
+
+        mostrarRechazoDelServidor(context, f);
+      },
+    );
   }
 
   /// Pide abrir o cerrar el formulario del expediente.
@@ -431,6 +605,10 @@ class _EmpresasWebScreenState extends State<EmpresasWebScreen>
         onVolverALaLista: null,
         onEditar: () => _ir(_Paso.editando),
         onReintentarLogotipo: _cargar,
+        cifras: _cifras,
+        // EL COLOR LO CAMBIA QUIEN PUEDE EDITAR EL EXPEDIENTE: va por el mismo `PUT`, y
+        // el servidor pide para él el mismo permiso.
+        alElegirColorDeDocumentos: widget.puedeEditar ? _guardarColor : null,
       ),
       _Paso.editando => EmpresaWebScreen(
         repositorio: widget.repositorio,

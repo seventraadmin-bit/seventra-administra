@@ -445,6 +445,10 @@ class _EmpresaWebScreenState extends State<EmpresaWebScreen> {
       regimenFiscal: _regimen,
       direccion: _direccionDelFormulario(),
       contacto: _contactoDelFormulario(),
+      // EL COLOR DE LOS DOCUMENTOS NO SE EDITA AQUÍ —vive en la ficha— pero VIAJA: el
+      // `PUT` reemplaza, y sin él corregir un teléfono devolvería los PDF a Marino. Va
+      // el del expediente cargado, que tras un choque ya es el del servidor.
+      colorDeDocumentos: expediente.colorDeDocumentos,
     );
 
     if (!mounted) return;
