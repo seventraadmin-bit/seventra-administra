@@ -365,11 +365,24 @@ class LeyendaEntraSale extends StatelessWidget {
 
 /// «En qué se fue»: cada parte con su barra y su importe.
 class BarrasDeParte extends StatelessWidget {
-  const BarrasDeParte({required this.partes, required this.vacio, this.color = colorDeLoQueSale, super.key});
+  const BarrasDeParte({
+    required this.partes,
+    required this.vacio,
+    this.color = colorDeLoQueSale,
+    this.enTexto = importeEnPantalla,
+    this.colorDe,
+    super.key,
+  });
 
   final List<MontoConParte> partes;
   final String vacio;
   final Color color;
+
+  /// Cómo se escribe cada valor: un importe, o «2 personas» cuando se cuentan cosas.
+  final String Function(int) enTexto;
+
+  /// Un color propio para alguna barra («Dañado» en rojo); nulo usa [color].
+  final Color? Function(MontoConParte)? colorDe;
 
   @override
   Widget build(BuildContext context) {
@@ -382,7 +395,7 @@ class BarrasDeParte extends StatelessWidget {
       );
     }
 
-    final mayor = math.max(1, partes.first.menores);
+    final mayor = math.max(1, partes.fold(0, (m, p) => math.max(m, p.menores)));
 
     return Column(
       children: [
@@ -404,7 +417,7 @@ class BarrasDeParte extends StatelessWidget {
                           Container(height: 10, color: colors.surfaceSunken),
                           FractionallySizedBox(
                             widthFactor: math.max(p.menores / mayor, 0.04),
-                            child: Container(height: 10, color: color),
+                            child: Container(height: 10, color: colorDe?.call(p) ?? color),
                           ),
                         ],
                       ),
@@ -413,7 +426,7 @@ class BarrasDeParte extends StatelessWidget {
                   SizedBox(
                     width: 130,
                     child: Text(
-                      importeEnPantalla(p.menores),
+                      enTexto(p.menores),
                       textAlign: TextAlign.right,
                       style: AppTypography.bodyStrong.copyWith(fontFeatures: AppTypography.dataFeatures),
                     ),

@@ -4,6 +4,7 @@ import '../../../../core/company/company_ruta.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../modelos/reporte_de_cobranza.dart';
+import '../modelos/reportes_13c.dart';
 import '../modelos/reportes_del_periodo.dart';
 import 'leer_respuesta.dart';
 
@@ -138,4 +139,51 @@ class ReportesRepositorioHttp {
       tipo: pdf ? _tipoDePdf : _tipoDeExcel,
     );
   }
+
+  // --- 13C: Personal y nómina, Operación, Patrimonio y bajas -----------------
+
+  Future<Result<ReporteDePersonal>> personal({required String empresaId, required PedidoDeReporte pedido}) async =>
+      leerUno(
+        await _api.get(
+          CompanyRuta.de(empresaId, '/reports/staff'),
+          query: {...pedido.periodo.enConsulta, ...sinNulos({'areaId': pedido.filtro})},
+        ),
+        'el reporte de personal',
+        ReporteDePersonal.deJson,
+      );
+
+  Future<Result<ReporteDeOperacion>> operacion({required String empresaId, required PeriodoPedido periodo}) async =>
+      leerUno(
+        await _api.get(CompanyRuta.de(empresaId, '/reports/operations'), query: periodo.enConsulta),
+        'el reporte de operación',
+        ReporteDeOperacion.deJson,
+      );
+
+  Future<Result<ReporteDePatrimonio>> patrimonio({required String empresaId, required PedidoDeReporte pedido}) async =>
+      leerUno(
+        await _api.get(
+          CompanyRuta.de(empresaId, '/reports/separations'),
+          query: {...pedido.periodo.enConsulta, ...sinNulos({'serviceId': pedido.filtro})},
+        ),
+        'el reporte de patrimonio y bajas',
+        ReporteDePatrimonio.deJson,
+      );
+
+  /// El PDF o el Excel de un reporte de 13C: [cual] es `staff`, `operations` o `separations`;
+  /// el filtro va con su nombre en la consulta (`areaId` o `serviceId`).
+  Future<Result<ArchivoParaAbrir>> archivoDe13C({
+    required String empresaId,
+    required String cual,
+    required PedidoDeReporte pedido,
+    required String campoDelFiltro,
+    required bool pdf,
+    required String nombre,
+  }) async => leerArchivo(
+    await _api.getBytes(
+      CompanyRuta.de(empresaId, '/reports/$cual/${pdf ? 'pdf' : 'workbook'}'),
+      query: {...pedido.periodo.enConsulta, ...sinNulos({campoDelFiltro: pedido.filtro})},
+    ),
+    nombre: '$nombre.${pdf ? 'pdf' : 'xlsx'}',
+    tipo: pdf ? _tipoDePdf : _tipoDeExcel,
+  );
 }

@@ -428,6 +428,12 @@ void main() {
       expect(suyas({PermisoCompany.finanzasVer}), isEmpty);
       expect(suyas({PermisoCompany.reportesVer, PermisoCompany.finanzasVer}), ['general', 'finanzas']);
 
+      // 13C: Personal y Patrimonio piden ver Personal; Operación, cualquiera de sus módulos.
+      expect(suyas({PermisoCompany.reportesVer, PermisoCompany.personalRead}), ['personal', 'patrimonio']);
+      expect(suyas({PermisoCompany.reportesVer, PermisoCompany.inventarioVer}), ['operacion']);
+      expect(suyas({PermisoCompany.reportesVer, PermisoCompany.eventualesVer}), ['operacion']);
+      expect(suyas({PermisoCompany.inventarioVer, PermisoCompany.personalRead}), isEmpty);
+
       expect(reportes.pintaRotulos(reportes.pestanas), isTrue);
       expect(reportes.pintaRotulos(const []), isFalse);
 

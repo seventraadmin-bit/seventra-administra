@@ -51,6 +51,7 @@ class PestanaDeApartado {
     this.icono,
     this.permiso,
     this.ademas,
+    this.algunoDe = const [],
     this.soloMaestro = false,
   });
 
@@ -81,6 +82,10 @@ class PestanaDeApartado {
   /// Otro permiso que **también** hace falta, junto con [permiso]: un reporte pide el de
   /// Reportes y el de lo que enseña.
   final String? ademas;
+
+  /// Permisos de los que basta **uno**, además de los anteriores: Reportes › Operación junta
+  /// compras, bodega, activos y eventos, y se ofrece a quien vea cualquiera de ellos.
+  final List<String> algunoDe;
 
   /// ¿Sólo para el Maestro de la empresa? El rol no es un permiso, así que va aparte.
   final bool soloMaestro;
@@ -536,6 +541,36 @@ const List<ApartadoDeAdministra> apartados = [
         permiso: PermisoCompany.reportesVer,
         ademas: PermisoCompany.finanzasVer,
       ),
+      // 13C — Personal y nómina, Operación, y Patrimonio y bajas.
+      PestanaDeApartado(
+        id: 'personal',
+        nombre: 'Personal y nómina',
+        mudada: true,
+        icono: Icons.badge_outlined,
+        permiso: PermisoCompany.reportesVer,
+        ademas: PermisoCompany.personalRead,
+      ),
+      PestanaDeApartado(
+        id: 'operacion',
+        nombre: 'Operación',
+        mudada: true,
+        icono: Icons.local_shipping_outlined,
+        permiso: PermisoCompany.reportesVer,
+        algunoDe: [
+          PermisoCompany.comprasVer,
+          PermisoCompany.inventarioVer,
+          PermisoCompany.vehiculosVer,
+          PermisoCompany.eventualesVer,
+        ],
+      ),
+      PestanaDeApartado(
+        id: 'patrimonio',
+        nombre: 'Patrimonio y bajas',
+        mudada: true,
+        icono: Icons.assignment_return_outlined,
+        permiso: PermisoCompany.reportesVer,
+        ademas: PermisoCompany.personalRead,
+      ),
     ],
   ),
 
@@ -876,7 +911,8 @@ List<PestanaDeApartado> pestanasPara(
 }) => [
   for (final p in apartado.pestanas)
     if (!p.soloMaestro || esMaestro)
-      if ([p.permiso, p.ademas].nonNulls.every(permisos.contains)) p,
+      if ([p.permiso, p.ademas].nonNulls.every(permisos.contains))
+        if (p.algunoDe.isEmpty || p.algunoDe.any(permisos.contains)) p,
 ];
 
 /// ¿Puede esta persona **editar** la configuración de la empresa?
