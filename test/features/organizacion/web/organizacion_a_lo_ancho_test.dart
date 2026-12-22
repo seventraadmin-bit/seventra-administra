@@ -7,7 +7,9 @@
 //     desbordamiento de Flutter es una excepción, así que esto también vigila que nada
 //     se salga de su caja cuando la pantalla se angosta;
 //  2. el selector de color de «Tus documentos»: enseña el que está guardado, al elegir
-//     otro manda `documentColor` al servidor, y sin permiso de editar no cambia nada.
+//     otro manda `documentColor` al servidor, al volver a abrir se lee el guardado, y
+//     sin permiso de editar no cambia nada;
+//  3. cada sucursal de la lista enseña el domicilio y el horario que manda el servidor.
 //
 // Las pruebas de lo que cada pantalla HACE —alta, edición, choques, permisos— siguen en
 // sus archivos de siempre; aquí sólo se mira que el aspecto nuevo no rompa al armarse.
@@ -34,6 +36,7 @@ import 'package:riseg_one/features/organizacion/web/datos/puestos_repositorio_ht
 import 'package:riseg_one/features/organizacion/web/datos/sucursales_repositorio_http.dart';
 import 'package:riseg_one/features/organizacion/web/modelos/color_de_documentos.dart';
 import 'package:riseg_one/features/organizacion/web/modelos/expediente.dart';
+import 'package:riseg_one/features/organizacion/web/modelos/sucursal.dart';
 import 'package:riseg_one/features/organizacion/web/presentation/areas_web_screen.dart';
 import 'package:riseg_one/features/organizacion/web/presentation/cuentas_bancarias_web_screen.dart';
 import 'package:riseg_one/features/organizacion/web/presentation/empresa_ficha.dart';
@@ -118,6 +121,8 @@ Map<String, Object?> _sucursal(
   String? tipo = 't3',
   String estado = 'activa',
   String operativo = 'operando',
+  String? domicilio,
+  String? horario,
 }) => {
   'id': id,
   'code': 'SUC-$id',
@@ -125,10 +130,18 @@ Map<String, Object?> _sucursal(
   'branchTypeId': tipo,
   'status': estado,
   'operationalStatus': operativo,
+  'addressLine': domicilio,
+  'scheduleSummary': horario,
 };
 
 final _sucursales = [
-  _sucursal('0001', 'Matriz Toluca', tipo: 't1'),
+  _sucursal(
+    '0001',
+    'Matriz Toluca',
+    tipo: 't1',
+    domicilio: 'Av. Hidalgo 210, Toluca, Estado de México',
+    horario: 'Lun a vie 9:00–18:00 · Sáb 9:00–14:00',
+  ),
   _sucursal('0002', 'Bodega Lerma', tipo: 't2'),
   _sucursal('0003', 'Oficina Metepec'),
   _sucursal('0004', 'Oficina Querétaro con nombre largo', operativo: 'cerrada_temporalmente'),
@@ -193,57 +206,64 @@ Map<String, Object?> expedienteEnJson({String? color, int version = 1}) => {
 /// Un servidor de mentira que contesta TODO lo de Organización.
 ///
 /// Las escrituras se apuntan en [escritas] y el PUT del expediente devuelve lo que se
-/// le mandó, como el de verdad: así la pantalla ve el color que se guardó.
+/// le mandó, como el de verdad: así la pantalla ve el color que se guardó. **Y LO
+/// RECUERDA**: el siguiente GET del expediente trae el color guardado, como el servidor
+/// de la etapa 15.
 Future<ApiClientAutenticado> servidorDeOrganizacion({
   List<http.Request>? escritas,
   String? colorGuardado,
-}) => apiDePrueba((p) {
-  final ruta = p.url.path;
+}) {
+  var color = colorGuardado;
+  var version = 1;
 
-  if (p.method != 'GET') {
-    escritas?.add(p);
+  return apiDePrueba((p) {
+    final ruta = p.url.path;
 
-    if (ruta.endsWith('/profile')) {
-      final cuerpo = jsonDecode(p.body) as Map<String, dynamic>;
-      return enJson(
-        expedienteEnJson(
-          color: cuerpo['documentColor'] as String?,
-          version: (cuerpo['profileVersion'] as int) + 1,
-        ),
-      );
+    if (p.method != 'GET') {
+      escritas?.add(p);
+
+      if (ruta.endsWith('/profile')) {
+        final cuerpo = jsonDecode(p.body) as Map<String, dynamic>;
+        // NULO ES «NO LO TOQUES», como en el servidor.
+        color = cuerpo['documentColor'] as String? ?? color;
+        version = (cuerpo['profileVersion'] as int) + 1;
+        return enJson(expedienteEnJson(color: color, version: version));
+      }
+
+      return enJson(const {'code': 'no_deberia_pedirse'}, 404);
     }
 
-    return enJson(const {'code': 'no_deberia_pedirse'}, 404);
-  }
+    if (ruta.endsWith('/logo')) {
+      return enJson(const {'code': 'logo_missing', 'message': 'Sin logotipo.'}, 404);
+    }
+    if (ruta.endsWith('/fiscal-regimes')) {
+      return enJson(const [
+        {
+          'code': '601',
+          'name': 'General de Ley Personas Morales',
+          'personaFisica': false,
+          'personaMoral': true,
+          'selectable': true,
+        },
+      ]);
+    }
+    if (ruta.endsWith('/profile')) {
+      return enJson(expedienteEnJson(color: color, version: version));
+    }
+    if (ruta.endsWith('/areas')) return enJson(_areas);
+    if (ruta.endsWith('/positions')) return enJson(_puestos);
+    if (ruta.endsWith('/branch-types')) return enJson(_tipos);
+    if (ruta.endsWith('/branches')) return enJson(_sucursales);
+    if (ruta.endsWith('/bank-accounts')) return enJson(_cuentas);
+    if (ruta.endsWith('/banks')) {
+      return enJson(const [
+        {'code': '012', 'name': 'BBVA'},
+      ]);
+    }
 
-  if (ruta.endsWith('/logo')) {
-    return enJson(const {'code': 'logo_missing', 'message': 'Sin logotipo.'}, 404);
-  }
-  if (ruta.endsWith('/fiscal-regimes')) {
-    return enJson(const [
-      {
-        'code': '601',
-        'name': 'General de Ley Personas Morales',
-        'personaFisica': false,
-        'personaMoral': true,
-        'selectable': true,
-      },
-    ]);
-  }
-  if (ruta.endsWith('/profile')) return enJson(expedienteEnJson(color: colorGuardado));
-  if (ruta.endsWith('/areas')) return enJson(_areas);
-  if (ruta.endsWith('/positions')) return enJson(_puestos);
-  if (ruta.endsWith('/branch-types')) return enJson(_tipos);
-  if (ruta.endsWith('/branches')) return enJson(_sucursales);
-  if (ruta.endsWith('/bank-accounts')) return enJson(_cuentas);
-  if (ruta.endsWith('/banks')) {
-    return enJson(const [
-      {'code': '012', 'name': 'BBVA'},
-    ]);
-  }
-
-  return enJson(const <Object>[]);
-});
+    return enJson(const <Object>[]);
+  });
+}
 
 /// Pone la ventana de [ancho] y la deja como estaba al terminar.
 ///
@@ -390,6 +410,42 @@ Future<void> verInactivas(WidgetTester tester) async {
 }
 
 void main() {
+  group('La sucursal de la lista', () {
+    Map<String, dynamic> enJsonCon(Object? domicilio, Object? horario, {bool con = true}) => {
+      'id': 's1',
+      'code': 'SUC-0001',
+      'name': 'Matriz',
+      'status': 'activa',
+      'branchTypeId': null,
+      'operationalStatus': 'operando',
+      if (con) 'addressLine': domicilio,
+      if (con) 'scheduleSummary': horario,
+    };
+
+    test('lee el domicilio y el horario que manda el servidor', () {
+      final s = Sucursal.deJson(
+        enJsonCon('Av. Hidalgo 210, Toluca, Estado de México', 'Lun a vie 9:00–18:00'),
+      );
+
+      expect(s.domicilio, 'Av. Hidalgo 210, Toluca, Estado de México');
+      expect(s.horario, 'Lun a vie 9:00–18:00');
+    });
+
+    test('nulo, en blanco o ausente es «no hay»', () {
+      expect(Sucursal.deJson(enJsonCon(null, null)).domicilio, isNull);
+      expect(Sucursal.deJson(enJsonCon('  ', '')).horario, isNull);
+      expect(Sucursal.deJson(enJsonCon(null, null, con: false)).domicilio, isNull);
+    });
+
+    test('copiaCon conserva el resumen', () {
+      final s = Sucursal.deJson(enJsonCon('Calle 1, Toluca', 'Lun 9:00–14:00'));
+      final renombrada = s.copiaCon(nombre: 'Otra');
+
+      expect(renombrada.domicilio, 'Calle 1, Toluca');
+      expect(renombrada.horario, 'Lun 9:00–14:00');
+    });
+  });
+
   for (final ancho in anchosDeOrganizacion) {
     final a = ancho.toInt();
 
@@ -416,6 +472,12 @@ void main() {
         expect(find.text('Matriz Toluca'), findsOneWidget);
         expect(find.text('Oficina vieja'), findsNothing);
         expect(find.text('Cerrada'), findsOneWidget);
+        // EL DOMICILIO Y EL HORARIO QUE MANDA LA LISTA, en la tarjeta que los tiene; las
+        // demás no dicen nada.
+        expect(find.text('Av. Hidalgo 210, Toluca, Estado de México'), findsOneWidget);
+        expect(find.text('Lun a vie 9:00–18:00 · Sáb 9:00–14:00'), findsOneWidget);
+        expect(find.byIcon(Icons.place_outlined), findsOneWidget);
+        expect(find.byIcon(Icons.schedule_outlined), findsOneWidget);
 
         await verInactivas(tester);
         expect(tester.takeException(), isNull);
@@ -516,6 +578,29 @@ void main() {
 
       expect(elegido(tester, ColorDeDocumentos.vino), isTrue);
       expect(find.text('Tus documentos saldrán en Vino.'), findsOneWidget);
+    });
+
+    testWidgets('lo guardado se lee al volver a abrir, y ya no dice «Todavía no…»', (
+      tester,
+    ) async {
+      ventanaDe(tester, 1440);
+      final api = await servidorDeOrganizacion();
+      await montarEmpresa(tester, api);
+
+      expect(elegido(tester, ColorDeDocumentos.marino), isTrue);
+
+      await tocarColor(tester, ColorDeDocumentos.ambar);
+
+      expect(find.text('Tus documentos saldrán en Ámbar.'), findsOneWidget);
+      expect(find.textContaining('Todavía no se puede guardar'), findsNothing);
+
+      // SE CIERRA Y SE VUELVE A ABRIR: el color viene del servidor, no de la memoria
+      // de la pantalla.
+      await tester.pumpWidget(const SizedBox());
+      await montarEmpresa(tester, api);
+
+      expect(elegido(tester, ColorDeDocumentos.ambar), isTrue);
+      expect(elegido(tester, ColorDeDocumentos.marino), isFalse);
     });
 
     testWidgets('sin color guardado, el elegido es Marino', (tester) async {

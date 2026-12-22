@@ -14,6 +14,8 @@ class Sucursal {
     required this.activa,
     required this.tipoId,
     required this.estadoOperativo,
+    this.domicilio,
+    this.horario,
   });
 
   factory Sucursal.deJson(Map<String, dynamic> json) => Sucursal(
@@ -25,7 +27,16 @@ class Sucursal {
     activa: json['status'] == 'activa',
     tipoId: json['branchTypeId'] as String?,
     estadoOperativo: json['operationalStatus'] as String,
+    domicilio: _textoOpcional(json['addressLine']),
+    horario: _textoOpcional(json['scheduleSummary']),
   );
+
+  /// Un texto que puede no venir: nulo, ausente o en blanco es lo mismo, «no hay».
+  static String? _textoOpcional(Object? valor) {
+    if (valor is! String) return null;
+    final limpio = valor.trim();
+    return limpio.isEmpty ? null : limpio;
+  }
 
   final String id;
   final String codigo;
@@ -46,6 +57,15 @@ class Sucursal {
   /// `operando`, `cerrada_temporalmente`… Lo manda el servidor y la pantalla lo
   /// traduce; **no se deriva de [activa]**.
   final String estadoOperativo;
+
+  /// El domicilio en una línea —«Av. Hidalgo 210, Toluca, Estado de México»—, **o
+  /// nulo**: la sucursal no tiene domicilio capturado, o quien mira no tiene permiso de
+  /// ver el expediente. El servidor ya lo manda armado; la web no lo recompone.
+  final String? domicilio;
+
+  /// El horario resumido —«Lun a vie 9:00–18:00»—, **o nulo**, por lo mismo que
+  /// [domicilio].
+  final String? horario;
 
   /// La misma sucursal con algún campo cambiado, **para avisar a la lista** de lo que
   /// el expediente acaba de guardar.
@@ -68,5 +88,9 @@ class Sucursal {
     // una sucursal no es algo que esta pantalla pueda hacer.
     tipoId: tipoId ?? this.tipoId,
     estadoOperativo: estadoOperativo ?? this.estadoOperativo,
+    // EL RESUMEN SE QUEDA COMO ESTABA: lo arma el servidor, y la lista lo vuelve a
+    // pedir al recargar.
+    domicilio: domicilio,
+    horario: horario,
   );
 }

@@ -538,13 +538,13 @@ class _SucursalesWebScreenState extends State<SucursalesWebScreen> {
 // Una tarjeta
 // ===========================================================================
 
-/// Una sucursal en la cuadrícula: su icono, su nombre, «código · tipo», si está abierta
-/// y «Ver expediente».
+/// Una sucursal en la cuadrícula: su icono, su nombre, «código · tipo», si está abierta,
+/// su domicilio y su horario, y «Ver expediente».
 ///
-/// ⚠️ **SIN DOMICILIO NI HORARIO, aunque el diseño los tenga**: la lista del servidor no
-/// los trae —viven en el expediente de cada sucursal— y pedir un expediente por tarjeta
-/// sería una petición por sucursal sólo para adornar. Cuando la lista los mande, van
-/// aquí.
+/// **EL DOMICILIO Y EL HORARIO LLEGAN YA RESUMIDOS EN LA LISTA** (etapa 15): el servidor
+/// los arma en una línea cada uno, así que no se pide un expediente por tarjeta. Si
+/// vienen nulos —no se capturaron, o quien mira no puede ver el expediente— el renglón
+/// no sale: un «sin domicilio» en cada tarjeta sería ruido, y el expediente lo dice.
 class _TarjetaDeSucursal extends StatelessWidget {
   const _TarjetaDeSucursal({
     required this.sucursal,
@@ -625,9 +625,48 @@ class _TarjetaDeSucursal extends StatelessWidget {
               ),
             ],
           ),
+          if (sucursal.domicilio != null || sucursal.horario != null)
+            const SizedBox(height: AppSpacing.sm),
+          if (sucursal.domicilio case final domicilio?)
+            _RenglonDeTarjeta(Icons.place_outlined, domicilio),
+          if (sucursal.horario case final horario?)
+            _RenglonDeTarjeta(Icons.schedule_outlined, horario),
           const Spacer(),
           // SIN BOTÓN DE EXPEDIENTE: lo abre la tarjeta entera. Esto sólo lo dice.
           const PieDeTarjeta('Ver expediente'),
+        ],
+      ),
+    );
+  }
+}
+
+/// Un renglón con su icono chico: el domicilio o el horario de la tarjeta. **Dos
+/// líneas como mucho**: un domicilio largo no debe estirar todo el renglón de tarjetas.
+class _RenglonDeTarjeta extends StatelessWidget {
+  const _RenglonDeTarjeta(this.icono, this.texto);
+
+  final IconData icono;
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icono, size: 16, color: colors.textMuted),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Text(
+              texto,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.caption.copyWith(color: colors.textMuted),
+            ),
+          ),
         ],
       ),
     );

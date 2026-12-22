@@ -441,24 +441,13 @@ class _EmpresasWebScreenState extends State<EmpresasWebScreen>
 
     resultado.when(
       ok: (nuevo) {
+        // LO QUE SE PINTA ES LO QUE EL SERVIDOR DEVOLVIÓ, no lo que se mandó: desde la
+        // etapa 15 el servidor guarda `documentColor` (un valor raro es 400 con el error
+        // en ese campo, y llega por `failure`), así que lo devuelto es lo guardado.
         setState(() => _expediente = nuevo);
 
-        // ⚠️ SE COMPRUEBA LO QUE EL SERVIDOR DEVOLVIÓ, no lo que se mandó. Un servidor que
-        // todavía no conoce `documentColor` contesta 200 y lo ignora; decir «guardado» ahí
-        // sería prometer unos PDF verdes que van a salir marinos.
         final quedo = ColorDeDocumentos.deCodigo(nuevo.colorDeDocumentos);
-
-        if (quedo != color) {
-          RisegFeedback.showError(
-            context,
-            'Todavía no se puede guardar el color de los documentos. Siguen saliendo '
-            'en ${quedo.nombre}.',
-          );
-
-          return;
-        }
-
-        RisegFeedback.showSuccess(context, 'Tus documentos saldrán en ${color.nombre}.');
+        RisegFeedback.showSuccess(context, 'Tus documentos saldrán en ${quedo.nombre}.');
       },
       failure: (f) {
         if (ExpedientesRepositorioHttp.esDesactualizado(f)) {

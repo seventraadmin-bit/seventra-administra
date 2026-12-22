@@ -30,6 +30,11 @@ class SucursalesRepositorioHttp {
   // =========================================================================
 
   /// Todas, activas e inactivas. **El filtro es de la pantalla**, igual que en Áreas.
+  ///
+  /// Cada una trae, desde la etapa 15, su domicilio en una línea (`addressLine`) y su
+  /// horario resumido (`scheduleSummary`), **en la misma respuesta**: no hace falta
+  /// pedir el expediente de cada sucursal para pintar la lista. Vienen nulos si no hay
+  /// o si quien mira no puede ver el expediente.
   Future<Result<List<Sucursal>>> listar(String empresaId) =>
       _lista(empresaId, '/branches', Sucursal.deJson, 'una lista de sucursales');
 
