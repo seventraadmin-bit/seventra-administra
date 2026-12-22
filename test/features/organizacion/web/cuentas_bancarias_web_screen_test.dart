@@ -2,11 +2,14 @@
 //
 //  1. la lista enseña los últimos cuatro y nunca el número completo;
 //  2. lo que falta se dice en su campo, antes de mandar nada;
-//  3. 🚫 una cuenta en uso no ofrece desactivarla: dice por qué.
+//  3. 🚫 una cuenta en uso no ofrece desactivarla: dice por qué;
+//  4. «Copiar CLABE» la pide al servidor y la copia sin enseñarla; sin permiso o
+//     enmascarada no copia nada y lo dice (etapa 15).
 
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:riseg_one/core/design_system/design_system_web.dart';
@@ -21,6 +24,7 @@ const _clabe = '012180001234567897';
 
 void main() {
   late List<http.Request> escritas;
+  late List<http.Request> vistasDeUna;
   late GuardiaDeSalida guardia;
 
   Map<String, dynamic> enLaLista({int servicios = 0, String estatus = 'activa'}) => {
@@ -49,12 +53,14 @@ void main() {
     List<Map<String, dynamic>> cuentas = const [],
     bool puedeEditar = true,
     http.Response Function()? alEscribir,
+    http.Response Function()? alVerUna,
   }) async {
     tester.view.physicalSize = const Size(1400, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
     escritas = [];
+    vistasDeUna = [];
     guardia = GuardiaDeSalida();
 
     final api = await apiDePrueba((p) {
@@ -70,7 +76,10 @@ void main() {
         ]);
       }
 
-      return enJson(p.url.path.endsWith('/bank-accounts') ? cuentas : completa);
+      if (p.url.path.endsWith('/bank-accounts')) return enJson(cuentas);
+
+      vistasDeUna.add(p);
+      return alVerUna?.call() ?? enJson(completa);
     });
 
     await tester.pumpWidget(
@@ -186,5 +195,99 @@ void main() {
     await pulsarClave(tester, const Key('cuenta-abrir-b1'));
     expect(find.byKey(clavesDeCuenta.guardar), findsNothing);
     expect(find.byKey(clavesDeCuenta.estatus), findsNothing);
+  });
+
+  group('Copiar CLABE', () {
+    late List<String> copiado;
+
+    /// El portapapeles se intercepta por su canal: en una prueba no hay uno de verdad.
+    void interceptarPortapapeles(WidgetTester tester) {
+      copiado = [];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (llamada) async {
+          if (llamada.method == 'Clipboard.setData') {
+            copiado.add((llamada.arguments as Map)['text'] as String);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+    }
+
+    Future<void> copiar(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('cuenta-copiar-clabe-b1')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('pide la cuenta, copia la CLABE completa y avisa «CLABE copiada»', (
+      tester,
+    ) async {
+      interceptarPortapapeles(tester);
+      await montar(tester, cuentas: [enLaLista()]);
+
+      // LA LISTA NO LA ENSEÑA: sigue sin verse en pantalla, antes y después.
+      expect(find.textContaining(_clabe), findsNothing);
+
+      await copiar(tester);
+
+      expect(vistasDeUna.single.url.path, endsWith('/bank-accounts/b1'));
+      expect(copiado, [_clabe]);
+      expect(find.text('CLABE copiada'), findsOneWidget);
+      expect(find.textContaining(_clabe), findsNothing);
+      // EL BOTÓN NO ABRE LA CUENTA: su toque es suyo.
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('🚫 con 403 no copia nada y dice que falta el permiso', (tester) async {
+      interceptarPortapapeles(tester);
+      await montar(
+        tester,
+        cuentas: [enLaLista()],
+        alVerUna: () => enJson({
+          'code': 'permission_missing',
+          'message': 'Te falta un permiso.',
+        }, 403),
+      );
+
+      await copiar(tester);
+
+      expect(copiado, isEmpty);
+      expect(find.textContaining('No tienes permiso para ver la CLABE completa'), findsOneWidget);
+      expect(find.text('CLABE copiada'), findsNothing);
+    });
+
+    testWidgets('🚫 una CLABE enmascarada tampoco se copia', (tester) async {
+      interceptarPortapapeles(tester);
+      await montar(
+        tester,
+        cuentas: [enLaLista()],
+        alVerUna: () => enJson({...completa, 'clabe': '**************7897'}),
+      );
+
+      await copiar(tester);
+
+      expect(copiado, isEmpty);
+      expect(find.textContaining('No tienes permiso para ver la CLABE completa'), findsOneWidget);
+    });
+
+    testWidgets('una cuenta sin CLABE lo dice', (tester) async {
+      interceptarPortapapeles(tester);
+      await montar(
+        tester,
+        cuentas: [enLaLista()],
+        alVerUna: () => enJson({...completa, 'clabe': null, 'accountNumber': '0123456789'}),
+      );
+
+      await copiar(tester);
+
+      expect(copiado, isEmpty);
+      expect(find.text('Esta cuenta no tiene CLABE capturada.'), findsOneWidget);
+    });
   });
 }

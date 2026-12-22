@@ -82,6 +82,62 @@ class _CuentasBancariasWebScreenState extends State<CuentasBancariasWebScreen> {
     if (cambio == true && mounted) await _cargar();
   }
 
+  /// Las cuentas cuya CLABE se está pidiendo. **Una petición a la vez por cuenta**: dos
+  /// toques seguidos no piden dos veces el número completo.
+  final Set<String> _copiando = {};
+
+  /// Copia la CLABE completa de [cuenta] al portapapeles.
+  ///
+  /// **LA LISTA NO TRAE LA CLABE** —sólo los últimos cuatro—, así que se pide la cuenta
+  /// con su ruta de una sola, que es la única que enseña el número completo. Esa ruta
+  /// exige el mismo permiso que la lista (`company.settings.read`), así que quien ve la
+  /// lista puede copiarla y el botón sale siempre. Si aun así el servidor dice 403 —le
+  /// quitaron el permiso con la pantalla abierta— o la CLABE llega enmascarada, se dice
+  /// con claridad y no se copia nada.
+  Future<void> _copiarClabe(CuentaBancaria cuenta) async {
+    if (!_copiando.add(cuenta.id)) return;
+
+    final leida = await widget.repositorio.ver(
+      empresaId: widget.empresaId,
+      cuentaId: cuenta.id,
+    );
+
+    _copiando.remove(cuenta.id);
+    if (!mounted) return;
+
+    await leida.when(
+      ok: (completa) async {
+        final clabe = completa.clabe?.trim() ?? '';
+
+        if (clabe.isEmpty) {
+          RisegFeedback.showError(context, 'Esta cuenta no tiene CLABE capturada.');
+          return;
+        }
+
+        // UNA CLABE SON 18 DÍGITOS. Con asteriscos, puntos o menos cifras es una
+        // enmascarada: copiarla sería pegar en otro lado un número que no sirve.
+        if (!RegExp(r'^\d{18}$').hasMatch(clabe)) {
+          RisegFeedback.showError(context, _sinPermisoDeClabe);
+          return;
+        }
+
+        await Clipboard.setData(ClipboardData(text: clabe));
+        if (mounted) RisegFeedback.showSuccess(context, 'CLABE copiada');
+      },
+      failure: (f) async {
+        RisegFeedback.showError(
+          context,
+          f is ApiHttpFailure && f.statusCode == 403
+              ? _sinPermisoDeClabe
+              : MensajesHumanos.deMutacion(f),
+        );
+      },
+    );
+  }
+
+  static const _sinPermisoDeClabe =
+      'No tienes permiso para ver la CLABE completa de esta cuenta.';
+
   /// ¿Se está mirando la pestaña de las inactivas? Lo activo y lo archivado van
   /// separados, como en el resto de Organización.
   bool _verInactivas = false;
@@ -172,7 +228,12 @@ class _CuentasBancariasWebScreenState extends State<CuentasBancariasWebScreen> {
                 if (c.activa != _verInactivas)
                   // EL COLOR DEL PLÁSTICO POR SU LUGAR EN LA LISTA COMPLETA, no en la
                   // pestaña: así una cuenta no cambia de color al desactivar otra.
-                  _Plastico(cuenta: c, indice: i, alTocar: () => _abrir(c)),
+                  _Plastico(
+                    cuenta: c,
+                    indice: i,
+                    alTocar: () => _abrir(c),
+                    alCopiarClabe: () => _copiarClabe(c),
+                  ),
 
               // LA TARJETA PUNTEADA SÓLO DONDE SE PUEDE AGREGAR: en las activas y con
               // permiso. Entre las inactivas no se da de alta nada.
@@ -269,18 +330,20 @@ class _Portada extends StatelessWidget {
 /// Una cuenta como el plástico de su banco: alias, banco, los últimos cuatro, la moneda
 /// y cuántos servicios la usan.
 ///
-/// **Sin la CLABE**: la lista sólo trae los últimos cuatro —el número completo se ve
-/// únicamente al abrir la cuenta— así que aquí no hay nada completo que copiar.
+/// **Sin la CLABE a la vista**: la lista sólo trae los últimos cuatro. «Copiar CLABE»
+/// la pide al servidor en el momento y la deja en el portapapeles sin enseñarla.
 class _Plastico extends StatelessWidget {
   const _Plastico({
     required this.cuenta,
     required this.indice,
     required this.alTocar,
+    required this.alCopiarClabe,
   });
 
   final CuentaBancaria cuenta;
   final int indice;
   final VoidCallback alTocar;
+  final VoidCallback alCopiarClabe;
 
   static const _radio = BorderRadius.all(Radius.circular(18));
 
@@ -411,6 +474,27 @@ class _Plastico extends StatelessWidget {
                       Text(_nombresDeMoneda[cuenta.moneda] ?? cuenta.moneda, style: claro),
                       Text(servicios, style: claro),
                     ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  // UN BOTÓN DENTRO DE LA TARJETA QUE SE TOCA: el toque del botón es
+                  // suyo y no abre la cuenta.
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: Key('cuenta-copiar-clabe-${cuenta.id}'),
+                      onPressed: alCopiarClabe,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        backgroundColor: Colors.white.withValues(alpha: 0.16),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.xs,
+                        ),
+                        shape: const StadiumBorder(),
+                      ),
+                      icon: const Icon(Icons.copy_outlined, size: 16),
+                      label: const Text('Copiar CLABE'),
+                    ),
                   ),
                 ],
               ),
