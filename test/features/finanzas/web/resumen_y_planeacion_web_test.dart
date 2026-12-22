@@ -12,6 +12,7 @@ import 'package:riseg_one/core/api/api_client_autenticado.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/features/finanzas/web/datos/cuentas_por_cobrar_repositorio_http.dart';
 import 'package:riseg_one/features/finanzas/web/datos/finanzas_repositorio_http.dart';
+import 'package:riseg_one/features/finanzas/web/modelos/planeacion.dart';
 import 'package:riseg_one/features/finanzas/web/presentation/planeacion_web_screen.dart';
 import 'package:riseg_one/features/finanzas/web/presentation/resumen_web_screen.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
@@ -145,7 +146,7 @@ void main() {
 
       expect(dentro('resumen-aviso-negativo', 'negativo el'), findsOneWidget);
       expect(dentro('resumen-aviso-negativo', '−\$20,000.00'), findsWidgets);
-      expect(dentro('resumen-aviso-deudas', '1 pago de deuda atrasado'), findsOneWidget);
+      expect(dentro('resumen-aviso-deudas', '1 pago atrasado'), findsOneWidget);
       expect(
         dentro('resumen-aviso-cobros', '1 cobro atrasado sin promesa de pago'),
         findsOneWidget,
@@ -264,5 +265,25 @@ void main() {
 
       expect(dentro('planeacion-nomina', 'nómina'), findsWidgets);
     });
+  });
+
+  // EVENTUALES 12C (D-85) — lo que debe un evento entra como cobro, y una nómina sale.
+  test('un renglón de un evento entra, y uno de nómina sale', () {
+    Map<String, dynamic> de(String origen, int menores) => {
+      'source': origen, 'sourceId': 'x', 'code': 'EVT-000001', 'name': 'Expo', 'on': '2026-12-26',
+      'amountMinor': menores, 'dateReason': 'vence', 'kind': null,
+    };
+
+    final evento = RenglonDePlaneacion.deJson(de('evento', 100));
+    expect((evento.origen, evento.esCobro, evento.detalle), (OrigenEnPlaneacion.evento, true, 'Cobro del evento · EVT-000001'));
+
+    final nomina = RenglonDePlaneacion.deJson(de('nomina', -100));
+    expect((nomina.esCobro, nomina.detalle), (false, 'Pago de nómina · EVT-000001'));
+
+    final atrasado = Atrasado.deJson({
+      'source': 'evento', 'sourceId': 'e1', 'code': 'EVT-000002', 'name': 'Boda', 'dueOn': '2026-12-19',
+      'amountMinor': 500, 'daysLate': 3, 'promisedOn': null, 'kind': null,
+    });
+    expect((atrasado.origen, atrasado.esCobro), (OrigenEnPlaneacion.evento, true));
   });
 }

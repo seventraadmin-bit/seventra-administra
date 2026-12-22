@@ -481,6 +481,14 @@ class _EventoState extends State<EventoWebScreen> {
     );
   }
 
+  /// 12C · la hoja del evento, sin dinero, para el personal y el cliente: basta con ver el evento.
+  Future<void> _hoja() async {
+    final d = _detalle;
+    if (d == null) return;
+
+    await _ocupadoEn('hoja', () => widget.repositorio.bajarHoja(widget.empresaId, d.evento), widget.abrir);
+  }
+
   /// El recibo para firmar de un pago al personal: basta con ver el evento.
   Future<void> _recibo(PagoDeEvento pago) async {
     final d = _detalle;
@@ -619,6 +627,13 @@ class _EventoState extends State<EventoWebScreen> {
                       contorno: true,
                       alPulsar: _corregir,
                     ),
+                  BotonDePortada(
+                    key: const Key('evento-hoja'),
+                    texto: 'Hoja del evento',
+                    icono: Icons.description_outlined,
+                    contorno: true,
+                    alPulsar: _hoja,
+                  ),
                 ],
               ),
               Wrap(

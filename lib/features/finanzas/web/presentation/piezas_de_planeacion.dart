@@ -325,7 +325,7 @@ class BarrasDelMes extends StatelessWidget {
   }
 }
 
-/// «Todavía no cuenta la nómina».
+/// Qué cuenta la cifra: ya entran la nómina y los cobros de eventos.
 class AvisoDeLaNomina extends StatelessWidget {
   const AvisoDeLaNomina(this.texto, {super.key});
 
@@ -333,7 +333,7 @@ class AvisoDeLaNomina extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      PildoraClara(texto, icono: Icons.info_outline, buena: false);
+      PildoraClara(texto, icono: Icons.check_circle_outline, buena: true);
 }
 
 // ===========================================================================

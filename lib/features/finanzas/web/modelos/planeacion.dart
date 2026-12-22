@@ -25,10 +25,28 @@ enum PlazoDePlaneacion {
   String get nombre => '$dias días';
 }
 
-/// Lo que entra de una cuenta por cobrar, o lo que sale para una deuda.
+/// De dónde sale un renglón: lo que entra (un cobro o un evento) o lo que sale (una deuda o una nómina).
+enum OrigenEnPlaneacion {
+  cobro('cobro'),
+  evento('evento'),
+  deuda('deuda'),
+  nomina('nomina');
+
+  const OrigenEnPlaneacion(this.codigo);
+
+  final String codigo;
+
+  static OrigenEnPlaneacion deCodigo(Object? codigo) =>
+      values.firstWhere((o) => o.codigo == codigo, orElse: () => OrigenEnPlaneacion.deuda);
+
+  /// Lo que entra.
+  bool get entra => this == cobro || this == evento;
+}
+
+/// Lo que entra de una cuenta por cobrar o de un evento, o lo que sale para una deuda o una nómina.
 class RenglonDePlaneacion {
   const RenglonDePlaneacion({
-    required this.esCobro,
+    required this.origen,
     required this.id,
     required this.folio,
     required this.nombre,
@@ -39,7 +57,7 @@ class RenglonDePlaneacion {
   });
 
   factory RenglonDePlaneacion.deJson(Map<String, dynamic> json) => RenglonDePlaneacion(
-    esCobro: json['source'] == 'cobro',
+    origen: OrigenEnPlaneacion.deCodigo(json['source']),
     id: json['sourceId'] as String,
     folio: json['code'] as String,
     nombre: json['name'] as String,
@@ -52,9 +70,12 @@ class RenglonDePlaneacion {
     },
   );
 
-  final bool esCobro;
+  final OrigenEnPlaneacion origen;
 
-  /// La cuenta por cobrar o la deuda.
+  /// Lo que entra: un cobro o un evento.
+  bool get esCobro => origen.entra;
+
+  /// La cuenta por cobrar, el evento, la deuda o la nómina.
   final String id;
 
   final String folio;
@@ -72,10 +93,13 @@ class RenglonDePlaneacion {
 
   final TipoDeDeuda? tipoDeDeuda;
 
-  /// «Cobro · A-127 · promesa de pago», «Pago de deuda · DEU-000002».
-  String get detalle => esCobro
-      ? 'Cobro · $folio · ${porPromesa ? 'promesa de pago' : 'vence'}'
-      : '${tipoDeDeuda == TipoDeDeuda.tarjeta ? 'Pago de tarjeta' : 'Pago de deuda'} · $folio';
+  /// «Cobro · A-127 · promesa de pago», «Cobro del evento · EVT-000001», «Pago de deuda · DEU-000002».
+  String get detalle => switch (origen) {
+    OrigenEnPlaneacion.cobro => 'Cobro · $folio · ${porPromesa ? 'promesa de pago' : 'vence'}',
+    OrigenEnPlaneacion.evento => 'Cobro del evento · $folio',
+    OrigenEnPlaneacion.nomina => 'Pago de nómina · $folio',
+    OrigenEnPlaneacion.deuda => '${tipoDeDeuda == TipoDeDeuda.tarjeta ? 'Pago de tarjeta' : 'Pago de deuda'} · $folio',
+  };
 }
 
 /// Cuánto hay al terminar un día.
@@ -100,7 +124,7 @@ typedef SemanaDePlaneacion = ({
 /// Un cobro o un pago de deuda que ya se pasó de su fecha: no entra en la línea.
 class Atrasado {
   const Atrasado({
-    required this.esCobro,
+    required this.origen,
     required this.id,
     required this.folio,
     required this.nombre,
@@ -111,7 +135,7 @@ class Atrasado {
   });
 
   factory Atrasado.deJson(Map<String, dynamic> json) => Atrasado(
-    esCobro: json['source'] == 'cobro',
+    origen: OrigenEnPlaneacion.deCodigo(json['source']),
     id: json['sourceId'] as String,
     folio: json['code'] as String,
     nombre: json['name'] as String,
@@ -121,7 +145,11 @@ class Atrasado {
     prometido: DiaDeNegocio.deTexto(json['promisedOn'] as String?),
   );
 
-  final bool esCobro;
+  final OrigenEnPlaneacion origen;
+
+  /// Lo que entra: un cobro o un evento.
+  bool get esCobro => origen.entra;
+
   final String id;
   final String folio;
   final String nombre;

@@ -271,6 +271,20 @@ class EventualesRepositorioHttp {
     tipo: 'application/pdf',
   );
 
+  /// 12C · la hoja del evento, sin dinero.
+  Future<Result<ArchivoParaAbrir>> bajarHoja(String empresaId, Evento e) async => leerArchivo(
+    await _api.getBytes(_ruta(empresaId, '/service-events/${e.id}/sheet.pdf')),
+    nombre: 'hoja-${e.folio}.pdf',
+    tipo: 'application/pdf',
+  );
+
+  /// 12C · lo que suena en la campana.
+  Future<Result<EventosPorAtender>> porAtender(String empresaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/service-events/pending')),
+    'los eventos por atender',
+    EventosPorAtender.deJson,
+  );
+
   Future<Result<ArchivoParaAbrir>> bajarArchivo(String empresaId, String id, ArchivoDeEvento a) async => leerArchivo(
     await _api.getBytes(_ruta(empresaId, '/service-events/$id/files/${a.id}/content')),
     nombre: a.nombre,

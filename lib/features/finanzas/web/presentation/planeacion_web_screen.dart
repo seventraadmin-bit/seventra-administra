@@ -28,6 +28,8 @@ class PlaneacionWebScreen extends StatefulWidget {
     required this.guardia,
     required this.alAbrirCobro,
     required this.alAbrirDeuda,
+    this.alAbrirEvento,
+    this.alAbrirNomina,
     this.elegir = elegirArchivo,
     super.key,
   });
@@ -45,6 +47,13 @@ class PlaneacionWebScreen extends StatefulWidget {
   final GuardiaDeSalida guardia;
   final ValueChanged<String> alAbrirCobro;
   final ValueChanged<String> alAbrirDeuda;
+
+  /// 12C · lo que debe un evento lleva a su ficha.
+  final ValueChanged<String>? alAbrirEvento;
+
+  /// Lo que falta pagar de una nómina lleva a ella.
+  final ValueChanged<String>? alAbrirNomina;
+
   final SelectorDeArchivo elegir;
 
   @override
@@ -211,7 +220,7 @@ class _PlaneacionState extends State<PlaneacionWebScreen> {
               derecha: [
                 _teDeben(l.planeacion),
                 _debes(l.planeacion),
-                _porQueNoLaNomina(),
+                _queCuenta(),
               ],
               ancha: 5,
               angosta: 4,
@@ -270,8 +279,8 @@ class _PlaneacionState extends State<PlaneacionWebScreen> {
         ),
         const SizedBox(height: AppSpacing.lg),
         const AvisoDeLaNomina(
-          'Sólo lo que ya existe: cobros emitidos y pagos de deudas. La nómina se suma cuando '
-          'llegue Personal.',
+          'Cuenta los cobros emitidos y de eventos, los pagos de deudas y las nóminas por '
+          'pagar.',
         ),
       ],
     );
@@ -311,8 +320,8 @@ class _PlaneacionState extends State<PlaneacionWebScreen> {
             'Sale',
             valor: _dinero(p, p.saleMenores),
             nota: p.pagos == 0
-                ? 'ningún pago de deuda'
-                : 'de ${cuantos(p.pagos, 'pago de deuda', 'pagos de deuda')}',
+                ? 'ningún pago'
+                : 'de ${cuantos(p.pagos, 'pago', 'pagos')}',
             grande: true,
           ),
         ),
@@ -475,7 +484,14 @@ class _PlaneacionState extends State<PlaneacionWebScreen> {
     ],
   );
 
-  void _abrir(RenglonDePlaneacion r) => r.esCobro ? widget.alAbrirCobro(r.id) : widget.alAbrirDeuda(r.id);
+  void _abrir(RenglonDePlaneacion r) => _abrirOrigen(r.origen, r.id);
+
+  void _abrirOrigen(OrigenEnPlaneacion origen, String id) => switch (origen) {
+    OrigenEnPlaneacion.cobro => widget.alAbrirCobro(id),
+    OrigenEnPlaneacion.evento => widget.alAbrirEvento?.call(id),
+    OrigenEnPlaneacion.nomina => widget.alAbrirNomina?.call(id),
+    OrigenEnPlaneacion.deuda => widget.alAbrirDeuda(id),
+  };
 
   // -------------------------------------------------------------------------
   // Semana por semana y todo lo que viene
@@ -543,7 +559,7 @@ class _PlaneacionState extends State<PlaneacionWebScreen> {
     subtitulo: '${cuantos(p.renglones.length, 'movimiento', 'movimientos')} en ${p.dias} días',
     child: p.renglones.isEmpty
         ? Text(
-            'Nada por ahora: ni cobros ni pagos de deuda en estos días.',
+            'Nada por ahora: ni cobros ni pagos en estos días.',
             style: AppTypography.body.copyWith(color: context.colors.textMuted),
           )
         : Column(
@@ -590,7 +606,8 @@ class _PlaneacionState extends State<PlaneacionWebScreen> {
                       if (a.prometido case final x?) 'prometió el ${diaEnPalabras(x)}',
                       'hace ${cuantos(a.diasDeAtraso, 'día', 'días')}',
                     ].join(' · '),
-                    boton: widget.puedePrometer
+                    // A un evento no se le pone promesa: se cobra desde su ficha.
+                    boton: widget.puedePrometer && a.origen == OrigenEnPlaneacion.cobro
                         ? RisegButton(
                             key: Key('planeacion-prometer-${a.id}'),
                             label: a.prometido == null
@@ -600,7 +617,7 @@ class _PlaneacionState extends State<PlaneacionWebScreen> {
                             onPressed: () => _prometer(a),
                           )
                         : null,
-                    alPulsar: () => widget.alAbrirCobro(a.id),
+                    alPulsar: () => _abrirOrigen(a.origen, a.id),
                   ),
                 ],
               ],
@@ -623,7 +640,7 @@ class _PlaneacionState extends State<PlaneacionWebScreen> {
               style: AppTypography.heading2.copyWith(fontFeatures: AppTypography.dataFeatures),
             ),
       child: atrasados.isEmpty
-          ? _nadaAtrasado('Ningún pago de deuda atrasado.')
+          ? _nadaAtrasado('Ningún pago atrasado.')
           : Column(
               children: [
                 for (final (i, a) in atrasados.indexed) ...[
@@ -634,7 +651,8 @@ class _PlaneacionState extends State<PlaneacionWebScreen> {
                     detalle:
                         '${a.folio} · tocaba el ${diaEnPalabras(a.vencio)} · '
                         'hace ${cuantos(a.diasDeAtraso, 'día', 'días')}',
-                    boton: widget.puedePagarDeudas
+                    // Una nómina atrasada se paga desde la nómina, no aquí.
+                    boton: widget.puedePagarDeudas && a.origen == OrigenEnPlaneacion.deuda
                         ? RisegButton(
                             key: Key('planeacion-pagar-${a.id}'),
                             label: 'Registrar pago',
@@ -642,7 +660,7 @@ class _PlaneacionState extends State<PlaneacionWebScreen> {
                             onPressed: () => _pagar(a),
                           )
                         : null,
-                    alPulsar: () => widget.alAbrirDeuda(a.id),
+                    alPulsar: () => _abrirOrigen(a.origen, a.id),
                   ),
                 ],
               ],
@@ -694,7 +712,7 @@ class _PlaneacionState extends State<PlaneacionWebScreen> {
     ],
   );
 
-  Widget _porQueNoLaNomina() => Container(
+  Widget _queCuenta() => Container(
     key: const Key('planeacion-nomina'),
     padding: const EdgeInsets.all(AppSpacing.lg),
     decoration: BoxDecoration(
@@ -711,10 +729,10 @@ class _PlaneacionState extends State<PlaneacionWebScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Por qué no se ve aquí la nómina', style: AppTypography.bodyStrong),
+              const Text('Qué cuenta la Planeación', style: AppTypography.bodyStrong),
               Text(
-                'La Planeación sólo cuenta lo que ya existe en SEVENTRA. La nómina, las compras y '
-                'los demás pagos se suman solos cuando lleguen sus módulos.',
+                'Sólo lo que ya está en SEVENTRA: cobros emitidos, cobros de eventos, pagos de '
+                'deudas y la nómina por pagar. Lo que no se ha registrado no se ve aquí.',
                 style: AppTypography.body.copyWith(color: context.colors.textMuted),
               ),
             ],

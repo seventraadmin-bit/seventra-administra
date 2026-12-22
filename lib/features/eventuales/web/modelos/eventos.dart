@@ -1162,3 +1162,73 @@ class OpcionesDeEvento {
 
 /// El campo que el servidor nombra cuando rechaza el folio fiscal.
 const campoDelFolioFiscal = 'uuid';
+
+/// 12C · por qué hay que atender un evento.
+enum ClaseDeEventoPorAtender {
+  sinPersonal('sin_personal', 'Sin personal'),
+  personalPorPagar('personal_por_pagar', 'Personal por pagar'),
+  faltaCobrar('falta_cobrar', 'Falta cobrar');
+
+  const ClaseDeEventoPorAtender(this.clave, this.nombre);
+
+  final String clave;
+  final String nombre;
+
+  static ClaseDeEventoPorAtender? deClave(Object? clave) =>
+      values.where((c) => c.clave == clave).firstOrNull;
+}
+
+/// 12C · un evento que hay que atender: lo que suena en la campana.
+class EventoPorAtender {
+  const EventoPorAtender({
+    required this.clase,
+    required this.eventoId,
+    required this.folio,
+    required this.nombre,
+    required this.inicia,
+    required this.lugar,
+    required this.importeMenores,
+    required this.turnos,
+    required this.dias,
+  });
+
+  static EventoPorAtender? deJson(Map<String, dynamic> j) => switch (ClaseDeEventoPorAtender.deClave(j['kind'])) {
+    final clase? => EventoPorAtender(
+      clase: clase,
+      eventoId: j['eventId'] as String,
+      folio: j['code'] as String,
+      nombre: j['name'] as String,
+      inicia: _hora(j['startsAt']),
+      lugar: j['place'] as String? ?? '',
+      importeMenores: j['amountMinor'] as int? ?? 0,
+      turnos: j['count'] as int? ?? 0,
+      dias: j['days'] as int? ?? 0,
+    ),
+    null => null,
+  };
+
+  final ClaseDeEventoPorAtender clase;
+  final String eventoId;
+  final String folio;
+  final String nombre;
+  final DateTime inicia;
+  final String lugar;
+  final int importeMenores;
+
+  /// Los turnos por pagar aparte.
+  final int turnos;
+
+  /// Los que faltan para que empiece, o los que lleva terminado o vencido.
+  final int dias;
+}
+
+class EventosPorAtender {
+  const EventosPorAtender(this.renglones);
+
+  factory EventosPorAtender.deJson(Map<String, dynamic> j) => EventosPorAtender([
+    for (final x in _lista(j['rows'], (r) => r))
+      if (EventoPorAtender.deJson(x) case final r?) r,
+  ]);
+
+  final List<EventoPorAtender> renglones;
+}

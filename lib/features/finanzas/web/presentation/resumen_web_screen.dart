@@ -12,7 +12,7 @@ import 'piezas_de_finanzas.dart';
 import 'piezas_de_planeacion.dart';
 
 /// Lo que se dice mientras no exista Personal.
-const textoDeLaNomina = 'Todavía no cuenta la nómina: se suma sola cuando llegue Personal';
+const textoDeLaNomina = 'Ya cuenta la nómina por pagar y los cobros de eventos';
 
 /// **RESUMEN** (Finanzas 3): «¿Cómo estoy hoy?». Cuánto tengo, cuánto me deben, cuánto debo,
 /// qué viene en 30 días, qué pide atención y cómo me fue en el mes. Sólo lee.
@@ -27,6 +27,8 @@ class ResumenWebScreen extends StatefulWidget {
     required this.alVerDeudas,
     required this.alAbrirDeuda,
     required this.alAbrirCobro,
+    this.alAbrirEvento,
+    this.alAbrirNomina,
     super.key,
   });
 
@@ -39,6 +41,12 @@ class ResumenWebScreen extends StatefulWidget {
   final VoidCallback alVerDeudas;
   final ValueChanged<String> alAbrirDeuda;
   final ValueChanged<String> alAbrirCobro;
+
+  /// 12C · lo que debe un evento lleva a su ficha.
+  final ValueChanged<String>? alAbrirEvento;
+
+  /// Lo que falta pagar de una nómina lleva a ella.
+  final ValueChanged<String>? alAbrirNomina;
 
   @override
   State<ResumenWebScreen> createState() => _ResumenState();
@@ -233,8 +241,8 @@ class _ResumenState extends State<ResumenWebScreen> {
             'Sale',
             valor: dinero(p.saleMenores),
             nota: p.pagos == 0
-                ? 'ningún pago de deuda'
-                : 'de ${cuantos(p.pagos, 'pago de deuda', 'pagos de deuda')}',
+                ? 'ningún pago'
+                : 'de ${cuantos(p.pagos, 'pago', 'pagos')}',
             grande: true,
           ),
         ),
@@ -313,16 +321,19 @@ class _ResumenState extends State<ResumenWebScreen> {
           key: const Key('resumen-aviso-deudas'),
           tono: TonoDelAviso.ambar,
           titulo: atrasados.length == 1
-              ? '1 pago de deuda atrasado'
-              : '${atrasados.length} pagos de deuda atrasados',
+              ? '1 pago atrasado'
+              : '${atrasados.length} pagos atrasados',
           detalle: atrasados.length == 1
               ? '${atrasados.single.nombre} · ${dinero(atrasados.single.menores)} · tocaba el '
                     '${diaEnPalabras(atrasados.single.vencio)}'
               : '${_nombres(atrasados)} · ${dinero(p.debesAtrasadoMenores)}',
           accion: atrasados.length == 1 ? 'Registrar pago' : 'Ver tus deudas',
-          alPulsar: atrasados.length == 1
-              ? () => widget.alAbrirDeuda(atrasados.single.id)
-              : widget.alVerDeudas,
+          alPulsar: switch (atrasados) {
+            [final a] when a.origen == OrigenEnPlaneacion.deuda => () => widget.alAbrirDeuda(a.id),
+            [final a] when a.origen == OrigenEnPlaneacion.nomina && widget.alAbrirNomina != null =>
+              () => widget.alAbrirNomina!(a.id),
+            _ => widget.alVerDeudas,
+          },
         ),
       if (p.teDebenAtrasado case final atrasados when atrasados.isNotEmpty)
         AvisoDeDinero(
@@ -352,7 +363,7 @@ class _ResumenState extends State<ResumenWebScreen> {
     };
   }
 
-  /// «Para ese día salen $69,900.00 en pagos de deuda y el cobro de Plaza Norte entra hasta
+  /// «Para ese día salen $69,900.00 en pagos y el cobro de Plaza Norte entra hasta
   /// el 8 de enero.»
   static String _porQueNegativo(Planeacion p, DiaDeNegocio dia) {
     final sale = [
@@ -362,7 +373,7 @@ class _ResumenState extends State<ResumenWebScreen> {
     final despues = p.renglones.where((r) => r.esCobro && r.dia.diasDesde(dia) > 0).firstOrNull;
 
     return [
-      'Para ese día salen ${importeEnPantalla(sale, p.moneda)} en pagos de deuda',
+      'Para ese día salen ${importeEnPantalla(sale, p.moneda)} en pagos',
       if (despues != null)
         ' y el cobro de ${despues.nombre} entra hasta el ${diaEnPalabras(despues.dia)}',
       '.',
@@ -691,7 +702,12 @@ class _ResumenState extends State<ResumenWebScreen> {
                   RenglonQueViene(
                     x,
                     moneda: p.moneda,
-                    alPulsar: () => x.esCobro ? widget.alAbrirCobro(x.id) : widget.alAbrirDeuda(x.id),
+                    alPulsar: () => switch (x.origen) {
+                      OrigenEnPlaneacion.cobro => widget.alAbrirCobro(x.id),
+                      OrigenEnPlaneacion.evento => widget.alAbrirEvento?.call(x.id),
+                      OrigenEnPlaneacion.nomina => widget.alAbrirNomina?.call(x.id),
+                      OrigenEnPlaneacion.deuda => widget.alAbrirDeuda(x.id),
+                    },
                   ),
                 ],
               ],

@@ -303,6 +303,30 @@ http.Response _respuesta(http.Request p) {
   final ruta = p.url.path;
 
   return switch ((p.method, ruta)) {
+    ('GET', _) when ruta.endsWith('/sheet.pdf') => http.Response.bytes(
+      utf8.encode('%PDF-1.7 hoja'),
+      200,
+      headers: {'content-type': 'application/pdf'},
+    ),
+    ('GET', _) when ruta.endsWith('/service-events/pending') => enJson({
+      'rows': [
+        {
+          'kind': 'sin_personal', 'eventId': 'evt-14', 'code': 'EVT-000014', 'name': 'Boda Garza Treviño',
+          'startsAt': '2026-12-26T17:00:00', 'endsAt': '2026-12-27T07:00:00', 'place': 'Hacienda', 'amountMinor': 0,
+          'count': 0, 'days': 1,
+        },
+        {
+          'kind': 'algo_nuevo', 'eventId': 'evt-1', 'code': 'EVT-000001', 'name': 'X',
+          'startsAt': '2026-12-26T17:00:00', 'endsAt': '2026-12-27T07:00:00', 'place': '', 'amountMinor': 0,
+          'count': 0, 'days': 0,
+        },
+        {
+          'kind': 'personal_por_pagar', 'eventId': 'evt-2', 'code': 'EVT-000002', 'name': 'Expo',
+          'startsAt': '2026-12-19T09:00:00', 'endsAt': '2026-12-19T18:00:00', 'place': 'Cintermex', 'amountMinor': 80000,
+          'count': 1, 'days': 2,
+        },
+      ],
+    }),
     ('GET', _) when ruta.endsWith('/receipt.pdf') => http.Response.bytes(
       utf8.encode('%PDF-1.7 recibo'),
       200,
@@ -735,6 +759,27 @@ void main() {
 
       expect(con('GET', '/staff-payments/pag-1/receipt.pdf'), hasLength(1));
       expect(abiertos, ['archivo recibo-EGR-000040.pdf']);
+    });
+
+    testWidgets('la hoja del evento se baja con sólo ver el evento', (tester) async {
+      await montar(tester, (r) => ficha(r, permisos: sinPermisosDeEventos));
+
+      await tocar(tester, 'evento-hoja');
+
+      expect(con('GET', '/service-events/evt-1/sheet.pdf'), hasLength(1));
+      expect(abiertos, ['archivo hoja-EVT-000014.pdf']);
+    });
+
+    test('por atender: lee lo que conoce y deja fuera lo que no', () async {
+      final r = EventualesRepositorioHttp(await apiDePrueba(_respuesta));
+      final leido = await r.porAtender(empresaDePrueba);
+      final p = leido.when(ok: (p) => p, failure: (_) => throw StateError('falló'));
+
+      expect(p.renglones.map((x) => (x.clase, x.folio, x.dias)), [
+        (ClaseDeEventoPorAtender.sinPersonal, 'EVT-000014', 1),
+        (ClaseDeEventoPorAtender.personalPorPagar, 'EVT-000002', 2),
+      ]);
+      expect((p.renglones.last.importeMenores, p.renglones.last.turnos), (80000, 1));
     });
 
     testWidgets('el turno que ya está en una nómina cerrada no se mueve y la persona no se quita', (tester) async {

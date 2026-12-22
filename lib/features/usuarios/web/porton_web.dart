@@ -37,6 +37,7 @@ import '../../compras_inventario/web/presentation/articulo_web_screen.dart';
 import '../../compras_inventario/web/presentation/articulos_web_screen.dart';
 import '../../compras_inventario/web/presentation/compra_web_screen.dart';
 import '../../eventuales/web/datos/eventuales_repositorio_http.dart';
+import '../../eventuales/web/modelos/eventos.dart' show ClaseDeEventoPorAtender;
 import '../../eventuales/web/presentation/evento_web_screen.dart';
 import '../../eventuales/web/presentation/eventos_web_screen.dart';
 import '../../compras_inventario/web/presentation/compras_web_screen.dart';
@@ -905,8 +906,57 @@ class _PortonWebState extends State<PortonWeb> {
       ],
       if (apartados.puedeVerActivos(permisos) && widget.repositorioDeActivos != null) _activosPorAtender(contexto),
       if (apartados.puedeVerInventario(permisos) && widget.repositorioDeCompras != null) _inventarioPorAtender(contexto),
+      if (apartados.puedeVerEventos(permisos) && widget.repositorioDeEventos != null) _eventosPorAtender(contexto),
     ];
   }
+
+  /// Lo que debe un evento, en Finanzas, lleva a su ficha si se puede ver.
+  ValueChanged<String>? _siVeEventos(CompanyContext contexto) =>
+      apartados.puedeVerEventos(contexto.effectivePermissions) ? _abrirEvento : null;
+
+  /// Lo que falta pagar de una nómina, en Finanzas, lleva a ella si se puede ver.
+  ValueChanged<String>? _siVeNominas(CompanyContext contexto) =>
+      apartados.puedeVerLaNomina(contexto.effectivePermissions)
+      ? (id) => context.go('${rutas.direccionDe(apartados.apartadoPersonal.ruta, 'nomina')}/$id')
+      : null;
+
+  void _abrirEvento(String id) => context.go('${rutas.direccionDe(apartados.apartadoComercial.ruta, 'eventuales')}/$id');
+
+  /// EVENTUALES 12C — los que empiezan en tres días sin nadie, el personal por pagar aparte de los
+  /// que ya terminaron y lo que falta cobrar.
+  GrupoDeAvisos _eventosPorAtender(CompanyContext contexto) => GrupoDeAvisos(
+    nombre: 'Eventos por atender',
+    leer: () async {
+      final leido = await widget.repositorioDeEventos!.porAtender(contexto.companyId);
+
+      return leido.when(
+        ok: (p) => [
+          for (final r in p.renglones.take(maximoPorGrupo + 1))
+            FilaDeAviso(
+              titulo: '${r.clase.nombre} · ${r.folio}',
+              detalle: switch (r.clase) {
+                ClaseDeEventoPorAtender.sinPersonal => [
+                  r.nombre,
+                  switch (r.dias) { 0 => 'empieza hoy', 1 => 'empieza mañana', final d => 'empieza en $d días' },
+                ].join(' · '),
+                ClaseDeEventoPorAtender.personalPorPagar => [
+                  r.nombre,
+                  r.turnos == 1 ? '1 turno' : '${r.turnos} turnos',
+                  importeEnPantalla(r.importeMenores),
+                ].join(' · '),
+                ClaseDeEventoPorAtender.faltaCobrar => [r.nombre, 'faltan ${importeEnPantalla(r.importeMenores)}'].join(' · '),
+              },
+              urgencia: r.clase == ClaseDeEventoPorAtender.sinPersonal && r.dias > 0
+                  ? RisegStatusTone.warning
+                  : RisegStatusTone.error,
+              alAbrir: () => _abrirEvento(r.eventoId),
+            ),
+        ],
+        failure: (_) => const <FilaDeAviso>[],
+      );
+    },
+    verTodos: () => context.go(rutas.direccionDe(apartados.apartadoComercial.ruta, 'eventuales')),
+  );
 
   void _abrirActivo(String id) => context.go('${rutas.direccionDe(apartados.apartadoActivos.ruta, 'activos')}/$id');
 
@@ -1904,6 +1954,8 @@ class _PortonWebState extends State<PortonWeb> {
         alVerDeudas: () => context.go(_enFinanzas('deudas-y-credito')),
         alAbrirDeuda: (id) => context.go(_enFinanzas('deudas-y-credito/$id')),
         alAbrirCobro: (id) => context.go(_enFinanzas('cuentas-por-cobrar/$id')),
+        alAbrirEvento: _siVeEventos(contexto),
+        alAbrirNomina: _siVeNominas(contexto),
       ),
       'planeacion' => PlaneacionWebScreen(
         repositorio: widget.repositorioDeFinanzas,
@@ -1915,6 +1967,8 @@ class _PortonWebState extends State<PortonWeb> {
         guardia: widget.guardia,
         alAbrirCobro: (id) => context.go(_enFinanzas('cuentas-por-cobrar/$id')),
         alAbrirDeuda: (id) => context.go(_enFinanzas('deudas-y-credito/$id')),
+        alAbrirEvento: _siVeEventos(contexto),
+        alAbrirNomina: _siVeNominas(contexto),
       ),
       'categorias' => CategoriasWebScreen(
         repositorio: widget.repositorioDeFinanzas,
