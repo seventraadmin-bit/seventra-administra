@@ -327,36 +327,46 @@ class _Portada extends StatelessWidget {
       if (expediente.rfc case final rfc?) 'RFC $rfc',
     ].join(' · ');
 
-    final identidad = Column(
+    // ⚠️ EN CELULAR EL LOGO VA ARRIBA Y EL NOMBRE DEBAJO, más chico: a lo ancho de un
+    // teléfono, logo y nombre de 30 en un renglón partían el nombre a media palabra
+    // («SEGURID / AD»), visto en la ronda de la etapa 15.
+    Widget identidad({required bool angosta}) {
+      final logo = _Logotipo(
+        bytes: logotipo,
+        fallo: logotipoFallo,
+        iniciales: _inicialesDe(expediente.nombre),
+      );
+      final nombre = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            expediente.nombre,
+            style: AppTypography.heading1.copyWith(
+              color: Colors.white,
+              fontSize: angosta ? 22 : 30,
+            ),
+          ),
+          if (debajoDelNombre.isNotEmpty) TextoClaro(debajoDelNombre),
+        ],
+      );
+
+      return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const RotuloClaro('Tu empresa'),
         const SizedBox(height: AppSpacing.sm),
-        Row(
-          children: [
-            _Logotipo(
-              bytes: logotipo,
-              fallo: logotipoFallo,
-              iniciales: _inicialesDe(expediente.nombre),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    expediente.nombre,
-                    style: AppTypography.heading1.copyWith(
-                      color: Colors.white,
-                      fontSize: 30,
-                    ),
-                  ),
-                  if (debajoDelNombre.isNotEmpty) TextoClaro(debajoDelNombre),
-                ],
-              ),
-            ),
-          ],
-        ),
+        if (angosta) ...[
+          logo,
+          const SizedBox(height: AppSpacing.sm),
+          nombre,
+        ] else
+          Row(
+            children: [
+              logo,
+              const SizedBox(width: AppSpacing.md),
+              Expanded(child: nombre),
+            ],
+          ),
 
         // UN FALLO SE DICE Y SE PUEDE REINTENTAR. **No tener logotipo no se dice**: es
         // un estado legítimo y las iniciales ya lo expresan.
@@ -376,6 +386,7 @@ class _Portada extends StatelessWidget {
         ],
       ],
     );
+    }
 
     final botones = Wrap(
       spacing: AppSpacing.sm,
@@ -419,13 +430,13 @@ class _Portada extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: identidad),
+                    Expanded(child: identidad(angosta: false)),
                     const SizedBox(width: AppSpacing.md),
                     botones,
                   ],
                 )
               else ...[
-                identidad,
+                identidad(angosta: caja.maxWidth < 480),
                 const SizedBox(height: AppSpacing.md),
                 botones,
               ],

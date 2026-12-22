@@ -462,6 +462,18 @@ void main() {
         expect(find.text('Sucursales'), findsOneWidget);
         expect(find.text('Cuentas bancarias'), findsOneWidget);
         expect(find.byKey(const Key('empresa_tus_documentos')), findsOneWidget);
+
+        // EL NOMBRE NO SE PARTE A MEDIA PALABRA (ronda de la etapa 15, «SEGURID / AD»):
+        // en el teléfono va debajo del logo y más chico; a lo ancho, al lado.
+        final nombre = tester.getRect(find.text('RISEG Seguridad Privada').first);
+        final logo = tester.getRect(
+          find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Logotipo'),
+        );
+        if (ancho < 600) {
+          expect(nombre.top, greaterThanOrEqualTo(logo.bottom));
+        } else {
+          expect(nombre.left, greaterThanOrEqualTo(logo.right));
+        }
       });
 
       testWidgets('sucursales: tarjetas, y sus inactivas aparte', (tester) async {
