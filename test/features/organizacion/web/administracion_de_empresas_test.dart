@@ -540,6 +540,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(dentroDe('admin_empresas_dialogo_plan', 'margen de 10 %'), findsOneWidget);
       expect(dentroDe('admin_empresas_dialogo_plan', 'Finanzas'), findsOneWidget);
+      // A DÓNDE SE PIDE MÁS PLAN: con el correo, para copiarlo.
+      expect(
+        find.textContaining('contacto@seventra.mx', findRichText: true),
+        findsWidgets,
+      );
     });
 
     testWidgets('los empleados SIN medir no se pintan como cero', (tester) async {

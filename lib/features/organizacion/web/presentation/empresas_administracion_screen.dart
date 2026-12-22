@@ -13,6 +13,9 @@ import '../modelos/empresa_administrada.dart';
 import '../modelos/uso_del_plan.dart';
 import 'campos_de_alta_de_empresa.dart';
 
+/// A dónde se pide más plan. Es el contacto comercial de SEVENTRA.
+const correoDeSeventra = 'contacto@seventra.mx';
+
 /// E2 · **Administración de empresas** de la Organization.
 ///
 /// ## Para quién es, y por qué no es una pestaña del menú
@@ -472,7 +475,8 @@ class _EmpresasAdministracionScreenState
                   'Tu plan permite ${uso.empresas.total} '
                   '${uso.empresas.total == 1 ? 'empresa' : 'empresas'} '
                   'y ya tienes ${uso.empresas.usado}',
-              texto: 'Para tener otra, desactiva una o pide a SEVENTRA más empresas para tu plan.',
+              texto: 'Para tener otra, desactiva una o pide a SEVENTRA más empresas para tu plan '
+                  'en $correoDeSeventra.',
             ),
             const SizedBox(height: AppSpacing.md),
           ],
@@ -1168,9 +1172,11 @@ class _QueIncluye extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: AppSpacing.md),
-              const Text(
-                '¿Necesitas más empresas, accesos, empleados o espacio? Pídelo a SEVENTRA. '
-                'Aquí no se piden datos de tarjeta.',
+              // SELECCIONABLE: el correo se copia, no se transcribe.
+              const SelectableText(
+                '¿Necesitas más empresas, accesos, empleados o espacio? Pídelo a SEVENTRA '
+                'en $correoDeSeventra. Aquí no se piden datos de tarjeta.',
+                key: Key('admin_empresas_pidelo'),
                 style: AppTypography.body,
               ),
             ],
