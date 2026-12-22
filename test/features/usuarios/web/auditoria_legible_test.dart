@@ -272,6 +272,53 @@ void main() {
     });
   });
 
+  group('D-112 · borrar lo que no tiene historia', () {
+    test('eliminar un cliente, un servicio y una línea se lee en español', () {
+      String titulo(String entidad, String antes) => pelado.titulo(
+        evento(entidad: entidad, accion: 'deleted', antes: antes, motivo: 'Duplicado'),
+      );
+
+      expect(
+        titulo('client', '{"code":"CLI-000001","name":"ACME","status":"active"}'),
+        'Borró al cliente CLI-000001 · ACME',
+      );
+      expect(
+        titulo('service', '{"code":"SRV-000002","name":"Torre Norte","client":"CLI-000001"}'),
+        'Borró el servicio SRV-000002 · Torre Norte',
+      );
+      expect(
+        titulo(
+          'service_commercial_line',
+          '{"code":"SRV-000002","name":"Guardia diurno","service":"SRV-000002"}',
+        ),
+        'Borró la línea comercial SRV-000002 · Guardia diurno',
+      );
+    });
+
+    test('«client» y «deleted_along» tienen etiqueta propia', () {
+      final e = evento(
+        entidad: 'service',
+        accion: 'deleted',
+        antes:
+            '{"code":"SRV-000002","name":"Torre Norte","status":"active",'
+            '"client":"CLI-000001","deleted_along":"1 domicilio y 2 líneas"}',
+        motivo: 'Se capturó dos veces',
+      );
+
+      final campos = pelado.campos(e);
+      final etiquetas = campos.map((c) => c.etiqueta).toList();
+
+      expect(etiquetas, containsAll(['Cliente', 'Se eliminó junto con']));
+      expect(etiquetas, isNot(contains('Deleted along')));
+
+      final junto = campos.firstWhere((c) => c.etiqueta == 'Se eliminó junto con');
+      expect(
+        junto.antes?.texto ?? junto.despues?.texto,
+        '1 domicilio y 2 líneas',
+      );
+    });
+  });
+
   group('El detalle', () {
     test('sólo los campos que CAMBIARON', () {
       // El código sigue igual y no aparece: repetir los que no se movieron esconde
@@ -600,6 +647,9 @@ void main() {
         'state',
         'postal_code',
         'country',
+        // D-112 · al eliminarlo: su nombre y lo que se fue junto con él.
+        'name',
+        'deleted_along',
       ],
       // EL CORREO Y EL TELÉFONO VAN ENMASCARADOS por el servidor; la clave sí viaja.
       'client_contact': [
@@ -632,9 +682,17 @@ void main() {
         'ends_on',
         'schedule_style',
         'shift_change_minute',
+        // D-112 · al eliminarlo: el folio de su cliente y lo que se fue junto con él.
+        'client',
+        'deleted_along',
       ],
       'shift_modality': ['code', 'name', 'has_description', 'requires_period'],
       'service_commercial_line': [
+        // D-112 · al eliminarla: su folio de servicio, su nombre y lo que se fue con ella.
+        'code',
+        'name',
+        'service',
+        'deleted_along',
         'status',
         'pricing_mode',
         'headcount',

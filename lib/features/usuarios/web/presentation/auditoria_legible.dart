@@ -916,6 +916,11 @@ class AuditoriaLegible {
     'payee': 'A quién se le pagó',
     'category': 'Categoría',
     'service': 'Servicio',
+    // D-112 · al eliminar un servicio, el folio de su cliente; y al eliminar un
+    // cliente, un servicio o una línea, lo que se fue junto con él («2 contactos, 1
+    // razón social y 1 portal»), ya en una frase del servidor.
+    'client': 'Cliente',
+    'deleted_along': 'Se eliminó junto con',
     'branch': 'Sucursal',
     'area': 'Área',
     'account': 'Cuenta',
