@@ -241,8 +241,14 @@ class _EmpresasAdministracionScreenState
         'No tienes permiso para administrar las empresas de esta organización. '
             'Pídeselo a quien la administra.',
 
-      // LA DE CAPACIDAD SE PASA TAL CUAL: el servidor manda las dos cifras —«tu plan
-      // permite 5 empresas y quedarían 6»— y reescribirla las perdería.
+      // LA DE CAPACIDAD SE PASA TAL CUAL: el servidor manda las cifras —«tu plan permite
+      // 5 empresas y quedarían 6»— y reescribirla las perdería. Al reactivar trae además
+      // `detail`, con TODOS los topes que faltan (etapa 14), y ése se prefiere.
+      EmpresasRepositorioHttp.codigoSinCapacidad => switch (fallo.extra['detail']) {
+        final String d when d.trim().isNotEmpty => d.trim(),
+        _ => fallo.message,
+      },
+
       _ => fallo.message,
     };
   }

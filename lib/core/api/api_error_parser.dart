@@ -56,6 +56,10 @@ class ApiErrorParser {
     // F1 · En qué campo y en qué paso del cobro está el problema, para pintarlo ahí.
     'field',
     'stage',
+
+    // ETAPA 14 · al reactivar una empresa sin lugar en el plan: TODOS los topes que
+    // faltan, en una frase («Sumaría 4 empresas… Además sumaría 169 empleados…»).
+    'detail',
   };
 
   static ApiHttpFailure interpretar(ApiRespuesta respuesta) {

@@ -145,7 +145,7 @@ class _RepositorioFalso implements EmpresasRepositorioHttp {
   Future<Result<void>> reactivar({
     required String organizationId,
     required String companyId,
-  }) async => const Result.ok(null);
+  }) async => fallo == null ? const Result.ok(null) : Result.failure(fallo!);
 
   @override
   Future<Result<void>> descartar({
@@ -601,6 +601,35 @@ void main() {
       expect(dentroDe('admin_historia_$_idB', 'Laura Méndez la desactivó'), findsOneWidget);
       expect(dentroDe('admin_historia_$_idB', 'Se terminó el contrato'), findsOneWidget);
       expect(find.byKey(const Key('admin_reactivar_$_idB')), findsOneWidget);
+    });
+
+    testWidgets('reactivar sin lugar dice TODOS los topes que faltan', (tester) async {
+      await montar(
+        tester,
+        empresas: [
+          _empresa(id: _idA, nombre: 'Servicios del Valle'),
+          _empresa(id: _idB, nombre: 'Vigilancia del Sur', estado: 'inactiva'),
+        ],
+        activaId: _idA,
+        uso: _uso(),
+        fallo: const ApiHttpFailure(
+          statusCode: 409,
+          codigo: EmpresasRepositorioHttp.codigoSinCapacidad,
+          message: 'Tu plan permite 3 empresas y quedarían 4.',
+          extra: {
+            'detail':
+                'Sumaría 4 empresas y tu plan permite 3. Además sumaría 169 empleados '
+                'activos y tu plan permite 150.',
+          },
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('admin_empresas_ver_inactivas')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('admin_reactivar_$_idB')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Además sumaría 169 empleados'), findsOneWidget);
     });
   });
 }
