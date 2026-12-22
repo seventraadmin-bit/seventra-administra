@@ -195,6 +195,20 @@ class _SucursalesWebScreenState extends State<SucursalesWebScreen> {
     _cargar();
   }
 
+  /// AL SALIR DEL EXPEDIENTE POR LA DIRECCIÓN —el «atrás» del navegador, la pestaña
+  /// Sucursales o un enlace— también se recarga, igual que con «‹ Sucursales». Lo
+  /// encontró la ronda de la etapa 15 el 22 dic 2026: se guardaba el horario, se volvía
+  /// con la pestaña y la tarjeta seguía diciendo el horario de antes.
+  @override
+  void didUpdateWidget(covariant SucursalesWebScreen anterior) {
+    super.didUpdateWidget(anterior);
+
+    final salioDeDentro = (anterior.expedienteDe != null && widget.expedienteDe == null) ||
+        (anterior.viendoTipos && !widget.viendoTipos);
+
+    if (salioDeDentro && !_cargando) _cargar();
+  }
+
   @override
   void dispose() {
     _buscador.dispose();

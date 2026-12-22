@@ -105,6 +105,9 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
+  /// Cuántas veces se pidió la lista de sucursales.
+  var listados = 0;
+
   Future<ApiClientAutenticado> cliente({required List<Object?> sucursales}) async {
     final desnudo = ApiClient(
       config: config,
@@ -138,6 +141,8 @@ void main() {
         if (ruta.endsWith('/branch-types')) {
           return http.Response(jsonEncode([unTipo]), 200);
         }
+
+        if (ruta.endsWith('/branches')) listados++;
 
         return http.Response(jsonEncode(sucursales), 200);
       }),
@@ -293,6 +298,48 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(pedidas, [sucursalId]);
+    });
+  });
+
+  group('al volver a la lista por la dirección', () {
+    testWidgets('salir del expediente con el «atrás» del navegador recarga la lista', (
+      tester,
+    ) async {
+      // LO ENCONTRÓ LA RONDA DE LA ETAPA 15: se guardaba el horario, se volvía con la
+      // pestaña y la tarjeta seguía con el horario viejo. «‹ Sucursales» sí recargaba;
+      // la dirección no.
+      ventanaAlta(tester);
+      final api = await cliente(sucursales: [unaSucursal]);
+
+      Widget pantalla(String? expedienteDe) => MaterialApp(
+        theme: MarcaSeventra.tema(),
+        home: SucursalesWebScreen(
+          repositorio: SucursalesRepositorioHttp(api),
+          repositorioDeExpedientes: ExpedientesRepositorioHttp(api),
+          empresaId: empresa,
+          esMaestro: false,
+          capacidades: todo,
+          puedeEditarExpedientes: true,
+          guardia: GuardiaDeSalida(),
+          viendoTipos: false,
+          expedienteDe: expedienteDe,
+          alVerTipos: (_) {},
+          alVerExpediente: (_) {},
+        ),
+      );
+
+      await tester.pumpWidget(pantalla(sucursalId));
+      await tester.pumpAndSettle();
+      expect(find.text('Guardar expediente'), findsOneWidget);
+
+      final antes = listados;
+
+      // LA DIRECCIÓN CAMBIA SOLA, sin tocar ningún botón de la pantalla.
+      await tester.pumpWidget(pantalla(null));
+      await tester.pumpAndSettle();
+
+      expect(listados, antes + 1);
+      expect(find.text('Buscar por nombre o código'), findsOneWidget);
     });
   });
 

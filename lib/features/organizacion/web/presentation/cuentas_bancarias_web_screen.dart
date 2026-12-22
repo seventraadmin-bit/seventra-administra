@@ -492,8 +492,21 @@ class _Plastico extends StatelessWidget {
                         ),
                         shape: const StadiumBorder(),
                       ),
-                      icon: const Icon(Icons.copy_outlined, size: 16),
-                      label: const Text('Copiar CLABE'),
+                      // EL BLANCO VA EN EL ÍCONO Y EN EL TEXTO MISMOS: el tema de la app
+                      // pinta el texto de los botones con su azul, y sobre el plástico
+                      // oscuro no se leía (ronda de la etapa 15).
+                      icon: const Icon(
+                        Icons.copy_outlined,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                      label: const Text(
+                        'Copiar CLABE',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
                 ],
