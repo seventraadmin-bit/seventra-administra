@@ -658,6 +658,10 @@ void main() {
         // desde el shell.
         'lib/features/comercial/web/datos/condiciones_repositorio_http.dart',
 
+        // D-112 — borrar lo que no tiene historia. **Recibe** el cliente autenticado de
+        // los tres repositorios que la usan y no resuelve ninguna identidad.
+        'lib/features/comercial/web/datos/eliminacion_sin_historia_http.dart',
+
         // W1 — los contratos. Lo mismo: **recibe** el cliente autenticado por constructor
         // y no resuelve ninguna identidad, aunque renovar exija dos permisos.
         'lib/features/comercial/web/datos/contratos_repositorio_http.dart',

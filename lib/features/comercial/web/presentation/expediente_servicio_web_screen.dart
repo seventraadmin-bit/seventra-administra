@@ -353,7 +353,8 @@ class _ExpedienteServicioWebScreenState
   bool _cargando = true;
   bool _guardando = false;
 
-  /// D-112 · mientras se pregunta si se puede eliminar, o se elimina.
+  /// D-112 · mientras se pregunta si se puede eliminar, o se elimina. **Apaga el botón y
+  /// no lo pone a girar**: la mayor parte de ese rato es un diálogo esperando a la persona.
   bool _eliminando = false;
 
   final _nombre = TextEditingController();
@@ -925,7 +926,6 @@ class _ExpedienteServicioWebScreenState
             label: 'Eliminar',
             variant: RisegButtonVariant.danger,
             icon: Icons.delete_outline,
-            loading: _eliminando,
             onPressed: _guardando || _eliminando ? null : _eliminar,
           ),
       ],

@@ -162,6 +162,11 @@ void main() {
       // condición.
       'lib/features/comercial/web/datos/condiciones_repositorio_http.dart',
 
+      // D-112 — LAS DOS PETICIONES DE «BORRAR LO QUE NO TIENE HISTORIA», escritas una vez
+      // y usadas por clientes, servicios y condiciones. **Recibe** el cliente de quien la
+      // llama; no lo crea.
+      'lib/features/comercial/web/datos/eliminacion_sin_historia_http.dart',
+
       // W1 — LOS CONTRATOS: la ficha, su cobertura de servicios, sus convenios y
       // **renovar**, que activa la renovación y renueva los precios de todos los servicios
       // que cubre en una sola petición.
