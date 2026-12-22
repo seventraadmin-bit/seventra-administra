@@ -114,11 +114,12 @@ Map<String, dynamic> patrimonioEnJson() => {
   'deductedMinor': 130000,
   'items': [
     {'employeeId': 'e2', 'name': 'Sofía Lara Pineda', 'endedOn': '2026-12-18', 'serviceName': 'Hospital San José', 'heldPieces': 8, 'assets': 0, 'assetNames': '', 'returnedPieces': 8, 'deductedMinor': 0, 'status': 'resuelta', 'pending': ''},
-    {'employeeId': 'e4', 'name': 'Pedro Cano Ruiz', 'endedOn': '2026-12-14', 'serviceName': 'Plaza Valle Oriente', 'heldPieces': 9, 'assets': 1, 'assetNames': '1 radio', 'returnedPieces': 7, 'deductedMinor': 130000, 'status': 'resuelta_descuento', 'pending': ''},
+    {'employeeId': 'e4', 'name': 'Pedro Cano Ruiz', 'endedOn': '2026-12-14', 'serviceName': 'Plaza Valle Oriente', 'heldPieces': 9, 'assets': 1, 'assetNames': '1 radio', 'returnedPieces': 7, 'returnedAssets': 1, 'deductedMinor': 130000, 'status': 'resuelta_descuento', 'pending': ''},
     {'employeeId': 'e5', 'name': 'Luz Ortega Gil', 'endedOn': '2026-12-03', 'serviceName': 'Torre Cumbres', 'heldPieces': 5, 'assets': 1, 'assetNames': '1 celular', 'returnedPieces': 5, 'deductedMinor': 0, 'status': 'pendiente', 'pending': 'Falta el celular'},
   ],
   'byCondition': [
     {'name': 'Bueno, para entregar', 'pieces': 17},
+    {'name': 'Usado, a lavandería', 'pieces': 0},
     {'name': 'Dañado', 'pieces': 3},
   ],
   'byService': [
@@ -330,6 +331,8 @@ void main() {
 
       expect(en('patrimonio-persona-e4', '9 piezas · 1 radio'), findsOneWidget);
       expect(en('patrimonio-persona-e4', 'Resuelta con descuento'), findsOneWidget);
+      expect(en('patrimonio-persona-e4', '7 · 1 bien'), findsOneWidget);
+      expect(find.text('Usado, a lavandería'), findsNothing);
       expect(en('patrimonio-persona-e5', 'Falta el celular'), findsOneWidget);
       expect(en('patrimonio-persona-e5', '—'), findsOneWidget);
       expect(en('patrimonio-como-regreso', '17 piezas'), findsOneWidget);

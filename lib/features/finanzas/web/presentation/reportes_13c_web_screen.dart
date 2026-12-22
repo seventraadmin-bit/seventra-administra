@@ -410,7 +410,7 @@ class ReportePersonalWebScreen extends StatelessWidget {
             spacing: AppSpacing.sm,
             children: [
               BarrasDeParte(
-                partes: [for (final m in r.porMotivo) MontoConParte(m.nombre, m.cuantos, null)],
+                partes: [for (final m in r.porMotivo) if (m.cuantos > 0) MontoConParte(m.nombre, m.cuantos, null)],
                 vacio: 'No hubo bajas.',
                 color: colors.error,
                 enTexto: _personas,
@@ -610,7 +610,8 @@ class ReporteOperacionWebScreen extends StatelessWidget {
               titulo: 'Lo que salió de la bodega',
               subtitulo: 'Entregas a personas, servicios y eventos',
               child: BarrasDeParte(
-                partes: bodega.salio,
+                // LO QUE ESTÁ EN CERO NO SE PINTA: «A servicios · $0.00» no dice nada.
+                partes: [for (final p in bodega.salio) if (p.menores > 0) p],
                 vacio: 'No salió nada de la bodega en este periodo.',
                 color: _verdeAzul,
                 colorDe: (p) => p.nombre.startsWith('Bajas') ? colors.error : null,
@@ -774,7 +775,10 @@ class ReportePatrimonioWebScreen extends StatelessWidget {
                   ),
                   [fechaDeNegocioCorta(b.seFue), if (b.servicio case final s?) s].join(' · '),
                   [if (b.piezas > 0) _piezas(b.piezas), if (b.nombresDeActivos.isNotEmpty) b.nombresDeActivos].join(' · '),
-                  '${b.regresaron}',
+                  [
+                    if (b.piezas > 0 || b.regresaronBienes == 0) '${b.regresaron}',
+                    if (b.regresaronBienes > 0) cuantos(b.regresaronBienes, 'bien', 'bienes'),
+                  ].join(' · '),
                   b.descontadoMenores == 0 && b.estado == 'pendiente' ? '—' : importeEnPantalla(b.descontadoMenores),
                   RisegStatusBadge(label: estado(b).$1, tone: estado(b).$2),
                 ],
@@ -787,7 +791,7 @@ class ReportePatrimonioWebScreen extends StatelessWidget {
           key: const Key('patrimonio-como-regreso'),
           titulo: 'Cómo regresó lo que regresó',
           child: BarrasDeParte(
-            partes: [for (final c in r.comoRegreso) MontoConParte(c.nombre, c.cuantos, null)],
+            partes: [for (final c in r.comoRegreso) if (c.cuantos > 0) MontoConParte(c.nombre, c.cuantos, null)],
             vacio: 'No regresó nada en este periodo.',
             color: colorDeLoQueEntra,
             enTexto: _piezas,

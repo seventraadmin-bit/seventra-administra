@@ -335,6 +335,7 @@ class BajaConBienes {
     required this.activos,
     required this.nombresDeActivos,
     required this.regresaron,
+    required this.regresaronBienes,
     required this.descontadoMenores,
     required this.estado,
     required this.falta,
@@ -349,6 +350,7 @@ class BajaConBienes {
     activos: _int(json, 'assets'),
     nombresDeActivos: json['assetNames'] as String? ?? '',
     regresaron: _int(json, 'returnedPieces'),
+    regresaronBienes: _int(json, 'returnedAssets'),
     descontadoMenores: _int(json, 'deductedMinor'),
     estado: json['status'] as String,
     falta: json['pending'] as String? ?? '',
@@ -364,6 +366,9 @@ class BajaConBienes {
   /// «1 radio».
   final String nombresDeActivos;
   final int regresaron;
+
+  /// Los activos que devolvió o pasaron a alguien más al darla de baja.
+  final int regresaronBienes;
   final int descontadoMenores;
 
   /// `resuelta`, `resuelta_descuento` o `pendiente`.
