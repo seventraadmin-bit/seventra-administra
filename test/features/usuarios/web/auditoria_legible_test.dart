@@ -397,6 +397,21 @@ void main() {
       expect(valor.estadoCrudo, 'activa');
     });
 
+    test('el color de los documentos se dice con su nombre, Ámbar con acento', () {
+      final e = evento(
+        entidad: 'company',
+        accion: 'updated',
+        antes: '{"document_color":"marino"}',
+        despues: '{"document_color":"ambar"}',
+      );
+
+      final campo = pelado.campos(e).single;
+
+      expect(campo.etiqueta, 'Color de los documentos');
+      expect(campo.antes!.texto, 'Marino');
+      expect(campo.despues!.texto, 'Ámbar');
+    });
+
     test('un rol se dice Maestro o Usuario', () {
       final e = evento(
         entidad: 'company_access',
@@ -535,6 +550,8 @@ void main() {
         'fiscal_regime_code',
         'address_summary',
         'contact_summary',
+        // Etapa 15 (0101): el color de los PDF de la empresa.
+        'document_color',
         // La cuenta de las modalidades de turno con las que la empresa NACE (0066).
         'shiftModalitiesSeeded',
       ],

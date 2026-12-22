@@ -720,6 +720,9 @@ class AuditoriaLegible {
     'slogan': 'Eslogan',
     'fiscal_regime_code': 'Régimen fiscal',
 
+    // Etapa 15: el color con que salen los PDF de la empresa.
+    'document_color': 'Color de los documentos',
+
     // LOS DOS RESÚMENES NO SON EL DATO, y la etiqueta lo dice: la auditoría guarda una
     // línea —«Av. Independencia 100, Centro, C.P. 50000»— y no las diez claves del
     // domicilio, porque «guarda qué cambió, no documentos».
@@ -1146,6 +1149,17 @@ class AuditoriaLegible {
       'cheque': 'Cheque',
       'tarjeta': 'Tarjeta',
       'otro': 'Otra forma',
+    },
+
+    // Etapa 15: los cinco colores de los documentos, con los nombres del selector de
+    // «Tus documentos» (`organizacion/web/modelos/color_de_documentos.dart`). Sin esto,
+    // `ambar` saldría «Ambar», sin su acento.
+    'document_color': {
+      'marino': 'Marino',
+      'verde': 'Verde',
+      'vino': 'Vino',
+      'grafito': 'Grafito',
+      'ambar': 'Ámbar',
     },
 
     // Finanzas 1: para qué sirve una categoría.
