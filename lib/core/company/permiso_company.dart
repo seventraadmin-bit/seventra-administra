@@ -130,6 +130,27 @@ class PermisoCompany {
   /// Ver los artículos, lo que hay y sus movimientos.
   static const String inventarioVer = 'inventario.ver';
 
+  // --- Módulo clients_services · EVENTUALES 12A --------------------------------
+  // Los códigos nacieron en la 0022; «ver», en la 0098. Un evento es un trabajo de una sola vez.
+
+  /// Ver los eventos: lo que se vende, lo que cuesta, lo que deja, sus cobros y su factura.
+  static const String eventualesVer = 'servicios_eventuales.ver';
+
+  /// Registrar un evento, con su anticipo.
+  static const String eventualesCrear = 'servicios_eventuales.crear';
+
+  /// Corregir un evento.
+  static const String eventualesCorregir = 'servicios_eventuales.corregir';
+
+  /// Cancelar un evento. **Su propio permiso.**
+  static const String eventualesCancelar = 'servicios_eventuales.cancelar';
+
+  /// Registrar y cancelar los cobros de un evento.
+  static const String eventualesCobrar = 'servicios_eventuales.cobrar';
+
+  /// Registrar la factura de un evento, subir su PDF y XML, y cancelarla.
+  static const String eventualesFacturar = 'servicios_eventuales.facturar';
+
   /// Dar de alta artículos, entradas y traspasos.
   static const String inventarioCrear = 'inventario.crear';
 
@@ -405,6 +426,12 @@ class PermisoCompany {
     inventarioCorregir,
     inventarioArchivar,
     inventarioAjustarExistencia,
+    eventualesVer,
+    eventualesCrear,
+    eventualesCorregir,
+    eventualesCancelar,
+    eventualesCobrar,
+    eventualesFacturar,
     payrollRead,
     payrollClose,
     nominaConfigurar,

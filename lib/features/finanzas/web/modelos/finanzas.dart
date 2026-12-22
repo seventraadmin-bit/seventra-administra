@@ -453,6 +453,7 @@ class Movimiento {
     this.descuento,
     this.activo,
     this.compra,
+    this.evento,
   });
 
   factory Movimiento.deJson(Map<String, dynamic> json) => Movimiento(
@@ -502,6 +503,11 @@ class Movimiento {
       {'id': final String id, 'code': final String folio} => (id: id, folio: folio),
       _ => null,
     },
+    evento: switch (json['serviceEvent']) {
+      {'id': final String id, 'code': final String folio, 'name': final String nombre} =>
+        (id: id, folio: folio, nombre: nombre),
+      _ => null,
+    },
   );
 
   final String id;
@@ -533,6 +539,12 @@ class Movimiento {
   final ({String id, String folio})? compra;
 
   bool get deUnaCompra => compra != null;
+
+  /// EVENTUALES 12A — **el evento del que es**: un cobro, o lo que se regresó al cancelarlo. Se
+  /// cancela desde el evento.
+  final ({String id, String folio, String nombre})? evento;
+
+  bool get deUnEvento => evento != null;
   final String folio;
 
   /// **El pago del que nació.** Con él se corrige y se cancela desde ese pago, no desde aquí.

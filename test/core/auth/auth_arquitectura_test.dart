@@ -704,6 +704,9 @@ void main() {
         // Compras e inventario 10A. Lo mismo: **recibe** el cliente.
         'lib/features/compras_inventario/web/datos/compras_inventario_repositorio_http.dart',
 
+        // Eventuales 12A. Lo mismo: **recibe** el cliente.
+        'lib/features/eventuales/web/datos/eventuales_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. **Recibe** el cliente
         // autenticado por constructor y no resuelve ninguna identidad. Una sola lectura,
         // con los verbos de siempre.

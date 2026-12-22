@@ -71,6 +71,14 @@ void main() {
         'inventario.archivar',
         'inventario.ajustar_existencia',
 
+        // EVENTUALES 12A · ver, registrar, corregir y cancelar un evento; sus cobros y su factura.
+        'servicios_eventuales.ver',
+        'servicios_eventuales.crear',
+        'servicios_eventuales.corregir',
+        'servicios_eventuales.cancelar',
+        'servicios_eventuales.cobrar',
+        'servicios_eventuales.facturar',
+
         'payroll.read',
 
         // NÓMINA 8A · decir cómo paga la empresa (sus calendarios y quién va en cada uno) y
@@ -441,6 +449,13 @@ void main() {
         'inventario.corregir',
         'inventario.archivar',
         'inventario.ajustar_existencia',
+        // En `clients_services` (Eventuales 12A): los de RISEG One.
+        'servicios_eventuales.ver',
+        'servicios_eventuales.crear',
+        'servicios_eventuales.corregir',
+        'servicios_eventuales.cancelar',
+        'servicios_eventuales.cobrar',
+        'servicios_eventuales.facturar',
         // En `payroll` (Nómina 8A, 8B y 8C).
         'nomina.configurar',
         'nomina.crear',

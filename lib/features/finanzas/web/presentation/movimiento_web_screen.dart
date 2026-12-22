@@ -44,6 +44,7 @@ class MovimientoWebScreen extends StatefulWidget {
     this.alAbrirDescuento,
     this.alAbrirActivo,
     this.alAbrirCompra,
+    this.alAbrirEvento,
     this.elegir = elegirArchivo,
     this.abrir = abrirArchivo,
     super.key,
@@ -82,6 +83,9 @@ class MovimientoWebScreen extends StatefulWidget {
 
   /// COMPRAS 10A — abrir la compra de la que nació. Nulo si no puede ver Compras.
   final ValueChanged<String>? alAbrirCompra;
+
+  /// EVENTUALES 12A — abrir el evento del que es. Nulo si no puede ver Eventuales.
+  final ValueChanged<String>? alAbrirEvento;
 
   final SelectorDeArchivo elegir;
   final AbridorDeArchivo abrir;
@@ -329,6 +333,14 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
               tono: TonoDeAviso.info,
               mensaje: 'Viene de la compra ${c.folio}: se corrige y se cancela desde esa compra.',
             ),
+          if (m.evento case final e?)
+            CajaDeAviso(
+              key: const Key('movimiento-de-un-evento'),
+              tono: TonoDeAviso.info,
+              mensaje: m.folio.startsWith('EGR')
+                  ? 'Es lo que se regresó al cancelar el evento ${e.folio} ${e.nombre}: se consulta desde ese evento.'
+                  : 'Es un cobro del evento ${e.folio} ${e.nombre}: se cancela desde ese evento.',
+            ),
           if (m.activo case final a?)
             CajaDeAviso(
               key: const Key('movimiento-de-un-activo'),
@@ -430,6 +442,15 @@ class _MovimientoWebScreenState extends State<MovimientoWebScreen> {
                   texto: 'Abrir la compra',
                   icono: Icons.shopping_cart_outlined,
                   alPulsar: () => abrir(c.id),
+                ),
+            ] else if (m.evento case final e?) ...[
+              // EVENTUALES 12A — UN COBRO DEL EVENTO, o lo que se regresó, se cambia desde el evento.
+              if (widget.alAbrirEvento case final abrir?)
+                BotonDePortada(
+                  key: const Key('movimiento-ver-evento'),
+                  texto: 'Abrir el evento',
+                  icono: Icons.event_available_outlined,
+                  alPulsar: () => abrir(e.id),
                 ),
             ] else if (m.activo case final a?) ...[
               // ACTIVOS 9B — UN GASTO DEL ACTIVO, O SU VENTA, se corrige o se cancela desde él.

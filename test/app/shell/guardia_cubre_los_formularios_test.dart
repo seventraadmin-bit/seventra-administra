@@ -330,9 +330,14 @@ void main() {
       //
       // **El conteo físico de una bodega**: se escribe lo contado y el motivo de cada diferencia,
       // y se guarda el avance para seguir después. Cerrarlo es otro botón de la misma pantalla.
+      //
+      // ## 54 → 55, el 21 de diciembre de 2026 (Eventuales 12A)
+      //
+      // **El evento, en dos pasos**: qué, quién lo pide, cuándo y dónde, y lo que se cobra con su
+      // anticipo. Corregirlo es el mismo cuadro.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(54),
+        lessThanOrEqualTo(55),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

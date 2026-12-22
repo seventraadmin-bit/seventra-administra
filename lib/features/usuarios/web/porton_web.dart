@@ -36,6 +36,9 @@ import '../../compras_inventario/web/datos/compras_inventario_repositorio_http.d
 import '../../compras_inventario/web/presentation/articulo_web_screen.dart';
 import '../../compras_inventario/web/presentation/articulos_web_screen.dart';
 import '../../compras_inventario/web/presentation/compra_web_screen.dart';
+import '../../eventuales/web/datos/eventuales_repositorio_http.dart';
+import '../../eventuales/web/presentation/evento_web_screen.dart';
+import '../../eventuales/web/presentation/eventos_web_screen.dart';
 import '../../compras_inventario/web/presentation/compras_web_screen.dart';
 import '../../compras_inventario/web/presentation/entrega_web_screen.dart';
 import '../../compras_inventario/web/presentation/conteo_web_screen.dart';
@@ -204,6 +207,7 @@ class PortonWeb extends StatefulWidget {
     required this.modoDeTema,
     this.repositorioDeActivos,
     this.repositorioDeCompras,
+    this.repositorioDeEventos,
     this.relecturaDeAvisos,
     super.key,
   });
@@ -310,6 +314,9 @@ class PortonWeb extends StatefulWidget {
 
   /// COMPRAS E INVENTARIO 10A. Nulo sólo en pruebas que no llegan ahí.
   final ComprasInventarioRepositorioHttp? repositorioDeCompras;
+
+  /// EVENTUALES 12A. Nulo sólo en pruebas que no llegan ahí.
+  final EventualesRepositorioHttp? repositorioDeEventos;
 
   @override
   State<PortonWeb> createState() => _PortonWebState();
@@ -1961,6 +1968,8 @@ class _PortonWebState extends State<PortonWeb> {
       // COMPRAS E INVENTARIO 10A — `…/articulos/<id>` y `…/compras/<id>` son uno.
       'articulos' when widget.repositorioDeCompras != null => _articulos(deLaPestana, idDeDentro, contexto, conteo: abierto == 'conteo'),
       'compras' when widget.repositorioDeCompras != null => _compras(deLaPestana, idDeDentro, contexto),
+      // EVENTUALES 12A — `…/eventuales/<id>` es uno.
+      'eventuales' when widget.repositorioDeEventos != null => _eventos(deLaPestana, idDeDentro, contexto),
       'entregas' when widget.repositorioDeCompras != null => _entregas(deLaPestana, idDeDentro, contexto),
       // COMPRAS E INVENTARIO 10C — cada renglón abre su artículo o su entrega.
       'atender' when widget.repositorioDeCompras != null => PorAtenderInventarioWebScreen(
@@ -2260,6 +2269,41 @@ class _PortonWebState extends State<PortonWeb> {
       alAbrirActivo: apartados.puedeVerActivos(contexto.effectivePermissions) ? _abrirActivo : null,
       // COMPRAS 10A — el egreso de una compra se corrige desde la compra.
       alAbrirCompra: apartados.puedeVerCompras(contexto.effectivePermissions) ? _abrirCompra : null,
+      // EVENTUALES 12A — el cobro de un evento se cancela desde el evento.
+      alAbrirEvento: apartados.puedeVerEventos(contexto.effectivePermissions)
+          ? (id) => context.go('${rutas.direccionDe(apartados.apartadoComercial.ruta, 'eventuales')}/$id')
+          : null,
+    );
+  }
+
+  /// EVENTUALES 12A — los eventos del mes; con un id dentro, uno.
+  Widget _eventos(String deLaPestana, String? eventoId, CompanyContext contexto) {
+    final permisos = contexto.effectivePermissions;
+    final repositorio = widget.repositorioDeEventos!;
+    final pueden = apartados.loQuePuedeConLosEventos(permisos);
+
+    if (eventoId == null) {
+      return EventosWebScreen(
+        repositorio: repositorio,
+        empresaId: contexto.companyId,
+        permisos: pueden,
+        guardia: widget.guardia,
+        alAbrir: (id) => context.go('$deLaPestana/$id'),
+      );
+    }
+
+    return EventoWebScreen(
+      key: ValueKey(eventoId),
+      repositorio: repositorio,
+      empresaId: contexto.companyId,
+      eventoId: eventoId,
+      permisos: pueden,
+      guardia: widget.guardia,
+      alVolver: () => context.go(deLaPestana),
+      alConocerElNombre: _conocerElNombre,
+      alAbrirMovimiento: apartados.puedeVerCuentasPorCobrar(permisos)
+          ? (m, {required egreso}) => context.go(_enFinanzas('${egreso ? 'egresos' : 'ingresos'}/${m.id}'))
+          : null,
     );
   }
 

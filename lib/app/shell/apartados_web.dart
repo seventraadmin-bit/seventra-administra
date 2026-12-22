@@ -253,16 +253,15 @@ const List<ApartadoDeAdministra> apartados = [
       // emitido, que son 5D.11. Su pestaña vive en Finanzas. Decidido el 27 de
       // octubre de 2026 y escrito en `docs/mudanza-a-la-nube.md`.
       //
-      // LLEGA EN M11 · 5D.10G. Pide `clients_services.read` igual que Servicios,
-      // que es el permiso de lectura del módulo al que pertenece el apartado. Si
-      // 5D.10G siembra un permiso propio para el eventual, **esta línea cambia a
-      // ese**: un permiso no se ensancha para cubrir una línea comercial nueva.
+      // EVENTUALES 12A (aprobado el 21-dic-2026): un trabajo de una sola vez, para cualquier giro.
+      // La 0098 sembró su propio permiso de ver: enseña cuánto se vende y cuánto deja, y eso no
+      // se presta de Servicios.
       PestanaDeApartado(
         id: 'eventuales',
         nombre: 'Eventuales',
-        mudada: false,
+        mudada: true,
         icono: Icons.event_available_outlined,
-        permiso: PermisoCompany.clientsServicesRead,
+        permiso: PermisoCompany.eventualesVer,
       ),
     ],
   ),
@@ -704,6 +703,18 @@ bool puedeVerTiemposExtra(Set<String> permisos) =>
 
 /// ¿Puede abrir una compra desde su egreso o desde un artículo? Es el permiso de la pestaña.
 bool puedeVerCompras(Set<String> permisos) => permisos.contains(PermisoCompany.comprasVer);
+
+/// EVENTUALES 12A — los actos de un evento. Verlos es `PermisoCompany.eventualesVer`.
+({bool registrar, bool corregir, bool cancelar, bool cobrar, bool facturar}) loQuePuedeConLosEventos(Set<String> permisos) => (
+  registrar: permisos.contains(PermisoCompany.eventualesCrear),
+  corregir: permisos.contains(PermisoCompany.eventualesCorregir),
+  cancelar: permisos.contains(PermisoCompany.eventualesCancelar),
+  cobrar: permisos.contains(PermisoCompany.eventualesCobrar),
+  facturar: permisos.contains(PermisoCompany.eventualesFacturar),
+);
+
+/// ¿Puede abrir un evento desde su cobro en Finanzas? Es el permiso de la pestaña.
+bool puedeVerEventos(Set<String> permisos) => permisos.contains(PermisoCompany.eventualesVer);
 
 /// ¿Puede abrir un artículo desde una compra?
 bool puedeVerInventario(Set<String> permisos) => permisos.contains(PermisoCompany.inventarioVer);

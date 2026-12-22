@@ -290,13 +290,13 @@ void main() {
       expect(servicios.mudada, isTrue);
       expect(servicios.permiso, PermisoCompany.clientsServicesRead);
 
-      // Y LA QUE FALTA SIGUE SIN PANTALLA: se enseña con «Próximamente», porque
-      // esconderla haría pensar que el producto perdió un trozo del apartado.
+      // ✅ EVENTUALES 12A — YA TIENE PANTALLA, con su propio permiso de ver: quien ve
+      // Servicios no por eso ve lo que se cobra en un evento.
       final eventuales = comercial.pestanas.firstWhere((p) => p.id == 'eventuales');
 
       expect(eventuales.nombre, 'Eventuales');
-      expect(eventuales.mudada, isFalse);
-      expect(eventuales.permiso, PermisoCompany.clientsServicesRead);
+      expect(eventuales.mudada, isTrue);
+      expect(eventuales.permiso, PermisoCompany.eventualesVer);
     });
 
     test('la Agenda está en Finanzas y pide el permiso que piden sus rutas', () {
