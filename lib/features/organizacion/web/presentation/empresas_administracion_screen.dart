@@ -430,80 +430,87 @@ class _EmpresasAdministracionScreenState
     // después de llenar el formulario es peor que leerlo antes.
     final sinLugar = uso != null && uso.empresas.lleno;
 
-    return ListView(
+    // COLUMNA Y NO ListView: la lista perezosa desmonta las tarjetas que salen de la
+    // vista, y si una tenía su menú «⋮» abierto —al girar una tableta, al achicar la
+    // ventana— el menú se queda sin botón y la pantalla entera se cae. Son pocas
+    // empresas: no hay nada que ahorrar construyéndolas a medias.
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.lg),
-      children: [
-        _PortadaDelPlan(
-          uso: uso,
-          falloDelUso: _falloDelUso,
-          alVerQueIncluye: uso == null ? null : () => _verQueIncluye(uso),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          runSpacing: AppSpacing.sm,
-          children: [
-            _Pestanas(
-              activas: _activas,
-              inactivas: inactivas,
-              enInactivas: _conInactivas,
-              alElegir: (v) => setState(() => _conInactivas = v),
-            ),
-            RisegButton(
-              key: const Key('admin_empresas_nueva'),
-              label: 'Nueva empresa',
-              icon: Icons.add,
-              onPressed: _ocupada == null && !sinLugar ? _crear : null,
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.md),
-        if (sinLugar) ...[
-          _Aviso(
-            key: const Key('admin_empresas_sin_lugar'),
-            titulo:
-                'Tu plan permite ${uso.empresas.total} '
-                '${uso.empresas.total == 1 ? 'empresa' : 'empresas'} '
-                'y ya tienes ${uso.empresas.usado}',
-            texto: 'Para tener otra, desactiva una o pide a SEVENTRA más empresas para tu plan.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _PortadaDelPlan(
+            uso: uso,
+            falloDelUso: _falloDelUso,
+            alVerQueIncluye: uso == null ? null : () => _verQueIncluye(uso),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: AppSpacing.sm,
+            children: [
+              _Pestanas(
+                activas: _activas,
+                inactivas: inactivas,
+                enInactivas: _conInactivas,
+                alElegir: (v) => setState(() => _conInactivas = v),
+              ),
+              RisegButton(
+                key: const Key('admin_empresas_nueva'),
+                label: 'Nueva empresa',
+                icon: Icons.add,
+                onPressed: _ocupada == null && !sinLugar ? _crear : null,
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.md),
-        ],
-        if (_visibles.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-            child: Text(
-              _conInactivas ? 'No hay empresas inactivas.' : 'No hay empresas activas.',
-              textAlign: TextAlign.center,
-              style: AppTypography.body.copyWith(color: colors.textMuted),
+          if (sinLugar) ...[
+            _Aviso(
+              key: const Key('admin_empresas_sin_lugar'),
+              titulo:
+                  'Tu plan permite ${uso.empresas.total} '
+                  '${uso.empresas.total == 1 ? 'empresa' : 'empresas'} '
+                  'y ya tienes ${uso.empresas.usado}',
+              texto: 'Para tener otra, desactiva una o pide a SEVENTRA más empresas para tu plan.',
             ),
-          ),
-        for (final empresa in _visibles) ...[
-          _Fila(
-            key: Key('admin_empresa_${empresa.companyId}'),
-            empresa: empresa,
-            logotipos: widget.logotipos,
-            esLaActiva: empresa.companyId == widget.empresaActivaId,
-            puedeDescartar: widget.autoridad.puedeEliminarEmpresas,
-            ocupada: _ocupada == empresa.companyId,
-            apagada: _ocupada != null && _ocupada != empresa.companyId,
-            alDesactivar: () => _desactivar(empresa),
-            alReactivar: () => _reactivar(empresa),
-            alDescartar: () => _descartar(empresa),
-          ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          if (_visibles.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+              child: Text(
+                _conInactivas ? 'No hay empresas inactivas.' : 'No hay empresas activas.',
+                textAlign: TextAlign.center,
+                style: AppTypography.body.copyWith(color: colors.textMuted),
+              ),
+            ),
+          for (final empresa in _visibles) ...[
+            _Fila(
+              key: Key('admin_empresa_${empresa.companyId}'),
+              empresa: empresa,
+              logotipos: widget.logotipos,
+              esLaActiva: empresa.companyId == widget.empresaActivaId,
+              puedeDescartar: widget.autoridad.puedeEliminarEmpresas,
+              ocupada: _ocupada == empresa.companyId,
+              apagada: _ocupada != null && _ocupada != empresa.companyId,
+              alDesactivar: () => _desactivar(empresa),
+              alReactivar: () => _reactivar(empresa),
+              alDescartar: () => _descartar(empresa),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
           const SizedBox(height: AppSpacing.sm),
+          Text(
+            _conInactivas
+                ? 'Una empresa inactiva no se puede abrir y no cuenta en tu plan. Guarda su '
+                      'equipo y sus datos: al reactivarla, todo vuelve como estaba.'
+                : 'Las empresas comparten tu plan: los accesos y los empleados se cuentan '
+                      'entre todas.',
+            style: AppTypography.caption.copyWith(color: colors.textMuted),
+          ),
         ],
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          _conInactivas
-              ? 'Una empresa inactiva no se puede abrir y no cuenta en tu plan. Guarda su '
-                    'equipo y sus datos: al reactivarla, todo vuelve como estaba.'
-              : 'Las empresas comparten tu plan: los accesos y los empleados se cuentan '
-                    'entre todas.',
-          style: AppTypography.caption.copyWith(color: colors.textMuted),
-        ),
-      ],
+      ),
     );
   }
 
@@ -892,7 +899,9 @@ class _Fila extends StatelessWidget {
       children: [
         Icon(icono, size: 17, color: colors.textMuted),
         const SizedBox(width: 5),
-        Text(texto, style: muted),
+        // FLEXIBLE: en un celular «desactivada el … por …» no cabe en una línea, y
+        // sin esto se sale de la tarjeta en vez de bajar de renglón.
+        Flexible(child: Text(texto, style: muted)),
       ],
     );
 

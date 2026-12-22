@@ -464,6 +464,31 @@ void main() {
       expect(find.text('Descartar — cambia de empresa primero'), findsOneWidget);
     });
 
+    testWidgets('achicar la ventana con el menú abierto no tumba la pantalla', (
+      tester,
+    ) async {
+      // Al girar una tableta, la portada del plan crece y empuja las tarjetas fuera de
+      // la vista. Con una lista perezosa, la tarjeta se desmontaba con su menú abierto
+      // y la pantalla entera se caía.
+      await montar(
+        tester,
+        empresas: [
+          _empresa(id: _idA, nombre: 'SEGURIDAD PRIVADA RISEG'),
+          _empresa(id: _idB, nombre: 'RISEG Servicios'),
+        ],
+        activaId: _idA,
+        uso: _uso(),
+      );
+      await tester.tap(find.byKey(const Key('admin_menu_$_idB')));
+      await tester.pumpAndSettle();
+
+      tester.view.physicalSize = const Size(380, 300);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Desactivar'), findsOneWidget);
+    });
+
     testWidgets('la fila dice cuándo se creó la empresa', (tester) async {
       // ES LA ÚNICA LISTA QUE OFRECE «DESCARTAR», y descartar existe para las empresas
       // creadas por error: la fecha de alta es la señal que permite reconocer a ésa,
