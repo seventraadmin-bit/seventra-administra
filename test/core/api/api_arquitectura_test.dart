@@ -220,6 +220,9 @@ void main() {
       // EVENTUALES 12A — el evento, sus cobros y su factura.
       'lib/features/eventuales/web/datos/eventuales_repositorio_http.dart',
 
+      // CUMPLE CU-3 — proveedores, invitaciones y mis clientes.
+      'lib/features/cumple/web/datos/cumple_repositorio_http.dart',
+
       // Cómo se lee lo que contestan las dos de arriba. No pide nada: sólo lo interpreta.
       'lib/features/finanzas/web/datos/leer_respuesta.dart',
 

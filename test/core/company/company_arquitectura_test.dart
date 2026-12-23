@@ -230,6 +230,9 @@ void main() {
         // Eventuales 12A. Igual: recibe el `empresaId` en cada método.
         'lib/features/eventuales/web/datos/eventuales_repositorio_http.dart',
 
+        // Cumple CU-3. Igual: recibe el `empresaId` en cada método.
+        'lib/features/cumple/web/datos/cumple_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. Igual que los dos de
         // arriba: **recibe** el `empresaId` y lo compone con `CompanyRuta`. No resuelve
         // ninguna empresa, no lee la preferencia recordada, no pide `GET /companies` y

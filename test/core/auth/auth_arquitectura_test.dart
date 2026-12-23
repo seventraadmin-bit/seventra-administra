@@ -711,6 +711,9 @@ void main() {
         // Eventuales 12A. Lo mismo: **recibe** el cliente.
         'lib/features/eventuales/web/datos/eventuales_repositorio_http.dart',
 
+        // Cumple CU-3. Lo mismo: **recibe** el cliente.
+        'lib/features/cumple/web/datos/cumple_repositorio_http.dart',
+
         // C2 — los empleados, para el selector del supervisor. **Recibe** el cliente
         // autenticado por constructor y no resuelve ninguna identidad. Una sola lectura,
         // con los verbos de siempre.

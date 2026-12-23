@@ -401,9 +401,30 @@ class PermisoCompany {
   /// permiso de lo que enseña.
   static const String reportesVer = 'reportes.ver';
 
+  // --- SEVENTRA CUMPLE · lado del cliente (módulo cumple_contratante, 0104) ------
+  // Los códigos nacieron en la 0104. CU-3 estrena la web de Cumple.
+
+  /// Ver a los proveedores ligados y las invitaciones.
+  static const String cumpleProveedoresVer = 'cumple.proveedores.ver';
+
+  /// Invitar, reenviar, retirar, terminar la liga y pedir el cambio de correo.
+  static const String cumpleProveedoresGestionar = 'cumple.proveedores.gestionar';
+
+  // --- SEVENTRA CUMPLE · lado del proveedor (módulo cumple_proveedor, 0104) -----
+
+  /// Ver a los clientes que lo invitaron.
+  static const String cumpleClientesVer = 'cumple.clientes.ver';
+
+  /// Subir lo que le piden sus clientes.
+  static const String cumpleEntregasCapturar = 'cumple.entregas.capturar';
+
   /// Los que la web usa, para pruebas y para recorrer el catálogo. **No es una
   /// concesión**: enumerar los códigos que existen no dice que alguien los posea.
   static const Set<String> todos = {
+    cumpleProveedoresVer,
+    cumpleProveedoresGestionar,
+    cumpleClientesVer,
+    cumpleEntregasCapturar,
     personalRead,
     personalManage,
     personalSensitiveRead,

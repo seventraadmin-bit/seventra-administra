@@ -23,6 +23,11 @@ void main() {
     // decirlo en el título es parte del arreglo.
     test('son estos, y la lista no crece por simetría', () {
       expect(PermisoCompany.todos, {
+        // CUMPLE CU-3 · la web tiene ya las pantallas de proveedores y de mis clientes.
+        'cumple.proveedores.ver',
+        'cumple.proveedores.gestionar',
+        'cumple.clientes.ver',
+        'cumple.entregas.capturar',
         'personal.read',
         'personal.manage',
         'personal.sensitive.read',
@@ -393,6 +398,12 @@ void main() {
 
       // LOS QUE NO LO LLEVAN, y van nombrados: la 0022 los sembró con los nombres de RISEG One.
       const sinPrefijo = {
+        // En `cumple_contratante` y `cumple_proveedor` (0104): el prefijo es el del
+        // producto, `cumple.`, porque son dos módulos del mismo producto.
+        'cumple.proveedores.ver',
+        'cumple.proveedores.gestionar',
+        'cumple.clientes.ver',
+        'cumple.entregas.capturar',
         // En `clients_services`.
         'configuracion_cobro.crear',
         'configuracion_cobro.corregir',

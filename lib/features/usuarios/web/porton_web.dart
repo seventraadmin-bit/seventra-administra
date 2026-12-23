@@ -37,6 +37,12 @@ import '../../compras_inventario/web/presentation/articulo_web_screen.dart';
 import '../../compras_inventario/web/presentation/articulos_web_screen.dart';
 import '../../compras_inventario/web/presentation/compra_web_screen.dart';
 import '../../eventuales/web/datos/eventuales_repositorio_http.dart';
+import '../../cumple/web/datos/cumple_repositorio_http.dart';
+import '../../cumple/web/presentation/ficha_de_proveedor_screen.dart';
+import '../../cumple/web/presentation/inicio_cumple_screen.dart';
+import '../../cumple/web/presentation/invitar_proveedor_screen.dart';
+import '../../cumple/web/presentation/mis_clientes_screen.dart';
+import '../../cumple/web/presentation/proveedores_cumple_screen.dart';
 import '../../eventuales/web/modelos/eventos.dart' show ClaseDeEventoPorAtender, Evento;
 import '../../eventuales/web/presentation/evento_web_screen.dart';
 import '../../eventuales/web/presentation/eventos_web_screen.dart';
@@ -219,6 +225,7 @@ class PortonWeb extends StatefulWidget {
     this.repositorioDeActivos,
     this.repositorioDeCompras,
     this.repositorioDeEventos,
+    this.repositorioDeCumple,
     this.relecturaDeAvisos,
     super.key,
   });
@@ -329,6 +336,10 @@ class PortonWeb extends StatefulWidget {
   /// EVENTUALES 12A. Nulo sólo en pruebas que no llegan ahí.
   final EventualesRepositorioHttp? repositorioDeEventos;
 
+  /// CU-3 · SEVENTRA CUMPLE: proveedores e invitaciones del contratante, clientes del
+  /// proveedor. Nulo en las pruebas que no lo montan: sus pestañas dicen «falta conectar».
+  final CumpleRepositorioHttp? repositorioDeCumple;
+
   @override
   State<PortonWeb> createState() => _PortonWebState();
 }
@@ -356,6 +367,11 @@ class _PortonWebState extends State<PortonWeb> {
   /// Se guarda la **dirección completa** y no el id de la pestaña, porque así también
   /// se vuelve a lo que estuviera abierto dentro de ella.
   final Map<String, String> _ultimaDireccionPorApartado = {};
+
+  /// CU-3 · El producto cuyo menú se ve, y dónde se quedó cada uno, para volver ahí al
+  /// cambiar de Administra a Cumple y de regreso.
+  apartados.ProductoDelMenu _productoActivo = apartados.ProductoDelMenu.administra;
+  final Map<apartados.ProductoDelMenu, String> _ultimaDireccionPorProducto = {};
 
   /// Lo último que se vio en la agenda —mes y filtros—, para que **volver de un documento**
   /// deje donde se estaba. Con su empresa: los filtros de una no sirven en otra.
@@ -1536,9 +1552,13 @@ class _PortonWebState extends State<PortonWeb> {
     final esMaestro = contexto.isMaestro;
     final permisos = contexto.effectivePermissions;
 
-    final visibles = [
+    // CU-3 · LOS PRODUCTOS DE LA EMPRESA: Administra, Cumple o los dos. Un apartado de un
+    // producto que la empresa no tiene no aparece, aunque el permiso exista.
+    final productos = apartados.productosDeLaEmpresa(contexto.enabledModules);
+
+    final todos = [
       for (final a in apartados.apartados)
-        if (apartados.queHacerCon(a, esMaestro: esMaestro, permisos: permisos) !=
+        if (apartados.queHacerCon(a, esMaestro: esMaestro, permisos: permisos, productos: productos) !=
             apartados.QueHacerConElApartado.noAparece)
           (
             apartado: a,
@@ -1552,6 +1572,33 @@ class _PortonWebState extends State<PortonWeb> {
             ),
           ),
     ];
+
+    // CU-3 · EL MENÚ ES DE UN PRODUCTO A LA VEZ. El de la dirección manda; Configuración
+    // —que es de los dos— se queda con el último que se vio.
+    final ubicacionPrevia = rutas.leerUbicacion(GoRouterState.of(context).uri.path);
+    final deLaDireccion = todos
+        .where((v) => v.apartado.ruta == ubicacionPrevia?.apartado)
+        .firstOrNull;
+    final productosConMenu = {
+      for (final v in todos)
+        if (v.apartado.producto != apartados.ProductoDelMenu.ambos) v.apartado.producto,
+    };
+    if (deLaDireccion != null && deLaDireccion.apartado.producto != apartados.ProductoDelMenu.ambos) {
+      _productoActivo = deLaDireccion.apartado.producto;
+    }
+    if (!productosConMenu.contains(_productoActivo) && productosConMenu.isNotEmpty) {
+      _productoActivo = productosConMenu.first;
+    }
+    // Lo del producto primero, y lo que es de los dos —Configuración— al final del menú.
+    final visibles = [
+      for (final v in todos)
+        if (v.apartado.producto == _productoActivo) v,
+      for (final v in todos)
+        if (v.apartado.producto == apartados.ProductoDelMenu.ambos) v,
+    ];
+    final otroProducto = productosConMenu.length > 1
+        ? productosConMenu.firstWhere((p) => p != _productoActivo)
+        : null;
 
     // NINGÚN APARTADO VISIBLE: no hay marco que montar, porque un marco con un menú
     // vacío y un hueco en medio no explica nada. Se recibe con la bienvenida.
@@ -1590,6 +1637,7 @@ class _PortonWebState extends State<PortonWeb> {
     // SE RECUERDA DÓNDE ESTABAS EN ESTE APARTADO, que es lo único que el router no
     // regala: la dirección sabe dónde estás ahora y no dónde estabas.
     _ultimaDireccionPorApartado[activo.apartado.ruta] = direccion;
+    _ultimaDireccionPorProducto[_productoActivo] = direccion;
 
     _avisarSiCambioDePantalla(direccion);
 
@@ -1626,6 +1674,19 @@ class _PortonWebState extends State<PortonWeb> {
       // trae el contexto que confirmó el servidor, no una suposición de la pantalla.
       restringida: contexto.restricted,
       logotipos: _logotipos,
+      // CU-3 · Cumple se pinta verde, y quien tiene los dos productos cambia de uno al otro.
+      cumple: _productoActivo == apartados.ProductoDelMenu.cumple,
+      productoActivo: productosConMenu.length > 1 ? _productoActivo.nombre : null,
+      otroProducto: otroProducto?.nombre,
+      alCambiarDeProducto: otroProducto == null
+          ? null
+          : () => context.go(_ultimaDireccionPorProducto[otroProducto] ??
+              apartados.primerApartadoConPantalla(
+                    esMaestro: esMaestro,
+                    permisos: permisos,
+                    productos: {otroProducto},
+                  )?.ruta ??
+              '/'),
       // EL RASTRO DICE LAS DOS COSAS: «Configuración › Usuarios». Con sólo el
       // apartado, dos pestañas distintas se leían igual.
       pestana: activo.apartado.pintaRotulos(activo.pestanas) ? pestanaActiva?.nombre : null,
@@ -2364,6 +2425,27 @@ class _PortonWebState extends State<PortonWeb> {
       'compras' when widget.repositorioDeCompras != null => _compras(deLaPestana, idDeDentro, contexto),
       // EVENTUALES 12A — `…/eventuales/<id>` es uno.
       'eventuales' when widget.repositorioDeEventos != null => _eventos(deLaPestana, idDeDentro, contexto),
+      // CU-3 · SEVENTRA CUMPLE.
+      'resumen-cumple' when widget.repositorioDeCumple != null => InicioCumpleScreen(
+        key: ValueKey('inicio-cumple-${contexto.companyId}'),
+        repositorio: widget.repositorioDeCumple!,
+        empresaId: contexto.companyId,
+        empresaNombre: contexto.companyName,
+        veProveedores: contexto.enabledModules.contains('cumple_contratante') &&
+            apartados.puedeVerProveedoresDeCumple(contexto.effectivePermissions),
+        veClientes: contexto.enabledModules.contains('cumple_proveedor') &&
+            apartados.puedeVerClientesDeCumple(contexto.effectivePermissions),
+        alAbrirVigentes: () => context.go(rutas.direccionDe(apartados.apartadoProveedores.ruta, 'vigentes')),
+        alAbrirInvitaciones: () => context.go(rutas.direccionDe(apartados.apartadoProveedores.ruta, 'invitaciones')),
+        alAbrirClientes: () => context.go(rutas.direccionDe(apartados.apartadoMisClientes.ruta, 'mis-clientes')),
+      ),
+      'vigentes' || 'invitaciones' || 'terminados' when widget.repositorioDeCumple != null =>
+        _proveedoresDeCumple(pestana.id, deLaPestana, abierto, idDeDentro, contexto),
+      'mis-clientes' when widget.repositorioDeCumple != null => MisClientesScreen(
+        key: ValueKey('mis-clientes-${contexto.companyId}'),
+        repositorio: widget.repositorioDeCumple!,
+        empresaId: contexto.companyId,
+      ),
       'entregas' when widget.repositorioDeCompras != null => _entregas(deLaPestana, idDeDentro, contexto),
       // COMPRAS E INVENTARIO 10C — cada renglón abre su artículo o su entrega.
       'atender' when widget.repositorioDeCompras != null => PorAtenderInventarioWebScreen(
@@ -2675,6 +2757,66 @@ class _PortonWebState extends State<PortonWeb> {
   }
 
   /// EVENTUALES 12A — los eventos del mes; con un id dentro, uno.
+  /// CU-3 · Vigentes, Invitaciones y Terminados. `…/invitaciones/invitar` da de alta;
+  /// `…/vigentes/<id>` y `…/terminados/<id>` son la ficha de un proveedor.
+  Widget _proveedoresDeCumple(
+    String pestanaId,
+    String deLaPestana,
+    String? abierto,
+    String? ligaId,
+    CompanyContext contexto,
+  ) {
+    final repositorio = widget.repositorioDeCumple!;
+    final puedeGestionar = apartados.puedeGestionarProveedoresDeCumple(contexto.effectivePermissions);
+    final deInvitaciones = rutas.direccionDe(apartados.apartadoProveedores.ruta, 'invitaciones');
+
+    if (pestanaId == 'invitaciones' && abierto == 'invitar' && puedeGestionar) {
+      return InvitarProveedorScreen(
+        key: ValueKey('invitar-${contexto.companyId}'),
+        repositorio: repositorio,
+        empresaId: contexto.companyId,
+        alTerminar: (correo, {required correoSalio}) {
+          if (correoSalio) {
+            RisegFeedback.showSuccess(context, 'Se mandó la invitación a $correo.');
+          } else {
+            RisegFeedback.showError(
+              context,
+              'La invitación quedó lista, pero el correo no salió. Usa «Reenviar» en un momento.',
+            );
+          }
+          context.go(deInvitaciones);
+        },
+        alCancelar: () => context.go(deInvitaciones),
+      );
+    }
+
+    if (pestanaId != 'invitaciones' && ligaId != null) {
+      return FichaDeProveedorScreen(
+        key: ValueKey('ficha-$ligaId'),
+        repositorio: repositorio,
+        empresaId: contexto.companyId,
+        ligaId: ligaId,
+        puedeGestionar: puedeGestionar,
+        alVolver: () => context.go(deLaPestana),
+        alConocerElNombre: (nombre) => _conocerElNombre(ligaId, nombre),
+      );
+    }
+
+    return ProveedoresCumpleScreen(
+      key: ValueKey('proveedores-$pestanaId-${contexto.companyId}'),
+      repositorio: repositorio,
+      empresaId: contexto.companyId,
+      vista: switch (pestanaId) {
+        'invitaciones' => VistaDeProveedores.invitaciones,
+        'terminados' => VistaDeProveedores.terminados,
+        _ => VistaDeProveedores.vigentes,
+      },
+      puedeGestionar: puedeGestionar,
+      alInvitar: () => context.go('$deInvitaciones/invitar'),
+      alAbrir: (id) => context.go('$deLaPestana/$id'),
+    );
+  }
+
   Widget _eventos(String deLaPestana, String? eventoId, CompanyContext contexto) {
     final permisos = contexto.effectivePermissions;
     final repositorio = widget.repositorioDeEventos!;

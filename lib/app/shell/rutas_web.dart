@@ -137,6 +137,8 @@ String? nombreDeLoDeDentro(String pestanaId, List<String>? dentro) {
     // «contratos-por-atender».
     ('clientes', contratosPorAtender) => 'Contratos por atender',
     ('empresa', 'editar') => 'Editar',
+    // CU-3 · `…/invitaciones/invitar` es el alta, no la invitación «invitar».
+    ('invitaciones', 'invitar') => 'Invitar proveedor',
     ('empresa', 'administracion') => 'Administración',
     // ⚠️ **CLIENTES NO TIENE PALABRA, Y `editar` SALIÓ DE LA TABLA A PROPÓSITO.**
     //

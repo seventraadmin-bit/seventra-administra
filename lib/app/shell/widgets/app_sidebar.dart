@@ -21,8 +21,16 @@ class AppSidebar extends StatefulWidget {
     required this.collapsed,
     required this.onDestinationSelected,
     required this.onToggleCollapse,
+    this.cumple = false,
+    this.arriba,
     super.key,
   });
+
+  /// CU-3 · La barra de **Seventra Cumple**: verde y con su nombre.
+  final bool cumple;
+
+  /// CU-3 · Lo que va bajo la marca —el cambio entre Administra y Cumple—, si hay.
+  final Widget? arriba;
 
   final List<ShellDestination> destinations;
   final int activeIndex;
@@ -74,13 +82,15 @@ class _AppSidebarState extends State<AppSidebar> {
       // barra plana chocaba con la entrada (ajuste aprobado el 15-dic-2026).
       child: FondoAzulSeventra.lateral(
         anchoDeLaPalomita: widget.collapsed ? 90 : 250,
+        verde: widget.cumple,
         child: Column(
         children: [
           // Branding: siempre fijo, nunca entra en el área con scroll —
           // Resolución explícita de Marlon (Etapa 3B, revisión de
           // navegación): ningún destino debe volverse inaccesible por
           // altura de ventana reducida.
-          _SidebarHeader(collapsed: widget.collapsed),
+          _SidebarHeader(collapsed: widget.collapsed, cumple: widget.cumple),
+          if (widget.arriba case final arriba?) arriba,
           Divider(height: 1, color: colors.shellOverlaySubtle),
           // Zona con scroll: solo los destinos. `Scrollbar` con
           // `thumbVisibility: true` para que el scroll sea descubrible a
@@ -141,9 +151,10 @@ class _AppSidebarState extends State<AppSidebar> {
 /// **es** el nombre del producto, y "Sistema Integral Administrativo" hacía
 /// que la identidad nueva pareciera un retoque de la anterior.
 class _SidebarHeader extends StatelessWidget {
-  const _SidebarHeader({required this.collapsed});
+  const _SidebarHeader({required this.collapsed, this.cumple = false});
 
   final bool collapsed;
+  final bool cumple;
 
   @override
   Widget build(BuildContext context) {
@@ -155,6 +166,30 @@ class _SidebarHeader extends StatelessWidget {
         child: Tooltip(
           message: l10n.appTitle,
           child: const IconoProducto(key: Key('sidebar_logo'), lado: 40),
+        ),
+      );
+    }
+
+    // CU-3 · SEVENTRA Cumple: el logotipo de la marca y el nombre del producto debajo.
+    if (cumple) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.xxl, AppSpacing.lg, AppSpacing.xl),
+        child: Column(
+          key: const Key('sidebar_logo'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Image.asset('assets/images/seventra-logo-blanco.png', height: 30, semanticLabel: 'Seventra Cumple'),
+            const SizedBox(height: AppSpacing.xs),
+            const Text(
+              'Cumple',
+              style: TextStyle(
+                color: Color(0xFFB9F2CF),
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.5,
+              ),
+            ),
+          ],
         ),
       );
     }

@@ -995,4 +995,58 @@ void main() {
       expect(org.pestanas.where((p) => !p.mudada), isEmpty);
     });
   });
+
+  // CU-3 · Un menú por producto: Administra, Cumple, o los dos.
+  group('Los productos de la empresa', () {
+    const verProveedores = {PermisoCompany.cumpleProveedoresVer};
+
+    test('los módulos dicen qué productos tiene la empresa', () {
+      expect(productosDeLaEmpresa({'cumple_contratante'}), {ProductoDelMenu.cumple});
+      expect(productosDeLaEmpresa({'payroll', 'clients'}), {ProductoDelMenu.administra});
+      expect(
+        productosDeLaEmpresa({'payroll', 'cumple_contratante'}),
+        {ProductoDelMenu.administra, ProductoDelMenu.cumple},
+      );
+      // Sin módulos, como antes: Administra.
+      expect(productosDeLaEmpresa(const {}), {ProductoDelMenu.administra});
+    });
+
+    test('una empresa sólo de Cumple no ve Organización aunque sea Maestro', () {
+      final org = apartados.firstWhere((a) => a.ruta == '/organizacion');
+      expect(
+        queHacerCon(org, esMaestro: true, permisos: const {}, productos: {ProductoDelMenu.cumple}),
+        QueHacerConElApartado.noAparece,
+      );
+    });
+
+    test('una empresa sólo de Administra no ve Proveedores aunque tenga el permiso', () {
+      expect(
+        queHacerCon(apartadoProveedores, esMaestro: false, permisos: verProveedores, productos: {ProductoDelMenu.administra}),
+        QueHacerConElApartado.noAparece,
+      );
+      expect(
+        queHacerCon(apartadoProveedores, esMaestro: false, permisos: verProveedores, productos: {ProductoDelMenu.cumple}),
+        QueHacerConElApartado.seAbre,
+      );
+    });
+
+    test('Configuración es de los dos productos', () {
+      final configuracion = apartados.firstWhere((a) => a.ruta == '/configuracion');
+      expect(configuracion.producto, ProductoDelMenu.ambos);
+    });
+
+    test('quien tiene sólo Cumple entra a su Inicio de Cumple, no a Configuración', () {
+      final primero = primerApartadoConPantalla(
+        esMaestro: true,
+        permisos: PermisoCompany.todos,
+        productos: {ProductoDelMenu.cumple},
+      );
+      expect(primero?.producto, ProductoDelMenu.cumple);
+    });
+
+    test('sin decir productos, todo sigue como antes: Cumple no se cuela', () {
+      final primero = primerApartadoConPantalla(esMaestro: true, permisos: PermisoCompany.todos);
+      expect(primero?.producto, ProductoDelMenu.administra);
+    });
+  });
 }

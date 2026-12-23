@@ -36,6 +36,7 @@ import 'features/finanzas/web/datos/reportes_repositorio_http.dart';
 import 'features/activos/web/datos/activos_repositorio_http.dart';
 import 'features/compras_inventario/web/datos/compras_inventario_repositorio_http.dart';
 import 'features/eventuales/web/datos/eventuales_repositorio_http.dart';
+import 'features/cumple/web/datos/cumple_repositorio_http.dart';
 import 'features/personal/web/datos/empleados_repositorio_http.dart';
 import 'features/personal/web/datos/personal_repositorio_http.dart';
 import 'features/organizacion/web/datos/areas_repositorio_http.dart';
@@ -233,6 +234,8 @@ void main() {
         // COMPRAS E INVENTARIO 10A — artículos, existencias y compras.
         repositorioDeCompras: ComprasInventarioRepositorioHttp(vigilado),
         repositorioDeEventos: EventualesRepositorioHttp(vigilado),
+        // CU-3 · SEVENTRA CUMPLE: proveedores, invitaciones y mis clientes.
+        repositorioDeCumple: CumpleRepositorioHttp(vigilado),
       );
 
       // LA AUTORIDAD SE LEE EN CADA REDIRECCIÓN, no se captura: el guardia del router
@@ -261,6 +264,11 @@ void main() {
               gestorDeCompany.estadoObservable,
             ),
             autoridad: autoridad,
+            // CU-3 · los módulos de la empresa abierta: Administra, Cumple o los dos.
+            modulos: () => switch (gestorDeCompany.estado) {
+              final CompanyActiva a => a.contexto.enabledModules,
+              _ => null,
+            },
             // D-56 · CON QUIÉN CONSULTA EL `onExit` si hay trabajo sin guardar. El mismo
             // guardia que recibió el portón: una sola respuesta para la misma pregunta.
             guardia: guardia,

@@ -43,14 +43,20 @@ import 'rutas_web.dart';
 ///   `null` significa que todavía no hay empresa abierta, y entonces **no se redirige
 ///   nada**: el portón está enseñando el login, el selector o una espera, y moverle la
 ///   dirección debajo sólo cambiaría la barra del navegador.
+///
+/// - `modulos` (CU-3): los módulos habilitados de la empresa, para no llevar a nadie a un
+///   producto que su empresa no tiene. Nulo, como antes: todos.
 String? redireccion(
   String direccion, {
   required bool? esMaestro,
   required Set<String>? permisos,
+  Set<String>? modulos,
 }) {
   if (esMaestro == null || permisos == null) return null;
 
-  final primera = _primeraDireccion(esMaestro: esMaestro, permisos: permisos);
+  final productos = modulos == null ? null : apartados.productosDeLaEmpresa(modulos);
+
+  final primera = _primeraDireccion(esMaestro: esMaestro, permisos: permisos, productos: productos);
 
   // NINGÚN APARTADO VISIBLE: no hay a dónde mandar a nadie, y el portón ya tiene su
   // pantalla para eso —la bienvenida sin accesos—. Devolver una dirección inventada
@@ -71,7 +77,7 @@ String? redireccion(
   // UN APARTADO QUE ESTA SESIÓN NO VE lleva al primero que sí. No es un 404: la
   // dirección existe, lo que pasa es que no es para esta persona —o es de un módulo
   // que su empresa no contrató—, y las dos cosas se resuelven igual.
-  if (apartados.queHacerCon(apartado, esMaestro: esMaestro, permisos: permisos) !=
+  if (apartados.queHacerCon(apartado, esMaestro: esMaestro, permisos: permisos, productos: productos) !=
       apartados.QueHacerConElApartado.seAbre) {
     return primera;
   }
@@ -117,10 +123,12 @@ String? redireccion(
 String? _primeraDireccion({
   required bool esMaestro,
   required Set<String> permisos,
+  Set<apartados.ProductoDelMenu>? productos,
 }) {
   final apartado = apartados.primerApartadoConPantalla(
     esMaestro: esMaestro,
     permisos: permisos,
+    productos: productos,
   );
 
   if (apartado == null) return null;
@@ -200,6 +208,7 @@ GoRouter construirRouterWeb({
   required ({bool esMaestro, Set<String> permisos})? Function() autoridad,
   required GuardiaDeSalida guardia,
   String initialLocation = '/',
+  Set<String>? Function()? modulos,
 }) => GoRouter(
   initialLocation: initialLocation,
   refreshListenable: gestores,
@@ -210,6 +219,7 @@ GoRouter construirRouterWeb({
       state.uri.path,
       esMaestro: quien?.esMaestro,
       permisos: quien?.permisos,
+      modulos: modulos?.call(),
     );
   },
   routes: [

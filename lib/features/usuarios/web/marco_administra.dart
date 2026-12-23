@@ -71,8 +71,21 @@ class MarcoAdministra extends StatefulWidget {
     this.avisos = const [],
     this.relecturaDeAvisos,
     this.buscador = const [],
+    this.cumple = false,
+    this.productoActivo,
+    this.otroProducto,
+    this.alCambiarDeProducto,
     super.key,
   });
+
+  /// CU-3 · Se está en **Seventra Cumple**: la barra es verde.
+  final bool cumple;
+
+  /// CU-3 · Con los dos productos, cuál se ve y a cuál se puede ir. Nulos con uno solo:
+  /// entonces no hay nada que cambiar y no se pinta el cambio.
+  final String? productoActivo;
+  final String? otroProducto;
+  final VoidCallback? alCambiarDeProducto;
 
   /// INICIO 13A — dónde busca la caja de la barra, ya filtrado por permiso. Vacío, no se pinta.
   final List<FuenteDeBusqueda> buscador;
@@ -210,6 +223,16 @@ class _MarcoAdministraState extends State<MarcoAdministra> {
                 activeIndex: widget.indiceActivo,
                 collapsed: encogida,
                 onDestinationSelected: widget.alElegirDestino,
+                cumple: widget.cumple,
+                arriba: switch ((widget.productoActivo, widget.otroProducto, widget.alCambiarDeProducto)) {
+                  (final activo?, final otro?, final alCambiar?) => _CambioDeProducto(
+                    activo: activo,
+                    otro: otro,
+                    encogida: encogida,
+                    alCambiar: alCambiar,
+                  ),
+                  _ => null,
+                },
                 onToggleCollapse: () => setState(() {
                   _modo = encogida
                       ? SidebarMode.expandidoForzado
@@ -568,6 +591,80 @@ class _PieDeEmpresa extends StatelessWidget {
                   ),
                 ),
               ),
+      ),
+    );
+  }
+}
+
+/// CU-3 · «Administra | Cumple»: quien tiene los dos productos cambia de uno al otro sin
+/// salir. El menú de abajo es el del producto que se ve.
+class _CambioDeProducto extends StatelessWidget {
+  const _CambioDeProducto({
+    required this.activo,
+    required this.otro,
+    required this.encogida,
+    required this.alCambiar,
+  });
+
+  final String activo;
+  final String otro;
+  final bool encogida;
+  final VoidCallback alCambiar;
+
+  @override
+  Widget build(BuildContext context) {
+    if (encogida) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+        child: IconButton(
+          key: const Key('cambio_de_producto'),
+          tooltip: 'Ir a $otro',
+          onPressed: alCambiar,
+          icon: const Icon(Icons.swap_horiz, color: Colors.white),
+        ),
+      );
+    }
+
+    Widget opcion(String nombre, {required bool elegida}) => Expanded(
+      child: Material(
+        color: elegida ? Colors.white : Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: elegida ? null : alCambiar,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Text(
+              nombre,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: elegida ? const Color(0xFF14243F) : Colors.white,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // EL ORDEN NO CAMBIA al cambiar de producto: Administra siempre a la izquierda.
+    final administraPrimero = activo == 'Administra';
+
+    return Padding(
+      key: const Key('cambio_de_producto'),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: const Color(0x33FFFFFF),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          children: administraPrimero
+              ? [opcion(activo, elegida: true), opcion(otro, elegida: false)]
+              : [opcion(otro, elegida: false), opcion(activo, elegida: true)],
+        ),
       ),
     );
   }

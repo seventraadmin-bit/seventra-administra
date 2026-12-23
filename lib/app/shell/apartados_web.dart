@@ -100,6 +100,35 @@ class PestanaDeApartado {
   final bool deOrganizacion;
 }
 
+/// **De qué producto es un apartado** (CU-3). La misma web sirve Administra y Cumple: el menú
+/// enseña los del producto que se está usando, y si la empresa tiene los dos, arriba del
+/// menú se cambia entre uno y otro.
+enum ProductoDelMenu {
+  administra('Administra'),
+  cumple('Cumple'),
+
+  /// Configuración: usuarios y auditoría son de la empresa, use el producto que use.
+  ambos('');
+
+  const ProductoDelMenu(this.nombre);
+
+  final String nombre;
+}
+
+/// Qué productos tiene la empresa, **de sus módulos habilitados**, que confirma el servidor.
+///
+/// Cumple, si tiene un módulo `cumple_…`. Administra, si tiene cualquier otro —o si no tiene
+/// Cumple, para que una empresa de Administra sin módulos siga viendo lo de siempre—.
+Set<ProductoDelMenu> productosDeLaEmpresa(Set<String> modulos) {
+  final cumple = modulos.any((m) => m.startsWith('cumple_'));
+  final otros = modulos.any((m) => !m.startsWith('cumple_'));
+
+  return {
+    if (otros || !cumple) ProductoDelMenu.administra,
+    if (cumple) ProductoDelMenu.cumple,
+  };
+}
+
 /// Un apartado del menú lateral.
 @immutable
 class ApartadoDeAdministra {
@@ -110,7 +139,16 @@ class ApartadoDeAdministra {
     required this.modulos,
     required this.pestanas,
     this.pintaUnaSola = false,
+    this.producto = ProductoDelMenu.administra,
+    this.esResumen = false,
   });
+
+  /// De qué producto es. Ver [ProductoDelMenu].
+  final ProductoDelMenu producto;
+
+  /// ¿Es el «Inicio» de su producto? Aparece sólo si hay OTRO apartado de ese producto que
+  /// abrir: resume los demás, y sin ninguno no tiene nada que decir.
+  final bool esResumen;
 
   /// La ruta, igual que en el escritorio —`/organizacion`, `/configuracion`—. Es
   /// también la clave de las `Key` de prueba del menú.
@@ -166,6 +204,7 @@ const List<ApartadoDeAdministra> apartados = [
     nombre: 'Inicio',
     icono: Icons.dashboard_outlined,
     modulos: {},
+    esResumen: true,
     // INICIO 13A — la primera pantalla de todos. No pide permiso propio: cada parte se enseña
     // sólo si esa sesión puede ver su módulo, y eso lo decide el portón.
     pestanas: [
@@ -593,6 +632,8 @@ const List<ApartadoDeAdministra> apartados = [
     nombre: 'Configuración',
     icono: Icons.settings_outlined,
     modulos: {},
+    // Usuarios y auditoría son de la empresa: salen en el menú de Administra y en el de Cumple.
+    producto: ProductoDelMenu.ambos,
     pestanas: [
       PestanaDeApartado(
         id: 'usuarios',
@@ -628,7 +669,98 @@ const List<ApartadoDeAdministra> apartados = [
       ),
     ],
   ),
+
+  // --- SEVENTRA CUMPLE · CU-3 ----------------------------------------------
+  // En verde y con su propio menú. Sólo lo que ya existe: subir documentos, fechas,
+  // semáforo y pagos llegan con CU-4 a CU-6, y hasta entonces no se enseñan.
+  ApartadoDeAdministra(
+    ruta: '/cumple',
+    // «Resumen» y no «Inicio»: el nombre de un apartado es único, porque de él sale el
+    // título de su grupo en el panel de permisos.
+    nombre: 'Resumen',
+    icono: Icons.space_dashboard_outlined,
+    modulos: {},
+    producto: ProductoDelMenu.cumple,
+    esResumen: true,
+    pestanas: [
+      PestanaDeApartado(
+        id: 'resumen-cumple',
+        nombre: 'Resumen',
+        mudada: true,
+        icono: Icons.insights_outlined,
+        algunoDe: [PermisoCompany.cumpleProveedoresVer, PermisoCompany.cumpleClientesVer],
+      ),
+    ],
+  ),
+  ApartadoDeAdministra(
+    ruta: '/proveedores',
+    nombre: 'Proveedores',
+    icono: Icons.groups_outlined,
+    modulos: {'cumple_contratante'},
+    producto: ProductoDelMenu.cumple,
+    pestanas: [
+      PestanaDeApartado(
+        id: 'vigentes',
+        nombre: 'Vigentes',
+        mudada: true,
+        icono: Icons.verified_outlined,
+        permiso: PermisoCompany.cumpleProveedoresVer,
+      ),
+      PestanaDeApartado(
+        id: 'invitaciones',
+        nombre: 'Invitaciones',
+        mudada: true,
+        icono: Icons.mark_email_unread_outlined,
+        permiso: PermisoCompany.cumpleProveedoresVer,
+      ),
+      PestanaDeApartado(
+        id: 'terminados',
+        nombre: 'Terminados',
+        mudada: true,
+        icono: Icons.history_outlined,
+        permiso: PermisoCompany.cumpleProveedoresVer,
+      ),
+    ],
+  ),
+  ApartadoDeAdministra(
+    ruta: '/mis-clientes',
+    nombre: 'Mis clientes',
+    icono: Icons.handshake_outlined,
+    modulos: {'cumple_proveedor'},
+    producto: ProductoDelMenu.cumple,
+    pestanas: [
+      PestanaDeApartado(
+        id: 'mis-clientes',
+        nombre: 'Mis clientes',
+        mudada: true,
+        icono: Icons.business_outlined,
+        permiso: PermisoCompany.cumpleClientesVer,
+      ),
+    ],
+  ),
 ];
+
+/// El apartado Proveedores de Cumple, por su nombre y no por un literal suelto.
+final ApartadoDeAdministra apartadoProveedores = apartados.firstWhere(
+  (a) => a.ruta == '/proveedores',
+);
+
+/// Mis clientes, del lado del proveedor.
+final ApartadoDeAdministra apartadoMisClientes = apartados.firstWhere(
+  (a) => a.ruta == '/mis-clientes',
+);
+
+/// CU-3 · ver proveedores (lado del cliente).
+bool puedeVerProveedoresDeCumple(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.cumpleProveedoresVer);
+
+/// CU-3 · invitar, reenviar, retirar, terminar y pedir el cambio de correo.
+bool puedeGestionarProveedoresDeCumple(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.cumpleProveedoresGestionar);
+
+/// CU-3 · ver a los clientes (lado del proveedor).
+bool puedeVerClientesDeCumple(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.cumpleClientesVer);
 
 /// **El apartado Comercial, por su nombre y no por un literal suelto.**
 ///
@@ -881,21 +1013,35 @@ enum QueHacerConElApartado {
 /// convertido en dos datos simples.
 ///
 /// Está aquí y no en la pantalla para poder probarla sola.
+///
+/// [productos]: los que tiene la empresa ([productosDeLaEmpresa]). Nulo, todos: así lo
+/// preguntan las pruebas de siempre y quien no sabe todavía los módulos.
 QueHacerConElApartado queHacerCon(
   ApartadoDeAdministra apartado, {
   required bool esMaestro,
   required Set<String> permisos,
+  Set<ProductoDelMenu>? productos,
 }) {
   // LO QUE NO ESTÁ MUDADO NO SE ENSEÑA. Ver el comentario del enum: su aviso nombraba
   // la aplicación de escritorio, que es un producto que un cliente nuevo no tiene.
   if (!apartado.mudado) return QueHacerConElApartado.noAparece;
 
+  // CU-3 · LO DE UN PRODUCTO QUE LA EMPRESA NO TIENE NO SE ENSEÑA: un proveedor con sólo
+  // Cumple no ve la Organización de Administra aunque su Maestro tenga esos permisos.
+  if (productos != null && apartado.producto != ProductoDelMenu.ambos && !productos.contains(apartado.producto)) {
+    return QueHacerConElApartado.noAparece;
+  }
+
   // INICIO 13A — EL INICIO APARECE SÓLO SI HAY OTRO APARTADO QUE ABRIR. Resume los demás; sin
   // ninguno no tiene nada que decir, y quien no tiene accesos debe ver su pantalla de «sin
-  // accesos», no un Inicio vacío.
-  if (identical(apartado, apartados.first)) {
-    return apartados.skip(1).any(
-          (a) => queHacerCon(a, esMaestro: esMaestro, permisos: permisos) == QueHacerConElApartado.seAbre,
+  // accesos», no un Inicio vacío. CU-3: cuenta sólo los de SU producto.
+  if (apartado.esResumen) {
+    return apartados.any(
+          (a) =>
+              !a.esResumen &&
+              a.producto == apartado.producto &&
+              queHacerCon(a, esMaestro: esMaestro, permisos: permisos, productos: productos) ==
+                  QueHacerConElApartado.seAbre,
         )
         ? QueHacerConElApartado.seAbre
         : QueHacerConElApartado.noAparece;
@@ -1318,11 +1464,17 @@ PestanaDeApartado? primeraDisponible(List<PestanaDeApartado> pestanas) {
 ApartadoDeAdministra? primerApartadoConPantalla({
   required bool esMaestro,
   required Set<String> permisos,
+  Set<ProductoDelMenu>? productos,
 }) {
-  for (final a in apartados) {
-    if (queHacerCon(a, esMaestro: esMaestro, permisos: permisos) ==
-        QueHacerConElApartado.seAbre) {
-      return a;
+  // CU-3 · PRIMERO LO DE UN PRODUCTO, y Configuración —que es de los dos— al final: un
+  // proveedor con sólo Cumple entra a su Inicio verde, no a Usuarios.
+  for (final deLosDos in [false, true]) {
+    for (final a in apartados) {
+      if ((a.producto == ProductoDelMenu.ambos) != deLosDos) continue;
+      if (queHacerCon(a, esMaestro: esMaestro, permisos: permisos, productos: productos) ==
+          QueHacerConElApartado.seAbre) {
+        return a;
+      }
     }
   }
 

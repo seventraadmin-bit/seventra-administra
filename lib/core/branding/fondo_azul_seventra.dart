@@ -16,11 +16,15 @@ class FondoAzulSeventra extends StatelessWidget {
 
   /// Para una barra alta y angosta: la luz entra por arriba a la derecha y se apaga hacia
   /// abajo, así que los menús de abajo quedan sobre tinta.
+  ///
+  /// `verde` (CU-3): la misma barra con los tonos de **Seventra Cumple**, para que se
+  /// sepa a simple vista en qué producto se está.
   const FondoAzulSeventra.lateral({
     required this.child,
     required this.anchoDeLaPalomita,
+    bool verde = false,
     super.key,
-  }) : _degradado = _aLoAlto;
+  }) : _degradado = verde ? _verdeAlAlto : _aLoAlto;
 
   final Widget child;
   final double anchoDeLaPalomita;
@@ -32,6 +36,20 @@ class FondoAzulSeventra extends StatelessWidget {
     Color(0xFF122F5C),
     AppColors.tinta,
   ];
+
+  static const _tonosDeCumple = [
+    Color(0xFF2FA060),
+    Color(0xFF1E7F45),
+    Color(0xFF125530),
+    Color(0xFF0B2E1C),
+  ];
+
+  static const _verdeAlAlto = RadialGradient(
+    center: Alignment.topRight,
+    radius: 2.6,
+    colors: _tonosDeCumple,
+    stops: [0, 0.34, 0.7, 1],
+  );
 
   static const _aLoAncho = LinearGradient(
     begin: Alignment.topLeft,
