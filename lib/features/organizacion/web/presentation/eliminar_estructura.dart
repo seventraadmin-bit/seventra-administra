@@ -52,7 +52,7 @@ Future<String?> pedirMotivoDeEliminacion(
     cancelarLabel: 'Cancelar',
     errorMotivoRequerido:
         'Falta el motivo. Eliminar es definitivo y el motivo es lo único que '
-        'quedará de $queEs.',
+        'quedará ${queEs.startsWith('el ') ? 'del ${queEs.substring(3)}' : 'de $queEs'}.',  // «del cliente», no «de el cliente»
     // LA ADVERTENCIA NOMBRA LA FILA Y DICE QUÉ SE PIERDE. «Esta acción no se puede
     // deshacer» a secas no informa: todo el mundo la ha leído mil veces y nadie sabe
     // qué pierde. Y sin el nombre, la persona tiene que confiar en que pulsó la fila

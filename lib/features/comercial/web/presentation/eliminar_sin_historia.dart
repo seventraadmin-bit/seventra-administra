@@ -74,7 +74,7 @@ Future<EliminadoSinHistoria?> eliminarSiNoTieneHistoria(
     cancelarLabel: 'Cancelar',
     errorMotivoRequerido:
         'Falta el motivo. Eliminar es definitivo y el motivo es lo único que '
-        'quedará de $queEs.',
+        'quedará ${queEs.startsWith('el ') ? 'del ${queEs.substring(3)}' : 'de $queEs'}.',  // «del cliente», no «de el cliente»
     // NOMBRA LO QUE SE BORRA Y LO QUE SE VA CON ÉL: sin el nombre, la persona tiene que
     // confiar en que pulsó el correcto.
     advertencia:

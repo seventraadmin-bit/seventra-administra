@@ -396,6 +396,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Falta el motivo'), findsOneWidget);
+      // «DEL CLIENTE», no «de el cliente» (ronda de D-112, 22-dic-2026).
+      expect(find.textContaining('lo único que quedará del cliente.'), findsOneWidget);
+      expect(find.textContaining('de el '), findsNothing);
       expect(borrados(m.pedidas), isEmpty);
     });
 
@@ -894,6 +897,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Falta el motivo'), findsOneWidget);
+      // «de la línea» se queda como está: sólo «el» se contrae.
+      expect(find.textContaining('lo único que quedará de la '), findsOneWidget);
       expect(borrados(m.pedidas), isEmpty);
     });
 
