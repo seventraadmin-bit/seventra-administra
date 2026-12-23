@@ -231,6 +231,7 @@ void main() {
     http.Response Function(_Pedida pedida)? responder,
     SelectorDeLogotipo? selector,
     List<String>? abiertos,
+    void Function(String clienteId)? alAbrir,
     Size? ventana,
   }) async {
     // UNA VENTANA CORTA SE PIDE A PROPÓSITO, y sólo la pide la prueba de visibilidad: con
@@ -262,7 +263,7 @@ void main() {
             elegirUnLogotipo: selector ?? elegirLogotipo,
             // LO QUE SE ABRIRÍA, APUNTADO Y NO NAVEGADO: aquí se mide el listado, y
             // montar también el expediente mediría dos pantallas en la misma prueba.
-            alAbrirExpediente: abiertos == null ? (_) {} : abiertos.add,
+            alAbrirExpediente: alAbrir ?? (abiertos == null ? (_) {} : abiertos.add),
           ),
         ),
       ],
@@ -1021,6 +1022,40 @@ void main() {
       // estar a medio escribir y preguntar por «el cliente Gimnasio Su» hablaría de algo
       // que no existe.
       expect(guardia.queSePierde, 'el cliente que estás dando de alta');
+    });
+
+    testWidgets('al GUARDAR ya no hay nada que perder cuando se abre el expediente', (
+      tester,
+    ) async {
+      // ⚠️ LO ENCONTRÓ LA RONDA DE D-112 (22-dic-2026): el cliente SÍ se creaba (201),
+      // pero abrir su expediente le preguntaba al guardia mientras la hoja aún no se
+      // desmontaba, y salía «¿Salir sin guardar?» por algo que ACABABA de guardarse.
+      final guardia = GuardiaDeSalida();
+      bool? sucioAlAbrir;
+
+      await montar(
+        tester,
+        guardia: guardia,
+        responder: (p) => p.metodo == 'POST'
+            ? http.Response(
+                jsonEncode(fila(id: clienteId, codigo: 'CLI-000011', nombre: 'Gimnasio Sur')),
+                201,
+              )
+            : http.Response(jsonEncode(sobre([sportium])), 200),
+        alAbrir: (_) => sucioAlAbrir = guardia.hayCambiosSinGuardar,
+      );
+
+      await tester.tap(find.text('Nuevo cliente'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(campoDe('Nombre comercial'), 'Gimnasio Sur');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+
+      expect(sucioAlAbrir, isFalse, reason: 'lo escrito ya quedó en el servidor');
+      expect(find.text('¿Salir sin guardar?'), findsNothing);
     });
 
     testWidgets('elegir un logotipo también es algo que perder', (

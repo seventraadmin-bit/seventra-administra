@@ -1089,12 +1089,20 @@ class _PanelDeAltaDeClienteState extends State<_PanelDeAltaDeCliente>
   /// en el `super.initState()`, antes de que este estado haya acabado de armarse.
   late final DiaDeNegocio _inicioInicial = DiaDeNegocio.hoy();
 
+  /// **YA QUEDÓ: lo escrito ya está en el servidor.** Al guardar, el listado abre el
+  /// expediente del cliente nuevo, y ese cambio de dirección le pregunta al guardia
+  /// mientras esta hoja todavía no se ha desmontado. Sin esta marca preguntaba «¿Salir
+  /// sin guardar?» por un cliente que ACABABA de guardarse (ronda de D-112, 22-dic-2026).
+  /// Es la misma marca que el alta de empleado y la de servicio.
+  bool _yaQuedo = false;
+
   @override
   bool get hayCambiosSinGuardar =>
-      _nombre.text.trim().isNotEmpty ||
-      _observaciones.text.trim().isNotEmpty ||
-      _inicio != _inicioInicial ||
-      _logotipo != null;
+      !_yaQuedo &&
+      (_nombre.text.trim().isNotEmpty ||
+          _observaciones.text.trim().isNotEmpty ||
+          _inicio != _inicioInicial ||
+          _logotipo != null);
 
   /// **No nombra al cliente**, porque todavía no hay ninguno al que nombrar. El nombre
   /// del campo tampoco sirve: puede estar a medio escribir, y preguntar por «el cliente
@@ -1298,6 +1306,8 @@ class _PanelDeAltaDeClienteState extends State<_PanelDeAltaDeCliente>
             failure: MensajesHumanos.deMutacion,
           );
         }
+
+        _yaQuedo = true;
 
         // SE DEVUELVE EL CLIENTE Y NO UN `true`: quien lo recibe nombra el folio que el
         // servidor acaba de asignar, y en la subetapa siguiente abre su expediente.
