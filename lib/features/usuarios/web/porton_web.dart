@@ -1678,15 +1678,22 @@ class _PortonWebState extends State<PortonWeb> {
       cumple: _productoActivo == apartados.ProductoDelMenu.cumple,
       productoActivo: productosConMenu.length > 1 ? _productoActivo.nombre : null,
       otroProducto: otroProducto?.nombre,
+      // EL PRODUCTO SE ELIGE AQUÍ, NO LO ADIVINA LA DIRECCIÓN. Configuración es de los
+      // dos: si la última dirección de Administra era Configuración, ir allí no decía a
+      // qué producto se cambiaba y el menú se quedaba en Cumple (el dueño lo vio el
+      // 23-dic: «se traba y no vuelve a cargar Administra»).
       alCambiarDeProducto: otroProducto == null
           ? null
-          : () => context.go(_ultimaDireccionPorProducto[otroProducto] ??
-              apartados.primerApartadoConPantalla(
-                    esMaestro: esMaestro,
-                    permisos: permisos,
-                    productos: {otroProducto},
-                  )?.ruta ??
-              '/'),
+          : () {
+              setState(() => _productoActivo = otroProducto);
+              context.go(_ultimaDireccionPorProducto[otroProducto] ??
+                  apartados.primerApartadoConPantalla(
+                        esMaestro: esMaestro,
+                        permisos: permisos,
+                        productos: {otroProducto},
+                      )?.ruta ??
+                  '/');
+            },
       // EL RASTRO DICE LAS DOS COSAS: «Configuración › Usuarios». Con sólo el
       // apartado, dos pestañas distintas se leían igual.
       pestana: activo.apartado.pintaRotulos(activo.pestanas) ? pestanaActiva?.nombre : null,
