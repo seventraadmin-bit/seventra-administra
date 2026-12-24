@@ -358,7 +358,18 @@ RisegStatusBadge _insignia(EstadoDeDocumento e) => RisegStatusBadge(
     EstadoDeDocumento.rechazado => RisegStatusTone.error,
     EstadoDeDocumento.incompleto => RisegStatusTone.warning,
     EstadoDeDocumento.falta => RisegStatusTone.warning,
+    EstadoDeDocumento.enRevision => RisegStatusTone.info,
   },
+);
+
+/// CU-5: cómo va la verificación de un archivo con su fuente oficial.
+RisegStatusBadge insigniaDeVerificacion(Verificacion v) => RisegStatusBadge(
+  label: v.enPalabras,
+  tone: v.verificado
+      ? RisegStatusTone.success
+      : v.rechazado
+          ? RisegStatusTone.error
+          : RisegStatusTone.info,
 );
 
 // -----------------------------------------------------------------------------
@@ -814,6 +825,7 @@ class _ParteDelMes extends StatelessWidget {
                           label: a.aceptado ? 'Aceptado' : 'Rechazado',
                           tone: a.aceptado ? RisegStatusTone.success : RisegStatusTone.error,
                         ),
+                        if (a.aceptado && a.verificacion != null) insigniaDeVerificacion(a.verificacion!),
                         if (!a.aceptado && a.motivo != null)
                           Text(a.motivo!, style: AppTypography.caption.copyWith(color: colors.error)),
                         if (alQuitar case final q?)
@@ -1432,7 +1444,13 @@ class _DetalleState extends State<_Detalle> {
                 children: [
                   if (rechazados.isEmpty && doc.estado == EstadoDeDocumento.listo)
                     const Text('Pasó la revisión. No tienes que hacer nada más.', style: AppTypography.body),
-                  if (rechazados.isEmpty && doc.estado != EstadoDeDocumento.listo)
+                  if (rechazados.isEmpty && doc.estado == EstadoDeDocumento.enRevision)
+                    const Text(
+                      'Está completo. Falta confirmar con la fuente oficial que los archivos son auténticos; '
+                      'te avisamos si algo no cuadra.',
+                      style: AppTypography.body,
+                    ),
+                  if (rechazados.isEmpty && doc.estado != EstadoDeDocumento.listo && doc.estado != EstadoDeDocumento.enRevision)
                     Text(
                       porSubir.isEmpty
                           ? 'Falta que lo revisemos.'
@@ -1526,7 +1544,14 @@ class _DetalleState extends State<_Detalle> {
                       a.aceptado ? Icons.check_circle_outline : Icons.cancel_outlined,
                       color: a.aceptado ? ColoresDeCumple.verde : colors.error,
                     ),
-                    title: Text(a.nombre, style: AppTypography.body),
+                    title: Wrap(
+                      spacing: AppSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(a.nombre, style: AppTypography.body),
+                        if (a.aceptado && a.verificacion != null) insigniaDeVerificacion(a.verificacion!),
+                      ],
+                    ),
                     subtitle: Text(
                       [
                         if (a.subido != null) 'Subido el ${diaDe(a.subido)}',

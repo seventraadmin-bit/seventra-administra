@@ -55,6 +55,9 @@ enum EstadoDeDocumento {
   falta('Falta'),
   rechazado('Rechazado'),
   incompleto('Incompleto'),
+
+  /// CU-5: completo, pero falta que SEVENTRA o el SAT confirmen que es auténtico.
+  enRevision('Pendiente de revisión'),
   listo('Listo');
 
   const EstadoDeDocumento(this.nombre);
@@ -65,6 +68,7 @@ enum EstadoDeDocumento {
     'listo' => listo,
     'rechazado' => rechazado,
     'incompleto' => incompleto,
+    'en_revision' => enRevision,
     _ => falta,
   };
 }
@@ -101,15 +105,56 @@ List<String> extensionesDe(List<String> tipos) => {
     },
 }.toList();
 
+/// CU-5: si el archivo es auténtico según su fuente oficial (el SAT, el padrón del REPSE,
+/// Banxico…). Lo confirma el servidor solo o el Revisor de SEVENTRA.
+class Verificacion {
+  const Verificacion({required this.estado, required this.metodo, this.resultado, this.cuando});
+
+  static Verificacion? deJson(Object? j) => j is Map<String, dynamic>
+      ? Verificacion(
+          estado: j['status'] as String? ?? 'pendiente',
+          metodo: j['method'] as String? ?? '',
+          resultado: _texto(j['result']),
+          cuando: _cuando(j['checkedAt']),
+        )
+      : null;
+
+  /// `pendiente`, `verificado` o `rechazado`.
+  final String estado;
+  final String metodo;
+  final String? resultado;
+  final DateTime? cuando;
+
+  bool get verificado => estado == 'verificado';
+  bool get rechazado => estado == 'rechazado';
+
+  /// «Pendiente de revisión», «Verificado con el SAT», «Rechazado».
+  String get enPalabras => switch (estado) {
+    'verificado' => 'Verificado con ${fuenteDe(metodo)}',
+    'rechazado' => 'Rechazado',
+    _ => 'Pendiente de revisión',
+  };
+
+  static String fuenteDe(String metodo) => switch (metodo) {
+    'sat_cfdi' => 'el SAT',
+    'qr' => 'su código QR',
+    'repse' => 'el padrón del REPSE',
+    'cep' => 'Banxico',
+    'icsoe' => 'el IMSS',
+    _ => 'SEVENTRA',
+  };
+}
+
 /// Un archivo dentro de una parte de «Este mes».
 class ArchivoDeParte {
-  const ArchivoDeParte({required this.id, required this.nombre, required this.veredicto, this.motivo});
+  const ArchivoDeParte({required this.id, required this.nombre, required this.veredicto, this.motivo, this.verificacion});
 
   factory ArchivoDeParte.deJson(Map<String, dynamic> j) => ArchivoDeParte(
     id: j['supplierFileId'] as String,
     nombre: j['fileName'] as String? ?? '',
     veredicto: j['verdict'] as String? ?? '',
     motivo: _texto(j['reason']),
+    verificacion: Verificacion.deJson(j['verification']),
   );
 
   final String id;
@@ -118,6 +163,7 @@ class ArchivoDeParte {
   /// `aceptado` o `rechazado`.
   final String veredicto;
   final String? motivo;
+  final Verificacion? verificacion;
 
   bool get aceptado => veredicto == 'aceptado';
 }
@@ -392,6 +438,7 @@ class ArchivoDelDocumento {
     this.resultadoDeRevision,
     this.notaDeRevision,
     this.subido,
+    this.verificacion,
   });
 
   factory ArchivoDelDocumento.deJson(Map<String, dynamic> j) => ArchivoDelDocumento(
@@ -408,6 +455,7 @@ class ArchivoDelDocumento {
     resultadoDeRevision: _texto(j['reviewResult']),
     notaDeRevision: _texto(j['reviewNote']),
     subido: _cuando(j['createdAt']),
+    verificacion: Verificacion.deJson(j['verification']),
   );
 
   final String id;
@@ -425,6 +473,7 @@ class ArchivoDelDocumento {
   final String? resultadoDeRevision;
   final String? notaDeRevision;
   final DateTime? subido;
+  final Verificacion? verificacion;
 
   bool get aceptado => veredicto == 'aceptado';
   bool get rechazado => veredicto == 'rechazado';
@@ -501,6 +550,12 @@ class PasoDelDocumento {
       'revision_pedida' => 'Pediste que SEVENTRA lo revise',
       'aceptado_por_seventra' => 'SEVENTRA lo revisó y lo aceptó${detalles['nota'] != null ? ': ${detalles['nota']}' : ''}',
       'sigue_rechazado' => 'SEVENTRA lo revisó y sigue rechazado: ${detalles['nota'] ?? ''}',
+      'verificado' => detalles['fuente'] == 'SAT' ? 'Se verificó con el SAT' : 'SEVENTRA lo verificó con la fuente oficial',
+      'verificacion_rechazada' => detalles['motivo'] == 'cfdi_cancelado'
+          ? 'El SAT dice que el CFDI está cancelado'
+          : detalles['motivo'] == 'cfdi_no_encontrado'
+              ? 'El SAT no encontró el CFDI'
+              : 'La fuente oficial dice que no vale${detalles['nota'] != null ? ': ${detalles['nota']}' : ''}',
       'estado' => 'El documento quedó «${EstadoDeDocumento.deCodigo(detalles['ahora']).nombre}»',
       _ => evento,
     };
@@ -597,17 +652,19 @@ class DocumentoParaElCliente {
 }
 
 class ArchivoParaElCliente {
-  const ArchivoParaElCliente({required this.id, required this.nombre, required this.parte, this.aceptado});
+  const ArchivoParaElCliente({required this.id, required this.nombre, required this.parte, this.aceptado, this.verificacion});
 
   factory ArchivoParaElCliente.deJson(Map<String, dynamic> j) => ArchivoParaElCliente(
     id: j['supplierFileId'] as String,
     nombre: j['fileName'] as String? ?? '',
     parte: j['pieceName'] as String? ?? '',
     aceptado: _cuando(j['acceptedAt']),
+    verificacion: Verificacion.deJson(j['verification']),
   );
 
   final String id;
   final String nombre;
   final String parte;
   final DateTime? aceptado;
+  final Verificacion? verificacion;
 }

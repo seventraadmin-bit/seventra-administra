@@ -161,13 +161,14 @@ class _DocumentosDelProveedorState extends State<DocumentosDelProveedor> {
                           children: [
                             for (final a in d.archivos)
                               Tooltip(
-                                message: '${a.parte} · aceptado el ${diaDe(a.aceptado)}',
+                                message: '${a.parte} · aceptado el ${diaDe(a.aceptado)}'
+                                    '${a.verificacion == null ? '' : ' · ${a.verificacion!.enPalabras}'}',
                                 child: TextButton.icon(
                                   onPressed: _bajando == null ? () => _bajar(d, a) : null,
                                   icon: _bajando == a.id
                                       ? const SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2))
                                       : const Icon(Icons.download_outlined, size: 16),
-                                  label: Text(a.nombre),
+                                  label: Text(a.verificacion == null ? a.nombre : '${a.nombre} · ${a.verificacion!.enPalabras}'),
                                 ),
                               ),
                           ],
