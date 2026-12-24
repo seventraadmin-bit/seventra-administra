@@ -43,6 +43,7 @@ import '../../cumple/web/presentation/ficha_de_proveedor_screen.dart';
 import '../../cumple/web/presentation/inicio_cumple_screen.dart';
 import '../../cumple/web/presentation/invitar_proveedor_screen.dart';
 import '../../cumple/web/presentation/mis_clientes_screen.dart';
+import '../../cumple/web/presentation/personal_screen.dart';
 import '../../cumple/web/presentation/proveedores_cumple_screen.dart';
 import '../../eventuales/web/modelos/eventos.dart' show ClaseDeEventoPorAtender, Evento;
 import '../../eventuales/web/presentation/evento_web_screen.dart';
@@ -2457,6 +2458,12 @@ class _PortonWebState extends State<PortonWeb> {
         key: ValueKey('este-mes-${contexto.companyId}'),
         repositorio: widget.repositorioDeCumple!,
         empresaId: contexto.companyId,
+      ),
+      'personal-cumple' when widget.repositorioDeCumple != null => PersonalScreen(
+        key: ValueKey('personal-cumple-${contexto.companyId}'),
+        repositorio: widget.repositorioDeCumple!,
+        empresaId: contexto.companyId,
+        guardia: widget.guardia,
       ),
       'mis-clientes' when widget.repositorioDeCumple != null => MisClientesScreen(
         key: ValueKey('mis-clientes-${contexto.companyId}'),

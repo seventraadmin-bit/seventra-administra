@@ -742,6 +742,25 @@ const List<ApartadoDeAdministra> apartados = [
       ),
     ],
   ),
+  // 5B · la gente que el proveedor asigna a cada cliente, con su cruce del mes.
+  ApartadoDeAdministra(
+    ruta: '/personal-cumple',
+    // «Personal» a secas ya es el apartado de Administra: los nombres no se repiten.
+    nombre: 'Personal del servicio',
+    icono: Icons.badge_outlined,
+    // Vacío a propósito, como «Este mes»: lo esconde el permiso de capturar entregas.
+    modulos: {},
+    producto: ProductoDelMenu.cumple,
+    pestanas: [
+      PestanaDeApartado(
+        id: 'personal-cumple',
+        nombre: 'Personal del servicio',
+        mudada: true,
+        icono: Icons.assignment_ind_outlined,
+        permiso: PermisoCompany.cumpleEntregasCapturar,
+      ),
+    ],
+  ),
   ApartadoDeAdministra(
     ruta: '/mis-clientes',
     nombre: 'Mis clientes',

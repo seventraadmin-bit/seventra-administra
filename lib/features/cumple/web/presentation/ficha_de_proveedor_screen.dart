@@ -5,6 +5,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../datos/cumple_repositorio_http.dart';
 import '../modelos/cumple.dart';
+import 'cruce_del_proveedor.dart';
 import 'documentos_del_proveedor.dart';
 import 'piezas_de_cumple.dart';
 
@@ -202,6 +203,14 @@ class _FichaDeProveedorScreenState extends State<FichaDeProveedorScreen> {
                   _dato('Estado', 'Vigente'),
                 ],
               ),
+            ),
+            // 5B · la gente del servicio y su cruce del mes (imagen 11).
+            CruceDelProveedor(
+              key: ValueKey('cruce-${l.id}'),
+              repositorio: widget.repositorio,
+              empresaId: widget.empresaId,
+              ligaId: l.id,
+              servicio: l.servicio,
             ),
             // CU-4 · lo que entregó, mes por mes, y bajarlo.
             DocumentosDelProveedor(

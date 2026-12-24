@@ -9,6 +9,7 @@ import '../../../../core/error/result.dart';
 import '../../../finanzas/web/datos/leer_respuesta.dart';
 import '../modelos/cumple.dart';
 import '../modelos/documentos.dart';
+import '../modelos/personal.dart';
 
 /// **SEVENTRA CUMPLE · CU-3**, contra la API. **Devuelve `Result`, nunca lanza.**
 ///
@@ -205,6 +206,115 @@ class CumpleRepositorioHttp {
     nombre: a.nombre,
     tipo: null,
   );
+
+  // ---------------------------------------------------------------------------
+  // 5B · el personal del servicio (cumple.entregas.capturar; el cliente, cumple.proveedores.ver)
+  // ---------------------------------------------------------------------------
+
+  /// La gente de un servicio: [yaNoEstan] falso, la que está; verdadero, la que se quitó.
+  Future<Result<List<PersonaDelServicio>>> personal(
+    String empresaId,
+    String ligaId, {
+    required String periodo,
+    bool yaNoEstan = false,
+  }) async => leerUno(
+    await _api.get(
+      _ruta(empresaId, '/clients/$ligaId/workers'),
+      query: {'tab': yaNoEstan ? 'ya_no_estan' : 'en_el_servicio', 'period': periodo},
+    ),
+    'el personal',
+    (j) => _items(j, PersonaDelServicio.deJson),
+  );
+
+  Future<Result<PersonaDelServicio>> agregarPersona(String empresaId, String ligaId, DatosDePersona d) async =>
+      leerUno(
+        await _api.post(_ruta(empresaId, '/clients/$ligaId/workers'), json: d.json),
+        'la persona',
+        PersonaDelServicio.deJson,
+      );
+
+  /// «Traer de mi personal». Responde cuántas se trajeron.
+  Future<Result<int>> traerPersonal(String empresaId, String ligaId, List<String> personas, DateTime desde) async =>
+      leerUno(
+        await _api.post(
+          _ruta(empresaId, '/clients/$ligaId/workers/bring'),
+          json: {'workerIds': personas, 'startsOn': claveDeDia(desde)},
+        ),
+        'la gente que trajiste',
+        (j) => (j['brought'] as num?)?.toInt() ?? 0,
+      );
+
+  /// «Eliminar»: desde [desde] ya no está. Responde si se borró del todo (nunca contó en un mes).
+  Future<Result<bool>> quitarDelServicio(String empresaId, String ligaId, String asignacionId, DateTime desde) async =>
+      leerUno(
+        await _api.post(
+          _ruta(empresaId, '/clients/$ligaId/workers/$asignacionId/remove'),
+          json: {'endsOn': claveDeDia(desde)},
+        ),
+        'el cambio',
+        (j) => j['deleted'] == true,
+      );
+
+  Future<Result<List<PersonaDelPersonal>>> todoMiPersonal(String empresaId, String ligaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/workers'), query: {'linkId': ligaId}),
+    'tu personal',
+    (j) => _items(j, PersonaDelPersonal.deJson),
+  );
+
+  /// Los datos completos, sólo para «Editar».
+  Future<Result<DatosDePersona>> datosDePersona(String empresaId, String personaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/workers/$personaId')),
+    'los datos de la persona',
+    DatosDePersona.deJson,
+  );
+
+  Future<Result<void>> editarPersona(String empresaId, String personaId, DatosDePersona d) async =>
+      _sinCuerpo(await _api.put(_ruta(empresaId, '/workers/$personaId'), json: d.json));
+
+  /// El alta del IMSS de una persona, en PDF.
+  Future<Result<void>> subirAlta(String empresaId, String personaId, String nombre, Uint8List bytes) async =>
+      _sinCuerpo(
+        await _api.postMultipart(
+          _ruta(empresaId, '/workers/$personaId/imss'),
+          campo: 'file',
+          nombreDeArchivo: nombre,
+          bytes: bytes,
+          timeout: const Duration(minutes: 2),
+        ),
+      );
+
+  Future<Result<ArchivoParaAbrir>> formatoDePersonal(String empresaId) async => leerArchivo(
+    await _api.getBytes(_ruta(empresaId, '/workers/template')),
+    nombre: 'formato-personal-cumple.xlsx',
+    tipo: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  );
+
+  /// Sin [guardar], sólo dice qué entra y qué no; con [guardar], guarda las buenas.
+  Future<Result<ResultadoDeCarga>> cargarExcel(
+    String empresaId,
+    String ligaId,
+    String nombre,
+    Uint8List bytes, {
+    required bool guardar,
+  }) async => leerUno(
+    await _api.postMultipart(
+      _ruta(empresaId, '/clients/$ligaId/workers/import${guardar ? '?save=true' : ''}'),
+      campo: 'file',
+      nombreDeArchivo: nombre,
+      bytes: bytes,
+      timeout: const Duration(minutes: 2),
+    ),
+    'lo que dice el Excel',
+    ResultadoDeCarga.deJson,
+  );
+
+  /// Del lado del cliente: la gente del servicio en un mes, con su cruce (imagen 11).
+  Future<Result<CruceDelServicio>> cruceDelProveedor(String empresaId, String ligaId, String periodo) async =>
+      leerUno(
+        await _api.get(_ruta(empresaId, '/suppliers/$ligaId/workers'), query: {'period': periodo}),
+        'el cruce del mes',
+        CruceDelServicio.deJson,
+      );
 
   /// Del lado del proveedor: quién lo invitó.
   Future<Result<List<LigaDeCumple>>> clientes(String empresaId) async => leerUno(
