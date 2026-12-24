@@ -13,6 +13,46 @@ abstract final class ColoresDeCumple {
   static const tinta = Color(0xFF0F1B2D);
 }
 
+/// **Los botones y enlaces en verde**: el sistema de diseño los pinta con el acento de
+/// Administra (azul); dentro de una pantalla de Cumple el acento es el verde.
+class TemaDeCumple extends StatelessWidget {
+  const TemaDeCumple({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final colores = context.colors.copyWith(
+      accent: ColoresDeCumple.verde,
+      accentHover: const Color(0xFF186A39),
+      accentPressed: const Color(0xFF14592F),
+      accentSoftBg: ColoresDeCumple.verdeSuave,
+      focusRing: ColoresDeCumple.verdeClaro,
+    );
+    return Theme(
+      data: tema.copyWith(
+        colorScheme: tema.colorScheme.copyWith(primary: ColoresDeCumple.verde),
+        // El botón principal toma su fondo del tema, no de `context.colors`.
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: (tema.elevatedButtonTheme.style ?? const ButtonStyle()).copyWith(
+            backgroundColor: WidgetStateProperty.resolveWith(
+              (s) => s.contains(WidgetState.disabled) ? null : ColoresDeCumple.verde,
+            ),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: ColoresDeCumple.verde)),
+        extensions: [
+          for (final e in tema.extensions.values)
+            if (e is! AppColorScheme) e,
+          colores,
+        ],
+      ),
+      child: child,
+    );
+  }
+}
+
 /// La franja de arriba de cada pantalla de Cumple: título, una línea y, a la derecha, la
 /// acción principal. Verde, para que se sepa en qué producto se está.
 class FranjaDeCumple extends StatelessWidget {

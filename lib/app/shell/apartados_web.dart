@@ -722,6 +722,26 @@ const List<ApartadoDeAdministra> apartados = [
       ),
     ],
   ),
+  // CU-4 · lo que cada cliente pide este mes: subir, ver qué pasó, corregir.
+  ApartadoDeAdministra(
+    ruta: '/este-mes',
+    nombre: 'Este mes',
+    icono: Icons.calendar_month_outlined,
+    // Vacío A PROPÓSITO: `cumple_proveedor` es de «Mis clientes» (un módulo, un apartado:
+    // de ahí sale el grupo del panel de permisos). Lo que esconde «Este mes» a quien no es
+    // proveedor es el permiso `cumple.entregas.capturar`, que sólo trae ese módulo.
+    modulos: {},
+    producto: ProductoDelMenu.cumple,
+    pestanas: [
+      PestanaDeApartado(
+        id: 'este-mes',
+        nombre: 'Este mes',
+        mudada: true,
+        icono: Icons.upload_file_outlined,
+        permiso: PermisoCompany.cumpleEntregasCapturar,
+      ),
+    ],
+  ),
   ApartadoDeAdministra(
     ruta: '/mis-clientes',
     nombre: 'Mis clientes',

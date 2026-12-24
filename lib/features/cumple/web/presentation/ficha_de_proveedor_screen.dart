@@ -5,6 +5,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../datos/cumple_repositorio_http.dart';
 import '../modelos/cumple.dart';
+import 'documentos_del_proveedor.dart';
 import 'piezas_de_cumple.dart';
 
 /// **LA FICHA DE UN PROVEEDOR** (CU-3): sus datos, desde cuándo está ligado, «Terminar»
@@ -201,6 +202,13 @@ class _FichaDeProveedorScreenState extends State<FichaDeProveedorScreen> {
                   _dato('Estado', 'Vigente'),
                 ],
               ),
+            ),
+            // CU-4 · lo que entregó, mes por mes, y bajarlo.
+            DocumentosDelProveedor(
+              key: ValueKey('documentos-${l.id}'),
+              repositorio: widget.repositorio,
+              empresaId: widget.empresaId,
+              ligaId: l.id,
             ),
             if (widget.puedeGestionar)
               RisegTarjeta(

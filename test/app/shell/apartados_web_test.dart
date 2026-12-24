@@ -30,7 +30,7 @@ void main() {
       // Nueve hoy. La cota deja crecer sin que esta prueba se convierta en un
       // trámite, y sigue cazando una lista que se duplique por un mal `merge`.
       expect(apartados.length, greaterThanOrEqualTo(9));
-      expect(apartados.length, lessThanOrEqualTo(12));
+      expect(apartados.length, lessThanOrEqualTo(14));
     });
 
     test('los nueve están, en el orden del menú', () {

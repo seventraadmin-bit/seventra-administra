@@ -38,6 +38,7 @@ import '../../compras_inventario/web/presentation/articulos_web_screen.dart';
 import '../../compras_inventario/web/presentation/compra_web_screen.dart';
 import '../../eventuales/web/datos/eventuales_repositorio_http.dart';
 import '../../cumple/web/datos/cumple_repositorio_http.dart';
+import '../../cumple/web/presentation/este_mes_screen.dart';
 import '../../cumple/web/presentation/ficha_de_proveedor_screen.dart';
 import '../../cumple/web/presentation/inicio_cumple_screen.dart';
 import '../../cumple/web/presentation/invitar_proveedor_screen.dart';
@@ -2451,6 +2452,12 @@ class _PortonWebState extends State<PortonWeb> {
       ),
       'vigentes' || 'invitaciones' || 'terminados' when widget.repositorioDeCumple != null =>
         _proveedoresDeCumple(pestana.id, deLaPestana, abierto, idDeDentro, contexto),
+      // CU-4 · los documentos del mes, del lado del proveedor.
+      'este-mes' when widget.repositorioDeCumple != null => EsteMesScreen(
+        key: ValueKey('este-mes-${contexto.companyId}'),
+        repositorio: widget.repositorioDeCumple!,
+        empresaId: contexto.companyId,
+      ),
       'mis-clientes' when widget.repositorioDeCumple != null => MisClientesScreen(
         key: ValueKey('mis-clientes-${contexto.companyId}'),
         repositorio: widget.repositorioDeCumple!,

@@ -28,3 +28,21 @@ Future<ArchivoElegido?> elegirArchivo(List<String> extensiones) async {
     _ => null,
   };
 }
+
+/// La forma de [elegirVariosArchivos], por la misma razón que [SelectorDeArchivo].
+typedef SelectorDeVariosArchivos = Future<List<ArchivoElegido>> Function(List<String> extensiones);
+
+/// Varios a la vez («sube todo junto y Cumple lo acomoda»). Vacío si se canceló.
+Future<List<ArchivoElegido>> elegirVariosArchivos(List<String> extensiones) async {
+  final seleccion = await FilePicker.platform.pickFiles(
+    type: FileType.custom,
+    allowedExtensions: extensiones,
+    allowMultiple: true,
+    withData: true,
+  );
+
+  return [
+    for (final f in seleccion?.files ?? const <PlatformFile>[])
+      if (f.bytes case final bytes?) ArchivoElegido(nombre: f.name, bytes: bytes),
+  ];
+}
