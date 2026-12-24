@@ -25,6 +25,7 @@ import 'package:riseg_one/features/organizacion/web/modelos/empresa_administrada
 import 'package:riseg_one/core/fechas/fecha_en_pantalla.dart';
 import 'package:riseg_one/features/organizacion/web/modelos/organizacion_propia.dart';
 import 'package:riseg_one/features/organizacion/web/modelos/uso_del_plan.dart';
+import 'package:riseg_one/features/organizacion/web/modelos/plan_de_producto.dart';
 import 'package:riseg_one/features/organizacion/web/presentation/empresas_administracion_screen.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 
@@ -88,10 +89,59 @@ UsoDelPlan _uso({int empresas = 2, int totalDeEmpresas = 5, int? empleados = 138
       'modules': ['Organización', 'Finanzas'],
     }).when(ok: (u) => u, failure: (f) => throw StateError(f.message));
 
+/// El plan de Cumple como lo manda `GET …/products/cumple/plan`, sin uso medido.
+PlanDeProducto _planDeCumple({int? usoDeProveedores}) => PlanDeProducto.desdeJson({
+  'organizationId': _org,
+  'productCode': 'cumple',
+  'productName': 'Seventra Cumple',
+  'planCode': 'cumple_esencial',
+  'planName': 'Cumple Esencial',
+  'status': 'active',
+  'billingPeriod': 'monthly',
+  'moduleCodes': ['cumple_contratante', 'cumple_proveedor'],
+  'capacities': [
+    {
+      'meterKey': 'cumple.monitored_suppliers',
+      'meterName': 'Proveedores vigilados',
+      'meterUnit': 'proveedor',
+      'contractedQuantity': 10,
+      'usage': usoDeProveedores,
+    },
+    {
+      'meterKey': 'cumple.users',
+      'meterName': 'Usuarios de tu empresa',
+      'meterUnit': 'usuario',
+      'contractedQuantity': 3,
+      'usage': null,
+    },
+    {
+      'meterKey': 'cumple.storage_bytes',
+      'meterName': 'Espacio',
+      'meterUnit': 'byte',
+      'contractedQuantity': 26843545600,
+      'usage': null,
+    },
+  ],
+}).when(ok: (p) => p, failure: (f) => throw StateError(f.message));
+
 class _RepositorioFalso implements EmpresasRepositorioHttp {
-  _RepositorioFalso(this._empresas, {this.fallo, UsoDelPlan? uso}) : _uso = uso;
+  _RepositorioFalso(this._empresas, {this.fallo, UsoDelPlan? uso, this.planDeCumple}) : _uso = uso;
 
   final UsoDelPlan? _uso;
+
+  /// El plan de Cumple; nulo contesta lo que dice el servidor sin Cumple contratado.
+  final PlanDeProducto? planDeCumple;
+  final List<String> productosPedidos = [];
+
+  @override
+  Future<Result<PlanDeProducto>> planDelProducto(String organizationId, String producto) async {
+    productosPedidos.add(producto);
+    return planDeCumple == null
+        ? const Result.failure(
+            ApiHttpFailure(statusCode: 404, codigo: 'producto_sin_plan', message: 'Sin plan.'),
+          )
+        : Result.ok(planDeCumple!);
+  }
 
   @override
   Future<Result<UsoDelPlan>> usoDelPlan(String organizationId) async =>
@@ -177,12 +227,14 @@ void main() {
     List<String?>? avisos,
     ApiHttpFailure? fallo,
     UsoDelPlan? uso,
+    String? producto,
+    PlanDeProducto? planDeCumple,
   }) async {
     tester.view.physicalSize = const Size(1400, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final repositorio = _RepositorioFalso(empresas, fallo: fallo, uso: uso);
+    final repositorio = _RepositorioFalso(empresas, fallo: fallo, uso: uso, planDeCumple: planDeCumple);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -199,6 +251,7 @@ void main() {
             ),
             empresaActivaId: activaId,
             alCambiarLaLista: avisos?.add,
+            producto: producto,
           ),
         ),
       ),
@@ -575,6 +628,86 @@ void main() {
         findsOneWidget,
       );
       expect(dentroDe('plan_empresas', 'ya no queda lugar'), findsOneWidget);
+    });
+
+    testWidgets('EN CUMPLE se enseña el plan de Cumple, en verde, y no el de Administra', (
+      tester,
+    ) async {
+      final repo = await montar(
+        tester,
+        empresas: [_empresa(id: _idA, nombre: 'Servicios del Valle')],
+        activaId: _idA,
+        uso: _uso(),
+        producto: 'cumple',
+        planDeCumple: _planDeCumple(),
+      );
+
+      expect(repo.productosPedidos, ['cumple']);
+      expect(find.byKey(const Key('admin_empresas_plan')), findsNothing);
+      expect(dentroDe('admin_empresas_plan_cumple', 'TU PLAN DE CUMPLE'), findsOneWidget);
+      expect(dentroDe('admin_empresas_plan_cumple', 'Cumple Esencial · mensual'), findsOneWidget);
+      // SIN USO MEDIDO SE DICE LO CONTRATADO, no un cero.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('plan_cumple_cumple.monitored_suppliers')),
+          matching: find.textContaining('10  contratados', findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('plan_cumple_cumple.storage_bytes')),
+          matching: find.textContaining('25 GB', findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('las mismas en Administra y en'), findsOneWidget);
+      // Las empresas siguen ahí, las mismas.
+      expect(find.byKey(const Key('admin_empresa_$_idA')), findsOneWidget);
+    });
+
+    testWidgets('en Cumple, con el uso medido, dice cuántos de cuántos', (tester) async {
+      await montar(
+        tester,
+        empresas: [_empresa(id: _idA, nombre: 'Servicios del Valle')],
+        activaId: _idA,
+        producto: 'cumple',
+        planDeCumple: _planDeCumple(usoDeProveedores: 6),
+      );
+
+      final medidor = find.byKey(const Key('plan_cumple_cumple.monitored_suppliers'));
+      expect(
+        find.descendant(of: medidor, matching: find.textContaining('6  de 10', findRichText: true)),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: medidor, matching: find.text('te quedan 4')), findsOneWidget);
+      expect(find.descendant(of: medidor, matching: find.byType(LinearProgressIndicator)), findsOneWidget);
+    });
+
+    testWidgets('en Cumple SIN Cumple contratado se dice, sin error', (tester) async {
+      await montar(
+        tester,
+        empresas: [_empresa(id: _idA, nombre: 'Servicios del Valle')],
+        activaId: _idA,
+        producto: 'cumple',
+      );
+
+      expect(
+        dentroDe('admin_empresas_plan_cumple', 'todavía no tiene un plan de Cumple'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('en Administra NO se pide el plan de otro producto', (tester) async {
+      final repo = await montar(
+        tester,
+        empresas: [_empresa(id: _idA, nombre: 'Servicios del Valle')],
+        activaId: _idA,
+        uso: _uso(),
+      );
+
+      expect(repo.productosPedidos, isEmpty);
+      expect(find.byKey(const Key('admin_empresas_plan_cumple')), findsNothing);
     });
 
     testWidgets('si el plan no se pudo leer, la lista se enseña igual', (tester) async {

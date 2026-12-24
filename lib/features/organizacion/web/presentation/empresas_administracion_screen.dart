@@ -11,6 +11,7 @@ import '../../../usuarios/web/tarjeta_de_empresa.dart';
 import '../datos/empresas_repositorio_http.dart';
 import '../modelos/empresa_administrada.dart';
 import '../modelos/uso_del_plan.dart';
+import '../modelos/plan_de_producto.dart';
 import 'campos_de_alta_de_empresa.dart';
 
 /// A dónde se pide más plan. Es el contacto comercial de SEVENTRA.
@@ -45,8 +46,15 @@ class EmpresasAdministracionScreen extends StatefulWidget {
     required this.autoridad,
     required this.empresaActivaId,
     this.alCambiarLaLista,
+    this.producto,
     super.key,
   });
+
+  /// En qué producto se está viendo Configuración: nulo o `administra` enseña el plan de
+  /// Administra; `cumple`, el de Cumple, en verde. Las empresas son las mismas en los dos.
+  final String? producto;
+
+  bool get _esDeOtroProducto => producto != null && producto != 'administra';
 
   final EmpresasRepositorioHttp repositorio;
   final LogotiposDeEmpresa logotipos;
@@ -132,6 +140,10 @@ class _EmpresasAdministracionScreenState
   UsoDelPlan? _uso;
   Failure? _falloDelUso;
 
+  /// El plan del otro producto (Cumple), cuando se está en él.
+  PlanDeProducto? _planDelProducto;
+  Failure? _falloDelPlanDelProducto;
+
   @override
   void initState() {
     super.initState();
@@ -144,15 +156,33 @@ class _EmpresasAdministracionScreenState
       _fallo = null;
     });
 
-    final (leida, uso) = await (
+    // EN CUMPLE SE LEEN LOS DOS: el de Cumple para la portada y el de Administra para
+    // avisar antes de crear una empresa que no cabe (las empresas son de toda la
+    // organización). Si la organización solo tiene Cumple, el de Administra falla y no
+    // pasa nada: el servidor sigue decidiendo al crear.
+    final (leida, uso, delProducto) = await (
       widget.repositorio.listar(widget.organizationId),
       widget.repositorio.usoDelPlan(widget.organizationId),
+      widget._esDeOtroProducto
+          ? widget.repositorio.planDelProducto(widget.organizationId, widget.producto!)
+          : Future<Result<PlanDeProducto>?>.value(),
     ).wait;
 
     if (!mounted) return;
 
     setState(() {
       _cargando = false;
+
+      delProducto?.when(
+        ok: (p) {
+          _planDelProducto = p;
+          _falloDelPlanDelProducto = null;
+        },
+        failure: (f) {
+          _planDelProducto = null;
+          _falloDelPlanDelProducto = f;
+        },
+      );
 
       uso.when(
         ok: (u) {
@@ -442,11 +472,14 @@ class _EmpresasAdministracionScreenState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _PortadaDelPlan(
-            uso: uso,
-            falloDelUso: _falloDelUso,
-            alVerQueIncluye: uso == null ? null : () => _verQueIncluye(uso),
-          ),
+          if (widget._esDeOtroProducto)
+            _PortadaDeCumple(plan: _planDelProducto, fallo: _falloDelPlanDelProducto)
+          else
+            _PortadaDelPlan(
+              uso: uso,
+              falloDelUso: _falloDelUso,
+              alVerQueIncluye: uso == null ? null : () => _verQueIncluye(uso),
+            ),
           const SizedBox(height: AppSpacing.lg),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
@@ -509,6 +542,9 @@ class _EmpresasAdministracionScreenState
             _conInactivas
                 ? 'Una empresa inactiva no se puede abrir y no cuenta en tu plan. Guarda su '
                       'equipo y sus datos: al reactivarla, todo vuelve como estaba.'
+                : widget._esDeOtroProducto
+                ? 'Las empresas son de toda tu organización: las mismas en Administra y en '
+                      'Cumple.'
                 : 'Las empresas comparten tu plan: los accesos y los empleados se cuentan '
                       'entre todas.',
             style: AppTypography.caption.copyWith(color: colors.textMuted),
@@ -717,6 +753,180 @@ class _PortadaDelPlan extends StatelessWidget {
         nota: 'contratados, para archivos y fotos',
       ),
     ];
+  }
+}
+
+/// EL PLAN DE CUMPLE, EN VERDE (aprobado el 23-dic-2026): «TU PLAN DE CUMPLE · Cumple
+/// Esencial · mensual» y un recuadro por capacidad. Mientras Cumple no mida el uso, cada
+/// recuadro dice lo contratado; cuando lo mida, «6 de 10» con su barra.
+class _PortadaDeCumple extends StatelessWidget {
+  const _PortadaDeCumple({required this.plan, required this.fallo});
+
+  final PlanDeProducto? plan;
+  final Failure? fallo;
+
+  static const _verdeClaro = Color(0xFF2FA060);
+  static const _verde = Color(0xFF1E7F45);
+  static const _verdeHondo = Color(0xFF0E4428);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = plan;
+    final periodo = _periodoEnPalabras(p?.periodo);
+
+    return Container(
+      key: const Key('admin_empresas_plan_cumple'),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.lg),
+      decoration: BoxDecoration(
+        borderRadius: const BorderRadius.all(Radius.circular(20)),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_verdeClaro, _verde, _verdeHondo],
+          stops: [0, 0.45, 1],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: _verde.withValues(alpha: 0.28),
+            blurRadius: 34,
+            offset: const Offset(0, 14),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'TU PLAN DE CUMPLE',
+            style: AppTypography.label.copyWith(color: const Color(0xFFCFF3DD), letterSpacing: 1.1),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            p == null ? 'Tu plan de Cumple' : '${p.planNombre}${periodo.isEmpty ? '' : ' · $periodo'}',
+            key: const Key('plan_cumple_nombre'),
+            style: AppTypography.heading1.copyWith(color: Colors.white),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (p == null)
+            Text(
+              _sinPlan(fallo),
+              key: const Key('plan_cumple_sin_plan'),
+              style: AppTypography.body.copyWith(color: const Color(0xFFE3F6EA)),
+            )
+          else
+            LayoutBuilder(
+              builder: (context, c) {
+                final columnas = c.maxWidth > 900 ? 3 : (c.maxWidth > 520 ? 2 : 1);
+                final ancho = (c.maxWidth - (columnas - 1) * AppSpacing.sm) / columnas;
+                return Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    for (final cap in p.capacidades)
+                      SizedBox(
+                        width: ancho,
+                        child: _MedidorDeCumple(key: Key('plan_cumple_${cap.clave}'), capacidad: cap),
+                      ),
+                  ],
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Por qué no hay plan, en palabras: sin Cumple contratado es un dato, no un error.
+  static String _sinPlan(Failure? fallo) {
+    if (fallo is ApiHttpFailure && fallo.codigo == 'producto_sin_plan') {
+      return 'Tu organización todavía no tiene un plan de Cumple. Escríbenos a '
+          '$correoDeSeventra para contratarlo.';
+    }
+    return fallo == null
+        ? 'No se pudo leer tu plan de Cumple.'
+        : 'No se pudo leer tu plan de Cumple: ${fallo.message}';
+  }
+}
+
+/// Un recuadro de vidrio sobre el verde: «Proveedores vigilados · 10 contratados».
+class _MedidorDeCumple extends StatelessWidget {
+  const _MedidorDeCumple({required this.capacidad, super.key});
+
+  final CapacidadDelPlan capacidad;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = capacidad;
+    final uso = c.uso;
+    final contratado = c.esEspacio ? _espacio(c.contratado) : _cifra(c.contratado);
+    final parte = uso == null || c.contratado == 0 ? null : uso / c.contratado;
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.12),
+        borderRadius: const BorderRadius.all(Radius.circular(14)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(c.nombre, style: AppTypography.body.copyWith(color: const Color(0xFFE3F6EA))),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text.rich(
+              TextSpan(
+                children: uso == null || c.esEspacio
+                    ? [
+                        TextSpan(text: contratado),
+                        if (!c.esEspacio)
+                          const TextSpan(
+                            text: '  contratados',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                          ),
+                      ]
+                    : [
+                        TextSpan(text: _cifra(uso)),
+                        TextSpan(
+                          text: '  de $contratado',
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                        ),
+                      ],
+              ),
+              style: AppTypography.heading1.copyWith(
+                color: Colors.white,
+                fontSize: 28,
+                fontFeatures: AppTypography.dataFeatures,
+              ),
+            ),
+          ),
+          if (parte != null && !c.esEspacio) ...[
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: const BorderRadius.all(Radius.circular(5)),
+              child: LinearProgressIndicator(
+                value: parte.clamp(0, 1).toDouble(),
+                minHeight: 7,
+                backgroundColor: Colors.white.withValues(alpha: 0.2),
+                valueColor: const AlwaysStoppedAnimation(Colors.white),
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Text(
+            c.esEspacio
+                ? 'para expedientes y evidencias'
+                : uso == null
+                ? 'lo que incluye tu plan'
+                : uso >= c.contratado
+                ? 'ya no queda lugar'
+                : 'te quedan ${_cifra(c.contratado - uso)}',
+            style: AppTypography.caption.copyWith(color: const Color(0xFFE3F6EA)),
+          ),
+        ],
+      ),
+    );
   }
 }
 

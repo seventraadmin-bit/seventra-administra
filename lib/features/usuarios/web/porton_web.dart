@@ -2386,7 +2386,10 @@ class _PortonWebState extends State<PortonWeb> {
       'empresas' => switch (_autoridad) {
         final autoridad? when autoridad.puedeAdministrarEmpresas =>
           EmpresasAdministracionScreen(
-            key: ValueKey('empresas-y-plan-${contexto.organizationId}'),
+            // EL PRODUCTO VA EN LA LLAVE: al cambiar de Administra a Cumple la pantalla se
+            // vuelve a montar y lee el plan del producto en el que se está.
+            key: ValueKey('empresas-y-plan-${contexto.organizationId}-${_productoActivo.name}'),
+            producto: _productoActivo == apartados.ProductoDelMenu.cumple ? 'cumple' : null,
             repositorio: widget.repositorioDeEmpresas,
             logotipos: _logotipos,
             organizationId: contexto.organizationId,

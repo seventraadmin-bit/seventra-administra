@@ -6,6 +6,7 @@ import '../../../../core/error/result.dart';
 import '../modelos/empresa_administrada.dart';
 import '../modelos/organizacion_propia.dart';
 import '../modelos/uso_del_plan.dart';
+import '../modelos/plan_de_producto.dart';
 
 /// E2 · La administración de empresas de una Organization, contra la API.
 ///
@@ -290,6 +291,26 @@ class EmpresasRepositorioHttp {
               : u,
         ),
       ),
+    );
+  }
+
+  /// El plan de un producto que no es Administra —hoy, Cumple— (23-dic-2026). Un 404
+  /// `producto_sin_plan` quiere decir que la organización no tiene ese producto.
+  Future<Result<PlanDeProducto>> planDelProducto(String organizationId, String producto) async {
+    final r = await _api.get('/organizations/$organizationId/products/$producto/plan');
+    return r.when(
+      failure: Result.failure,
+      ok: (respuesta) {
+        if (!respuesta.esExitosa) return Result.failure(ApiErrorParser.interpretar(respuesta));
+        return respuesta.decodificar().when(
+          failure: Result.failure,
+          ok: (json) => json is Map<String, Object?>
+              ? PlanDeProducto.desdeJson(json)
+              : const Result.failure(
+                  ApiJsonInvalidoFailure('El plan del producto no es un objeto.'),
+                ),
+        );
+      },
     );
   }
 
