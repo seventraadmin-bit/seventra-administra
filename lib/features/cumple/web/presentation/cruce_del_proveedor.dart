@@ -73,7 +73,8 @@ class _CruceDelProveedorState extends State<CruceDelProveedor> {
     final sinRecibo = personas.where((p) => p.mes?.recibo == 'falta').toList();
     final sinImss = sinRecibo.where((p) => p.mes?.imss == 'no_aparece').length;
 
-    return RisegTarjeta(
+    return TemaDeCumple(
+      child: RisegTarjeta(
       key: const Key('cumple-cruce-del-proveedor'),
       titulo: 'Cruce de $mes · ${widget.servicio}',
       hijo: Column(
@@ -173,6 +174,7 @@ class _CruceDelProveedorState extends State<CruceDelProveedor> {
           ],
         ],
       ),
+    ),
     );
   }
 

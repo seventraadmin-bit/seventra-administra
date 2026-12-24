@@ -368,7 +368,9 @@ class _PersonalScreenState extends State<PersonalScreen> {
   // ---------------------------------------------------------------------------
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => TemaDeCumple(child: Builder(builder: _pantalla));
+
+  Widget _pantalla(BuildContext context) => Scaffold(
     backgroundColor: context.colors.surfaceSunken,
     body: SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.lg),
