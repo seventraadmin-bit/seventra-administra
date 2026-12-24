@@ -105,10 +105,10 @@ List<String> extensionesDe(List<String> tipos) => {
     },
 }.toList();
 
-/// CU-5: si el archivo es auténtico según su fuente oficial (el SAT, el padrón del REPSE,
-/// Banxico…). Lo confirma el servidor solo o el Revisor de SEVENTRA.
+/// CU-5: si el archivo es auténtico según su fuente oficial (el SAT, el padrón del REPSE, la
+/// línea de captura…). Lo confirma el servidor solo o el Revisor de SEVENTRA.
 class Verificacion {
-  const Verificacion({required this.estado, required this.metodo, this.resultado, this.cuando});
+  const Verificacion({required this.estado, required this.metodo, this.resultado, this.cuando, this.quien});
 
   static Verificacion? deJson(Object? j) => j is Map<String, dynamic>
       ? Verificacion(
@@ -116,6 +116,7 @@ class Verificacion {
           metodo: j['method'] as String? ?? '',
           resultado: _texto(j['result']),
           cuando: _cuando(j['checkedAt']),
+          quien: _texto(j['checkedBy']),
         )
       : null;
 
@@ -125,11 +126,19 @@ class Verificacion {
   final String? resultado;
   final DateTime? cuando;
 
+  /// `cumple` (lo confirmó el servidor solo) o `seventra` (una persona de SEVENTRA).
+  final String? quien;
+
   bool get verificado => estado == 'verificado';
   bool get rechazado => estado == 'rechazado';
 
   /// «Pendiente de revisión», «Verificado con el SAT», «Rechazado».
   String get enPalabras => switch (estado) {
+    'verificado' when metodo == 'cep' => quien != 'cumple'
+        ? 'Verificado por SEVENTRA'
+        : (resultado ?? '').startsWith('Cuadra')
+            ? 'Verificado con los recibos de nómina'
+            : 'Verificado con la línea de captura',
     'verificado' => 'Verificado con ${fuenteDe(metodo)}',
     'rechazado' => 'Rechazado',
     _ => 'Pendiente de revisión',
@@ -139,7 +148,7 @@ class Verificacion {
     'sat_cfdi' => 'el SAT',
     'qr' => 'su código QR',
     'repse' => 'el padrón del REPSE',
-    'cep' => 'Banxico',
+    'cep' => 'la línea de captura',
     'icsoe' => 'el IMSS',
     _ => 'SEVENTRA',
   };
@@ -550,12 +559,18 @@ class PasoDelDocumento {
       'revision_pedida' => 'Pediste que SEVENTRA lo revise',
       'aceptado_por_seventra' => 'SEVENTRA lo revisó y lo aceptó${detalles['nota'] != null ? ': ${detalles['nota']}' : ''}',
       'sigue_rechazado' => 'SEVENTRA lo revisó y sigue rechazado: ${detalles['nota'] ?? ''}',
-      'verificado' => detalles['fuente'] == 'SAT' ? 'Se verificó con el SAT' : 'SEVENTRA lo verificó con la fuente oficial',
-      'verificacion_rechazada' => detalles['motivo'] == 'cfdi_cancelado'
-          ? 'El SAT dice que el CFDI está cancelado'
-          : detalles['motivo'] == 'cfdi_no_encontrado'
-              ? 'El SAT no encontró el CFDI'
-              : 'La fuente oficial dice que no vale${detalles['nota'] != null ? ': ${detalles['nota']}' : ''}',
+      'verificado' => switch (detalles['fuente']) {
+          'SAT' => 'Se verificó con el SAT',
+          'la línea de captura' => 'Se verificó con la línea de captura del formato',
+          'los recibos de nómina' => 'Se verificó con los recibos de nómina del mes',
+          _ => 'SEVENTRA lo verificó con la fuente oficial',
+        },
+      'verificacion_rechazada' => switch (detalles['motivo']) {
+          'cfdi_cancelado' => 'El SAT dice que el CFDI está cancelado',
+          'cfdi_no_encontrado' => 'El SAT no encontró el CFDI',
+          'pago_no_corresponde' => 'El comprobante trae otra línea de captura: es de otro pago',
+          _ => 'La fuente oficial dice que no vale${detalles['nota'] != null ? ': ${detalles['nota']}' : ''}',
+        },
       'estado' => 'El documento quedó «${EstadoDeDocumento.deCodigo(detalles['ahora']).nombre}»',
       _ => evento,
     };

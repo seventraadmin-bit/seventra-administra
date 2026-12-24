@@ -34,6 +34,28 @@ void main() {
     expect(ArchivoDeParte.deJson({'supplierFileId': 'f4'}).verificacion, isNull);
   });
 
+  test('un pago del banco dice con qué se amarró (0115, sin CEP)', () {
+    Verificacion pago(String? resultado, String? quien) => Verificacion.deJson({
+          'status': 'verificado',
+          'method': 'cep',
+          'result': resultado,
+          'checkedBy': quien,
+        })!;
+    expect(pago('Misma línea de captura que Formato de pago SIPARE', 'cumple').enPalabras,
+        'Verificado con la línea de captura');
+    expect(pago('Cuadra con los 12 recibos del mes', 'cumple').enPalabras, 'Verificado con los recibos de nómina');
+    expect(pago('Válido', 'seventra').enPalabras, 'Verificado por SEVENTRA');
+    expect(
+      const PasoDelDocumento(evento: 'verificacion_rechazada', quien: 'cumple', detalles: {'motivo': 'pago_no_corresponde'})
+          .enPalabras,
+      'El comprobante trae otra línea de captura: es de otro pago',
+    );
+    expect(
+      const PasoDelDocumento(evento: 'verificado', quien: 'cumple', detalles: {'fuente': 'la línea de captura'}).enPalabras,
+      'Se verificó con la línea de captura del formato',
+    );
+  });
+
   test('el historial dice quién verificó', () {
     expect(
       const PasoDelDocumento(evento: 'verificado', quien: 'cumple', detalles: {'fuente': 'SAT'}).enPalabras,
