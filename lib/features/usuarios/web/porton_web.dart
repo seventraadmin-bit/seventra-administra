@@ -43,6 +43,7 @@ import '../../cumple/web/presentation/ficha_de_proveedor_screen.dart';
 import '../../cumple/web/presentation/inicio_cumple_screen.dart';
 import '../../cumple/web/presentation/invitar_proveedor_screen.dart';
 import '../../cumple/web/presentation/mis_clientes_screen.dart';
+import '../../cumple/web/presentation/pagos_cumple_screen.dart';
 import '../../cumple/web/presentation/personal_screen.dart';
 import '../../cumple/web/presentation/proveedores_cumple_screen.dart';
 import '../../eventuales/web/modelos/eventos.dart' show ClaseDeEventoPorAtender, Evento;
@@ -2450,6 +2451,15 @@ class _PortonWebState extends State<PortonWeb> {
         alAbrirVigentes: () => context.go(rutas.direccionDe(apartados.apartadoProveedores.ruta, 'vigentes')),
         alAbrirInvitaciones: () => context.go(rutas.direccionDe(apartados.apartadoProveedores.ruta, 'invitaciones')),
         alAbrirClientes: () => context.go(rutas.direccionDe(apartados.apartadoMisClientes.ruta, 'mis-clientes')),
+        alAbrirPagos: () => context.go(rutas.direccionDe(apartados.apartadoPagosDeCumple.ruta, 'pagos-cumple')),
+      ),
+      // 5C · la lista de pagos del día.
+      'pagos-cumple' when widget.repositorioDeCumple != null => PagosCumpleScreen(
+        key: ValueKey('pagos-cumple-${contexto.companyId}'),
+        repositorio: widget.repositorioDeCumple!,
+        empresaId: contexto.companyId,
+        puedeMarcar: apartados.puedeMarcarPagosDeCumple(contexto.effectivePermissions),
+        puedeConFaltantes: apartados.puedePagarEnRojoEnCumple(contexto.effectivePermissions),
       ),
       'vigentes' || 'invitaciones' || 'terminados' when widget.repositorioDeCumple != null =>
         _proveedoresDeCumple(pestana.id, deLaPestana, abierto, idDeDentro, contexto),

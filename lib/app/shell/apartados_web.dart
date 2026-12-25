@@ -722,6 +722,25 @@ const List<ApartadoDeAdministra> apartados = [
       ),
     ],
   ),
+  // 5C · la lista de pagos de un día, el Excel y «Marcar pagados» (imagen 10).
+  ApartadoDeAdministra(
+    ruta: '/pagos-cumple',
+    nombre: 'Pagos',
+    icono: Icons.payments_outlined,
+    // Vacío a propósito, como «Este mes»: `cumple_contratante` es de Proveedores (un módulo, un
+    // apartado). Lo esconde `cumple.proveedores.ver`, que sólo trae ese módulo.
+    modulos: {},
+    producto: ProductoDelMenu.cumple,
+    pestanas: [
+      PestanaDeApartado(
+        id: 'pagos-cumple',
+        nombre: 'Pagos del día',
+        mudada: true,
+        icono: Icons.event_available_outlined,
+        permiso: PermisoCompany.cumpleProveedoresVer,
+      ),
+    ],
+  ),
   // CU-4 · lo que cada cliente pide este mes: subir, ver qué pasó, corregir.
   ApartadoDeAdministra(
     ruta: '/este-mes',
@@ -784,6 +803,11 @@ final ApartadoDeAdministra apartadoProveedores = apartados.firstWhere(
   (a) => a.ruta == '/proveedores',
 );
 
+/// 5C · Pagos, del lado del cliente.
+final ApartadoDeAdministra apartadoPagosDeCumple = apartados.firstWhere(
+  (a) => a.ruta == '/pagos-cumple',
+);
+
 /// Mis clientes, del lado del proveedor.
 final ApartadoDeAdministra apartadoMisClientes = apartados.firstWhere(
   (a) => a.ruta == '/mis-clientes',
@@ -796,6 +820,14 @@ bool puedeVerProveedoresDeCumple(Set<String> permisos) =>
 /// CU-3 · invitar, reenviar, retirar, terminar y pedir el cambio de correo.
 bool puedeGestionarProveedoresDeCumple(Set<String> permisos) =>
     permisos.contains(PermisoCompany.cumpleProveedoresGestionar);
+
+/// 5C · «Marcar pagados».
+bool puedeMarcarPagosDeCumple(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.cumplePagosRegistrar);
+
+/// 5C · marcar pagado a quien está en rojo (permiso protegido).
+bool puedePagarEnRojoEnCumple(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.cumplePagosConFaltantes);
 
 /// CU-3 · ver a los clientes (lado del proveedor).
 bool puedeVerClientesDeCumple(Set<String> permisos) =>

@@ -6,10 +6,12 @@ import '../../../../core/api/api_respuesta.dart';
 import '../../../../core/archivos/abrir_archivo.dart';
 import '../../../../core/company/company_ruta.dart';
 import '../../../../core/error/result.dart';
+import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../finanzas/web/datos/leer_respuesta.dart';
 import '../modelos/cumple.dart';
 import '../modelos/documentos.dart';
 import '../modelos/personal.dart';
+import '../modelos/semaforo.dart';
 
 /// **SEVENTRA CUMPLE · CU-3**, contra la API. **Devuelve `Result`, nunca lanza.**
 ///
@@ -321,5 +323,55 @@ class CumpleRepositorioHttp {
     await _api.get(_ruta(empresaId, '/clients')),
     'tus clientes',
     (j) => _items(j, LigaDeCumple.deJson),
+  );
+
+  // ---------------------------------------------------------------------------
+  // 5C · el semáforo y los pagos (0118)
+  // ---------------------------------------------------------------------------
+
+  /// El Inicio del cliente: cada proveedor con su color (cumple.proveedores.ver).
+  Future<Result<SemaforoDelCliente>> semaforo(String empresaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/status')),
+    'el semáforo',
+    SemaforoDelCliente.deJson,
+  );
+
+  /// La lista de pagos de [dia]; sin día, el siguiente día de pago.
+  Future<Result<PagosDelDia>> pagosDelDia(String empresaId, {DiaDeNegocio? dia}) async => leerUno(
+    await _api.get(_ruta(empresaId, '/payments'), query: {if (dia != null) 'date': dia.enTexto}),
+    'la lista de pagos',
+    PagosDelDia.deJson,
+  );
+
+  Future<Result<ArchivoParaAbrir>> excelDePagos(String empresaId, {DiaDeNegocio? dia}) async => leerArchivo(
+    await _api.getBytes(_ruta(empresaId, '/payments/excel'), query: {if (dia != null) 'date': dia.enTexto}),
+    nombre: 'pagos-cumple.xlsx',
+    tipo: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  );
+
+  /// «Marcar pagados». En rojo pide `cumple.pagos.con_faltantes` y el [motivo].
+  Future<Result<MarcadoDePagos>> marcarPagados(
+    String empresaId, {
+    required List<String> ligas,
+    required DiaDeNegocio dia,
+    String? motivo,
+  }) async => leerUno(
+    await _api.post(
+      _ruta(empresaId, '/payments'),
+      json: {
+        'linkIds': ligas,
+        'payDate': dia.enTexto,
+        if (motivo != null && motivo.trim().isNotEmpty) 'reason': motivo.trim(),
+      },
+    ),
+    'lo marcado',
+    (j) => (marcados: j['marked'] is int ? j['marked'] as int : 0, yaEstaban: j['already'] is int ? j['already'] as int : 0),
+  );
+
+  /// Del lado del proveedor: su color con cada cliente (cumple.clientes.ver).
+  Future<Result<List<EstadoConMiCliente>>> estadoConMisClientes(String empresaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/clients/status')),
+    'el semáforo con tus clientes',
+    (j) => _items(j, EstadoConMiCliente.deJson),
   );
 }

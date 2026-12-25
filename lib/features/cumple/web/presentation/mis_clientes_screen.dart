@@ -6,10 +6,13 @@ import '../../../../core/estatus/tono_de_estatus.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../datos/cumple_repositorio_http.dart';
 import '../modelos/cumple.dart';
+import '../modelos/semaforo.dart';
 import 'piezas_de_cumple.dart';
 
 /// **MIS CLIENTES** (CU-3), del lado del proveedor: quién lo invitó, qué servicio le presta y
 /// desde cuándo. Un cliente que dejó de pagar Cumple se ve, pero no se le entrega nada.
+///
+/// 5C: con cada cliente, su color — si te puede pagar o no y por qué — y si te detuvo un pago.
 class MisClientesScreen extends StatefulWidget {
   const MisClientesScreen({required this.repositorio, required this.empresaId, super.key});
 
@@ -22,6 +25,7 @@ class MisClientesScreen extends StatefulWidget {
 
 class _MisClientesScreenState extends State<MisClientesScreen> {
   List<LigaDeCumple> _clientes = const [];
+  Map<String, EstadoConMiCliente> _semaforo = const {};
   Failure? _fallo;
   bool _cargando = true;
 
@@ -43,10 +47,13 @@ class _MisClientesScreenState extends State<MisClientesScreen> {
       _fallo = null;
     });
     final r = await widget.repositorio.clientes(widget.empresaId);
+    final s = await widget.repositorio.estadoConMisClientes(widget.empresaId);
     if (!mounted) return;
     setState(() {
       _cargando = false;
       r.when(ok: (l) => _clientes = l, failure: (f) => _fallo = f);
+      // Sin semáforo la lista se ve igual; sólo faltan sus columnas.
+      s.when(ok: (l) => _semaforo = {for (final e in l) e.ligaId: e}, failure: (_) {});
     });
   }
 
@@ -93,6 +100,29 @@ class _MisClientesScreenState extends State<MisClientesScreen> {
         RisegColumn(label: 'CLIENTE', cellBuilder: (l) => Text(l.clienteNombre, style: AppTypography.bodyStrong)),
         RisegColumn(label: 'SERVICIO QUE LE PRESTAS', cellBuilder: (l) => Text(l.servicio, style: AppTypography.body)),
         RisegColumn(label: 'DESDE', width: 140, cellBuilder: (l) => Text(diaDe(l.desde), style: AppTypography.body)),
+        RisegColumn(
+          label: '¿TE PUEDE PAGAR?',
+          cellBuilder: (l) => switch (_semaforo[l.id]) {
+            null => const Text('—'),
+            final e => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4,
+              children: [
+                InsigniaDelSemaforo(
+                  e.color,
+                  texto: e.pagoDetenido != null
+                      ? 'Pago detenido · ${diaDePagoLargo(e.pagoDetenido!)}'
+                      : e.color == ColorDelSemaforo.verde
+                      ? 'Sí'
+                      : null,
+                ),
+                for (final m in e.motivos.take(2))
+                  Text(m.texto, style: AppTypography.caption.copyWith(color: context.colors.textMuted)),
+              ],
+            ),
+          },
+        ),
         RisegColumn(
           label: 'ESTADO',
           width: 170,

@@ -26,6 +26,9 @@ void main() {
         // CUMPLE CU-3 · la web tiene ya las pantallas de proveedores y de mis clientes.
         'cumple.proveedores.ver',
         'cumple.proveedores.gestionar',
+        // 5C · «Marcar pagados» y pagar en rojo.
+        'cumple.pagos.registrar',
+        'cumple.pagos.con_faltantes',
         'cumple.clientes.ver',
         'cumple.entregas.capturar',
         'personal.read',
@@ -402,6 +405,9 @@ void main() {
         // producto, `cumple.`, porque son dos módulos del mismo producto.
         'cumple.proveedores.ver',
         'cumple.proveedores.gestionar',
+        // 5C · «Marcar pagados» y pagar en rojo.
+        'cumple.pagos.registrar',
+        'cumple.pagos.con_faltantes',
         'cumple.clientes.ver',
         'cumple.entregas.capturar',
         // En `clients_services`.

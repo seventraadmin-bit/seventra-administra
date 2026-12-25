@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/design_system_web.dart';
+import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../modelos/cumple.dart';
+import '../modelos/semaforo.dart';
 
 /// **El verde de Cumple**, el mismo de las imágenes aprobadas y de la página del correo
 /// (`/aceptar-proveedor`). Administra viste azul; Cumple, verde.
@@ -56,11 +58,24 @@ class TemaDeCumple extends StatelessWidget {
 /// La franja de arriba de cada pantalla de Cumple: título, una línea y, a la derecha, la
 /// acción principal. Verde, para que se sepa en qué producto se está.
 class FranjaDeCumple extends StatelessWidget {
-  const FranjaDeCumple({required this.titulo, required this.detalle, this.accion, super.key});
+  const FranjaDeCumple({
+    required this.titulo,
+    required this.detalle,
+    this.accion,
+    this.antetitulo,
+    this.abajo,
+    super.key,
+  });
 
   final String titulo;
   final String detalle;
   final Widget? accion;
+
+  /// La línea chica en mayúsculas de arriba («PRÓXIMO PAGO: JUEVES 7 DE ENERO»).
+  final String? antetitulo;
+
+  /// Lo que va debajo, a todo lo ancho: las cifras del 5C.
+  final Widget? abajo;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -74,7 +89,11 @@ class FranjaDeCumple extends StatelessWidget {
         stops: [0, 0.45, 1],
       ),
     ),
-    child: Wrap(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.lg,
+      children: [
+        Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: AppSpacing.md,
@@ -86,6 +105,17 @@ class FranjaDeCumple extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (antetitulo case final a?) ...[
+                Text(
+                  a.toUpperCase(),
+                  style: AppTypography.caption.copyWith(
+                    color: const Color(0xFFD5EEDF),
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+              ],
               Text(titulo, style: AppTypography.heading2.copyWith(color: Colors.white)),
               const SizedBox(height: AppSpacing.xs),
               Text(detalle, style: AppTypography.body.copyWith(color: const Color(0xFFD5EEDF))),
@@ -93,6 +123,9 @@ class FranjaDeCumple extends StatelessWidget {
           ),
         ),
         if (accion case final a?) a,
+      ],
+        ),
+        if (abajo case final w?) w,
       ],
     ),
   );
@@ -168,6 +201,82 @@ RisegStatusBadge insigniaDeInvitacion(EstadoDeInvitacion e) => RisegStatusBadge(
     EstadoDeInvitacion.retirada => RisegStatusTone.neutral,
   },
 );
+
+/// **El semáforo** en una insignia: «Sí» verde, «En plazo» amarillo, «No pagar» rojo. Con
+/// icono y palabra, nunca sólo el color.
+class InsigniaDelSemaforo extends StatelessWidget {
+  const InsigniaDelSemaforo(this.color, {this.texto, super.key});
+
+  final ColorDelSemaforo color;
+
+  /// Otra palabra en lugar de la de siempre («Detenido», «Pagado»).
+  final String? texto;
+
+  @override
+  Widget build(BuildContext context) {
+    final (fondo, tinta, icono) = switch (color) {
+      ColorDelSemaforo.verde => (const Color(0xFFE3F3E8), ColoresDeCumple.verde, Icons.check),
+      ColorDelSemaforo.amarillo => (const Color(0xFFFFF4D6), const Color(0xFF8A5A12), Icons.error_outline),
+      ColorDelSemaforo.rojo => (const Color(0xFFFDE6E6), const Color(0xFFB42318), Icons.close),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(999)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icono, size: 16, color: tinta),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              texto ?? color.nombre,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.caption.copyWith(color: tinta, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// La tinta de cada color, para barras y textos.
+Color tintaDelSemaforo(ColorDelSemaforo c) => switch (c) {
+  ColorDelSemaforo.verde => ColoresDeCumple.verde,
+  ColorDelSemaforo.amarillo => const Color(0xFFE0A91B),
+  ColorDelSemaforo.rojo => const Color(0xFFB42318),
+};
+
+/// Una cifra blanca sobre la franja verde: «Listos para pagar · 3».
+class CifraEnLaFranja extends StatelessWidget {
+  const CifraEnLaFranja({required this.nombre, required this.cifra, super.key});
+
+  final String nombre;
+  final String cifra;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 220,
+    padding: const EdgeInsets.all(AppSpacing.md),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.10),
+      borderRadius: AppRadius.lgRadius,
+      border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(nombre, style: AppTypography.caption.copyWith(color: const Color(0xFFD5EEDF))),
+        const SizedBox(height: AppSpacing.xs),
+        Text(cifra, style: AppTypography.heading1.copyWith(color: Colors.white)),
+      ],
+    ),
+  );
+}
+
+/// «jueves 7 de enero», para el día de pago.
+String diaDePagoLargo(DiaDeNegocio d) =>
+    '${nombreDelDiaDeLaSemana(d.comoFechaLocal.weekday).toLowerCase()} ${d.dia} de ${mesCompleto(d)}';
 
 /// «23 dic 2026», o un guion si no hay fecha.
 String diaDe(DateTime? instante) => instante == null ? '—' : fechaCorta(instante);

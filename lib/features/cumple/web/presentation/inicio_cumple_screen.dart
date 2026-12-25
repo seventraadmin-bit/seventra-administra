@@ -4,11 +4,16 @@ import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../datos/cumple_repositorio_http.dart';
 import '../modelos/cumple.dart';
+import '../modelos/semaforo.dart';
 import 'piezas_de_cumple.dart';
 
-/// **EL INICIO DE CUMPLE** (CU-3): por ahora, cuántos proveedores hay ligados, cuántas
-/// invitaciones esperan y cuántas vencieron; y, del lado del proveedor, cuántos clientes.
-/// Cada cifra abre su lista.
+/// **EL INICIO DE CUMPLE.** CU-3: cuántos proveedores hay ligados, cuántas invitaciones esperan
+/// y cuántas vencieron; y, del lado del proveedor, cuántos clientes.
+///
+/// 5C (imagen 6 aprobada): del lado del cliente, arriba el semáforo — a cuántos puede pagar en
+/// su siguiente día de pago, cuántos siguen en plazo y a cuántos no pagarles —, el aviso rojo
+/// de quien no debe recibir su pago, la lista «¿Puedo pagar?» y los documentos de cada
+/// proveedor. El importe llega con CU-6: por ahora se cuentan proveedores, no pesos.
 class InicioCumpleScreen extends StatefulWidget {
   const InicioCumpleScreen({
     required this.repositorio,
@@ -19,6 +24,7 @@ class InicioCumpleScreen extends StatefulWidget {
     required this.alAbrirVigentes,
     required this.alAbrirInvitaciones,
     required this.alAbrirClientes,
+    this.alAbrirPagos,
     super.key,
   });
 
@@ -36,6 +42,9 @@ class InicioCumpleScreen extends StatefulWidget {
   final VoidCallback alAbrirInvitaciones;
   final VoidCallback alAbrirClientes;
 
+  /// 5C · la lista de pagos del día.
+  final VoidCallback? alAbrirPagos;
+
   @override
   State<InicioCumpleScreen> createState() => _InicioCumpleScreenState();
 }
@@ -45,6 +54,7 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
   int? _porAceptar;
   int? _vencidas;
   int? _clientes;
+  SemaforoDelCliente? _semaforo;
 
   @override
   void initState() {
@@ -65,6 +75,7 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
     if (widget.veProveedores) {
       final ligas = await repo.proveedores(id);
       final invitaciones = await repo.invitaciones(id);
+      final semaforo = await repo.semaforo(id);
       if (!mounted) return;
       setState(() {
         ligas.when(ok: (l) => _vigentes = l.length, failure: (_) {});
@@ -75,6 +86,7 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
           },
           failure: (_) {},
         );
+        semaforo.when(ok: (s) => _semaforo = s, failure: (_) {});
       });
     }
 
@@ -88,64 +100,287 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
   String _n(int? n) => n?.toString() ?? '…';
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: context.colors.surfaceSunken,
-    body: SingleChildScrollView(
+  Widget build(BuildContext context) {
+    final semaforo = _semaforo;
+    final conSemaforo = widget.veProveedores && semaforo != null && semaforo.proveedores.isNotEmpty;
+
+    return Scaffold(
+      backgroundColor: context.colors.surfaceSunken,
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.lg,
+          children: [
+            if (conSemaforo)
+              ..._delSemaforo(semaforo)
+            else
+              FranjaDeCumple(
+                titulo: 'Hola, ${widget.empresaNombre}',
+                detalle: 'Hoy es ${fechaCorta(DateTime.now())}. Esto es lo que tienes en Cumple.',
+              ),
+            if (widget.veProveedores)
+              Wrap(
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.md,
+                children: [
+                  CifraDeCumple(
+                    key: const Key('cumple-cifra-vigentes'),
+                    cifra: _n(_vigentes),
+                    nombre: _vigentes == 1 ? 'proveedor ligado' : 'proveedores ligados',
+                    icono: Icons.groups_outlined,
+                    alPulsar: widget.alAbrirVigentes,
+                  ),
+                  CifraDeCumple(
+                    key: const Key('cumple-cifra-por-aceptar'),
+                    cifra: _n(_porAceptar),
+                    nombre: _porAceptar == 1 ? 'invitación por aceptar' : 'invitaciones por aceptar',
+                    icono: Icons.mark_email_unread_outlined,
+                    tono: const Color(0xFF2459A0),
+                    alPulsar: widget.alAbrirInvitaciones,
+                  ),
+                  CifraDeCumple(
+                    key: const Key('cumple-cifra-vencidas'),
+                    cifra: _n(_vencidas),
+                    nombre: _vencidas == 1 ? 'invitación vencida' : 'invitaciones vencidas',
+                    icono: Icons.schedule_outlined,
+                    tono: const Color(0xFF8A5A12),
+                    alPulsar: widget.alAbrirInvitaciones,
+                  ),
+                ],
+              ),
+            if (widget.veClientes)
+              Wrap(
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.md,
+                children: [
+                  CifraDeCumple(
+                    key: const Key('cumple-cifra-clientes'),
+                    cifra: _n(_clientes),
+                    nombre: _clientes == 1 ? 'cliente te invitó' : 'clientes te invitaron',
+                    icono: Icons.handshake_outlined,
+                    alPulsar: widget.alAbrirClientes,
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _delSemaforo(SemaforoDelCliente s) {
+    final total = s.proveedores.length;
+    final verdes = s.cuantos(ColorDelSemaforo.verde);
+    final amarillos = s.cuantos(ColorDelSemaforo.amarillo);
+    final rojos = s.cuantos(ColorDelSemaforo.rojo);
+    final enRojo = s.proveedores.where((p) => p.color == ColorDelSemaforo.rojo).toList();
+
+    final partes = [
+      if (amarillos > 0) amarillos == 1 ? '1 sigue en plazo' : '$amarillos siguen en plazo',
+      if (rojos > 0) rojos == 1 ? 'a 1 no le pagues' : 'a $rojos no les pagues',
+    ];
+
+    return [
+      FranjaDeCumple(
+        key: const Key('cumple-semaforo-franja'),
+        antetitulo: s.siguientePago == null ? 'Tus proveedores hoy' : 'Próximo pago: ${diaDePagoLargo(s.siguientePago!)}',
+        titulo: verdes == total
+            ? (total == 1 ? 'Puedes pagar a tu proveedor' : 'Puedes pagar a tus $total proveedores')
+            : 'Puedes pagar a $verdes de tus $total proveedores',
+        detalle: partes.isEmpty ? 'Todos tienen lo que detiene el pago al corriente.' : '${partes.join(' y ')}.',
+        accion: widget.alAbrirPagos == null
+            ? null
+            : FilledButton.icon(
+                key: const Key('cumple-semaforo-ver-pagos'),
+                style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: ColoresDeCumple.verde),
+                onPressed: widget.alAbrirPagos,
+                icon: const Icon(Icons.payments_outlined),
+                label: const Text('Ver pagos'),
+              ),
+        abajo: Wrap(
+          spacing: AppSpacing.md,
+          runSpacing: AppSpacing.md,
+          children: [
+            CifraEnLaFranja(nombre: 'Listos para pagar', cifra: '$verdes'),
+            CifraEnLaFranja(nombre: 'Todavía en plazo', cifra: '$amarillos'),
+            CifraEnLaFranja(nombre: 'No pagar', cifra: '$rojos'),
+            CifraEnLaFranja(nombre: 'Documentos listos', cifra: '${s.documentosListos} de ${s.documentosPedidos}'),
+          ],
+        ),
+      ),
+      if (enRojo.isNotEmpty) _AvisoRojo(enRojo: enRojo, alVer: widget.alAbrirPagos),
+      LayoutBuilder(
+        builder: (context, c) {
+          final lista = RisegTarjeta(hijo: _ListaDelSemaforo(s.proveedores));
+          final barras = _DocumentosDeCadaProveedor(s.proveedores);
+          if (c.maxWidth < 1000) return Column(spacing: AppSpacing.lg, children: [lista, barras]);
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpacing.lg,
+            children: [Expanded(flex: 3, child: lista), Expanded(flex: 2, child: barras)],
+          );
+        },
+      ),
+    ];
+  }
+}
+
+/// «No liberes el pago a …»: el primero en rojo, con su causa.
+class _AvisoRojo extends StatelessWidget {
+  const _AvisoRojo({required this.enRojo, this.alVer});
+
+  final List<EstadoDeProveedor> enRojo;
+  final VoidCallback? alVer;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = enRojo.first;
+    final otros = enRojo.length - 1;
+    const rojo = Color(0xFFB42318);
+    return Container(
+      key: const Key('cumple-semaforo-aviso-rojo'),
       padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.lg,
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF5F5),
+        borderRadius: AppRadius.lgRadius,
+        border: Border.all(color: rojo, width: 2),
+      ),
+      child: Row(
+        spacing: AppSpacing.md,
         children: [
-          FranjaDeCumple(
-            titulo: 'Hola, ${widget.empresaNombre}',
-            detalle: 'Hoy es ${fechaCorta(DateTime.now())}. Esto es lo que tienes en Cumple.',
+          Container(
+            width: 48,
+            height: 48,
+            decoration: const BoxDecoration(color: Color(0xFFFDE6E6), borderRadius: AppRadius.mdRadius),
+            child: const Icon(Icons.block, color: rojo),
           ),
-          if (widget.veProveedores)
-            Wrap(
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.md,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CifraDeCumple(
-                  key: const Key('cumple-cifra-vigentes'),
-                  cifra: _n(_vigentes),
-                  nombre: _vigentes == 1 ? 'proveedor ligado' : 'proveedores ligados',
-                  icono: Icons.groups_outlined,
-                  alPulsar: widget.alAbrirVigentes,
+                Text(
+                  otros == 0 ? 'No liberes el pago a ${p.proveedor}' : 'No liberes el pago a ${p.proveedor} ni a $otros más',
+                  style: AppTypography.bodyStrong,
                 ),
-                CifraDeCumple(
-                  key: const Key('cumple-cifra-por-aceptar'),
-                  cifra: _n(_porAceptar),
-                  nombre: _porAceptar == 1 ? 'invitación por aceptar' : 'invitaciones por aceptar',
-                  icono: Icons.mark_email_unread_outlined,
-                  tono: const Color(0xFF2459A0),
-                  alPulsar: widget.alAbrirInvitaciones,
-                ),
-                CifraDeCumple(
-                  key: const Key('cumple-cifra-vencidas'),
-                  cifra: _n(_vencidas),
-                  nombre: _vencidas == 1 ? 'invitación vencida' : 'invitaciones vencidas',
-                  icono: Icons.schedule_outlined,
-                  tono: const Color(0xFF8A5A12),
-                  alPulsar: widget.alAbrirInvitaciones,
+                Text(
+                  p.motivos.isEmpty ? 'Le falta lo que detiene el pago.' : p.motivos.first.texto,
+                  style: AppTypography.body.copyWith(color: context.colors.textMuted),
                 ),
               ],
             ),
-          if (widget.veClientes)
-            Wrap(
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.md,
-              children: [
-                CifraDeCumple(
-                  key: const Key('cumple-cifra-clientes'),
-                  cifra: _n(_clientes),
-                  nombre: _clientes == 1 ? 'cliente te invitó' : 'clientes te invitaron',
-                  icono: Icons.handshake_outlined,
-                  alPulsar: widget.alAbrirClientes,
-                ),
-              ],
-            ),
+          ),
+          if (alVer case final v?) RisegButton(label: 'Ver detalle', onPressed: v),
         ],
       ),
+    );
+  }
+}
+
+/// PROVEEDOR · QUÉ PASA · ¿PUEDO PAGAR?
+class _ListaDelSemaforo extends StatelessWidget {
+  const _ListaDelSemaforo(this.proveedores);
+
+  final List<EstadoDeProveedor> proveedores;
+
+  @override
+  Widget build(BuildContext context) {
+    // Primero lo que no se paga, luego lo que espera, al final lo completo.
+    final orden = [...proveedores]..sort((a, b) => b.color.index.compareTo(a.color.index));
+    return RisegTableBase<EstadoDeProveedor>(
+      key: const Key('cumple-semaforo-lista'),
+      loading: false,
+      rows: orden,
+      emptyState: const RisegEmptyState(icon: Icons.groups_outlined, title: 'Sin proveedores', message: ''),
+      columns: [
+        RisegColumn(label: 'PROVEEDOR', cellBuilder: (p) => NombreYDetalle(p.proveedor, p.servicio)),
+        RisegColumn(label: 'QUÉ PASA', cellBuilder: (p) => Text(p.quePasa, style: AppTypography.body)),
+        RisegColumn(
+          label: '¿PUEDO PAGAR?',
+          width: 170,
+          cellBuilder: (p) => Align(
+            alignment: Alignment.centerLeft,
+            child: InsigniaDelSemaforo(p.color, texto: p.pagoDetenido != null ? 'Detenido' : null),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Las barras de «Documentos de cada proveedor»: verde lo listo, amarillo lo que falta en
+/// plazo, rojo lo que ya no.
+class _DocumentosDeCadaProveedor extends StatelessWidget {
+  const _DocumentosDeCadaProveedor(this.proveedores);
+
+  final List<EstadoDeProveedor> proveedores;
+
+  @override
+  Widget build(BuildContext context) => RisegTarjeta(
+    key: const Key('cumple-semaforo-documentos'),
+    hijo: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.md,
+      children: [
+        const Text('Documentos de cada proveedor', style: AppTypography.heading3),
+        for (final p in proveedores) _barra(context, p),
+        const Divider(),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpacing.sm,
+          children: [
+            Icon(Icons.info_outline, color: context.colors.textMuted),
+            Expanded(
+              child: Text(
+                'Cumple te recomienda; tú decides y registras el pago. Cumple no mueve dinero.',
+                style: AppTypography.caption.copyWith(color: context.colors.textMuted),
+              ),
+            ),
+          ],
+        ),
+      ],
     ),
   );
+
+  Widget _barra(BuildContext context, EstadoDeProveedor p) {
+    final total = p.documentosPedidos;
+    final listos = p.documentosListos;
+    final rojos = p.motivos.where((m) => m.color == ColorDelSemaforo.rojo && m.codigo != 'registro_repse' && m.codigo != 'lista_69b' && m.codigo != 'cruce_del_personal').length;
+    final faltan = (total - listos).clamp(0, total);
+    final enRojo = rojos.clamp(0, faltan);
+    final enAmarillo = faltan - enRojo;
+    return Row(
+      spacing: AppSpacing.md,
+      children: [
+        Expanded(flex: 3, child: Text(p.proveedor, style: AppTypography.bodyStrong, overflow: TextOverflow.ellipsis)),
+        Expanded(
+          flex: 3,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: SizedBox(
+              height: 14,
+              child: total == 0
+                  ? ColoredBox(color: context.colors.borderSubtle)
+                  : Row(
+                      children: [
+                        if (listos > 0) Expanded(flex: listos, child: ColoredBox(color: tintaDelSemaforo(ColorDelSemaforo.verde))),
+                        if (enAmarillo > 0)
+                          Expanded(flex: enAmarillo, child: ColoredBox(color: tintaDelSemaforo(ColorDelSemaforo.amarillo))),
+                        if (enRojo > 0) Expanded(flex: enRojo, child: ColoredBox(color: tintaDelSemaforo(ColorDelSemaforo.rojo))),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+        SizedBox(
+          width: 64,
+          child: Text(
+            '$listos de $total',
+            textAlign: TextAlign.right,
+            style: AppTypography.caption.copyWith(color: context.colors.textMuted),
+          ),
+        ),
+      ],
+    );
+  }
 }

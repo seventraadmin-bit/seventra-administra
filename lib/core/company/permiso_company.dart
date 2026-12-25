@@ -410,6 +410,13 @@ class PermisoCompany {
   /// Invitar, reenviar, retirar, terminar la liga y pedir el cambio de correo.
   static const String cumpleProveedoresGestionar = 'cumple.proveedores.gestionar';
 
+  /// 5C · «Marcar pagados» en la lista de pagos del día.
+  static const String cumplePagosRegistrar = 'cumple.pagos.registrar';
+
+  /// 5C · marcar pagado a quien está en rojo, con motivo. **Protegido**: el Maestro no lo
+  /// hereda por su rol.
+  static const String cumplePagosConFaltantes = 'cumple.pagos.con_faltantes';
+
   // --- SEVENTRA CUMPLE · lado del proveedor (módulo cumple_proveedor, 0104) -----
 
   /// Ver a los clientes que lo invitaron.
@@ -423,6 +430,8 @@ class PermisoCompany {
   static const Set<String> todos = {
     cumpleProveedoresVer,
     cumpleProveedoresGestionar,
+    cumplePagosRegistrar,
+    cumplePagosConFaltantes,
     cumpleClientesVer,
     cumpleEntregasCapturar,
     personalRead,
