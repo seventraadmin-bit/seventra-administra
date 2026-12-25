@@ -220,6 +220,7 @@ class _PagosCumpleScreenState extends State<PagosCumpleScreen> {
             key: const Key('pagos-otro-dia'),
             style: OutlinedButton.styleFrom(
               foregroundColor: Colors.white,
+              iconColor: Colors.white,
               side: const BorderSide(color: Colors.white),
             ),
             onPressed: _otroDia,
@@ -228,7 +229,11 @@ class _PagosCumpleScreenState extends State<PagosCumpleScreen> {
           ),
           FilledButton.icon(
             key: const Key('pagos-excel'),
-            style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: ColoresDeCumple.verde),
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: ColoresDeCumple.verde,
+              iconColor: ColoresDeCumple.verde,
+            ),
             onPressed: total == 0 ? null : _excel,
             icon: const Icon(Icons.download_outlined),
             label: const Text('Descargar Excel'),

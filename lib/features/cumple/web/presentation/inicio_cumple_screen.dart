@@ -104,7 +104,8 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
     final semaforo = _semaforo;
     final conSemaforo = widget.veProveedores && semaforo != null && semaforo.proveedores.isNotEmpty;
 
-    return Scaffold(
+    return TemaDeCumple(
+      child: Scaffold(
       backgroundColor: context.colors.surfaceSunken,
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.lg),
@@ -166,6 +167,7 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
           ],
         ),
       ),
+      ),
     );
   }
 
@@ -193,7 +195,11 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
             ? null
             : FilledButton.icon(
                 key: const Key('cumple-semaforo-ver-pagos'),
-                style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: ColoresDeCumple.verde),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: ColoresDeCumple.verde,
+                  iconColor: ColoresDeCumple.verde,
+                ),
                 onPressed: widget.alAbrirPagos,
                 icon: const Icon(Icons.payments_outlined),
                 label: const Text('Ver pagos'),
@@ -360,8 +366,9 @@ class _DocumentosDeCadaProveedor extends StatelessWidget {
             child: SizedBox(
               height: 14,
               child: total == 0
-                  ? ColoredBox(color: context.colors.borderSubtle)
+                  ? SizedBox.expand(child: ColoredBox(color: context.colors.borderSubtle))
                   : Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (listos > 0) Expanded(flex: listos, child: ColoredBox(color: tintaDelSemaforo(ColorDelSemaforo.verde))),
                         if (enAmarillo > 0)
