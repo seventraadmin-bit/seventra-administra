@@ -369,3 +369,81 @@ class EstadoConMiCliente {
   /// Lo que le deben de sus facturas, en centavos.
   int get porCobrar => facturas.fold(0, (s, f) => s + f.porPagar);
 }
+
+/// **CU-6B · Evidencia**: un pago que el cliente marcó (`CumpleEvidenceRow`).
+@immutable
+class PagoConEvidencia {
+  const PagoConEvidencia({
+    required this.id,
+    required this.ligaId,
+    required this.diaDePago,
+    required this.proveedor,
+    required this.servicio,
+    required this.color,
+    required this.conFaltantes,
+    required this.marcoElPago,
+    required this.facturas,
+    this.rfc,
+    this.salioEl,
+    this.motivo,
+    this.marcadoEl,
+    this.importe,
+  });
+
+  factory PagoConEvidencia.deJson(Map<String, dynamic> j) => PagoConEvidencia(
+    id: _texto(j['paymentId']),
+    ligaId: _texto(j['linkId']),
+    diaDePago: _dia(j['payDate']),
+    salioEl: _dia(j['paidOn']),
+    proveedor: _texto(j['supplierName']),
+    rfc: j['supplierRfc'] is String ? j['supplierRfc'] as String : null,
+    servicio: _texto(j['serviceDescription']),
+    color: ColorDelSemaforo.deClave(_texto(j['color'])),
+    conFaltantes: j['withMissing'] == true,
+    motivo: j['reason'] is String ? j['reason'] as String : null,
+    marcoElPago: _texto(j['registeredBy']),
+    marcadoEl: _instante(j['registeredAt']),
+    importe: _centavos(j['amount']),
+    facturas: _numero(j['invoices']),
+  );
+
+  final String id;
+  final String ligaId;
+  final DiaDeNegocio? diaDePago;
+  final DiaDeNegocio? salioEl;
+  final String proveedor;
+  final String? rfc;
+  final String servicio;
+
+  /// De qué color estaba al marcarlo (no el de hoy).
+  final ColorDelSemaforo color;
+  final bool conFaltantes;
+  final String? motivo;
+  final String marcoElPago;
+  final DateTime? marcadoEl;
+
+  /// En centavos; nulo sin «Ver importes y facturas».
+  final int? importe;
+
+  /// Cuántas facturas paga.
+  final int facturas;
+}
+
+/// Los pagos marcados de un mes, del más nuevo al más viejo.
+@immutable
+class EvidenciaDelMes {
+  const EvidenciaDelMes({required this.mes, required this.pagos});
+
+  factory EvidenciaDelMes.deJson(Map<String, dynamic> j) =>
+      EvidenciaDelMes(mes: _texto(j['period']), pagos: _lista(j['items'], PagoConEvidencia.deJson));
+
+  /// «2026-12».
+  final String mes;
+  final List<PagoConEvidencia> pagos;
+
+  bool get conImportes => pagos.any((p) => p.importe != null);
+
+  int get pagado => pagos.fold(0, (s, p) => s + (p.importe ?? 0));
+
+  int get conFaltantes => pagos.where((p) => p.conFaltantes).length;
+}

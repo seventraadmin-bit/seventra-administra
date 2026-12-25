@@ -43,6 +43,7 @@ import '../../cumple/web/presentation/ficha_de_proveedor_screen.dart';
 import '../../cumple/web/presentation/inicio_cumple_screen.dart';
 import '../../cumple/web/presentation/invitar_proveedor_screen.dart';
 import '../../cumple/web/presentation/mis_clientes_screen.dart';
+import '../../cumple/web/presentation/evidencia_cumple_screen.dart';
 import '../../cumple/web/presentation/pagos_cumple_screen.dart';
 import '../../cumple/web/presentation/personal_screen.dart';
 import '../../cumple/web/presentation/proveedores_cumple_screen.dart';
@@ -2460,6 +2461,11 @@ class _PortonWebState extends State<PortonWeb> {
         empresaId: contexto.companyId,
         puedeMarcar: apartados.puedeMarcarPagosDeCumple(contexto.effectivePermissions),
         puedeConFaltantes: apartados.puedePagarEnRojoEnCumple(contexto.effectivePermissions),
+      ),
+      'evidencia-cumple' when widget.repositorioDeCumple != null => EvidenciaCumpleScreen(
+        key: ValueKey('evidencia-cumple-${contexto.companyId}'),
+        repositorio: widget.repositorioDeCumple!,
+        empresaId: contexto.companyId,
       ),
       'vigentes' || 'invitaciones' || 'terminados' when widget.repositorioDeCumple != null =>
         _proveedoresDeCumple(pestana.id, deLaPestana, abierto, idDeDentro, contexto),

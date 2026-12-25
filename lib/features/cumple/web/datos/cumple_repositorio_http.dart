@@ -349,6 +349,31 @@ class CumpleRepositorioHttp {
     tipo: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   );
 
+  // ---------------------------------------------------------------------------
+  // CU-6B · la evidencia de cada pago
+  // ---------------------------------------------------------------------------
+
+  /// Los pagos marcados del [mes] («2026-12»); sin mes, el de hoy.
+  Future<Result<EvidenciaDelMes>> evidencia(String empresaId, {String? mes}) async => leerUno(
+    await _api.get(_ruta(empresaId, '/evidence'), query: {if (mes != null) 'period': mes}),
+    'la evidencia del mes',
+    EvidenciaDelMes.deJson,
+  );
+
+  /// El expediente de un pago: el PDF con el logo de la empresa y los archivos originales, en un ZIP.
+  Future<Result<ArchivoParaAbrir>> expediente(String empresaId, PagoConEvidencia pago) async => leerArchivo(
+    await _api.getBytes(_ruta(empresaId, '/evidence/${pago.id}/zip')),
+    nombre: 'Expediente-${pago.diaDePago?.enTexto ?? 'pago'}.zip',
+    tipo: 'application/zip',
+  );
+
+  /// «Descargar todo el mes»: los expedientes del [mes] en un ZIP.
+  Future<Result<ArchivoParaAbrir>> evidenciaDelMes(String empresaId, String mes) async => leerArchivo(
+    await _api.getBytes(_ruta(empresaId, '/evidence/zip'), query: {'period': mes}),
+    nombre: 'Evidencia-Cumple-$mes.zip',
+    tipo: 'application/zip',
+  );
+
   /// «Marcar pagados». En rojo pide `cumple.pagos.con_faltantes` y el [motivo].
   Future<Result<MarcadoDePagos>> marcarPagados(
     String empresaId, {

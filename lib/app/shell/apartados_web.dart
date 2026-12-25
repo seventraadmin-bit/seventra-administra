@@ -741,6 +741,24 @@ const List<ApartadoDeAdministra> apartados = [
       ),
     ],
   ),
+  // CU-6B · los pagos del mes y el expediente de cada uno (imagen E).
+  ApartadoDeAdministra(
+    ruta: '/evidencia-cumple',
+    nombre: 'Evidencia',
+    icono: Icons.inventory_2_outlined,
+    // Vacío a propósito, como «Pagos»: lo esconde `cumple.proveedores.ver`.
+    modulos: {},
+    producto: ProductoDelMenu.cumple,
+    pestanas: [
+      PestanaDeApartado(
+        id: 'evidencia-cumple',
+        nombre: 'Pagos del mes',
+        mudada: true,
+        icono: Icons.folder_zip_outlined,
+        permiso: PermisoCompany.cumpleProveedoresVer,
+      ),
+    ],
+  ),
   // CU-4 · lo que cada cliente pide este mes: subir, ver qué pasó, corregir.
   ApartadoDeAdministra(
     ruta: '/este-mes',
