@@ -10,6 +10,7 @@ import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../finanzas/web/datos/leer_respuesta.dart';
 import '../modelos/cumple.dart';
 import '../modelos/documentos.dart';
+import '../modelos/listas_del_sat.dart';
 import '../modelos/personal.dart';
 import '../modelos/semaforo.dart';
 
@@ -196,6 +197,13 @@ class CumpleRepositorioHttp {
     await _api.get(_ruta(empresaId, '/suppliers/$ligaId/documents'), query: {'period': periodo}),
     'los documentos del proveedor',
     DocumentoParaElCliente.deJson,
+  );
+
+  /// CU-7A: lo que dicen del proveedor la 69-B, la 69-B Bis y las del artículo 69 del SAT.
+  Future<Result<List<ListaDelSat>>> listasDelSat(String empresaId, String ligaId) async => leerLista(
+    await _api.get(_ruta(empresaId, '/suppliers/$ligaId/sat-lists')),
+    'las listas del SAT',
+    ListaDelSat.deJson,
   );
 
   Future<Result<ArchivoParaAbrir>> bajarDelProveedor(

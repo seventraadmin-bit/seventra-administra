@@ -7,6 +7,7 @@ import '../datos/cumple_repositorio_http.dart';
 import '../modelos/cumple.dart';
 import 'cruce_del_proveedor.dart';
 import 'documentos_del_proveedor.dart';
+import 'listas_del_sat_del_proveedor.dart';
 import 'piezas_de_cumple.dart';
 
 /// **LA FICHA DE UN PROVEEDOR** (CU-3): sus datos, desde cuándo está ligado, «Terminar»
@@ -211,6 +212,13 @@ class _FichaDeProveedorScreenState extends State<FichaDeProveedorScreen> {
               empresaId: widget.empresaId,
               ligaId: l.id,
               servicio: l.servicio,
+            ),
+            // CU-7A · lo que dicen del proveedor las listas del SAT (pantalla B).
+            ListasDelSatDelProveedor(
+              key: ValueKey('listas-${l.id}'),
+              repositorio: widget.repositorio,
+              empresaId: widget.empresaId,
+              ligaId: l.id,
             ),
             // CU-4 · lo que entregó, mes por mes, y bajarlo.
             DocumentosDelProveedor(
