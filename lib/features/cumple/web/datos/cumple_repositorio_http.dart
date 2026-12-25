@@ -355,6 +355,8 @@ class CumpleRepositorioHttp {
     required List<String> ligas,
     required DiaDeNegocio dia,
     String? motivo,
+    DiaDeNegocio? salioEl,
+    Map<String, int> importes = const {},
   }) async => leerUno(
     await _api.post(
       _ruta(empresaId, '/payments'),
@@ -362,6 +364,12 @@ class CumpleRepositorioHttp {
         'linkIds': ligas,
         'payDate': dia.enTexto,
         if (motivo != null && motivo.trim().isNotEmpty) 'reason': motivo.trim(),
+        // CU-6: el día en que salió el dinero y lo que se pagó a cada uno (en pesos con centavos).
+        if (salioEl != null) 'paidOn': salioEl.enTexto,
+        if (importes.isNotEmpty)
+          'amounts': [
+            for (final e in importes.entries) {'linkId': e.key, 'amount': e.value / 100},
+          ],
       },
     ),
     'lo marcado',

@@ -251,11 +251,93 @@ void main() {
       await tester.tap(find.byKey(const Key('pagos-marcar')));
       await tester.pumpAndSettle();
 
+      // CU-6: la ventana pregunta qué día salió el dinero (por omisión, el día de pago); sin el
+      // permiso de importes no pide pesos ni motivo.
+      expect(find.text('¿Qué día salió el dinero?'), findsOneWidget);
+      expect(find.text('Total que pagaste'), findsNothing);
+      expect(find.byKey(const Key('pagos-motivo')), findsNothing);
+      await tester.tap(find.text('Marcar pagados').last);
+      await tester.pumpAndSettle();
+
       final cuerpo = jsonDecode(marcados.single.body) as Map<String, dynamic>;
       expect(cuerpo['linkIds'], [_verde]);
       expect(cuerpo['payDate'], '2026-12-03');
+      expect(cuerpo['paidOn'], '2026-12-03');
       expect(cuerpo.containsKey('reason'), isFalse);
+      expect(cuerpo.containsKey('amounts'), isFalse);
       expect(find.text('Listo: quedó marcado 1 pago.'), findsOneWidget);
+    });
+
+    testWidgets('CU-6: con importes, enseña la factura y lo que se debe y manda lo pagado si fue parcial', (tester) async {
+      pantallaGrande(tester);
+      final marcados = <http.Request>[];
+      final conFactura = {
+        'date': '2026-12-03',
+        'items': [
+          {
+            ...renglon(_verde, 'Jardines Demo', 'verde', 'pagar'),
+            'invoices': [
+              {
+                'id': 'f1',
+                'linkId': _verde,
+                'uuid': 'ABCDEF12-0000-4000-8000-000000000001',
+                'series': 'A',
+                'folio': '123',
+                'period': '2026-11-01',
+                'issuedOn': '2026-11-30',
+                'paymentMethod': 'PUE',
+                'currency': 'MXN',
+                'total': 1160.0,
+                'paid': 0,
+                'balance': 1160.0,
+                'verification': 'verificado',
+              },
+            ],
+            'balance': 1160.0,
+          },
+        ],
+      };
+      final cliente = await api((p) {
+        if (p.url.path.endsWith('/cumple/payments') && p.method == 'GET') return _json(conFactura);
+        if (p.url.path.endsWith('/cumple/payments') && p.method == 'POST') {
+          marcados.add(p);
+          return _json({'marked': 1, 'already': 0});
+        }
+        return http.Response('{}', 404);
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MarcaSeventra.tema(),
+          home: PagosCumpleScreen(
+            repositorio: CumpleRepositorioHttp(cliente),
+            empresaId: _empresa,
+            puedeMarcar: true,
+            puedeConFaltantes: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('A123'), findsOneWidget);
+      expect(find.text('Vigente en el SAT'), findsOneWidget);
+      expect(find.byKey(const Key('pagos-importe-de-$_verde')), findsOneWidget);
+      expect(find.byKey(const Key('pagos-por-pagar')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('pagos-elegir-$_verde')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('pagos-marcar')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Total que pagaste'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('pagos-importe-$_verde')), '1000.50');
+      await tester.tap(find.text('Marcar pagados').last);
+      await tester.pumpAndSettle();
+
+      final cuerpo = jsonDecode(marcados.single.body) as Map<String, dynamic>;
+      expect(cuerpo['amounts'], [
+        {'linkId': _verde, 'amount': 1000.5},
+      ]);
     });
 
     testWidgets('lo rojo no se marca sin el permiso protegido', (tester) async {
@@ -367,6 +449,30 @@ void main() {
               'nextPayment': '2027-01-07',
               'reasons': [_motivo('imss_cuotas', 'rojo', 'IMSS de noviembre 2026: falta · el plazo terminó el 5/ene/2027')],
               'heldPayDate': '2027-01-07',
+              'invoices': [
+                {
+                  'id': 'f1',
+                  'linkId': _rojo,
+                  'uuid': 'ABCDEF12-0000-4000-8000-000000000001',
+                  'series': 'A',
+                  'folio': '123',
+                  'period': '2026-11-01',
+                  'paymentMethod': 'PPD',
+                  'currency': 'MXN',
+                  'total': 1160.0,
+                  'paid': 1000.0,
+                  'balance': 160.0,
+                  'verification': 'pendiente',
+                },
+              ],
+              'lastPaid': {
+                'payDate': '2026-12-03',
+                'registeredAt': '2026-12-03T18:00:00Z',
+                'color': 'verde',
+                'withMissing': false,
+                'paidOn': '2026-12-02',
+                'amount': 1000.0,
+              },
             },
           ],
         });
@@ -384,5 +490,10 @@ void main() {
 
     expect(find.text('Pago detenido · jueves 7 de enero'), findsOneWidget);
     expect(find.text('IMSS de noviembre 2026: falta · el plazo terminó el 5/ene/2027'), findsOneWidget);
+
+    // CU-6: su factura con lo que le deben, su último pago y el recordatorio del complemento (PPD).
+    expect(find.text('A123 · \$1,160.00 MXN · te deben \$160.00 MXN'), findsOneWidget);
+    expect(find.textContaining('Último pago: \$1,000.00 MXN'), findsOneWidget);
+    expect(find.text('Emite el complemento de pago de tus facturas PPD.'), findsOneWidget);
   });
 }

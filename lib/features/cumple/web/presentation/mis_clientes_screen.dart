@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/design_system_web.dart';
+import '../../../../core/dinero/dinero_en_pantalla.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/estatus/tono_de_estatus.dart';
 import '../../../../core/error/mensajes_humanos.dart';
@@ -13,6 +14,9 @@ import 'piezas_de_cumple.dart';
 /// desde cuándo. Un cliente que dejó de pagar Cumple se ve, pero no se le entrega nada.
 ///
 /// 5C: con cada cliente, su color — si te puede pagar o no y por qué — y si te detuvo un pago.
+///
+/// CU-6 (imagen D aprobada): tus facturas de los últimos meses con lo que te han pagado, y tu
+/// último pago. Si una factura es PPD, el recordatorio de emitir su complemento de pago.
 class MisClientesScreen extends StatefulWidget {
   const MisClientesScreen({required this.repositorio, required this.empresaId, super.key});
 
@@ -100,6 +104,42 @@ class _MisClientesScreenState extends State<MisClientesScreen> {
         RisegColumn(label: 'CLIENTE', cellBuilder: (l) => Text(l.clienteNombre, style: AppTypography.bodyStrong)),
         RisegColumn(label: 'SERVICIO QUE LE PRESTAS', cellBuilder: (l) => Text(l.servicio, style: AppTypography.body)),
         RisegColumn(label: 'DESDE', width: 140, cellBuilder: (l) => Text(diaDe(l.desde), style: AppTypography.body)),
+        RisegColumn(
+          label: 'TUS FACTURAS',
+          width: 260,
+          cellBuilder: (l) => switch (_semaforo[l.id]) {
+            null => const Text('—'),
+            final e when e.facturas.isEmpty => Text(
+              'Todavía no subes la factura del mes',
+              style: AppTypography.body.copyWith(color: context.colors.textMuted),
+            ),
+            final e => Column(
+              key: Key('cumple-mis-facturas-${l.id}'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              spacing: 2,
+              children: [
+                for (final f in e.facturas.reversed.take(3))
+                  Text(
+                    '${f.nombre} · ${dineroEnPantalla(f.total, f.moneda)} · '
+                    '${f.porPagar == 0 ? 'pagada' : f.pagado == 0 ? 'por pagar' : 'te deben ${dineroEnPantalla(f.porPagar, f.moneda)}'}',
+                    style: AppTypography.body,
+                  ),
+                if (e.ultimoPago case final p? when p.importe != null)
+                  Text(
+                    'Último pago: ${dineroEnPantalla(p.importe!, 'MXN')}'
+                    '${p.salioEl != null ? ' el ${diaDePagoLargo(p.salioEl!)}' : ''}',
+                    style: AppTypography.caption.copyWith(color: context.colors.textMuted),
+                  ),
+                if (e.facturas.any((f) => f.enParcialidades && f.pagado > 0))
+                  Text(
+                    'Emite el complemento de pago de tus facturas PPD.',
+                    style: AppTypography.caption.copyWith(color: const Color(0xFF8A6100)),
+                  ),
+              ],
+            ),
+          },
+        ),
         RisegColumn(
           label: '¿TE PUEDE PAGAR?',
           cellBuilder: (l) => switch (_semaforo[l.id]) {

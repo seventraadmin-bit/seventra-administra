@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/archivos/abrir_archivo.dart';
 import '../../../../core/design_system/design_system_web.dart';
+import '../../../../core/dinero/dinero_en_pantalla.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
@@ -14,7 +15,11 @@ import 'piezas_de_cumple.dart';
 /// Excel para quien paga en el banco y «Marcar pagados».
 ///
 /// Lo que está en rojo sólo lo marca quien tiene `cumple.pagos.con_faltantes`, escribiendo el
-/// motivo. Cumple recomienda; no mueve dinero. El importe y la factura llegan con CU-6.
+/// motivo. Cumple recomienda; no mueve dinero.
+///
+/// CU-6 (imagen C aprobada): con «Ver importes y facturas», cada renglón trae su factura y lo que
+/// se le debe; al marcar se dice qué día salió el dinero y cuánto se pagó (editable por renglón,
+/// si fue parcial). Sin ese permiso la lista se ve igual, sin pesos.
 class PagosCumpleScreen extends StatefulWidget {
   const PagosCumpleScreen({
     required this.repositorio,
@@ -118,54 +123,119 @@ class _PagosCumpleScreenState extends State<PagosCumpleScreen> {
       return;
     }
 
-    String? motivo;
-    if (enRojo.isNotEmpty) {
-      final texto = TextEditingController();
-      String? aviso;
-      final ok = await RisegDialog.showForm<bool>(
-        context: context,
-        title: 'Pagar aunque falten documentos',
-        confirmLabel: 'Marcar pagados',
-        cancelLabel: 'Cancelar',
-        destructive: true,
-        contentBuilder: (_) => StatefulBuilder(
-          builder: (ctx, setLocal) => Column(
+    // CU-6: una sola ventana — qué día salió el dinero, cuánto se pagó a cada uno (si se ven los
+    // importes) y, si alguno está en rojo, por qué se paga.
+    final hoy = DiaDeNegocio.hoy();
+    var salio = dia.enTexto.compareTo(hoy.enTexto) <= 0 ? dia : hoy;
+    final conImportes = pagos.conImportes;
+    final importes = {
+      for (final r in elegidos) r.ligaId: TextEditingController(text: textoDeMenores(r.porPagar ?? 0)),
+    };
+    final texto = TextEditingController();
+
+    int? centavosDe(String t) => menoresDeTexto(t.replaceAll(',', '').replaceAll(r'$', ''));
+    int total() => importes.values.fold(0, (s, c) => s + (centavosDe(c.text) ?? 0));
+
+    final ok = await RisegDialog.showForm<bool>(
+      context: context,
+      title: enRojo.isEmpty ? 'Marcar pagados' : 'Pagar aunque falten documentos',
+      confirmLabel: 'Marcar pagados',
+      cancelLabel: 'Cancelar',
+      destructive: enRojo.isNotEmpty,
+      contentBuilder: (_) => StatefulBuilder(
+        builder: (ctx, setLocal) => ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpacing.sm,
+            spacing: AppSpacing.md,
             children: [
               Text(
-                'Cumple recomienda no pagarle a ${enRojo.map((r) => r.proveedor).join(', ')}. Si ya le pagaste, '
-                'escribe por qué. Queda registrado quién lo marcó y con qué documentos.',
+                elegidos.length == 1
+                    ? 'Vas a marcar el pago a ${elegidos.first.proveedor}.'
+                    : 'Vas a marcar ${elegidos.length} pagos.',
+                style: AppTypography.body,
               ),
-              TextField(
-                key: const Key('pagos-motivo'),
-                controller: texto,
-                maxLength: 500,
-                maxLines: 3,
-                decoration: InputDecoration(labelText: 'Motivo', errorText: aviso),
-                onChanged: (_) => setLocal(() => aviso = null),
+              InkWell(
+                key: const Key('pagos-salio-el'),
+                onTap: () async {
+                  final elegido = await showDatePicker(
+                    context: ctx,
+                    initialDate: salio.comoFechaLocal,
+                    firstDate: DateTime(hoy.comoFechaLocal.year - 1),
+                    lastDate: hoy.comoFechaLocal,
+                  );
+                  if (elegido != null) setLocal(() => salio = DiaDeNegocio.deFechaLocal(elegido));
+                },
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: '¿Qué día salió el dinero?',
+                    suffixIcon: Icon(Icons.event_outlined),
+                  ),
+                  child: Text(diaDePagoLargo(salio), style: AppTypography.bodyStrong),
+                ),
               ),
+              if (conImportes) ...[
+                for (final r in elegidos)
+                  TextField(
+                    key: Key('pagos-importe-${r.ligaId}'),
+                    controller: importes[r.ligaId],
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: elegidos.length == 1 ? 'Total que pagaste' : 'Pagaste a ${r.proveedor}',
+                      prefixText: r'$ ',
+                      helperText: 'Lo que se le debe de sus facturas: ${dineroEnPantalla(r.porPagar ?? 0, 'MXN')}. '
+                          'Si pagaste menos, escribe lo que pagaste.',
+                    ),
+                    onChanged: (_) => setLocal(() {}),
+                  ),
+                if (elegidos.length > 1)
+                  Text('Total: ${dineroEnPantalla(total(), 'MXN')}', style: AppTypography.bodyStrong),
+              ],
+              if (enRojo.isNotEmpty) ...[
+                Text(
+                  'Cumple recomienda no pagarle a ${enRojo.map((r) => r.proveedor).join(', ')}. Si ya le pagaste, '
+                  'escribe por qué. Queda registrado quién lo marcó y con qué documentos.',
+                ),
+                TextField(
+                  key: const Key('pagos-motivo'),
+                  controller: texto,
+                  maxLength: 500,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'Motivo'),
+                ),
+              ],
             ],
           ),
         ),
-        onConfirm: () async {
-          if (texto.text.trim().length < 5) {
-            RisegFeedback.showError(context, 'Escribe por qué lo pagas, con al menos 5 letras.');
-            return null;
-          }
-          return true;
-        },
-      );
-      if (ok != true || !mounted) return;
-      motivo = texto.text;
-    }
+      ),
+      onConfirm: () async {
+        if (conImportes && importes.values.any((c) => centavosDe(c.text) == null)) {
+          RisegFeedback.showError(context, 'Escribe cada importe en pesos y centavos, por ejemplo 12500.50.');
+          return null;
+        }
+        if (enRojo.isNotEmpty && texto.text.trim().length < 5) {
+          RisegFeedback.showError(context, 'Escribe por qué lo pagas, con al menos 5 letras.');
+          return null;
+        }
+        return true;
+      },
+    );
+    if (ok != true || !mounted) return;
 
     final r = await widget.repositorio.marcarPagados(
       widget.empresaId,
       ligas: elegidos.map((e) => e.ligaId).toList(),
       dia: dia,
-      motivo: motivo,
+      motivo: enRojo.isEmpty ? null : texto.text,
+      salioEl: salio,
+      importes: conImportes
+          ? {
+              for (final e in elegidos)
+                // Sólo lo que se cambió: si es lo que se debía, el servidor lo toma de las facturas.
+                if (centavosDe(importes[e.ligaId]!.text) case final c? when c != (e.porPagar ?? 0)) e.ligaId: c,
+            }
+          : const {},
     );
     if (!mounted) return;
     r.when(
@@ -247,6 +317,12 @@ class _PagosCumpleScreenState extends State<PagosCumpleScreen> {
               runSpacing: AppSpacing.md,
               children: [
                 CifraEnLaFranja(nombre: 'Puedes pagar', cifra: '${p.sePuedenPagar}'),
+                if (p.conImportes)
+                  CifraEnLaFranja(
+                    key: const Key('pagos-por-pagar'),
+                    nombre: 'Por pagar a los que sí',
+                    cifra: dineroEnPantalla(p.porPagarLoQueSePuede, 'MXN'),
+                  ),
                 CifraEnLaFranja(nombre: 'Detenidos o no pagar', cifra: '${p.detenidos}'),
                 CifraEnLaFranja(nombre: 'Marcados como pagados', cifra: '${p.marcados} de $total'),
                 const CifraEnLaFranja(nombre: 'Se liberan solos', cifra: 'En cuanto suban'),
@@ -307,6 +383,35 @@ class _PagosCumpleScreenState extends State<PagosCumpleScreen> {
                   ),
                 ),
               ),
+              if (_pagos?.conImportes ?? false) ...[
+                RisegColumn(
+                  label: 'FACTURA',
+                  width: 170,
+                  cellBuilder: (r) => switch (r.facturas) {
+                    null || [] => Text('Sin factura', style: AppTypography.body.copyWith(color: const Color(0xFFB42318))),
+                    final l => Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(l.map((f) => f.nombre).join(', '), style: AppTypography.bodyStrong),
+                        Text(
+                          l.every((f) => f.verificada) ? 'Vigente en el SAT' : 'En revisión con el SAT',
+                          style: AppTypography.caption.copyWith(color: context.colors.textMuted),
+                        ),
+                      ],
+                    ),
+                  },
+                ),
+                RisegColumn(
+                  label: 'IMPORTE',
+                  width: 150,
+                  cellBuilder: (r) => Text(
+                    r.porPagar == null ? '—' : dineroEnPantalla(r.porPagar!, 'MXN'),
+                    key: Key('pagos-importe-de-${r.ligaId}'),
+                    style: AppTypography.bodyStrong,
+                  ),
+                ),
+              ],
               RisegColumn(
                 label: '¿PAGAR?',
                 width: 150,
@@ -321,8 +426,11 @@ class _PagosCumpleScreenState extends State<PagosCumpleScreen> {
                 cellBuilder: (r) => Text(
                   switch (r.pagado) {
                     null => '—',
-                    final p when p.conFaltantes => 'Sí, con faltantes',
-                    _ => 'Sí',
+                    final p => [
+                      p.conFaltantes ? 'Sí, con faltantes' : 'Sí',
+                      if (p.importe case final i?) dineroEnPantalla(i, 'MXN'),
+                      if (p.salioEl case final s?) 'el ${diaDePagoLargo(s)}',
+                    ].join(' · '),
                   },
                   style: AppTypography.body,
                 ),

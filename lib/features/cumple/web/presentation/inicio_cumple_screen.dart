@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/design_system_web.dart';
+import '../../../../core/dinero/dinero_en_pantalla.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../datos/cumple_repositorio_http.dart';
 import '../modelos/cumple.dart';
@@ -13,7 +14,10 @@ import 'piezas_de_cumple.dart';
 /// 5C (imagen 6 aprobada): del lado del cliente, arriba el semáforo — a cuántos puede pagar en
 /// su siguiente día de pago, cuántos siguen en plazo y a cuántos no pagarles —, el aviso rojo
 /// de quien no debe recibir su pago, la lista «¿Puedo pagar?» y los documentos de cada
-/// proveedor. El importe llega con CU-6: por ahora se cuentan proveedores, no pesos.
+/// proveedor.
+///
+/// CU-6 (imagen B aprobada): con «Ver importes y facturas», también los pesos — cuánto se debe
+/// de las facturas, en total y de cada proveedor. Sin ese permiso se cuentan proveedores.
 class InicioCumpleScreen extends StatefulWidget {
   const InicioCumpleScreen({
     required this.repositorio,
@@ -212,6 +216,12 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
             CifraEnLaFranja(nombre: 'Todavía en plazo', cifra: '$amarillos'),
             CifraEnLaFranja(nombre: 'No pagar', cifra: '$rojos'),
             CifraEnLaFranja(nombre: 'Documentos listos', cifra: '${s.documentosListos} de ${s.documentosPedidos}'),
+            if (s.conImportes)
+              CifraEnLaFranja(
+                key: const Key('cumple-inicio-por-pagar'),
+                nombre: 'Por pagar de sus facturas',
+                cifra: dineroEnPantalla(s.porPagar, 'MXN'),
+              ),
           ],
         ),
       ),
@@ -301,6 +311,29 @@ class _ListaDelSemaforo extends StatelessWidget {
       columns: [
         RisegColumn(label: 'PROVEEDOR', cellBuilder: (p) => NombreYDetalle(p.proveedor, p.servicio)),
         RisegColumn(label: 'QUÉ PASA', cellBuilder: (p) => Text(p.quePasa, style: AppTypography.body)),
+        if (proveedores.any((p) => p.porPagar != null))
+          RisegColumn(
+            label: 'POR PAGAR',
+            width: 170,
+            cellBuilder: (p) => switch (p.porPagar) {
+              null => const Text('—'),
+              final c => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(dineroEnPantalla(c, 'MXN'), style: AppTypography.bodyStrong),
+                  Text(
+                    switch (p.facturasAbiertas ?? 0) {
+                      0 => 'Sin facturas por pagar',
+                      1 => '1 factura',
+                      final n => '$n facturas',
+                    },
+                    style: AppTypography.caption.copyWith(color: context.colors.textMuted),
+                  ),
+                ],
+              ),
+            },
+          ),
         RisegColumn(
           label: '¿PUEDO PAGAR?',
           width: 170,
