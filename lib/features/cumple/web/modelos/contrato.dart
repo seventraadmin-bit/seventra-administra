@@ -364,7 +364,7 @@ class ContratoParaElCliente {
     confirmadoPor: _texto(j['confirmedBy']),
     lector: _texto(j['reader']),
     documentoId: _texto(j['documentId']),
-    archivoId: _texto(j['supplierFileId']) ?? _texto(j['fileId']) ?? _texto(j['documentFileId']),
+    archivoId: _texto(j['supplierFileId']),
     renglones: [
       if (j['rows'] case final List l)
         for (final x in l)
@@ -379,7 +379,8 @@ class ContratoParaElCliente {
   final String estado;
   final DateTime? leidoEl;
 
-  /// `proveedor` o `revisor`.
+  /// Cómo quedó lo vigente: `escaneo` (lo leído, confirmado por el proveedor), `escrito`
+  /// (el proveedor lo escribió o corrigió) o `proveedor`.
   final String? confirmadoPor;
 
   /// `texto` (un PDF con texto) o `escaneo`.
@@ -429,7 +430,8 @@ class ListaDeTrabajadores {
     this.confirmadaEl,
     this.trabajadores = const [],
     this.cambioDespues = false,
-  });
+    int? cuantos,
+  }) : cuantos = cuantos ?? trabajadores.length;
 
   factory ListaDeTrabajadores.deJson(Map<String, dynamic> j) => ListaDeTrabajadores(
     periodo: _texto(j['period']) ?? '',
@@ -441,6 +443,7 @@ class ListaDeTrabajadores {
           if (x is Map<String, dynamic>) TrabajadorDeLaLista.deJson(x),
     ],
     cambioDespues: j['changedSinceConfirmation'] == true,
+    cuantos: _entero(j['workersCount']),
   );
 
   /// `yyyy-MM`.
@@ -451,6 +454,9 @@ class ListaDeTrabajadores {
 
   /// Del lado del proveedor: el personal cambió después de confirmar.
   final bool cambioDespues;
+
+  /// Cuántas personas tiene la lista (`workersCount`).
+  final int cuantos;
 
   bool get confirmada => estado == 'confirmada';
   bool get sinPersonal => estado == 'sin_personal' || (trabajadores.isEmpty && estado != 'confirmada');

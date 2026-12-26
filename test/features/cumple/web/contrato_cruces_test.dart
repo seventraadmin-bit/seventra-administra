@@ -103,6 +103,7 @@ Map<String, Object?> _lista({String status = 'por_confirmar', bool cambio = fals
         ]
       : <Object>[],
   'changedSinceConfirmation': cambio,
+  'workersCount': gente ? 2 : 0,
 };
 
 void main() {
@@ -165,7 +166,7 @@ void main() {
     expect(RenglonDelCruce.deJson(const {'result': 'por_vencer'}).etiqueta, 'Por vencer');
 
     final l = ListaDeTrabajadores.deJson(_lista(cambio: true));
-    expect((l.estado, l.trabajadores.length, l.cambioDespues, l.confirmada), ('por_confirmar', 2, true, false));
+    expect((l.estado, l.trabajadores.length, l.cuantos, l.cambioDespues, l.confirmada), ('por_confirmar', 2, 2, true, false));
     expect(ListaDeTrabajadores.deJson(_lista(status: 'sin_personal', gente: false)).sinPersonal, isTrue);
 
     final p = ParteDeDocumento.deJson(const {'code': 'lista', 'fromStaff': true, 'staffListStatus': 'confirmada'});
@@ -262,7 +263,7 @@ void main() {
     await tester.enterText(find.descendant(of: find.byKey(const Key('cumple-tolerancia-campo')), matching: find.byType(EditableText)), '600');
     await tester.tap(guardar);
     await tester.pumpAndSettle();
-    expect(find.text('Escribe un número de 0 a 500.'), findsOneWidget);
+    expect(find.text('Escribe un número, del cero al quinientos.'), findsOneWidget);
     expect(puestos, isEmpty);
 
     await tester.enterText(find.descendant(of: find.byKey(const Key('cumple-tolerancia-campo')), matching: find.byType(EditableText)), '30');

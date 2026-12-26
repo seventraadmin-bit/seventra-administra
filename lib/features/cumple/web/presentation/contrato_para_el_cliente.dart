@@ -266,6 +266,7 @@ class _Pie extends StatelessWidget {
     final quien = switch ((c.estado, c.confirmadoPor)) {
       ('en_revision', _) => 'SEVENTRA revisa una corrección del proveedor',
       (_, 'revisor') => 'revisado por SEVENTRA',
+      (_, 'escrito') => 'datos escritos por el proveedor',
       _ => 'confirmado por el proveedor',
     };
     return Wrap(
@@ -367,7 +368,7 @@ class _DialogoDeToleranciaState extends State<_DialogoDeTolerancia> {
   void _listo() {
     final n = int.tryParse(_texto.trim());
     if (n == null || n < 0 || n > 500) {
-      setState(() => _error = 'Escribe un número de 0 a 500.');
+      setState(() => _error = 'Escribe un número, del cero al quinientos.');
       return;
     }
     Navigator.of(context).pop(n);
@@ -547,9 +548,9 @@ class _ListaDeTrabajadoresDelProveedorState extends State<ListaDeTrabajadoresDel
               ],
             ),
           ),
-        if (l.trabajadores.isNotEmpty)
+        if (l.cuantos > 0)
           Text(
-            '${l.trabajadores.length} ${l.trabajadores.length == 1 ? 'persona' : 'personas'}',
+            '${l.cuantos} ${l.cuantos == 1 ? 'persona' : 'personas'}',
             style: AppTypography.caption.copyWith(color: colors.textMuted),
           ),
       ],
