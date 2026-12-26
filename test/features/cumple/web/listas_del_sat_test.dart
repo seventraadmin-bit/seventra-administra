@@ -84,6 +84,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final cliente = await api(responder);
+    await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
       MaterialApp(
         theme: MarcaSeventra.tema(),
@@ -112,6 +113,11 @@ void main() {
   testWidgets('pinta cada lista: presunto amarillo, aviso, no aparece y sin revisar', (tester) async {
     String? pedida;
     await pintar(tester, (p) {
+      if (p.url.path.endsWith('/repse')) {
+        return _json({'status': 'vigente', 'folio': '2334', 'validUntil': '2027-06-12', 'source': 'padron',
+          'checkedAt': '2026-12-14T12:05:00Z', 'expiresSoon': false, 'activity': 'Limpieza de inmuebles',
+          'activityMissing': false});
+      }
       pedida = p.url.path;
       return _json([
         _lista('lista_69b', 'Lista 69-B del SAT',
@@ -123,7 +129,13 @@ void main() {
     });
 
     expect(pedida, endsWith('/cumple/suppliers/$_liga/sat-lists'));
-    expect(find.text('Revisado en las listas del SAT'), findsOneWidget);
+    expect(find.text('Revisado en las fuentes oficiales'), findsOneWidget);
+    final repse = find.byKey(const Key('cumple-lista-repse'));
+    expect(find.descendant(of: repse, matching: find.text('Vigente')), findsOneWidget);
+    expect(find.descendant(of: repse, matching: find.textContaining('Folio 2334')), findsOneWidget);
+    expect(find.descendant(of: repse, matching: find.text('Actividad para este servicio: Limpieza de inmuebles')),
+        findsOneWidget);
+    expect(find.descendant(of: repse, matching: find.textContaining('Consultado en el padrón')), findsOneWidget);
     final b69 = find.byKey(const Key('cumple-lista-lista_69b'));
     expect(find.descendant(of: b69, matching: find.text('Presunto')), findsOneWidget);
     expect(find.descendant(of: b69, matching: find.textContaining('No detiene el pago')), findsOneWidget);
@@ -145,6 +157,31 @@ void main() {
     expect(find.textContaining('Detiene el pago'), findsOneWidget);
     expect(find.text('Sin revisar'), findsOneWidget);
     expect(find.text('No aparece'), findsNothing);
+    // Si el REPSE no se pudo consultar, la tarjeta sigue y el renglón lo dice.
+    expect(find.descendant(of: find.byKey(const Key('cumple-lista-repse')), matching: find.text('No se pudo cargar')),
+        findsOneWidget);
+  });
+
+  testWidgets('el REPSE por confirmar es amarillo, sin actividad lo dice y vencido detiene el pago', (tester) async {
+    var repse = <String, Object?>{'status': 'por_confirmar', 'source': 'padron', 'checkedAt': '2026-12-14T12:05:00Z'};
+    http.Response responder(http.Request p) => p.url.path.endsWith('/repse') ? _json(repse) : _json(<Object>[]);
+
+    await pintar(tester, responder);
+    final fila = find.byKey(const Key('cumple-lista-repse'));
+    expect(find.descendant(of: fila, matching: find.text('Por confirmar')), findsOneWidget);
+    expect(find.descendant(of: fila, matching: find.textContaining('SEVENTRA lo está confirmando')), findsOneWidget);
+
+    repse = {'status': 'vigente', 'folio': '2334', 'validUntil': '2027-01-10', 'expiresSoon': true,
+      'activityMissing': true, 'source': 'revisor', 'checkedAt': '2026-12-14T12:05:00Z'};
+    await pintar(tester, responder);
+    expect(find.textContaining('Todavía no dice con qué actividad'), findsOneWidget);
+    expect(find.textContaining('ya se le avisó'), findsOneWidget);
+    expect(find.textContaining('Revisado por SEVENTRA'), findsOneWidget);
+
+    repse = {'status': 'vencido', 'validUntil': '2026-11-30', 'source': 'padron', 'checkedAt': '2026-12-14T12:05:00Z'};
+    await pintar(tester, responder);
+    expect(find.text('Vencido'), findsOneWidget);
+    expect(find.textContaining('Detiene el pago hasta que el padrón muestre la renovación'), findsOneWidget);
   });
 
   testWidgets('si falla, lo dice y deja intentar de nuevo', (tester) async {

@@ -12,6 +12,7 @@ import '../modelos/cumple.dart';
 import '../modelos/documentos.dart';
 import '../modelos/listas_del_sat.dart';
 import '../modelos/personal.dart';
+import '../modelos/repse.dart';
 import '../modelos/semaforo.dart';
 
 /// **SEVENTRA CUMPLE · CU-3**, contra la API. **Devuelve `Result`, nunca lanza.**
@@ -204,6 +205,25 @@ class CumpleRepositorioHttp {
     await _api.get(_ruta(empresaId, '/suppliers/$ligaId/sat-lists')),
     'las listas del SAT',
     ListaDelSat.deJson,
+  );
+
+  /// CU-7B, del lado del cliente: el REPSE de su proveedor y la actividad de su servicio.
+  Future<Result<RepseDelProveedor>> repseDelProveedor(String empresaId, String ligaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/suppliers/$ligaId/repse')),
+    'el REPSE del proveedor',
+    RepseDelProveedor.deJson,
+  );
+
+  /// CU-7B, del lado del proveedor: su REPSE según el padrón y la actividad de cada servicio.
+  Future<Result<MiRepse>> miRepse(String empresaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/repse')),
+    'tu REPSE',
+    MiRepse.deJson,
+  );
+
+  /// CU-7B: con qué actividad del REPSE presta el servicio a ese cliente.
+  Future<Result<void>> elegirActividad(String empresaId, String ligaId, String actividadId) async => _sinCuerpo(
+    await _api.put(_ruta(empresaId, '/clients/$ligaId/repse-activity'), json: {'activityId': actividadId}),
   );
 
   Future<Result<ArchivoParaAbrir>> bajarDelProveedor(

@@ -6,12 +6,17 @@ import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../datos/cumple_repositorio_http.dart';
 import '../modelos/listas_del_sat.dart';
+import '../modelos/repse.dart';
 import 'piezas_de_cumple.dart';
+import 'repse_del_proveedor.dart';
 
 /// **REVISADO EN LAS LISTAS DEL SAT** (CU-7A, pantalla B), del lado del cliente, dentro de la
 /// ficha del proveedor: la 69-B, la 69-B Bis y las del artículo 69, con la fecha de cada lista.
 ///
 /// En la 69-B, definitivo detiene el pago y presunto es amarillo; las otras sólo avisan.
+///
+/// CU-7B (imagen B aprobada): arriba, el REPSE según el padrón de la Secretaría del Trabajo y la
+/// actividad con la que presta ESTE servicio. La tarjeta se llama «Revisado en las fuentes oficiales».
 class ListasDelSatDelProveedor extends StatefulWidget {
   const ListasDelSatDelProveedor({
     required this.repositorio,
@@ -30,6 +35,7 @@ class ListasDelSatDelProveedor extends StatefulWidget {
 
 class _ListasDelSatDelProveedorState extends State<ListasDelSatDelProveedor> {
   List<ListaDelSat>? _listas;
+  RepseDelProveedor? _repse;
   Failure? _fallo;
 
   @override
@@ -41,15 +47,20 @@ class _ListasDelSatDelProveedorState extends State<ListasDelSatDelProveedor> {
   Future<void> _cargar() async {
     setState(() => _fallo = null);
     final r = await widget.repositorio.listasDelSat(widget.empresaId, widget.ligaId);
+    final repse = await widget.repositorio.repseDelProveedor(widget.empresaId, widget.ligaId);
     if (!mounted) return;
-    setState(() => r.when(ok: (l) => _listas = l, failure: (f) => _fallo = f));
+    setState(() {
+      r.when(ok: (l) => _listas = l, failure: (f) => _fallo = f);
+      // Sin REPSE la tarjeta sigue con las listas; el renglón lo dice.
+      _repse = repse.when(ok: (x) => x, failure: (_) => null);
+    });
   }
 
   @override
   Widget build(BuildContext context) => TemaDeCumple(
     child: RisegTarjeta(
       key: const Key('cumple-listas-del-sat'),
-      titulo: 'Revisado en las listas del SAT',
+      titulo: 'Revisado en las fuentes oficiales',
       hijo: switch ((_fallo, _listas)) {
         (final Failure f, _) => RisegEmptyState(
           icon: Icons.cloud_off_outlined,
@@ -66,9 +77,11 @@ class _ListasDelSatDelProveedorState extends State<ListasDelSatDelProveedor> {
           spacing: AppSpacing.sm,
           children: [
             Text(
-              'Cumple cruza el RFC del proveedor con las listas públicas del SAT en cuanto cambian.',
+              'Cumple consulta el padrón del REPSE y cruza el RFC del proveedor con las listas públicas del SAT '
+              'en cuanto cambian.',
               style: AppTypography.body.copyWith(color: context.colors.textMuted),
             ),
+            RenglonDelRepse(repse: _repse),
             for (final l in listas) _Renglon(l),
           ],
         ),

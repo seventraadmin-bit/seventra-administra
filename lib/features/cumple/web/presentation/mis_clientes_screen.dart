@@ -9,6 +9,7 @@ import '../datos/cumple_repositorio_http.dart';
 import '../modelos/cumple.dart';
 import '../modelos/semaforo.dart';
 import 'piezas_de_cumple.dart';
+import 'repse_del_proveedor.dart';
 
 /// **MIS CLIENTES** (CU-3), del lado del proveedor: quién lo invitó, qué servicio le presta y
 /// desde cuándo. Un cliente que dejó de pagar Cumple se ve, pero no se le entrega nada.
@@ -17,6 +18,8 @@ import 'piezas_de_cumple.dart';
 ///
 /// CU-6 (imagen D aprobada): tus facturas de los últimos meses con lo que te han pagado, y tu
 /// último pago. Si una factura es PPD, el recordatorio de emitir su complemento de pago.
+///
+/// CU-7B (imagen A aprobada): «Tu REPSE», según el padrón, y con qué actividad prestas cada servicio.
 class MisClientesScreen extends StatefulWidget {
   const MisClientesScreen({required this.repositorio, required this.empresaId, super.key});
 
@@ -76,6 +79,7 @@ class _MisClientesScreenState extends State<MisClientesScreen> {
                 'Lo de tu empresa vale para todas; cada una ve sólo lo suyo.',
           ),
           RisegTarjeta(hijo: _lista()),
+          TuRepse(repositorio: widget.repositorio, empresaId: widget.empresaId, alCambiar: _cargar),
         ],
       ),
     ),
