@@ -161,7 +161,9 @@ class _TuRepseState extends State<TuRepse> {
   }
 
   @override
-  Widget build(BuildContext context) => RisegTarjeta(
+  Widget build(BuildContext context) => TemaDeCumple(child: _tarjeta());
+
+  Widget _tarjeta() => RisegTarjeta(
     key: const Key('cumple-tu-repse'),
     titulo: 'Tu REPSE',
     hijo: switch ((_fallo, _repse)) {
