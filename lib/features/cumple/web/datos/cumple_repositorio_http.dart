@@ -8,6 +8,7 @@ import '../../../../core/company/company_ruta.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../finanzas/web/datos/leer_respuesta.dart';
+import '../modelos/campana.dart';
 import '../modelos/contrato.dart';
 import '../modelos/cumple.dart';
 import '../modelos/documentos.dart';
@@ -511,5 +512,28 @@ class CumpleRepositorioHttp {
     await _api.get(_ruta(empresaId, '/clients/status')),
     'el semáforo con tus clientes',
     (j) => _items(j, EstadoConMiCliente.deJson),
+  );
+
+  // ---------------------------------------------------------------------------
+  // CU-9 · la campana y los correos
+  // ---------------------------------------------------------------------------
+
+  /// Los avisos de Cumple para la campana, en una sola lectura. Sin montos.
+  Future<Result<CampanaDeCumple>> campana(String empresaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/bell')),
+    'los avisos de Cumple',
+    CampanaDeCumple.deJson,
+  );
+
+  /// Los correos de Cumple de quien tiene la sesión, y si cada uno está prendido.
+  Future<Result<MisCorreosDeCumple>> misCorreos(String empresaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/my-emails')),
+    'tus correos de Cumple',
+    MisCorreosDeCumple.deJson,
+  );
+
+  /// Prende o apaga un grupo de correos para quien tiene la sesión.
+  Future<Result<void>> cambiarCorreo(String empresaId, String grupo, {required bool prendido}) async => _sinCuerpo(
+    await _api.put(_ruta(empresaId, '/my-emails/$grupo'), json: {'enabled': prendido}),
   );
 }

@@ -667,6 +667,15 @@ const List<ApartadoDeAdministra> apartados = [
         icono: Icons.workspace_premium_outlined,
         deOrganizacion: true,
       ),
+      // CU-9 · qué correos de Cumple le llegan a quien tiene la sesión. Sólo con Cumple: esos
+      // permisos sólo los traen sus módulos.
+      PestanaDeApartado(
+        id: 'correos-cumple',
+        nombre: 'Mis correos de Cumple',
+        mudada: true,
+        icono: Icons.mark_email_read_outlined,
+        algunoDe: [PermisoCompany.cumpleProveedoresVer, PermisoCompany.cumpleClientesVer],
+      ),
     ],
   ),
 

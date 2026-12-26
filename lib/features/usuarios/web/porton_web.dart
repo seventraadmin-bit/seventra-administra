@@ -38,6 +38,9 @@ import '../../compras_inventario/web/presentation/articulos_web_screen.dart';
 import '../../compras_inventario/web/presentation/compra_web_screen.dart';
 import '../../eventuales/web/datos/eventuales_repositorio_http.dart';
 import '../../cumple/web/datos/cumple_repositorio_http.dart';
+import '../../cumple/web/modelos/campana.dart';
+import '../../cumple/web/presentation/avisos_de_cumple.dart';
+import '../../cumple/web/presentation/mis_correos_cumple_screen.dart';
 import '../../cumple/web/presentation/este_mes_screen.dart';
 import '../../cumple/web/presentation/ficha_de_proveedor_screen.dart';
 import '../../cumple/web/presentation/inicio_cumple_screen.dart';
@@ -937,7 +940,54 @@ class _PortonWebState extends State<PortonWeb> {
       if (apartados.puedeVerActivos(permisos) && widget.repositorioDeActivos != null) _activosPorAtender(contexto),
       if (apartados.puedeVerInventario(permisos) && widget.repositorioDeCompras != null) _inventarioPorAtender(contexto),
       if (apartados.puedeVerEventos(permisos) && widget.repositorioDeEventos != null) _eventosPorAtender(contexto),
+      ..._avisosDeCumple(contexto),
     ];
+  }
+
+  /// CU-9 · la fuente de los avisos de Cumple para la campana: una lectura por vuelta.
+  late final AvisosDeCumple? _fuenteDeAvisosDeCumple =
+      widget.repositorioDeCumple == null ? null : AvisosDeCumple(widget.repositorioDeCumple!);
+
+  /// CU-9 · **LOS GRUPOS DE CUMPLE EN LA CAMPANA**, con el mismo módulo y permiso que sus
+  /// pantallas. El servidor vuelve a decidir; aquí sólo no se pregunta lo que no se puede ver.
+  List<GrupoDeAvisos> _avisosDeCumple(CompanyContext contexto) {
+    final fuente = _fuenteDeAvisosDeCumple;
+    if (fuente == null) return const [];
+
+    final permisos = contexto.effectivePermissions;
+    return fuente.grupos(
+      empresaId: contexto.companyId,
+      comoCliente:
+          contexto.enabledModules.contains('cumple_contratante') && apartados.puedeVerProveedoresDeCumple(permisos),
+      pagosDeManana: apartados.puedeMarcarPagosDeCumple(permisos),
+      comoProveedor: contexto.enabledModules.contains('cumple_proveedor') && apartados.puedeVerClientesDeCumple(permisos),
+      abrir: (destino, grupo) => context.go(_destinoDeCumple(destino, grupo)),
+      reintentar: _relecturaDeAvisos.vuelveAPreguntar,
+    );
+  }
+
+  /// A dónde lleva un aviso de Cumple; sin destino, a la pantalla de su grupo.
+  String _destinoDeCumple(DestinoDeAviso? destino, String grupo) {
+    final vigentes = rutas.direccionDe(apartados.apartadoProveedores.ruta, 'vigentes');
+    final pagos = rutas.direccionDe(apartados.apartadoPagosDeCumple.ruta, 'pagos-cumple');
+    final esteMes = rutas.direccionDe('/este-mes', 'este-mes');
+    final misClientes = rutas.direccionDe(apartados.apartadoMisClientes.ruta, 'mis-clientes');
+    final personal = rutas.direccionDe('/personal-cumple', 'personal-cumple');
+
+    return switch (destino) {
+      DestinoDeAviso(pantalla: 'ficha_proveedor', :final ligaId?) => '$vigentes/$ligaId',
+      DestinoDeAviso(pantalla: 'pagos_cumple') => pagos,
+      DestinoDeAviso(pantalla: 'este_mes' || 'contrato_proveedor') => esteMes,
+      DestinoDeAviso(pantalla: 'mis_clientes_repse') => misClientes,
+      DestinoDeAviso(pantalla: 'personal_cumple') => personal,
+      DestinoDeAviso(pantalla: 'proveedores') => vigentes,
+      _ => switch (grupo) {
+        'cli_pagos_detenidos' || 'cli_pagos_manana' => pagos,
+        'prov_repse' => misClientes,
+        final g when g.startsWith('prov_') => esteMes,
+        _ => vigentes,
+      },
+    };
   }
 
   /// Lo que debe un evento, en Finanzas, lleva a su ficha si se puede ver.
@@ -2481,6 +2531,12 @@ class _PortonWebState extends State<PortonWeb> {
         repositorio: widget.repositorioDeCumple!,
         empresaId: contexto.companyId,
         guardia: widget.guardia,
+      ),
+      // CU-9 · qué correos de Cumple le llegan a quien tiene la sesión.
+      'correos-cumple' when widget.repositorioDeCumple != null => MisCorreosCumpleScreen(
+        key: ValueKey('correos-cumple-${contexto.companyId}'),
+        repositorio: widget.repositorioDeCumple!,
+        empresaId: contexto.companyId,
       ),
       'mis-clientes' when widget.repositorioDeCumple != null => MisClientesScreen(
         key: ValueKey('mis-clientes-${contexto.companyId}'),

@@ -448,7 +448,20 @@ void main() {
 
       expect(
         config.pestanas.map((p) => p.nombre),
-        ['Usuarios', 'Auditoría', 'Días festivos', 'Empresas y plan'],
+        ['Usuarios', 'Auditoría', 'Días festivos', 'Empresas y plan', 'Mis correos de Cumple'],
+      );
+
+      // CU-9 · MIS CORREOS DE CUMPLE: de quien tiene la sesión, y sólo con un permiso de Cumple
+      // (esos permisos sólo los traen sus módulos).
+      final correos = config.pestanas.firstWhere((p) => p.id == 'correos-cumple');
+      expect(correos.algunoDe, [PermisoCompany.cumpleProveedoresVer, PermisoCompany.cumpleClientesVer]);
+      expect(
+        pestanasPara(config, esMaestro: true, permisos: {PermisoCompany.companyAuditRead}).map((p) => p.id),
+        isNot(contains('correos-cumple')),
+      );
+      expect(
+        pestanasPara(config, esMaestro: false, permisos: {PermisoCompany.cumpleClientesVer}).map((p) => p.id),
+        contains('correos-cumple'),
       );
 
       // ETAPA 14 · EMPRESAS Y PLAN ES DE LA ORGANIZACIÓN, no de la empresa: no pide un
