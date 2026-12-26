@@ -769,7 +769,13 @@ class _Firmas extends StatelessWidget {
               key: const Key('cumple-contrato-firmado-si'),
               label: const Text('Sí'),
               selected: firmado == true,
-              selectedColor: ColoresDeCumple.verdeSuave,
+              // Verde sólido de Cumple con letra blanca: el tema general lo pintaba azul pálido.
+              selectedColor: ColoresDeCumple.verde,
+              checkmarkColor: Colors.white,
+              labelStyle: TextStyle(
+                color: firmado == true ? Colors.white : ColoresDeCumple.tinta,
+                fontWeight: FontWeight.w600,
+              ),
               onSelected: (_) => alCambiar(true),
             ),
             ChoiceChip(
@@ -777,6 +783,7 @@ class _Firmas extends StatelessWidget {
               label: const Text('No'),
               selected: firmado == false,
               selectedColor: _ambarFondo,
+              labelStyle: const TextStyle(color: ColoresDeCumple.tinta, fontWeight: FontWeight.w600),
               onSelected: (_) => alCambiar(false),
             ),
           ],
