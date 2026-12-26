@@ -252,6 +252,57 @@ class CumpleRepositorioHttp {
     ContratoDelServicio.deJson,
   );
 
+  // ---------------------------------------------------------------------------
+  // CU-8B · los cruces del contrato y la lista de trabajadores
+  // ---------------------------------------------------------------------------
+
+  /// Del lado del cliente (pantalla B): lo que dice el contrato, contra qué se cruzó y cómo
+  /// salió. Sin montos.
+  Future<Result<ContratoParaElCliente>> contratoDelProveedor(String empresaId, String ligaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/suppliers/$ligaId/contract')),
+    'el contrato del proveedor',
+    ContratoParaElCliente.deJson,
+  );
+
+  /// «Ver el contrato», del lado del cliente: la descarga de siempre de un documento.
+  Future<Result<ArchivoParaAbrir>> archivoDelContrato(String empresaId, String ligaId, ContratoParaElCliente c) async =>
+      leerArchivo(
+        await _api.getBytes(
+          _ruta(empresaId, '/suppliers/$ligaId/documents/${c.documentoId}/files/${c.archivoId}/content'),
+        ),
+        nombre: 'contrato.pdf',
+        tipo: null,
+      );
+
+  /// La tolerancia de personal contra el contrato, para todos los proveedores del cliente.
+  /// [porciento] nulo: la de SEVENTRA.
+  Future<Result<void>> cambiarTolerancia(String empresaId, int? porciento) async => _sinCuerpo(
+    await _api.put(_ruta(empresaId, '/settings/contract-tolerance'), json: {'overStaffPct': porciento}),
+  );
+
+  /// Del lado del cliente: la lista de trabajadores del servicio en [periodo] («2027-01»).
+  Future<Result<ListaDeTrabajadores>> listaDelProveedor(String empresaId, String ligaId, String periodo) async =>
+      leerUno(
+        await _api.get(_ruta(empresaId, '/suppliers/$ligaId/staff-list'), query: {'period': periodo}),
+        'la lista de trabajadores',
+        ListaDeTrabajadores.deJson,
+      );
+
+  /// Del lado del proveedor: la lista que armó Cumple con su personal del servicio.
+  Future<Result<ListaDeTrabajadores>> listaDelServicio(String empresaId, String ligaId, String periodo) async =>
+      leerUno(
+        await _api.get(_ruta(empresaId, '/clients/$ligaId/staff-list'), query: {'period': periodo}),
+        'la lista de trabajadores',
+        ListaDeTrabajadores.deJson,
+      );
+
+  /// «Confirmar la lista de enero». Devuelve cómo quedó.
+  Future<Result<ListaDeTrabajadores>> confirmarLista(String empresaId, String ligaId, String periodo) async => leerUno(
+    await _api.post(_ruta(empresaId, '/clients/$ligaId/staff-list/confirm'), json: {'period': periodo}),
+    'la lista de trabajadores',
+    ListaDeTrabajadores.deJson,
+  );
+
   Future<Result<ArchivoParaAbrir>> bajarDelProveedor(
     String empresaId,
     String ligaId,

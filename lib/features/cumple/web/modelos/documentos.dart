@@ -187,6 +187,8 @@ class ParteDeDocumento {
     required this.soloPdfOriginal,
     required this.aceptada,
     required this.archivos,
+    this.deLaPlantilla = false,
+    this.estadoDeLaLista,
   });
 
   factory ParteDeDocumento.deJson(Map<String, dynamic> j) => ParteDeDocumento(
@@ -197,6 +199,8 @@ class ParteDeDocumento {
     soloPdfOriginal: j['originalPdfOnly'] as bool? ?? false,
     aceptada: j['accepted'] as bool? ?? false,
     archivos: _lista(j['files'], ArchivoDeParte.deJson),
+    deLaPlantilla: j['fromStaff'] == true,
+    estadoDeLaLista: _texto(j['staffListStatus']),
   );
 
   final String codigo;
@@ -206,6 +210,13 @@ class ParteDeDocumento {
   final bool soloPdfOriginal;
   final bool aceptada;
   final List<ArchivoDeParte> archivos;
+
+  /// CU-8B: esta parte la arma Cumple con el personal del servicio y el proveedor la confirma
+  /// (la «Lista de trabajadores»). Subir un archivo se sigue aceptando.
+  final bool deLaPlantilla;
+
+  /// `por_confirmar`, `confirmada` o `sin_personal` (sólo si [deLaPlantilla]).
+  final String? estadoDeLaLista;
 
   String get formatos => formatosEnPalabras(tipos, soloPdfOriginal: soloPdfOriginal);
 }

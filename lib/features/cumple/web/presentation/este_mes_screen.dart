@@ -9,6 +9,7 @@ import '../datos/cumple_repositorio_http.dart';
 import '../modelos/cumple.dart' show nombresDeEstados;
 import '../modelos/documentos.dart';
 import 'contrato_del_proveedor.dart';
+import 'lista_del_servicio.dart';
 import 'piezas_de_cumple.dart';
 
 /// **ESTE MES** (CU-4), del lado del proveedor. Imágenes aprobadas 3, 4 y 5:
@@ -91,6 +92,13 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
       _cargando = false;
       r.when(ok: (m) => _mes = m, failure: (f) => _fallo = f);
     });
+  }
+
+  /// Después de confirmar la lista: el mes cambia sin quitar la pantalla de enfrente.
+  Future<void> _recargarEnSilencio() async {
+    final r = await widget.repositorio.mes(widget.empresaId, _periodo);
+    if (!mounted) return;
+    r.when(ok: (m) => setState(() => _mes = m), failure: (_) {});
   }
 
   void _cambiarMes(int cuantos) {
@@ -342,6 +350,15 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
               alVerElContrato: alVer,
               guardia: widget.guardia,
             ),
+            lista: (ligaId, puedeConfirmar) => ListaDelServicio(
+              key: Key('cumple-lista-$ligaId-$_periodo'),
+              repositorio: widget.repositorio,
+              empresaId: widget.empresaId,
+              ligaId: ligaId,
+              periodo: _periodo,
+              puedeConfirmar: puedeConfirmar,
+              alCambiar: _recargarEnSilencio,
+            ),
           ),
       ],
     );
@@ -592,6 +609,9 @@ typedef _AlSubirAqui = Future<void> Function({
 /// El aviso del contrato de un servicio (CU-8A): la liga y cómo abrir el documento.
 typedef _AvisoDelContrato = Widget Function(String ligaId, VoidCallback alVer);
 
+/// La lista de trabajadores que arma Cumple (CU-8B): la liga y si se puede confirmar.
+typedef _ListaDelServicio = Widget Function(String ligaId, bool puedeConfirmar);
+
 class _TarjetaDeCliente extends StatelessWidget {
   const _TarjetaDeCliente({
     required this.cliente,
@@ -600,6 +620,7 @@ class _TarjetaDeCliente extends StatelessWidget {
     required this.alQuitar,
     required this.alSubir,
     this.contrato,
+    this.lista,
   });
 
   final ClienteDelMes cliente;
@@ -608,6 +629,7 @@ class _TarjetaDeCliente extends StatelessWidget {
   final _AlQuitar alQuitar;
   final _AlSubirAqui alSubir;
   final _AvisoDelContrato? contrato;
+  final _ListaDelServicio? lista;
 
   @override
   Widget build(BuildContext context) {
@@ -655,6 +677,7 @@ class _TarjetaDeCliente extends StatelessWidget {
               alQuitar: alQuitar,
               alSubir: alSubir,
               contrato: contrato,
+              lista: lista,
             ),
         ],
       ),
@@ -672,6 +695,7 @@ class _RenglonDeDocumento extends StatelessWidget {
     required this.alQuitar,
     required this.alSubir,
     this.contrato,
+    this.lista,
     super.key,
   });
 
@@ -684,6 +708,9 @@ class _RenglonDeDocumento extends StatelessWidget {
 
   /// CU-8A: en el «Contrato firmado», lo que Cumple leyó y falta confirmar.
   final _AvisoDelContrato? contrato;
+
+  /// CU-8B: en la «Lista de trabajadores», la que armó Cumple para confirmarla.
+  final _ListaDelServicio? lista;
 
   @override
   Widget build(BuildContext context) {
@@ -720,7 +747,7 @@ class _RenglonDeDocumento extends StatelessWidget {
             if (d.queSubir.isNotEmpty) _Bloque(titulo: 'Qué subir', texto: d.queSubir),
             if (d.deDondeSacarlo.isNotEmpty) _Bloque(titulo: 'De dónde sacarlo', texto: d.deDondeSacarlo),
             const SizedBox(height: AppSpacing.xs),
-            for (final (i, p) in d.partes.indexed)
+            for (final (i, p) in d.partes.indexed) ...[
               _ParteDelMes(
                 numero: i + 1,
                 parte: p,
@@ -734,6 +761,8 @@ class _RenglonDeDocumento extends StatelessWidget {
                 ),
                 alQuitar: d.documentoId == null ? null : (a) => alQuitar(d.documentoId!, a.id, a.nombre),
               ),
+              if ((p.deLaPlantilla, lista) case (true, final l?)) l(cliente.ligaId, cliente.puedeEntregar),
+            ],
             if ((contrato, d.documentoId) case (final aviso?, final id?) when d.codigo == 'contrato_servicio')
               aviso(cliente.ligaId, () => alAbrir(id)),
             if (d.documentoId case final id?)
@@ -837,7 +866,12 @@ class _ParteDelMes extends StatelessWidget {
                   parte.obligatoria ? parte.nombre : '${parte.nombre} (si aplica)',
                   style: AppTypography.bodyStrong,
                 ),
-                Text('Formato: ${parte.formatos}', style: AppTypography.caption.copyWith(color: colors.textMuted)),
+                Text(
+                  parte.deLaPlantilla
+                      ? 'La arma Cumple con tu personal del servicio: sólo confírmala. Si prefieres, también puedes subirla.'
+                      : 'Formato: ${parte.formatos}',
+                  style: AppTypography.caption.copyWith(color: colors.textMuted),
+                ),
                 for (final a in parte.archivos)
                   Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.xxs),
@@ -862,7 +896,15 @@ class _ParteDelMes extends StatelessWidget {
               ],
             ),
           ),
-          if (puedeSubir)
+          if (puedeSubir && parte.deLaPlantilla)
+            TextButton.icon(
+              key: Key('cumple-subir-lista-${parte.codigo}'),
+              onPressed: alSubir,
+              style: TextButton.styleFrom(foregroundColor: ColoresDeCumple.verde),
+              icon: const Icon(Icons.upload_file_outlined, size: 18),
+              label: const Text('Subir un archivo'),
+            )
+          else if (puedeSubir)
             RisegButton(
               label: parte.archivos.isEmpty ? 'Subir aquí' : 'Subir otro',
               size: RisegButtonSize.compact,

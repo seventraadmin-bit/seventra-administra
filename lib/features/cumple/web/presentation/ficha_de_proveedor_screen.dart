@@ -5,6 +5,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../datos/cumple_repositorio_http.dart';
 import '../modelos/cumple.dart';
+import 'contrato_para_el_cliente.dart';
 import 'cruce_del_proveedor.dart';
 import 'documentos_del_proveedor.dart';
 import 'listas_del_sat_del_proveedor.dart';
@@ -216,6 +217,20 @@ class _FichaDeProveedorScreenState extends State<FichaDeProveedorScreen> {
             // CU-7A · lo que dicen del proveedor las listas del SAT (pantalla B).
             ListasDelSatDelProveedor(
               key: ValueKey('listas-${l.id}'),
+              repositorio: widget.repositorio,
+              empresaId: widget.empresaId,
+              ligaId: l.id,
+            ),
+            // CU-8B · el contrato cruzado (pantalla B) y la lista de trabajadores del mes.
+            ElContratoDelProveedor(
+              key: ValueKey('contrato-${l.id}'),
+              repositorio: widget.repositorio,
+              empresaId: widget.empresaId,
+              ligaId: l.id,
+              puedeCambiarTolerancia: widget.puedeGestionar,
+            ),
+            ListaDeTrabajadoresDelProveedor(
+              key: ValueKey('lista-${l.id}'),
               repositorio: widget.repositorio,
               empresaId: widget.empresaId,
               ligaId: l.id,

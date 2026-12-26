@@ -150,6 +150,7 @@ class ContratoDelServicio {
     this.revisionAMasTardar,
     this.confirmadoEl,
     this.confirmadoPor,
+    this.avisos = const [],
   });
 
   factory ContratoDelServicio.deJson(Map<String, dynamic> j) => ContratoDelServicio(
@@ -176,6 +177,11 @@ class ContratoDelServicio {
     revisionAMasTardar: _instante(j['reviewDueAt']),
     confirmadoEl: _instante(j['confirmedAt']),
     confirmadoPor: _texto(j['confirmedBy']),
+    avisos: [
+      if (j['warnings'] case final List l)
+        for (final x in l)
+          if (x is Map<String, dynamic>) AvisoDelCruce.deJson(x),
+    ],
   );
 
   final String ligaId;
@@ -195,6 +201,9 @@ class ContratoDelServicio {
 
   /// `proveedor` o `revisor`.
   final String? confirmadoPor;
+
+  /// CU-8B: los cruces que no salieron bien, para que el proveedor sepa qué corregir.
+  final List<AvisoDelCruce> avisos;
 
   DatoDelContrato? dato(String codigo) {
     for (final d in datos) {
@@ -240,4 +249,209 @@ class ConfirmacionDelContrato {
     'signed': firmado,
     'purpose': objeto,
   };
+}
+
+// -----------------------------------------------------------------------------
+// CU-8B · los cruces del contrato, lo que ve el cliente y la lista de trabajadores
+// -----------------------------------------------------------------------------
+
+/// Un cruce del contrato que no salió bien: `contrato_otro_folio`, `contrato_otro_rfc`,
+/// `contrato_sin_firmas`, `contrato_mas_personal`, `contrato_por_vencer` o `contrato_vencido`.
+@immutable
+class AvisoDelCruce {
+  const AvisoDelCruce({required this.codigo, required this.texto});
+
+  factory AvisoDelCruce.deJson(Map<String, dynamic> j) =>
+      AvisoDelCruce(codigo: _texto(j['code']) ?? '', texto: _texto(j['text']) ?? '');
+
+  final String codigo;
+  final String texto;
+
+  /// El vencido es el único que puede llegar a detener el pago.
+  bool get esVencido => codigo == 'contrato_vencido';
+}
+
+/// Cómo salió un renglón del cruce, para pintar su chip.
+enum ResultadoDelCruce {
+  coincide,
+  aviso,
+  porVencer,
+  vencido,
+  tuDecides,
+  sinDato;
+
+  static ResultadoDelCruce deCodigo(Object? v) => switch (v) {
+    'coincide' => coincide,
+    'aviso' => aviso,
+    'por_vencer' => porVencer,
+    'vencido' => vencido,
+    'tu_decides' => tuDecides,
+    _ => sinDato,
+  };
+}
+
+/// Un renglón de «El contrato» del cliente (pantalla B): qué dice, contra qué se cruzó y cómo salió.
+@immutable
+class RenglonDelCruce {
+  const RenglonDelCruce({
+    required this.codigo,
+    required this.dice,
+    required this.contra,
+    required this.resultado,
+    required this.etiqueta,
+    this.pista,
+  });
+
+  factory RenglonDelCruce.deJson(Map<String, dynamic> j) {
+    final resultado = ResultadoDelCruce.deCodigo(j['result']);
+    return RenglonDelCruce(
+      codigo: _texto(j['code']) ?? '',
+      dice: _texto(j['says']) ?? '—',
+      contra: _texto(j['against']) ?? '—',
+      resultado: resultado,
+      etiqueta: _texto(j['label']) ?? switch (resultado) {
+        ResultadoDelCruce.coincide => 'Coincide',
+        ResultadoDelCruce.aviso => 'Aviso',
+        ResultadoDelCruce.porVencer => 'Por vencer',
+        ResultadoDelCruce.vencido => 'Vencido',
+        ResultadoDelCruce.tuDecides => 'Tú decides',
+        ResultadoDelCruce.sinDato => 'Sin dato',
+      },
+      pista: _texto(j['hint']),
+    );
+  }
+
+  /// `repse_folio`, `approx_workers`, `valid_until`, `purpose`, `signed` o `rfcs`.
+  final String codigo;
+
+  /// «Folio REPSE 48213», «Aproximadamente 12 trabajadores»…
+  final String dice;
+
+  /// «Padrón de la STPS, hoy 6:05», «Personal del servicio en enero: 15»…
+  final String contra;
+  final ResultadoDelCruce resultado;
+
+  /// «Coincide», «25 % más», «Vence en 12 días»…
+  final String etiqueta;
+
+  /// Qué hacer: «Pide al proveedor un convenio o revisa la plantilla».
+  final String? pista;
+}
+
+/// El contrato de un servicio, del lado del cliente. Nunca trae montos.
+///
+/// `estado`: `sin_contrato`, `por_confirmar`, `en_revision` o `confirmado`.
+@immutable
+class ContratoParaElCliente {
+  const ContratoParaElCliente({
+    required this.ligaId,
+    required this.estado,
+    this.leidoEl,
+    this.confirmadoPor,
+    this.lector,
+    this.documentoId,
+    this.archivoId,
+    this.renglones = const [],
+    this.tolerancia = 20,
+    this.toleranciaEsDelCliente = false,
+    this.mensaje,
+  });
+
+  factory ContratoParaElCliente.deJson(Map<String, dynamic> j) => ContratoParaElCliente(
+    ligaId: _texto(j['linkId']) ?? '',
+    estado: _texto(j['status']) ?? 'sin_contrato',
+    leidoEl: _instante(j['readAt']),
+    confirmadoPor: _texto(j['confirmedBy']),
+    lector: _texto(j['reader']),
+    documentoId: _texto(j['documentId']),
+    archivoId: _texto(j['supplierFileId']) ?? _texto(j['fileId']) ?? _texto(j['documentFileId']),
+    renglones: [
+      if (j['rows'] case final List l)
+        for (final x in l)
+          if (x is Map<String, dynamic>) RenglonDelCruce.deJson(x),
+    ],
+    tolerancia: _entero(j['overStaffPct']) ?? 20,
+    toleranciaEsDelCliente: j['overStaffPctIsClient'] == true,
+    mensaje: _texto(j['message']),
+  );
+
+  final String ligaId;
+  final String estado;
+  final DateTime? leidoEl;
+
+  /// `proveedor` o `revisor`.
+  final String? confirmadoPor;
+
+  /// `texto` (un PDF con texto) o `escaneo`.
+  final String? lector;
+
+  /// Para «Ver el contrato»: el documento y el archivo, con la descarga de siempre.
+  final String? documentoId;
+  final String? archivoId;
+  final List<RenglonDelCruce> renglones;
+
+  /// La tolerancia de personal contra el contrato que cuenta hoy, en por ciento.
+  final int tolerancia;
+
+  /// Verdadero si la fijó el cliente; falso, la de SEVENTRA.
+  final bool toleranciaEsDelCliente;
+
+  /// Lo que dice el servidor mientras no hay renglones.
+  final String? mensaje;
+
+  bool get sinContrato => estado == 'sin_contrato';
+  bool get porConfirmar => estado == 'por_confirmar';
+  bool get sePuedeVer => documentoId != null && archivoId != null;
+}
+
+/// Una persona en la lista de trabajadores del servicio: sólo nombre y puesto (sin CURP, NSS,
+/// RFC ni salario).
+@immutable
+class TrabajadorDeLaLista {
+  const TrabajadorDeLaLista({required this.nombre, this.puesto});
+
+  factory TrabajadorDeLaLista.deJson(Map<String, dynamic> j) =>
+      TrabajadorDeLaLista(nombre: _texto(j['name']) ?? '—', puesto: _texto(j['position']));
+
+  final String nombre;
+  final String? puesto;
+}
+
+/// La lista de trabajadores de un servicio en un mes: la arma Cumple con el personal del
+/// servicio y el proveedor la confirma.
+///
+/// `estado`: `por_confirmar`, `confirmada` o `sin_personal`.
+@immutable
+class ListaDeTrabajadores {
+  const ListaDeTrabajadores({
+    required this.periodo,
+    required this.estado,
+    this.confirmadaEl,
+    this.trabajadores = const [],
+    this.cambioDespues = false,
+  });
+
+  factory ListaDeTrabajadores.deJson(Map<String, dynamic> j) => ListaDeTrabajadores(
+    periodo: _texto(j['period']) ?? '',
+    estado: _texto(j['status']) ?? 'por_confirmar',
+    confirmadaEl: _instante(j['confirmedAt']),
+    trabajadores: [
+      if (j['workers'] case final List l)
+        for (final x in l)
+          if (x is Map<String, dynamic>) TrabajadorDeLaLista.deJson(x),
+    ],
+    cambioDespues: j['changedSinceConfirmation'] == true,
+  );
+
+  /// `yyyy-MM`.
+  final String periodo;
+  final String estado;
+  final DateTime? confirmadaEl;
+  final List<TrabajadorDeLaLista> trabajadores;
+
+  /// Del lado del proveedor: el personal cambió después de confirmar.
+  final bool cambioDespues;
+
+  bool get confirmada => estado == 'confirmada';
+  bool get sinPersonal => estado == 'sin_personal' || (trabajadores.isEmpty && estado != 'confirmada');
 }

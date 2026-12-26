@@ -101,8 +101,13 @@ class _AvisoDelContratoState extends State<AvisoDelContrato> {
   Widget build(BuildContext context) {
     final c = _contrato;
     if (c == null || c.estado == 'sin_contrato') return const SizedBox.shrink();
-    final porConfirmar = c.porConfirmar;
+    // CU-8B: un contrato ya confirmado con cruces que no salieron bien también se pinta en ámbar.
+    final conAvisos = !c.porConfirmar && c.estado != 'leyendo' && c.avisos.isNotEmpty;
+    final porConfirmar = c.porConfirmar || conAvisos;
     final texto = switch (c.estado) {
+      _ when conAvisos => c.avisos.length == 1
+          ? 'Tu contrato tiene un aviso: ${c.avisos.first.texto}'
+          : 'Tu contrato tiene ${c.avisos.length} avisos. Ábrelo para ver qué corregir.',
       'por_confirmar' when c.notaDeRevision != null => 'SEVENTRA te pide corregir los datos de tu contrato.',
       'por_confirmar' when c.lectura?.noSePudoLeer ?? false =>
         'No pudimos leer tu contrato. Escribe sus datos para que tu cliente los vea.',
@@ -131,7 +136,7 @@ class _AvisoDelContratoState extends State<AvisoDelContrato> {
           if (c.estado != 'leyendo')
             RisegButton(
               key: const Key('cumple-contrato-abrir'),
-              label: porConfirmar ? 'Revisar lo que leímos' : 'Ver los datos',
+              label: c.porConfirmar ? 'Revisar lo que leímos' : (conAvisos ? 'Ver qué corregir' : 'Ver los datos'),
               size: RisegButtonSize.compact,
               variant: porConfirmar ? RisegButtonVariant.primary : RisegButtonVariant.secondary,
               onPressed: _abrir,
@@ -361,6 +366,8 @@ class _RevisaTuContratoState extends State<RevisaTuContrato> with DeclaraSuTraba
             style: AppTypography.body.copyWith(color: context.colors.textMuted),
           ),
           const Text('Revisa lo que leímos de tu contrato', style: AppTypography.heading2),
+          // CU-8B · los cruces que no salieron bien, con qué hacer. Ámbar: no detienen el pago.
+          if (c.avisos.isNotEmpty) _AvisosDelCruce(avisos: c.avisos),
           _Encabezado(contrato: c),
           LayoutBuilder(
             builder: (context, medidas) => medidas.maxWidth < 900
@@ -439,6 +446,49 @@ class _Encabezado extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Los avisos de los cruces (CU-8B): cada uno con lo que hay que hacer.
+class _AvisosDelCruce extends StatelessWidget {
+  const _AvisosDelCruce({required this.avisos});
+
+  final List<AvisoDelCruce> avisos;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const Key('cumple-contrato-avisos'),
+    padding: const EdgeInsets.all(AppSpacing.sm),
+    decoration: BoxDecoration(
+      color: _ambarFondo,
+      border: Border.all(color: _ambarBorde),
+      borderRadius: AppRadius.mdRadius,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.xs,
+      children: [
+        Text(
+          avisos.any((a) => a.esVencido)
+              ? 'Tu cliente ve estos avisos. Si el contrato sigue vencido al acabar la tolerancia, se detiene el pago.'
+              : 'Tu cliente ve estos avisos. No detienen el pago, pero conviene corregirlos.',
+          style: AppTypography.bodyStrong.copyWith(color: _ambar),
+        ),
+        for (final a in avisos)
+          Row(
+            key: Key('cumple-contrato-aviso-${a.codigo}'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpacing.xs,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(Icons.error_outline, size: 18, color: _ambar),
+              ),
+              Expanded(child: Text(a.texto, style: AppTypography.body)),
+            ],
+          ),
+      ],
+    ),
+  );
 }
 
 class _Caja extends StatelessWidget {
