@@ -1,5 +1,6 @@
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
+import '../../../cumple/web/modelos/estado_comercial.dart';
 
 /// EL PLAN DE UN PRODUCTO QUE NO ES ADMINISTRA —hoy, Cumple—, para Configuración › Empresas
 /// y plan cuando se está en ese producto. Sale de
@@ -21,6 +22,7 @@ class PlanDeProducto {
     required this.capacidades,
     this.periodo,
     this.modulos = const [],
+    this.comercial,
   });
 
   final String producto;
@@ -35,6 +37,9 @@ class PlanDeProducto {
   final String? periodo;
   final List<String> modulos;
   final List<CapacidadDelPlan> capacidades;
+
+  /// CU-10 · en qué va el cobro por periodo; nulo en los productos sin él (Administra).
+  final EstadoComercialDeCumple? comercial;
 
   static Result<PlanDeProducto> desdeJson(Map<String, Object?> json) {
     final producto = json['productCode'];
@@ -63,6 +68,7 @@ class PlanDeProducto {
             for (final m in modulos)
               if (m is String) m,
         ],
+        comercial: EstadoComercialDeCumple.deJson(json['commercial']),
         capacidades: [
           if (capacidades is List)
             for (final c in capacidades.whereType<Map<dynamic, dynamic>>())

@@ -963,6 +963,8 @@ class _PortonWebState extends State<PortonWeb> {
       comoProveedor: contexto.enabledModules.contains('cumple_proveedor') && apartados.puedeVerClientesDeCumple(permisos),
       abrir: (destino, grupo) => context.go(_destinoDeCumple(destino, grupo)),
       reintentar: _relecturaDeAvisos.vuelveAPreguntar,
+      // CU-10 · el plan de Cumple por vencer, en gracia o en pausa: sólo el Maestro.
+      planDelMaestro: contexto.isMaestro,
     );
   }
 
@@ -973,6 +975,7 @@ class _PortonWebState extends State<PortonWeb> {
     final esteMes = rutas.direccionDe('/este-mes', 'este-mes');
     final misClientes = rutas.direccionDe(apartados.apartadoMisClientes.ruta, 'mis-clientes');
     final personal = rutas.direccionDe('/personal-cumple', 'personal-cumple');
+    final plan = rutas.direccionDe('/configuracion', 'empresas');
 
     return switch (destino) {
       DestinoDeAviso(pantalla: 'ficha_proveedor', :final ligaId?) => '$vigentes/$ligaId',
@@ -981,8 +984,10 @@ class _PortonWebState extends State<PortonWeb> {
       DestinoDeAviso(pantalla: 'mis_clientes_repse') => misClientes,
       DestinoDeAviso(pantalla: 'personal_cumple') => personal,
       DestinoDeAviso(pantalla: 'proveedores') => vigentes,
+      DestinoDeAviso(pantalla: 'plan-cumple') => plan,
       _ => switch (grupo) {
         'cli_pagos_detenidos' || 'cli_pagos_manana' => pagos,
+        GruposDeLaCampana.planDelCliente => plan,
         'prov_repse' => misClientes,
         final g when g.startsWith('prov_') => esteMes,
         _ => vigentes,
@@ -2444,6 +2449,7 @@ class _PortonWebState extends State<PortonWeb> {
             // vuelve a montar y lee el plan del producto en el que se está.
             key: ValueKey('empresas-y-plan-${contexto.organizationId}-${_productoActivo.name}'),
             producto: _productoActivo == apartados.ProductoDelMenu.cumple ? 'cumple' : null,
+            esMaestro: contexto.isMaestro,
             repositorio: widget.repositorioDeEmpresas,
             logotipos: _logotipos,
             organizationId: contexto.organizationId,
@@ -2503,6 +2509,8 @@ class _PortonWebState extends State<PortonWeb> {
         alAbrirInvitaciones: () => context.go(rutas.direccionDe(apartados.apartadoProveedores.ruta, 'invitaciones')),
         alAbrirClientes: () => context.go(rutas.direccionDe(apartados.apartadoMisClientes.ruta, 'mis-clientes')),
         alAbrirPagos: () => context.go(rutas.direccionDe(apartados.apartadoPagosDeCumple.ruta, 'pagos-cumple')),
+        organizationId: contexto.organizationId,
+        esMaestro: contexto.isMaestro,
       ),
       // 5C · la lista de pagos del día.
       'pagos-cumple' when widget.repositorioDeCumple != null => PagosCumpleScreen(

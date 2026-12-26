@@ -5,7 +5,9 @@ import '../../../../core/dinero/dinero_en_pantalla.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../datos/cumple_repositorio_http.dart';
 import '../modelos/cumple.dart';
+import '../modelos/estado_comercial.dart';
 import '../modelos/semaforo.dart';
+import 'franja_del_plan.dart';
 import 'piezas_de_cumple.dart';
 
 /// **EL INICIO DE CUMPLE.** CU-3: cuántos proveedores hay ligados, cuántas invitaciones esperan
@@ -29,6 +31,8 @@ class InicioCumpleScreen extends StatefulWidget {
     required this.alAbrirInvitaciones,
     required this.alAbrirClientes,
     this.alAbrirPagos,
+    this.organizationId,
+    this.esMaestro = false,
     super.key,
   });
 
@@ -49,6 +53,13 @@ class InicioCumpleScreen extends StatefulWidget {
   /// 5C · la lista de pagos del día.
   final VoidCallback? alAbrirPagos;
 
+  /// CU-10 · de quién es el plan de Cumple, para el aviso del cobro (imagen 7). Sin él no
+  /// se pregunta.
+  final String? organizationId;
+
+  /// CU-10 · el aviso de «por vencer» sólo lo ve el Maestro; lo decide el portón.
+  final bool esMaestro;
+
   @override
   State<InicioCumpleScreen> createState() => _InicioCumpleScreenState();
 }
@@ -59,6 +70,7 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
   int? _vencidas;
   int? _clientes;
   SemaforoDelCliente? _semaforo;
+  EstadoComercialDeCumple? _plan;
 
   @override
   void initState() {
@@ -75,6 +87,14 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
   Future<void> _cargar() async {
     final repo = widget.repositorio;
     final id = widget.empresaId;
+
+    // CU-10 · el aviso del plan es del lado del cliente: el proveedor usa su plan sin costo.
+    if (widget.veProveedores && widget.organizationId != null) {
+      repo.estadoDelPlan(widget.organizationId!).then((r) {
+        if (!mounted) return;
+        r.when(ok: (e) => setState(() => _plan = e), failure: (_) {});
+      });
+    }
 
     if (widget.veProveedores) {
       final ligas = await repo.proveedores(id);
@@ -117,6 +137,8 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: AppSpacing.lg,
           children: [
+            if (FranjaDelPlanDeCumple.textoPara(_plan, esMaestro: widget.esMaestro) != null)
+              FranjaDelPlanDeCumple(estado: _plan, esMaestro: widget.esMaestro),
             if (conSemaforo)
               ..._delSemaforo(semaforo)
             else

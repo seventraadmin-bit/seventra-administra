@@ -7,6 +7,7 @@ import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
+import '../../../cumple/web/presentation/franja_del_plan.dart';
 import '../../../usuarios/web/tarjeta_de_empresa.dart';
 import '../datos/empresas_repositorio_http.dart';
 import '../modelos/empresa_administrada.dart';
@@ -47,12 +48,16 @@ class EmpresasAdministracionScreen extends StatefulWidget {
     required this.empresaActivaId,
     this.alCambiarLaLista,
     this.producto,
+    this.esMaestro = false,
     super.key,
   });
 
   /// En qué producto se está viendo Configuración: nulo o `administra` enseña el plan de
   /// Administra; `cumple`, el de Cumple, en verde. Las empresas son las mismas en los dos.
   final String? producto;
+
+  /// CU-10 · el aviso de «por vencer» del plan de Cumple sólo lo ve el Maestro.
+  final bool esMaestro;
 
   bool get _esDeOtroProducto => producto != null && producto != 'administra';
 
@@ -472,6 +477,11 @@ class _EmpresasAdministracionScreenState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (widget._esDeOtroProducto &&
+              FranjaDelPlanDeCumple.textoPara(_planDelProducto?.comercial, esMaestro: widget.esMaestro) != null) ...[
+            FranjaDelPlanDeCumple(estado: _planDelProducto?.comercial, esMaestro: widget.esMaestro),
+            const SizedBox(height: AppSpacing.lg),
+          ],
           if (widget._esDeOtroProducto)
             _PortadaDeCumple(plan: _planDelProducto, fallo: _falloDelPlanDelProducto)
           else

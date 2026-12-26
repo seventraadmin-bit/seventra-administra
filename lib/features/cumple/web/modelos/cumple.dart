@@ -163,6 +163,7 @@ class LigaDeCumple {
     this.terminada,
     this.motivoDeTermino,
     this.proveedorPuedeActuar,
+    this.pausado = false,
   });
 
   factory LigaDeCumple.deJson(Map<String, dynamic> j) => LigaDeCumple(
@@ -176,6 +177,7 @@ class LigaDeCumple {
     terminada: _cuando(j['endedAt']),
     motivoDeTermino: j['endReason'] as String?,
     proveedorPuedeActuar: j['supplierCanAct'] as bool?,
+    pausado: j['paused'] == true,
   );
 
   final String id;
@@ -190,6 +192,10 @@ class LigaDeCumple {
 
   /// Sólo del lado del proveedor: falso si la liga terminó o el cliente dejó de pagar Cumple.
   final bool? proveedorPuedeActuar;
+
+  /// CU-10 · sólo del lado del proveedor: el cliente pausó sus solicitudes en Cumple. **No trae
+  /// el motivo** — que es su cobro con SEVENTRA — y la pantalla tampoco lo dice.
+  final bool pausado;
 }
 
 /// Lo que escribe el cliente al invitar.

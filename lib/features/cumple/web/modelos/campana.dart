@@ -114,7 +114,12 @@ abstract final class GruposDeLaCampana {
     ('cli_contrato', 'Cumple · El contrato no cuadra'),
     ('cli_listas_sat', 'Cumple · Listas del SAT'),
     ('cli_pagos_manana', 'Cumple · Pagos de mañana'),
+    // CU-10 · sólo el Maestro: el plan por vencer, en gracia o en pausa.
+    (planDelCliente, 'Cumple · Tu plan de Cumple'),
   ];
+
+  /// CU-10 · el grupo del cobro del plan; lleva a Configuración › Empresas y plan.
+  static const planDelCliente = 'cli_plan';
 
   static const proveedor = [
     ('prov_pagos_detenidos', 'Cumple · Te detuvieron un pago'),

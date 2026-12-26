@@ -45,9 +45,15 @@ class AvisosDeCumple {
     required bool comoProveedor,
     required void Function(DestinoDeAviso? destino, String grupo) abrir,
     required VoidCallback reintentar,
+    bool planDelMaestro = false,
   }) {
     final codigos = [
-      if (comoCliente) ...GruposDeLaCampana.cliente.where((g) => g.$1 != 'cli_pagos_manana' || pagosDeManana),
+      if (comoCliente)
+        ...GruposDeLaCampana.cliente.where(
+          (g) =>
+              (g.$1 != 'cli_pagos_manana' || pagosDeManana) &&
+              (g.$1 != GruposDeLaCampana.planDelCliente || planDelMaestro),
+        ),
       if (comoProveedor) ...GruposDeLaCampana.proveedor,
     ];
 

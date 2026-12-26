@@ -78,6 +78,7 @@ class _MisClientesScreenState extends State<MisClientesScreen> {
             detalle: 'Las empresas que te invitaron a entregarles tus documentos aquí. '
                 'Lo de tu empresa vale para todas; cada una ve sólo lo suyo.',
           ),
+          for (final c in _clientes.where((c) => c.pausado && c.vigente)) AvisoDeClienteEnPausa(cliente: c),
           RisegTarjeta(hijo: _lista()),
           TuRepse(repositorio: widget.repositorio, empresaId: widget.empresaId, alCambiar: _cargar),
         ],
@@ -105,7 +106,10 @@ class _MisClientesScreenState extends State<MisClientesScreen> {
         message: 'Cuando una empresa te invite y aceptes, aparece aquí.',
       ),
       columns: [
-        RisegColumn(label: 'CLIENTE', cellBuilder: (l) => Text(l.clienteNombre, style: AppTypography.bodyStrong)),
+        RisegColumn(
+          label: 'CLIENTE',
+          cellBuilder: (l) => NombreYDetalle(l.clienteNombre, l.pausado && l.vigente ? 'Pausó sus solicitudes en Cumple' : null),
+        ),
         RisegColumn(label: 'SERVICIO QUE LE PRESTAS', cellBuilder: (l) => Text(l.servicio, style: AppTypography.body)),
         RisegColumn(label: 'DESDE', width: 140, cellBuilder: (l) => Text(diaDe(l.desde), style: AppTypography.body)),
         RisegColumn(
@@ -173,6 +177,7 @@ class _MisClientesScreenState extends State<MisClientesScreen> {
           cellBuilder: (l) => Align(
             alignment: Alignment.centerLeft,
             child: switch ((l.vigente, l.proveedorPuedeActuar)) {
+              (true, _) when l.pausado => const RisegStatusBadge(label: 'En pausa', tone: RisegStatusTone.warning),
               (true, false) => const RisegStatusBadge(label: 'En pausa', tone: RisegStatusTone.warning),
               (true, _) => const RisegStatusBadge(label: 'Vigente', tone: RisegStatusTone.success),
               // El tono de un terminado se decide en un solo sitio: rojo.
@@ -183,4 +188,45 @@ class _MisClientesScreenState extends State<MisClientesScreen> {
       ],
     );
   }
+}
+
+/// CU-10 · **EL CLIENTE PAUSÓ SUS SOLICITUDES** (imagen 7 aprobada, abajo): se dice que pausó y
+/// nada más. El motivo es su cobro con SEVENTRA, y eso no es asunto del proveedor.
+class AvisoDeClienteEnPausa extends StatelessWidget {
+  const AvisoDeClienteEnPausa({required this.cliente, super.key});
+
+  final LigaDeCumple cliente;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: Key('cumple-cliente-en-pausa-${cliente.id}'),
+    padding: const EdgeInsets.all(AppSpacing.md),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF5E0),
+      borderRadius: AppRadius.lgRadius,
+      border: Border.all(color: const Color(0xFFF1D9A6)),
+    ),
+    child: Row(
+      spacing: AppSpacing.md,
+      children: [
+        const Icon(Icons.pause_circle_outline, color: Color(0xFF7A4D00)),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '${cliente.clienteNombre} pausó sus solicitudes en Cumple. ',
+                  style: AppTypography.bodyStrong.copyWith(color: const Color(0xFF7A4D00)),
+                ),
+                const TextSpan(
+                  text: 'Por ahora no te pide documentos nuevos. Lo que ya entregaste sigue guardado.',
+                  style: AppTypography.body,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }

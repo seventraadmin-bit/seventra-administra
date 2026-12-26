@@ -12,6 +12,7 @@ import '../modelos/campana.dart';
 import '../modelos/contrato.dart';
 import '../modelos/cumple.dart';
 import '../modelos/documentos.dart';
+import '../modelos/estado_comercial.dart';
 import '../modelos/listas_del_sat.dart';
 import '../modelos/personal.dart';
 import '../modelos/repse.dart';
@@ -535,5 +536,13 @@ class CumpleRepositorioHttp {
   /// Prende o apaga un grupo de correos para quien tiene la sesión.
   Future<Result<void>> cambiarCorreo(String empresaId, String grupo, {required bool prendido}) async => _sinCuerpo(
     await _api.put(_ruta(empresaId, '/my-emails/$grupo'), json: {'enabled': prendido}),
+  );
+
+  /// CU-10 · en qué va el plan de Cumple de la organización (al corriente, por vencer, gracia,
+  /// pausa…). Sale de `commercial` del plan del producto; nulo si el servidor no lo manda.
+  Future<Result<EstadoComercialDeCumple?>> estadoDelPlan(String organizationId) async => leerUno(
+    await _api.get('/organizations/$organizationId/products/cumple/plan'),
+    'tu plan de Cumple',
+    (j) => EstadoComercialDeCumple.deJson(j['commercial']),
   );
 }
