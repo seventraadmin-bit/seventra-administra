@@ -343,9 +343,13 @@ void main() {
       // ## 56 → 57, el 24 de diciembre de 2026 (Cumple 5B)
       //
       // **El personal del servicio**: agregar y editar a una persona (un mismo formulario).
+      // ## 57 → 58, el 25 de diciembre de 2026 (Cumple 8A)
+      //
+      // **Revisa lo que leímos de tu contrato**: el proveedor corrige lo que Cumple leyó del
+      // contrato (folio, RFC, trabajadores, fechas, objeto) antes de confirmarlo.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(57),
+        lessThanOrEqualTo(58),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

@@ -8,6 +8,7 @@ import '../../../../core/company/company_ruta.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../finanzas/web/datos/leer_respuesta.dart';
+import '../modelos/contrato.dart';
 import '../modelos/cumple.dart';
 import '../modelos/documentos.dart';
 import '../modelos/listas_del_sat.dart';
@@ -224,6 +225,31 @@ class CumpleRepositorioHttp {
   /// CU-7B: con qué actividad del REPSE presta el servicio a ese cliente.
   Future<Result<void>> elegirActividad(String empresaId, String ligaId, String actividadId) async => _sinCuerpo(
     await _api.put(_ruta(empresaId, '/clients/$ligaId/repse-activity'), json: {'activityId': actividadId}),
+  );
+
+  /// CU-8A, del lado del proveedor: lo que Cumple leyó del contrato del servicio.
+  Future<Result<ContratoDelServicio>> contrato(String empresaId, String ligaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/clients/$ligaId/contract')),
+    'el contrato',
+    ContratoDelServicio.deJson,
+  );
+
+  /// CU-8A: la imagen de una hoja del contrato (un escaneo o una foto).
+  Future<Result<ArchivoParaAbrir>> hojaDelContrato(String empresaId, String ligaId, int hoja) async => leerArchivo(
+    await _api.getBytes(_ruta(empresaId, '/clients/$ligaId/contract/pages/$hoja')),
+    nombre: 'hoja-$hoja.jpg',
+    tipo: 'image/jpeg',
+  );
+
+  /// CU-8A: el proveedor confirma (o corrige) lo leído. Devuelve cómo quedó.
+  Future<Result<ContratoDelServicio>> confirmarContrato(
+    String empresaId,
+    String ligaId,
+    ConfirmacionDelContrato c,
+  ) async => leerUno(
+    await _api.put(_ruta(empresaId, '/clients/$ligaId/contract'), json: c.aJson()),
+    'el contrato',
+    ContratoDelServicio.deJson,
   );
 
   Future<Result<ArchivoParaAbrir>> bajarDelProveedor(

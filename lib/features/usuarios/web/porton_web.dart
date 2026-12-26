@@ -2474,6 +2474,7 @@ class _PortonWebState extends State<PortonWeb> {
         key: ValueKey('este-mes-${contexto.companyId}'),
         repositorio: widget.repositorioDeCumple!,
         empresaId: contexto.companyId,
+        guardia: widget.guardia,
       ),
       'personal-cumple' when widget.repositorioDeCumple != null => PersonalScreen(
         key: ValueKey('personal-cumple-${contexto.companyId}'),

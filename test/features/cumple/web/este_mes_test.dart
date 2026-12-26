@@ -272,4 +272,66 @@ void main() {
     expect(find.text('Revisamos tus archivos: 1 listo'), findsOneWidget);
     expect(find.text('Listo'), findsOneWidget);
   });
+
+  testWidgets('CU-8A: el contrato firmado avisa «Revisa lo que leímos de tu contrato»', (tester) async {
+    tester.view.physicalSize = const Size(1600, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final mes = {
+      'period': '2026-11',
+      'clients': [
+        {
+          'linkId': _liga,
+          'clientName': 'Corporativo Ejemplo',
+          'supplierCanAct': true,
+          'ready': 1,
+          'total': 1,
+          'items': [
+            {
+              'code': 'contrato_servicio',
+              'name': 'Contrato firmado',
+              'level': 'servicio',
+              'stateCode': null,
+              'requestedBy': 'ley',
+              'blocksPayment': true,
+              'uploadDeadline': null,
+              'documentId': _documento,
+              'status': 'listo',
+              'missingPieces': <String>[],
+              'whatToUpload': 'PDF del contrato firmado por ambas partes.',
+              'whereToGet': 'Es el contrato que firmaste con tu cliente.',
+              'pieces': <Object>[],
+            },
+          ],
+        },
+      ],
+      'unplaced': <Object>[],
+    };
+    final cliente = await api((p) {
+      if (p.url.path.endsWith('/cumple/month')) {
+        return http.Response(jsonEncode(mes), 200, headers: {'content-type': 'application/json'});
+      }
+      if (p.url.path.endsWith('/clients/$_liga/contract')) {
+        return http.Response(
+          jsonEncode({'linkId': _liga, 'status': 'por_confirmar', 'pages': <Object>[], 'fields': <Object>[]}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('{}', 404);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MarcaSeventra.tema(),
+        home: EsteMesScreen(repositorio: CumpleRepositorioHttp(cliente), empresaId: _empresa, hoy: DateTime(2026, 12, 14)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Contrato firmado'));
+    await tester.pumpAndSettle();
+    expect(find.text('Revisa lo que leímos de tu contrato y confírmalo.'), findsOneWidget);
+    expect(find.byKey(const Key('cumple-contrato-abrir')), findsOneWidget);
+  });
 }

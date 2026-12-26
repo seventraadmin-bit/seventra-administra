@@ -4,9 +4,11 @@ import '../../../../core/archivos/elegir_archivo.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
+import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../datos/cumple_repositorio_http.dart';
 import '../modelos/cumple.dart' show nombresDeEstados;
 import '../modelos/documentos.dart';
+import 'contrato_del_proveedor.dart';
 import 'piezas_de_cumple.dart';
 
 /// **ESTE MES** (CU-4), del lado del proveedor. Imágenes aprobadas 3, 4 y 5:
@@ -25,8 +27,12 @@ class EsteMesScreen extends StatefulWidget {
     this.elegirVarios = elegirVariosArchivos,
     this.elegirUno = elegirArchivo,
     this.hoy,
+    this.guardia,
     super.key,
   });
+
+  /// El de la sesión: lo corregido del contrato (CU-8A) no se pierde sin preguntar.
+  final GuardiaDeSalida? guardia;
 
   final CumpleRepositorioHttp repositorio;
   final String empresaId;
@@ -328,6 +334,14 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
             alAbrir: (id) => setState(() => _documentoAbierto = id),
             alQuitar: _quitar,
             alSubir: _subirAqui,
+            contrato: (ligaId, alVer) => AvisoDelContrato(
+              key: Key('cumple-contrato-$ligaId'),
+              repositorio: widget.repositorio,
+              empresaId: widget.empresaId,
+              ligaId: ligaId,
+              alVerElContrato: alVer,
+              guardia: widget.guardia,
+            ),
           ),
       ],
     );
@@ -575,6 +589,9 @@ typedef _AlSubirAqui = Future<void> Function({
   String? periodo,
 });
 
+/// El aviso del contrato de un servicio (CU-8A): la liga y cómo abrir el documento.
+typedef _AvisoDelContrato = Widget Function(String ligaId, VoidCallback alVer);
+
 class _TarjetaDeCliente extends StatelessWidget {
   const _TarjetaDeCliente({
     required this.cliente,
@@ -582,6 +599,7 @@ class _TarjetaDeCliente extends StatelessWidget {
     required this.alAbrir,
     required this.alQuitar,
     required this.alSubir,
+    this.contrato,
   });
 
   final ClienteDelMes cliente;
@@ -589,6 +607,7 @@ class _TarjetaDeCliente extends StatelessWidget {
   final ValueChanged<String> alAbrir;
   final _AlQuitar alQuitar;
   final _AlSubirAqui alSubir;
+  final _AvisoDelContrato? contrato;
 
   @override
   Widget build(BuildContext context) {
@@ -635,6 +654,7 @@ class _TarjetaDeCliente extends StatelessWidget {
               alAbrir: alAbrir,
               alQuitar: alQuitar,
               alSubir: alSubir,
+              contrato: contrato,
             ),
         ],
       ),
@@ -651,6 +671,7 @@ class _RenglonDeDocumento extends StatelessWidget {
     required this.alAbrir,
     required this.alQuitar,
     required this.alSubir,
+    this.contrato,
     super.key,
   });
 
@@ -660,6 +681,9 @@ class _RenglonDeDocumento extends StatelessWidget {
   final ValueChanged<String> alAbrir;
   final _AlQuitar alQuitar;
   final _AlSubirAqui alSubir;
+
+  /// CU-8A: en el «Contrato firmado», lo que Cumple leyó y falta confirmar.
+  final _AvisoDelContrato? contrato;
 
   @override
   Widget build(BuildContext context) {
@@ -710,6 +734,8 @@ class _RenglonDeDocumento extends StatelessWidget {
                 ),
                 alQuitar: d.documentoId == null ? null : (a) => alQuitar(d.documentoId!, a.id, a.nombre),
               ),
+            if ((contrato, d.documentoId) case (final aviso?, final id?) when d.codigo == 'contrato_servicio')
+              aviso(cliente.ligaId, () => alAbrir(id)),
             if (d.documentoId case final id?)
               Align(
                 alignment: Alignment.centerRight,
