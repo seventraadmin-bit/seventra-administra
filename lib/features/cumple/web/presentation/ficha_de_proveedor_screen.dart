@@ -8,6 +8,7 @@ import '../modelos/cumple.dart';
 import 'contrato_para_el_cliente.dart';
 import 'cruce_del_proveedor.dart';
 import 'documentos_del_proveedor.dart';
+import 'firma_de_contratos.dart';
 import 'listas_del_sat_del_proveedor.dart';
 import 'piezas_de_cumple.dart';
 
@@ -20,6 +21,7 @@ class FichaDeProveedorScreen extends StatefulWidget {
     required this.ligaId,
     required this.puedeGestionar,
     required this.alVolver,
+    this.puedeMandarAFirmar = false,
     this.alConocerElNombre,
     super.key,
   });
@@ -29,6 +31,9 @@ class FichaDeProveedorScreen extends StatefulWidget {
   final String ligaId;
   final bool puedeGestionar;
   final VoidCallback alVolver;
+
+  /// «Mandar contratos a firmar» (cumple.contratos.firmar).
+  final bool puedeMandarAFirmar;
 
   /// Para el rastro: «Proveedores › Vigentes › Vigilancia del Valle».
   final ValueChanged<String>? alConocerElNombre;
@@ -228,6 +233,15 @@ class _FichaDeProveedorScreenState extends State<FichaDeProveedorScreen> {
               empresaId: widget.empresaId,
               ligaId: l.id,
               puedeCambiarTolerancia: widget.puedeGestionar,
+            ),
+            // FIRMA DE CONTRATOS · mandar el contrato a firmar y ver en qué va (imágenes 1 y 3).
+            FirmaDeContratos(
+              key: ValueKey('firma-${l.id}'),
+              repositorio: widget.repositorio,
+              empresaId: widget.empresaId,
+              ligaId: l.id,
+              proveedorNombre: l.proveedorNombre,
+              puedeMandar: widget.puedeMandarAFirmar,
             ),
             ListaDeTrabajadoresDelProveedor(
               key: ValueKey('lista-${l.id}'),

@@ -29,6 +29,8 @@ void main() {
         // 5C · «Marcar pagados» y pagar en rojo.
         'cumple.pagos.registrar',
         'cumple.pagos.con_faltantes',
+        // FIRMA DE CONTRATOS (0127) · «Mandar contratos a firmar».
+        'cumple.contratos.firmar',
         'cumple.clientes.ver',
         'cumple.entregas.capturar',
         'personal.read',
@@ -408,6 +410,8 @@ void main() {
         // 5C · «Marcar pagados» y pagar en rojo.
         'cumple.pagos.registrar',
         'cumple.pagos.con_faltantes',
+        // FIRMA DE CONTRATOS (0127) · «Mandar contratos a firmar».
+        'cumple.contratos.firmar',
         'cumple.clientes.ver',
         'cumple.entregas.capturar',
         // En `clients_services`.

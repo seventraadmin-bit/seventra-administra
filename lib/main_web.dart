@@ -37,6 +37,8 @@ import 'features/activos/web/datos/activos_repositorio_http.dart';
 import 'features/compras_inventario/web/datos/compras_inventario_repositorio_http.dart';
 import 'features/eventuales/web/datos/eventuales_repositorio_http.dart';
 import 'features/cumple/web/datos/cumple_repositorio_http.dart';
+import 'features/cumple/web/datos/firma_publica_repositorio.dart';
+import 'features/cumple/web/presentation/firmar_screen.dart';
 import 'features/personal/web/datos/empleados_repositorio_http.dart';
 import 'features/personal/web/datos/personal_repositorio_http.dart';
 import 'features/organizacion/web/datos/areas_repositorio_http.dart';
@@ -120,6 +122,23 @@ void main() {
         cliente: transporte,
         logger: logger,
       );
+
+      // FIRMA DE CONTRATOS · «#/firmar?t=…» es la página de quien firma, y NO TIENE SESIÓN: no
+      // pasa por el portón ni por el router. Va antes de todo lo demás para que quien firma no
+      // vea nunca una pantalla de entrada. Usa el cliente desnudo; el enlace viaja en el cuerpo.
+      if (enlaceDeFirma(Uri.base.fragment) case final enlace?) {
+        runApp(
+          FirmaPublicaApp(
+            tema: MarcaSeventra.tema(),
+            pantalla: FirmarScreen(
+              repositorio: FirmaPublicaRepositorio(cliente, enlace),
+              hayEnlace: enlace.isNotEmpty,
+            ),
+          ),
+        );
+
+        return;
+      }
 
       // EL ORDEN DE ESTAS TRES LÍNEAS ES EL ÚNICO POSIBLE, y vale decir por qué:
       // `AuthApi` toma el cliente DESNUDO, porque el decorador autenticado le pide

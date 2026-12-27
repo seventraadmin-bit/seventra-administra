@@ -848,6 +848,14 @@ bool puedeVerProveedoresDeCumple(Set<String> permisos) =>
 bool puedeGestionarProveedoresDeCumple(Set<String> permisos) =>
     permisos.contains(PermisoCompany.cumpleProveedoresGestionar);
 
+/// FIRMA DE CONTRATOS · «Enviar a firmar», en la ficha del proveedor.
+bool puedeMandarContratosAFirmar(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.cumpleContratosFirmar);
+
+/// Del lado del proveedor: «Entregar como mi contrato» es una entrega más.
+bool puedeEntregarEnCumple(Set<String> permisos) =>
+    permisos.contains(PermisoCompany.cumpleEntregasCapturar);
+
 /// 5C · «Marcar pagados».
 bool puedeMarcarPagosDeCumple(Set<String> permisos) =>
     permisos.contains(PermisoCompany.cumplePagosRegistrar);

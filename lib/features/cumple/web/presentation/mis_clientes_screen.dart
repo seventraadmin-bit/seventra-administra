@@ -8,6 +8,7 @@ import '../../../../core/error/mensajes_humanos.dart';
 import '../datos/cumple_repositorio_http.dart';
 import '../modelos/cumple.dart';
 import '../modelos/semaforo.dart';
+import 'contratos_firmados.dart';
 import 'piezas_de_cumple.dart';
 import 'repse_del_proveedor.dart';
 
@@ -21,10 +22,13 @@ import 'repse_del_proveedor.dart';
 ///
 /// CU-7B (imagen A aprobada): «Tu REPSE», según el padrón, y con qué actividad prestas cada servicio.
 class MisClientesScreen extends StatefulWidget {
-  const MisClientesScreen({required this.repositorio, required this.empresaId, super.key});
+  const MisClientesScreen({required this.repositorio, required this.empresaId, this.puedeEntregar = true, super.key});
 
   final CumpleRepositorioHttp repositorio;
   final String empresaId;
+
+  /// «Entregar como mi contrato» (cumple.entregas.capturar).
+  final bool puedeEntregar;
 
   @override
   State<MisClientesScreen> createState() => _MisClientesScreenState();
@@ -80,6 +84,14 @@ class _MisClientesScreenState extends State<MisClientesScreen> {
           ),
           for (final c in _clientes.where((c) => c.pausado && c.vigente)) AvisoDeClienteEnPausa(cliente: c),
           RisegTarjeta(hijo: _lista()),
+          // FIRMA DE CONTRATOS · lo que tus clientes te mandaron a firmar.
+          if (!_cargando && _fallo == null)
+            ContratosFirmados(
+              repositorio: widget.repositorio,
+              empresaId: widget.empresaId,
+              clientes: [for (final c in _clientes) if (c.vigente) c],
+              puedeEntregar: widget.puedeEntregar,
+            ),
           TuRepse(repositorio: widget.repositorio, empresaId: widget.empresaId, alCambiar: _cargar),
         ],
       ),

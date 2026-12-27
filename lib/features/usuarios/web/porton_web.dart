@@ -2550,6 +2550,7 @@ class _PortonWebState extends State<PortonWeb> {
         key: ValueKey('mis-clientes-${contexto.companyId}'),
         repositorio: widget.repositorioDeCumple!,
         empresaId: contexto.companyId,
+        puedeEntregar: apartados.puedeEntregarEnCumple(contexto.effectivePermissions),
       ),
       'entregas' when widget.repositorioDeCompras != null => _entregas(deLaPestana, idDeDentro, contexto),
       // COMPRAS E INVENTARIO 10C — cada renglón abre su artículo o su entrega.
@@ -2902,6 +2903,7 @@ class _PortonWebState extends State<PortonWeb> {
         empresaId: contexto.companyId,
         ligaId: ligaId,
         puedeGestionar: puedeGestionar,
+        puedeMandarAFirmar: apartados.puedeMandarContratosAFirmar(contexto.effectivePermissions),
         alVolver: () => context.go(deLaPestana),
         alConocerElNombre: (nombre) => _conocerElNombre(ligaId, nombre),
       );

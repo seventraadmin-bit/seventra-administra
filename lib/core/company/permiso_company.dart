@@ -417,6 +417,10 @@ class PermisoCompany {
   /// hereda por su rol.
   static const String cumplePagosConFaltantes = 'cumple.pagos.con_faltantes';
 
+  /// FIRMA DE CONTRATOS (0127) · «Mandar contratos a firmar». Ver en qué va lo puede quien ya ve
+  /// al proveedor.
+  static const String cumpleContratosFirmar = 'cumple.contratos.firmar';
+
   // --- SEVENTRA CUMPLE · lado del proveedor (módulo cumple_proveedor, 0104) -----
 
   /// Ver a los clientes que lo invitaron.
@@ -432,6 +436,7 @@ class PermisoCompany {
     cumpleProveedoresGestionar,
     cumplePagosRegistrar,
     cumplePagosConFaltantes,
+    cumpleContratosFirmar,
     cumpleClientesVer,
     cumpleEntregasCapturar,
     personalRead,

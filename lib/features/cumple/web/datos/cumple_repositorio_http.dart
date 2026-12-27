@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../../../core/api/api_client_autenticado.dart';
@@ -13,6 +14,7 @@ import '../modelos/contrato.dart';
 import '../modelos/cumple.dart';
 import '../modelos/documentos.dart';
 import '../modelos/estado_comercial.dart';
+import '../modelos/firma.dart';
 import '../modelos/listas_del_sat.dart';
 import '../modelos/personal.dart';
 import '../modelos/repse.dart';
@@ -545,4 +547,111 @@ class CumpleRepositorioHttp {
     'tu plan de Cumple',
     (j) => EstadoComercialDeCumple.deJson(j['commercial']),
   );
+  // ---------------------------------------------------------------------------
+  // FIRMA DE CONTRATOS (0127) · del lado del cliente (cumple.contratos.firmar para mandar)
+  // ---------------------------------------------------------------------------
+
+  static List<T> _itemsOLista<T>(Object? j, T Function(Map<String, dynamic>) leer) {
+    final filas = j is Map<String, dynamic> ? j['items'] : j;
+    return [
+      if (filas is List)
+        for (final x in filas)
+          if (x is Map<String, dynamic>) leer(x),
+    ];
+  }
+
+  Result<List<T>> _lista<T>(Result<ApiRespuesta> respuesta, String que, T Function(Map<String, dynamic>) leer) =>
+      respuesta.when(
+        failure: Result.failure,
+        ok: (r) => r.esExitosa
+            ? r.decodificar().when(failure: Result.failure, ok: (j) => Result.ok(_itemsOLista(j, leer)))
+            : Result.failure(ApiErrorParser.interpretar(r)),
+      );
+
+  /// Los envíos a firmar de un servicio, cancelados incluidos (la web los separa).
+  Future<Result<List<EnvioAFirmar>>> enviosAFirmar(String empresaId, String ligaId) async => _lista(
+    await _api.get(_ruta(empresaId, '/suppliers/$ligaId/signatures')),
+    'los contratos a firmar',
+    EnvioAFirmar.deJson,
+  );
+
+  /// «Enviar a firmar» o «Guardar borrador»: el PDF y los firmantes. Responde el id.
+  Future<Result<String>> mandarAFirmar(
+    String empresaId,
+    String ligaId, {
+    required String nombre,
+    required Uint8List bytes,
+    required EnvioPorMandar envio,
+  }) async => leerUno(
+    await _api.postMultipart(
+      _ruta(empresaId, '/suppliers/$ligaId/signatures'),
+      campo: 'file',
+      nombreDeArchivo: nombre,
+      bytes: bytes,
+      otrosCampos: {'payload': jsonEncode(envio.json)},
+      timeout: const Duration(minutes: 2),
+    ),
+    'el envío',
+    (j) => j['id'] as String? ?? '',
+  );
+
+  Future<Result<DetalleDelEnvio>> envioAFirmar(String empresaId, String envioId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/signatures/$envioId')),
+    'el contrato a firmar',
+    DetalleDelEnvio.deJson,
+  );
+
+  /// Sólo en borrador: título, orden y firmantes.
+  Future<Result<void>> cambiarBorrador(String empresaId, String envioId, EnvioPorMandar envio) async =>
+      _sinCuerpo(await _api.put(_ruta(empresaId, '/signatures/$envioId'), json: envio.json));
+
+  Future<Result<void>> enviarBorrador(String empresaId, String envioId) async =>
+      _sinCuerpo(await _api.post(_ruta(empresaId, '/signatures/$envioId/send')));
+
+  Future<Result<void>> cancelarEnvio(String empresaId, String envioId, String motivo) async => _sinCuerpo(
+    await _api.post(_ruta(empresaId, '/signatures/$envioId/cancel'), json: {'reason': motivo.trim()}),
+  );
+
+  /// Enlace nuevo para ese firmante; el anterior deja de servir.
+  Future<Result<void>> reenviarAFirmante(String empresaId, String envioId, int orden) async =>
+      _sinCuerpo(await _api.post(_ruta(empresaId, '/signatures/$envioId/signers/$orden/resend')));
+
+  Future<Result<ArchivoParaAbrir>> contratoOriginal(String empresaId, String envioId, String titulo) async =>
+      leerArchivo(
+        await _api.getBytes(_ruta(empresaId, '/signatures/$envioId/original')),
+        nombre: '$titulo.pdf',
+        tipo: 'application/pdf',
+      );
+
+  Future<Result<ArchivoParaAbrir>> contratoFirmado(String empresaId, String envioId, String titulo) async =>
+      leerArchivo(
+        await _api.getBytes(_ruta(empresaId, '/signatures/$envioId/signed')),
+        nombre: '$titulo (firmado).pdf',
+        tipo: 'application/pdf',
+      );
+
+  // ---------------------------------------------------------------------------
+  // FIRMA DE CONTRATOS · del lado del proveedor (sólo los envíos de SUS servicios)
+  // ---------------------------------------------------------------------------
+
+  Future<Result<List<EnvioAFirmar>>> contratosDelCliente(String empresaId, String ligaId) async => _lista(
+    await _api.get(_ruta(empresaId, '/clients/$ligaId/signatures')),
+    'los contratos firmados',
+    EnvioAFirmar.deJson,
+  );
+
+  Future<Result<ArchivoParaAbrir>> contratoFirmadoDelCliente(
+    String empresaId,
+    String ligaId,
+    String envioId,
+    String titulo,
+  ) async => leerArchivo(
+    await _api.getBytes(_ruta(empresaId, '/clients/$ligaId/signatures/$envioId/signed')),
+    nombre: '$titulo (firmado).pdf',
+    tipo: 'application/pdf',
+  );
+
+  /// «Entregar como mi contrato»: el PDF firmado pasa a ser la entrega «contrato» del proveedor.
+  Future<Result<void>> entregarComoMiContrato(String empresaId, String ligaId, String envioId) async =>
+      _sinCuerpo(await _api.post(_ruta(empresaId, '/clients/$ligaId/signatures/$envioId/deliver-as-contract')));
 }
