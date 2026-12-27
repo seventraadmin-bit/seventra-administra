@@ -777,8 +777,11 @@ class _FormaDelPaqueteDialogoState extends State<FormaDelPaqueteDialogo> with De
                       InputChip(
                         key: Key('paquete-pieza-${p.codigo}'),
                         label: Text(p.nombre),
-                        selected: true,
-                        selectedColor: ColoresDeCumple.verdeSuave,
+                        showCheckmark: false,
+                        backgroundColor: const Color(0xFFE3F5EA),
+                        side: BorderSide.none,
+                        labelStyle: AppTypography.bodyStrong.copyWith(color: ColoresDeCumple.verde),
+                        deleteIconColor: ColoresDeCumple.verde,
                         onDeleted: _forma.piezas.length > 1 ? () => _quitarPieza(p) : null,
                       ),
                     ],
@@ -843,6 +846,11 @@ class _FormaDelPaqueteDialogoState extends State<FormaDelPaqueteDialogo> with De
               const Text('Carpetas', style: AppTypography.bodyStrong),
               SegmentedButton<bool>(
                 key: const Key('paquete-carpetas'),
+                style: SegmentedButton.styleFrom(
+                  selectedBackgroundColor: ColoresDeCumple.verde,
+                  selectedForegroundColor: Colors.white,
+                  foregroundColor: ColoresDeCumple.verde,
+                ),
                 segments: const [
                   ButtonSegment(value: true, label: Text('Una carpeta por tipo (Empresa, Pagos, Nómina…)')),
                   ButtonSegment(value: false, label: Text('Todo en una sola carpeta')),
@@ -965,6 +973,11 @@ class _FormasGuardadasDialogoState extends State<FormasGuardadasDialogo> {
           children: [
             SegmentedButton<bool>(
               key: const Key('paquete-formas-pestanas'),
+              style: SegmentedButton.styleFrom(
+                selectedBackgroundColor: ColoresDeCumple.verde,
+                selectedForegroundColor: Colors.white,
+                foregroundColor: ColoresDeCumple.verde,
+              ),
               segments: [
                 ButtonSegment(value: false, label: Text('Activas (${_formas.where((f) => !f.estaArchivada).length})')),
                 ButtonSegment(value: true, label: Text('Archivadas (${_formas.where((f) => f.estaArchivada).length})')),
