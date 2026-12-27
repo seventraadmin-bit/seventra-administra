@@ -224,6 +224,12 @@ class DetalleDelEnvio {
   /// Reenviar y cancelar sólo tienen sentido mientras se está firmando.
   bool get enCurso => estado == EstadoDelEnvio.enviado;
 
+  /// Si el envío ya no sigue (cancelado, detenido o vencido), quien no firmó ya no firma: no se le dice
+  /// «Le llegó el enlace» ni «Espera su turno».
+  bool yaNoFirma(FirmanteDelEnvio f) =>
+      (estado == EstadoDelEnvio.cancelado || estado == EstadoDelEnvio.detenido || estado == EstadoDelEnvio.vencido) &&
+      (f.estado == EstadoDelFirmante.notificado || f.estado == EstadoDelFirmante.pendiente);
+
   bool get sePuedeCancelar =>
       estado == EstadoDelEnvio.borrador || estado == EstadoDelEnvio.enviado || estado == EstadoDelEnvio.detenido;
 }
@@ -267,6 +273,7 @@ class ConsultaDeFirma {
     required this.estado,
     required this.estadoDelEnvio,
     required this.puedeFirmar,
+    this.modo = OrdenDeFirma.secuencial,
     this.tieneLogo = false,
     this.paginas,
     this.paso,
@@ -288,6 +295,7 @@ class ConsultaDeFirma {
     estado: EstadoDelFirmante.deCodigo(j['status']),
     estadoDelEnvio: EstadoDelEnvio.deCodigo(j['requestStatus']),
     puedeFirmar: j['canSign'] == true,
+    modo: OrdenDeFirma.deCodigo(j['mode']),
   );
 
   final String empresa;
@@ -302,6 +310,9 @@ class ConsultaDeFirma {
   final EstadoDelFirmante estado;
   final EstadoDelEnvio estadoDelEnvio;
   final bool puedeFirmar;
+
+  /// «Uno tras otro» dice «Paso X de Y»; «todos a la vez», cuántos firman (no hay turnos).
+  final OrdenDeFirma modo;
 
   /// Lo que toca enseñar, en este orden: lo del envío manda sobre lo del firmante.
   QueVeElFirmante get queVe => switch ((estadoDelEnvio, estado)) {

@@ -824,13 +824,15 @@ class _DetalleDelEnvioAFirmarState extends State<DetalleDelEnvioAFirmar> {
               width: 170,
               cellBuilder: (f) => Align(
                 alignment: Alignment.centerLeft,
-                child: RisegStatusBadge(label: f.estado.nombre, tone: tonoDelFirmante(f.estado)),
+                child: e.yaNoFirma(f)
+                    ? const RisegStatusBadge(label: 'Ya no firma', tone: RisegStatusTone.neutral)
+                    : RisegStatusBadge(label: f.estado.nombre, tone: tonoDelFirmante(f.estado)),
               ),
             ),
             RisegColumn(
               label: 'CUÁNDO',
               width: 230,
-              cellBuilder: (f) => switch (f.estado) {
+              cellBuilder: (f) => e.yaNoFirma(f) ? Text('—', style: mudo) : switch (f.estado) {
                 EstadoDelFirmante.firmado => Text(f.firmo == null ? '—' : fechaYHora(f.firmo!), style: AppTypography.body),
                 EstadoDelFirmante.noFirma => Text(f.motivo ?? 'Sin motivo', style: mudo),
                 EstadoDelFirmante.notificado => Wrap(

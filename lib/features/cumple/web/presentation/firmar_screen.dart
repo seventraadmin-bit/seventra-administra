@@ -14,7 +14,7 @@ import 'lienzo_de_firma.dart';
 import 'piezas_de_cumple.dart';
 
 /// **LA PÁGINA DE QUIEN FIRMA** (imagen 2 aprobada), en `#/firmar?t=…`, **sin cuenta**: el logo y
-/// el nombre de la empresa que pide, «Paso X de Y», leer el contrato, el código al correo, la firma
+/// el nombre de la empresa que pide, «Paso X de Y» (o «Firman N personas» si firman a la vez), leer el contrato, el código al correo, la firma
 /// (dibujada, escrita o una imagen), la casilla de aceptación y «Firmar» / «No voy a firmar».
 ///
 /// No hay menú, ni sesión, ni nada de la empresa: sólo este contrato. Lo que decide si se puede
@@ -559,7 +559,9 @@ class _Encabezado extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: const BoxDecoration(color: Colors.white24, borderRadius: AppRadius.fullRadius),
             child: Text(
-              'Paso ${consulta.paso} de ${consulta.pasos}',
+              consulta.modo == OrdenDeFirma.paralelo
+                  ? 'Firman ${consulta.pasos} ${consulta.pasos == 1 ? 'persona' : 'personas'}'
+                  : 'Paso ${consulta.paso} de ${consulta.pasos}',
               style: AppTypography.bodyStrong.copyWith(color: Colors.white),
             ),
           ),

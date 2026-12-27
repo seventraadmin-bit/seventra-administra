@@ -94,6 +94,7 @@ Map<String, Object?> _consulta({
   String estado = 'notificado',
   String envio = 'enviado',
   bool puede = true,
+  String modo = 'secuencial',
 }) => {
   'companyName': 'Grupo Industrial Demo',
   'hasLogo': false,
@@ -107,6 +108,7 @@ Map<String, Object?> _consulta({
   'status': estado,
   'requestStatus': envio,
   'canSign': puede,
+  'mode': modo,
 };
 
 void main() {
@@ -501,6 +503,25 @@ void main() {
       await espera(tester);
       expect(abiertos.single.nombre, 'Contrato limpieza 2027 (firmado).pdf');
     });
+
+    testWidgets('cancelado: quien no firmó sale «Ya no firma», no «Le llegó el enlace»', (tester) async {
+      final r = await tester.runAsync(() => repo((p) => _json(_detalle(estado: 'cancelado'))));
+      await pintar(
+        tester,
+        DetalleDelEnvioAFirmar(
+          repositorio: r!,
+          empresaId: _empresa,
+          envioId: _envio,
+          proveedorNombre: 'Limpieza Demo Horizonte',
+          puedeMandar: true,
+          abrir: (_) {},
+        ),
+      );
+      expect(find.text('Ya no firma'), findsOneWidget);
+      expect(find.text('Le llegó el enlace'), findsNothing);
+      expect(find.text('Firmó'), findsNWidgets(2));
+      expect(find.byKey(const Key('firma-reenviar-3')), findsNothing);
+    });
   });
 
   group('el lado del proveedor', () {
@@ -654,6 +675,12 @@ void main() {
       await tester.tap(find.byKey(const Key('firmar-firmar')));
       await espera(tester);
       expect(firma!['method'], 'escrita');
+    });
+
+    testWidgets('todos a la vez: dice cuántos firman, no «Paso X de Y»', (tester) async {
+      await pintarPagina(tester, publico((p) => p.url.path.endsWith('/lookup') ? _json(_consulta(modo: 'paralelo')) : http.Response('', 204)));
+      expect(find.text('Firman 3 personas'), findsOneWidget);
+      expect(find.textContaining('Paso '), findsNothing);
     });
 
     for (final (nombre, consulta, clave) in [
