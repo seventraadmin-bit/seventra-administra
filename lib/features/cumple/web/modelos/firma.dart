@@ -99,9 +99,9 @@ class EnvioAFirmar {
       enviado: _cuando(j['sentAt']),
       vence: _cuando(j['expiresAt']),
       terminado: _cuando(j['completedAt']),
-      firmaron: _entero(j['signedCount']) ??
+      firmaron: _entero(j['signersSigned']) ?? _entero(j['signedCount']) ??
           (lista?.where((s) => s['status'] == EstadoDelFirmante.firmado.codigo).length ?? 0),
-      firmantes: _entero(j['signerCount']) ?? (lista?.length ?? 0),
+      firmantes: _entero(j['signersTotal']) ?? _entero(j['signerCount']) ?? (lista?.length ?? 0),
     );
   }
 

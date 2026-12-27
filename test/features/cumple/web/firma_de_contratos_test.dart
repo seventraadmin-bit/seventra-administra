@@ -86,8 +86,8 @@ Map<String, Object?> _renglon(String id, String titulo, String estado, {int firm
   'createdAt': '2026-12-27T15:50:00Z',
   'sentAt': '2026-12-27T16:00:00Z',
   'expiresAt': '2027-01-11T16:00:00Z',
-  'signedCount': firmaron,
-  'signerCount': firmantes,
+  'signersSigned': firmaron,
+  'signersTotal': firmantes,
 };
 
 Map<String, Object?> _consulta({
