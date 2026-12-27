@@ -811,7 +811,7 @@ const List<ApartadoDeAdministra> apartados = [
   ApartadoDeAdministra(
     ruta: '/paquete-portales',
     nombre: 'Paquete para portales',
-    icono: Icons.folder_zip_outlined,
+    icono: Icons.outbox_outlined,
     // Vacío a propósito, como «Este mes»: lo esconde el permiso de capturar entregas.
     modulos: {},
     producto: ProductoDelMenu.cumple,

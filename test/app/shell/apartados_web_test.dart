@@ -31,7 +31,8 @@ void main() {
       // trámite, y sigue cazando una lista que se duplique por un mal `merge`.
       expect(apartados.length, greaterThanOrEqualTo(9));
       // 5C sumó «Pagos» de Cumple: quince.
-      expect(apartados.length, lessThanOrEqualTo(16));
+      // CU-12 (27-dic-2026) sumó «Paquete para portales» del proveedor: diecisiete.
+      expect(apartados.length, lessThanOrEqualTo(17));
     });
 
     test('los nueve están, en el orden del menú', () {

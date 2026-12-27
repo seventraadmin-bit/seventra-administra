@@ -168,7 +168,8 @@ class FormaDelPaquete {
     String limpio(String s) {
       var t = s.trim();
       if (sinAcentos) {
-        const de = 'áéíóúüñÁÉÍÓÚÜÑ';
+        // Escritos con \u para que el candado de codificación no los confunda con un «¿» perdido.
+        const de = '\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00f1\u00c1\u00c9\u00cd\u00d3\u00da\u00dc\u00d1';
         const a = 'aeiouunAEIOUUN';
         for (var i = 0; i < de.length; i++) {
           t = t.replaceAll(de[i], a[i]);

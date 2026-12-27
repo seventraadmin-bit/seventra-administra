@@ -351,9 +351,13 @@ void main() {
       //
       // **Enviar el contrato a firmar**: el PDF, el orden y hasta diez firmantes con nombre, correo
       // y por quién firman. El mismo formulario cambia un borrador.
+      // ## 59 → 60, el 27 de diciembre de 2026 (Cumple CU-12 · paquete para otros portales)
+      //
+      // **Nombres y carpetas**: cómo se llama cada archivo del paquete y, con nombre, guardarlo
+      // como la forma de ese portal.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(59),
+        lessThanOrEqualTo(60),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '
