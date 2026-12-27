@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
+import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../datos/cumple_repositorio_http.dart';
 import '../modelos/cumple.dart';
 import 'contrato_para_el_cliente.dart';
@@ -22,6 +23,7 @@ class FichaDeProveedorScreen extends StatefulWidget {
     required this.puedeGestionar,
     required this.alVolver,
     this.puedeMandarAFirmar = false,
+    this.guardia,
     this.alConocerElNombre,
     super.key,
   });
@@ -34,6 +36,9 @@ class FichaDeProveedorScreen extends StatefulWidget {
 
   /// «Mandar contratos a firmar» (cumple.contratos.firmar).
   final bool puedeMandarAFirmar;
+
+  /// El de la sesión, para el formulario de «Enviar a firmar».
+  final GuardiaDeSalida? guardia;
 
   /// Para el rastro: «Proveedores › Vigentes › Vigilancia del Valle».
   final ValueChanged<String>? alConocerElNombre;
@@ -242,6 +247,7 @@ class _FichaDeProveedorScreenState extends State<FichaDeProveedorScreen> {
               ligaId: l.id,
               proveedorNombre: l.proveedorNombre,
               puedeMandar: widget.puedeMandarAFirmar,
+              guardia: widget.guardia,
             ),
             ListaDeTrabajadoresDelProveedor(
               key: ValueKey('lista-${l.id}'),

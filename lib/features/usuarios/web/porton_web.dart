@@ -2904,6 +2904,7 @@ class _PortonWebState extends State<PortonWeb> {
         ligaId: ligaId,
         puedeGestionar: puedeGestionar,
         puedeMandarAFirmar: apartados.puedeMandarContratosAFirmar(contexto.effectivePermissions),
+        guardia: widget.guardia,
         alVolver: () => context.go(deLaPestana),
         alConocerElNombre: (nombre) => _conocerElNombre(ligaId, nombre),
       );

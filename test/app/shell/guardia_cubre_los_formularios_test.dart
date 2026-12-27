@@ -347,9 +347,13 @@ void main() {
       //
       // **Revisa lo que leímos de tu contrato**: el proveedor corrige lo que Cumple leyó del
       // contrato (folio, RFC, trabajadores, fechas, objeto) antes de confirmarlo.
+      // ## 58 → 59, el 27 de diciembre de 2026 (Cumple · firma de contratos)
+      //
+      // **Enviar el contrato a firmar**: el PDF, el orden y hasta diez firmantes con nombre, correo
+      // y por quién firman. El mismo formulario cambia un borrador.
       expect(
         queGuardan.length,
-        lessThanOrEqualTo(58),
+        lessThanOrEqualTo(59),
         reason:
             'La web tiene ${queGuardan.length} formularios que guardan. Si de verdad '
             'hacen falta tantos, sube el tope en un commit que lo explique: el número '

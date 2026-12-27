@@ -6,6 +6,8 @@ import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
+import '../../../../core/trabajo_sin_guardar/declara_su_trabajo_sin_guardar.dart';
+import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../datos/cumple_repositorio_http.dart';
 import '../modelos/firma.dart';
 import 'piezas_de_cumple.dart';
@@ -44,6 +46,7 @@ class FirmaDeContratos extends StatefulWidget {
     required this.ligaId,
     required this.proveedorNombre,
     this.puedeMandar = false,
+    this.guardia,
     this.elegirUno = elegirArchivo,
     this.abrir = abrirArchivo,
     super.key,
@@ -53,6 +56,9 @@ class FirmaDeContratos extends StatefulWidget {
   final String empresaId;
   final String ligaId;
   final String proveedorNombre;
+
+  /// El de la sesión: el formulario se registra para no perder lo escrito al salir.
+  final GuardiaDeSalida? guardia;
 
   /// `cumple.contratos.firmar`. Sin él se ve en qué va, pero no se manda nada.
   final bool puedeMandar;
@@ -100,6 +106,7 @@ class _FirmaDeContratosState extends State<FirmaDeContratos> {
           empresaId: widget.empresaId,
           ligaId: widget.ligaId,
           proveedorNombre: widget.proveedorNombre,
+          guardia: widget.guardia,
           elegirUno: widget.elegirUno,
         ),
       ),
@@ -251,6 +258,7 @@ class FormularioDeEnvioAFirmar extends StatefulWidget {
     required this.ligaId,
     required this.proveedorNombre,
     this.borrador,
+    this.guardia,
     this.elegirUno = elegirArchivo,
     super.key,
   });
@@ -260,13 +268,27 @@ class FormularioDeEnvioAFirmar extends StatefulWidget {
   final String ligaId;
   final String proveedorNombre;
   final DetalleDelEnvio? borrador;
+  final GuardiaDeSalida? guardia;
   final SelectorDeArchivo elegirUno;
 
   @override
   State<FormularioDeEnvioAFirmar> createState() => _FormularioDeEnvioAFirmarState();
 }
 
-class _FormularioDeEnvioAFirmarState extends State<FormularioDeEnvioAFirmar> {
+class _FormularioDeEnvioAFirmarState extends State<FormularioDeEnvioAFirmar> with DeclaraSuTrabajoSinGuardar {
+  final _sinGuardia = GuardiaDeSalida();
+
+  @override
+  GuardiaDeSalida get guardia => widget.guardia ?? _sinGuardia;
+
+  @override
+  bool get hayCambiosSinGuardar =>
+      !_guardado && (_pdf != null || _renglones.any((r) => r.nombre.text.trim().isNotEmpty || r.correo.text.trim().isNotEmpty));
+
+  @override
+  String get queSePierde => 'el contrato que ibas a mandar a firmar';
+
+  bool _guardado = false;
   ArchivoElegido? _pdf;
   late final TextEditingController _titulo;
   OrdenDeFirma _orden = OrdenDeFirma.secuencial;
@@ -370,6 +392,7 @@ class _FormularioDeEnvioAFirmarState extends State<FormularioDeEnvioAFirmar> {
       setState(() => _error = MensajesHumanos.deMutacion(fallo!));
       return;
     }
+    _guardado = true;
     RisegFeedback.showSuccess(
       context,
       enviar

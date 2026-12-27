@@ -223,6 +223,10 @@ void main() {
       // CUMPLE CU-3 — proveedores, invitaciones y mis clientes.
       'lib/features/cumple/web/datos/cumple_repositorio_http.dart',
 
+      // FIRMA DE CONTRATOS — la página de quien firma, **sin sesión**: usa el cliente desnudo
+      // porque quien firma no tiene cuenta, y el enlace viaja en el cuerpo de cada petición.
+      'lib/features/cumple/web/datos/firma_publica_repositorio.dart',
+
       // Cómo se lee lo que contestan las dos de arriba. No pide nada: sólo lo interpreta.
       'lib/features/finanzas/web/datos/leer_respuesta.dart',
 
