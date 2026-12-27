@@ -13,6 +13,8 @@ import 'package:riseg_one/core/auth/auth_api.dart';
 import 'package:riseg_one/core/auth/gestor_de_sesion.dart';
 import 'package:riseg_one/core/auth/sesion_remota.dart';
 import 'package:riseg_one/core/config/api_config.dart';
+import 'package:riseg_one/core/error/failure.dart';
+import 'package:riseg_one/core/error/mensajes_humanos.dart';
 import 'package:riseg_one/core/fechas/dia_de_negocio.dart';
 import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/features/cumple/web/datos/cumple_repositorio_http.dart';
@@ -135,9 +137,10 @@ void main() {
       expect(FranjaDelPlanDeCumple.textoPara(null, esMaestro: true), isNull);
     });
 
-    test('por vencer sólo lo ve el Maestro, con el día en que vence', () {
+    test('por vencer sólo lo ve el Maestro, con el mismo día que dirá la gracia', () {
       expect(texto('por_vencer'), isNull);
-      expect(texto('por_vencer', maestro: true), contains('vence el 23 de enero'));
+      expect(texto('por_vencer', maestro: true), contains('vence el 22 de enero'));
+      expect(texto('gracia'), contains('venció el 22 de enero'));
     });
 
     test('gracia: hasta cuándo pagar y que los proveedores siguen entregando', () {
@@ -341,6 +344,20 @@ void main() {
       );
       expect((f.statusCode, f.codigo, f.message), (409, codigo, 'Tu plan de Cumple permite 3 usuarios. Pide uno adicional o cambia de plan.'));
     }
+  });
+
+  test('la pantalla enseña el texto del plan, no «no se pudo abrir la empresa»', () {
+    // Pagos, Este mes, Personal y las demás pantallas de Cumple traducen sus fallos con
+    // deEmpresa: ahí es donde el rechazo del plan tiene que llegar intacto.
+    const texto = 'Tu plan de Cumple venció. Mientras pagas sólo puedes consultar y descargar.';
+    for (final codigo in CodigosDelPlanDeCumple.todos) {
+      final f = ApiHttpFailure(statusCode: 409, codigo: codigo, message: texto);
+      expect(MensajesHumanos.deEmpresa(f), texto);
+      expect(MensajesHumanos.deMutacion(f), texto);
+    }
+    // Un 409 cualquiera sigue con el texto de siempre, y uno del plan sin texto también.
+    expect(MensajesHumanos.deEmpresa(const ApiHttpFailure(statusCode: 409, codigo: 'otro', message: 'x')), 'No se pudo abrir la empresa.');
+    expect(MensajesHumanos.deEmpresa(const ApiHttpFailure(statusCode: 409, codigo: 'cumple_plan_en_pausa', message: ' ')), 'No se pudo abrir la empresa.');
   });
 
   test('las fechas del aviso son días de México, sin hora', () {

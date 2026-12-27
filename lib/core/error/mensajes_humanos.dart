@@ -114,6 +114,14 @@ abstract final class MensajesHumanos {
       _deTransporte(fallo) ?? _noSeComproboLaSesion;
 
   /// El mensaje del fallo al **resolver la empresa** o al pedir sus datos.
+  /// Los rechazos del plan de Cumple que traen un texto pensado para quien lo lee.
+  static const _rechazosDelPlanDeCumple = {
+    'cumple_plan_en_gracia',
+    'cumple_plan_en_pausa',
+    'cumple_cliente_en_pausa',
+    'cumple_tope_usuarios',
+  };
+
   static String deEmpresa(Failure fallo) {
     if (fallo is ApiHttpFailure) {
       // 402 — la suscripción está restringida. **No es una revocación ni un error
@@ -139,6 +147,13 @@ abstract final class MensajesHumanos {
       }
 
       if (fallo.statusCode >= 500) return _servidorConProblemas;
+
+      // EL PLAN DE CUMPLE detiene una acción con su propio texto (venció, pausa, cliente
+      // en pausa, tope de usuarios). Ese texto dice qué pasa y qué hacer; cambiarlo por
+      // «no se pudo abrir la empresa» lo volvería un error que nadie entiende.
+      if (_rechazosDelPlanDeCumple.contains(fallo.codigo) && fallo.message.trim().isNotEmpty) {
+        return fallo.message;
+      }
 
       return 'No se pudo abrir la empresa.';
     }

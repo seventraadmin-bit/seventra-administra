@@ -33,7 +33,8 @@ class FranjaDelPlanDeCumple extends StatelessWidget {
       case EstadoDelPlanDeCumple.porVencer:
         if (!esMaestro) return null;
         return (
-          titulo: e.vence == null ? 'Tu plan de Cumple vence pronto.' : 'Tu plan de Cumple vence el ${_dia(e.vence)}.',
+          // El mismo día que dirá «venció el …» en la gracia: el último pagado.
+          titulo: pagado.isEmpty ? 'Tu plan de Cumple vence pronto.' : 'Tu plan de Cumple vence el $pagado.',
           detalle: 'Te enviamos por correo el importe y la referencia para pagar. Si ya pagaste, no tienes que hacer nada.',
           tono: TonoDeLaFranjaDelPlan.azul,
         );
