@@ -683,10 +683,14 @@ class _Pie extends StatelessWidget {
 
 /// La aplicación de la página de firmar: sin menú, sin sesión y sin router.
 class FirmaPublicaApp extends StatelessWidget {
-  const FirmaPublicaApp({required this.pantalla, required this.tema, super.key});
+  const FirmaPublicaApp({required this.pantalla, required this.tema, this.ruta = '/firmar', super.key});
 
   final Widget pantalla;
   final ThemeData tema;
+
+  /// La dirección con la que se abrió ('/firmar?t=…'). Se conserva: sin ella el navegador
+  /// cambiaría la dirección a '#/' y al recargar se perdería el enlace.
+  final String ruta;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -696,6 +700,8 @@ class FirmaPublicaApp extends StatelessWidget {
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     locale: const Locale('es'),
-    home: pantalla,
+    initialRoute: ruta,
+    onGenerateRoute: (ajustes) => MaterialPageRoute<void>(settings: ajustes, builder: (_) => pantalla),
+    onGenerateInitialRoutes: (r) => [MaterialPageRoute<void>(settings: RouteSettings(name: r), builder: (_) => pantalla)],
   );
 }

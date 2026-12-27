@@ -130,6 +130,7 @@ void main() {
         runApp(
           FirmaPublicaApp(
             tema: MarcaSeventra.tema(),
+            ruta: Uri.base.fragment,
             pantalla: FirmarScreen(
               repositorio: FirmaPublicaRepositorio(cliente, enlace),
               hayEnlace: enlace.isNotEmpty,

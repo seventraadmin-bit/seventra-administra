@@ -44,6 +44,8 @@ class TemaDeCumple extends StatelessWidget {
           ),
         ),
         textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: ColoresDeCumple.verde)),
+        // Las pestañas en píldora (Activos / Cancelados) también van en verde.
+        chipTheme: tema.chipTheme.copyWith(selectedColor: ColoresDeCumple.verde, checkmarkColor: Colors.white),
         extensions: [
           for (final e in tema.extensions.values)
             if (e is! AppColorScheme) e,

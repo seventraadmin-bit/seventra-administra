@@ -218,6 +218,7 @@ class _FirmaDeContratosState extends State<FirmaDeContratos> {
                 switch (e.estado) {
                   EstadoDelEnvio.firmado when e.terminado != null => 'Firmado el ${fechaCorta(e.terminado!)}',
                   EstadoDelEnvio.enviado when e.vence != null => 'Vence el ${fechaCorta(e.vence!)}',
+                  EstadoDelEnvio.borrador => 'Sin enviar',
                   _ when e.enviado != null => 'Enviado el ${fechaCorta(e.enviado!)}',
                   _ => '—',
                 },
