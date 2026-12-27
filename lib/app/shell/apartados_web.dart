@@ -807,6 +807,24 @@ const List<ApartadoDeAdministra> apartados = [
       ),
     ],
   ),
+  // CU-12 · el paquete para otros portales (imágenes 1 a 3 aprobadas el 27-dic-2026).
+  ApartadoDeAdministra(
+    ruta: '/paquete-portales',
+    nombre: 'Paquete para portales',
+    icono: Icons.folder_zip_outlined,
+    // Vacío a propósito, como «Este mes»: lo esconde el permiso de capturar entregas.
+    modulos: {},
+    producto: ProductoDelMenu.cumple,
+    pestanas: [
+      PestanaDeApartado(
+        id: 'paquete-portales',
+        nombre: 'Paquete para portales',
+        mudada: true,
+        icono: Icons.folder_zip_outlined,
+        permiso: PermisoCompany.cumpleEntregasCapturar,
+      ),
+    ],
+  ),
   ApartadoDeAdministra(
     ruta: '/mis-clientes',
     nombre: 'Mis clientes',

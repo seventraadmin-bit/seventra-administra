@@ -15,6 +15,7 @@ import '../modelos/cumple.dart';
 import '../modelos/documentos.dart';
 import '../modelos/estado_comercial.dart';
 import '../modelos/firma.dart';
+import '../modelos/paquete.dart';
 import '../modelos/listas_del_sat.dart';
 import '../modelos/personal.dart';
 import '../modelos/repse.dart';
@@ -654,4 +655,55 @@ class CumpleRepositorioHttp {
   /// «Entregar como mi contrato»: el PDF firmado pasa a ser la entrega «contrato» del proveedor.
   Future<Result<void>> entregarComoMiContrato(String empresaId, String ligaId, String envioId) async =>
       _sinCuerpo(await _api.post(_ruta(empresaId, '/clients/$ligaId/signatures/$envioId/deliver-as-contract')));
+
+  // ---------------------------------------------------------------------------
+  // CU-12 · el paquete para otros portales (lado del proveedor, cumple.entregas.capturar)
+  // ---------------------------------------------------------------------------
+
+  /// Las formas guardadas, archivadas incluidas (la web las separa en su pestaña).
+  Future<Result<List<FormaGuardada>>> formasDelPaquete(String empresaId) async => _lista(
+    await _api.get(_ruta(empresaId, '/portal-profiles'), query: {'tab': 'todas'}),
+    'las formas guardadas',
+    FormaGuardada.deJson,
+  );
+
+  /// Guarda una forma nueva. Responde su id.
+  Future<Result<String>> guardarForma(String empresaId, FormaPorGuardar forma) async => leerUno(
+    await _api.post(_ruta(empresaId, '/portal-profiles'), json: forma.json),
+    'la forma',
+    (j) => j['id'] as String? ?? '',
+  );
+
+  Future<Result<void>> cambiarForma(String empresaId, String formaId, FormaPorGuardar forma) async =>
+      _sinCuerpo(await _api.put(_ruta(empresaId, '/portal-profiles/$formaId'), json: forma.json));
+
+  /// Se archiva, no se borra: pasa a «Archivadas».
+  Future<Result<void>> archivarForma(String empresaId, String formaId) async =>
+      _sinCuerpo(await _api.post(_ruta(empresaId, '/portal-profiles/$formaId/archive')));
+
+  /// Qué entra, qué no y por qué, con el nombre final de cada archivo.
+  Future<Result<VistaDelPaquete>> vistaDelPaquete(String empresaId, PedidoDelPaquete pedido) async => leerUno(
+    await _api.post(_ruta(empresaId, '/portal-package/preview'), json: pedido.json),
+    'el paquete',
+    VistaDelPaquete.deJson,
+  );
+
+  /// El ZIP: documentos aceptados, índice en PDF y Excel del personal.
+  Future<Result<ArchivoParaAbrir>> descargarPaquete(String empresaId, PedidoDelPaquete pedido, String nombre) async =>
+      leerArchivo(
+        await _api.postBytes(
+          _ruta(empresaId, '/portal-package'),
+          json: pedido.json,
+          timeout: const Duration(minutes: 5),
+        ),
+        nombre: nombre,
+        tipo: 'application/zip',
+      );
+
+  /// Todo el personal del proveedor, para elegir a quién lleva el paquete de otro portal.
+  Future<Result<List<PersonaDelPersonal>>> todoElPersonal(String empresaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/workers')),
+    'tu personal',
+    (j) => _items(j, PersonaDelPersonal.deJson),
+  );
 }

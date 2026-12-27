@@ -48,6 +48,7 @@ import '../../cumple/web/presentation/invitar_proveedor_screen.dart';
 import '../../cumple/web/presentation/mis_clientes_screen.dart';
 import '../../cumple/web/presentation/evidencia_cumple_screen.dart';
 import '../../cumple/web/presentation/pagos_cumple_screen.dart';
+import '../../cumple/web/presentation/paquete_portales_screen.dart';
 import '../../cumple/web/presentation/personal_screen.dart';
 import '../../cumple/web/presentation/proveedores_cumple_screen.dart';
 import '../../eventuales/web/modelos/eventos.dart' show ClaseDeEventoPorAtender, Evento;
@@ -2539,6 +2540,14 @@ class _PortonWebState extends State<PortonWeb> {
         repositorio: widget.repositorioDeCumple!,
         empresaId: contexto.companyId,
         guardia: widget.guardia,
+      ),
+      // CU-12 · el paquete para otros portales.
+      'paquete-portales' when widget.repositorioDeCumple != null => PaquetePortalesScreen(
+        key: ValueKey('paquete-portales-${contexto.companyId}'),
+        repositorio: widget.repositorioDeCumple!,
+        empresaId: contexto.companyId,
+        guardia: widget.guardia,
+        alSubirLoQueFalta: () => context.go(rutas.direccionDe('/este-mes', 'este-mes')),
       ),
       // CU-9 · qué correos de Cumple le llegan a quien tiene la sesión.
       'correos-cumple' when widget.repositorioDeCumple != null => MisCorreosCumpleScreen(

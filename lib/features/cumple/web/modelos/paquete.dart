@@ -1,0 +1,394 @@
+/// **SEVENTRA CUMPLE · CU-12, PAQUETE PARA OTROS PORTALES** (aprobado el 27 de diciembre de
+/// 2026): lo que la web lee y manda para armar el ZIP del proveedor.
+///
+/// El servidor decide qué entra (sólo lo aceptado), cómo se llama cada archivo y qué falta; aquí
+/// se lee, se muestra y se arma la **vista previa del nombre** para que el proveedor vea cómo
+/// quedará antes de guardar. Nunca se usan CURP, NSS ni salario en un nombre.
+library;
+
+DateTime? _cuando(Object? valor) => valor is String ? DateTime.tryParse(valor)?.toLocal() : null;
+
+String? _texto(Object? valor) => valor is String && valor.trim().isNotEmpty ? valor.trim() : null;
+
+int? _entero(Object? valor) => valor is num ? valor.toInt() : null;
+
+List<String> _textos(Object? valor) => [
+  if (valor is List)
+    for (final x in valor)
+      if (x is String && x.trim().isNotEmpty) x.trim(),
+];
+
+/// Las piezas con las que se arma el nombre de cada archivo (catálogo cerrado del servidor).
+enum PiezaDelNombre {
+  rfc('rfc', 'RFC'),
+  documento('documento', 'Documento'),
+  periodo('periodo', 'Periodo'),
+  cliente('cliente', 'Cliente'),
+  servicio('servicio', 'Servicio'),
+  fechaDeSubida('fecha_subida', 'Fecha de subida');
+
+  const PiezaDelNombre(this.codigo, this.nombre);
+
+  final String codigo;
+  final String nombre;
+
+  static PiezaDelNombre? deCodigo(Object? c) {
+    for (final p in values) {
+      if (p.codigo == c) return p;
+    }
+    return null;
+  }
+}
+
+/// Qué va entre pieza y pieza.
+enum SeparadorDelNombre {
+  guionBajo('_', 'Guion bajo ( _ )'),
+  guion('-', 'Guion ( - )'),
+  espacio(' ', 'Espacio');
+
+  const SeparadorDelNombre(this.codigo, this.nombre);
+
+  final String codigo;
+  final String nombre;
+
+  static SeparadorDelNombre deCodigo(Object? c) =>
+      values.firstWhere((s) => s.codigo == c, orElse: () => SeparadorDelNombre.guionBajo);
+}
+
+/// Cómo se escribe el mes en el nombre.
+enum FormatoDelPeriodo {
+  anioMes('yyyy-MM'),
+  mesAnio('MM-yyyy'),
+  abreviado('MMMyyyy');
+
+  const FormatoDelPeriodo(this.codigo);
+
+  final String codigo;
+
+  static const _abreviaturas = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+
+  static FormatoDelPeriodo deCodigo(Object? c) =>
+      values.firstWhere((f) => f.codigo == c, orElse: () => FormatoDelPeriodo.anioMes);
+
+  /// [periodo] en «2026-12».
+  String escribir(String periodo) {
+    final partes = periodo.split('-');
+    if (partes.length != 2) return periodo;
+    final (anio, mes) = (partes[0], partes[1]);
+    final m = int.tryParse(mes) ?? 1;
+    return switch (this) {
+      FormatoDelPeriodo.anioMes => '$anio-$mes',
+      FormatoDelPeriodo.mesAnio => '$mes-$anio',
+      FormatoDelPeriodo.abreviado => '${_abreviaturas[(m - 1).clamp(0, 11)]}$anio',
+    };
+  }
+}
+
+/// Cómo se nombran los archivos y qué entra. Es lo mismo se guarde o no.
+class FormaDelPaquete {
+  const FormaDelPaquete({
+    this.piezas = const [PiezaDelNombre.rfc, PiezaDelNombre.documento, PiezaDelNombre.periodo],
+    this.separador = SeparadorDelNombre.guionBajo,
+    this.periodo = FormatoDelPeriodo.anioMes,
+    this.porCarpetas = true,
+    this.sinAcentos = true,
+    this.conIndice = true,
+    this.conExcel = true,
+    this.conSalario = false,
+  });
+
+  factory FormaDelPaquete.deJson(Map<String, dynamic> j) {
+    final piezas = [
+      for (final c in _textos(j['filePattern']))
+        if (PiezaDelNombre.deCodigo(c) case final p?) p,
+    ];
+    return FormaDelPaquete(
+      piezas: piezas.isEmpty ? const FormaDelPaquete().piezas : piezas,
+      separador: SeparadorDelNombre.deCodigo(j['separator']),
+      periodo: FormatoDelPeriodo.deCodigo(j['periodFormat']),
+      porCarpetas: j['folderMode'] != 'plano',
+      sinAcentos: j['asciiOnly'] != false,
+      conIndice: j['includeIndex'] != false,
+      conExcel: j['includeStaffExcel'] != false,
+      // Apagado salvo que venga prendido a propósito (recomendación 2 aprobada).
+      conSalario: j['includeSalary'] == true,
+    );
+  }
+
+  final List<PiezaDelNombre> piezas;
+  final SeparadorDelNombre separador;
+  final FormatoDelPeriodo periodo;
+  final bool porCarpetas;
+  final bool sinAcentos;
+  final bool conIndice;
+  final bool conExcel;
+  final bool conSalario;
+
+  Map<String, Object?> get json => {
+    'filePattern': [for (final p in piezas) p.codigo],
+    'separator': separador.codigo,
+    'periodFormat': periodo.codigo,
+    'folderMode': porCarpetas ? 'por_tipo' : 'plano',
+    'asciiOnly': sinAcentos,
+    'includeIndex': conIndice,
+    'includeStaffExcel': conExcel,
+    'includeSalary': conExcel && conSalario,
+  };
+
+  FormaDelPaquete copiar({
+    List<PiezaDelNombre>? piezas,
+    SeparadorDelNombre? separador,
+    FormatoDelPeriodo? periodo,
+    bool? porCarpetas,
+    bool? sinAcentos,
+    bool? conIndice,
+    bool? conExcel,
+    bool? conSalario,
+  }) => FormaDelPaquete(
+    piezas: piezas ?? this.piezas,
+    separador: separador ?? this.separador,
+    periodo: periodo ?? this.periodo,
+    porCarpetas: porCarpetas ?? this.porCarpetas,
+    sinAcentos: sinAcentos ?? this.sinAcentos,
+    conIndice: conIndice ?? this.conIndice,
+    conExcel: conExcel ?? this.conExcel,
+    conSalario: conSalario ?? this.conSalario,
+  );
+
+  /// «Así se verá»: el nombre de un archivo de ejemplo con esta forma. El de verdad lo pone el
+  /// servidor; éste sólo enseña el patrón.
+  String ejemplo({
+    required String rfc,
+    required String periodo,
+    String documento = 'Opinión IMSS',
+    String cliente = 'Grupo Industrial Demo',
+    String servicio = 'Limpieza',
+    String fechaDeSubida = '2026-12-03',
+  }) {
+    String limpio(String s) {
+      var t = s.trim();
+      if (sinAcentos) {
+        const de = 'áéíóúüñÁÉÍÓÚÜÑ';
+        const a = 'aeiouunAEIOUUN';
+        for (var i = 0; i < de.length; i++) {
+          t = t.replaceAll(de[i], a[i]);
+        }
+      }
+      // Dentro de una pieza las palabras se unen con guion, para no confundirse con el separador.
+      return t.replaceAll(RegExp(r'\s+'), separador == SeparadorDelNombre.espacio && !sinAcentos ? ' ' : '-');
+    }
+
+    final valores = <PiezaDelNombre, String>{
+      PiezaDelNombre.rfc: rfc,
+      PiezaDelNombre.documento: documento,
+      PiezaDelNombre.periodo: this.periodo.escribir(periodo),
+      PiezaDelNombre.cliente: cliente,
+      PiezaDelNombre.servicio: servicio,
+      PiezaDelNombre.fechaDeSubida: fechaDeSubida,
+    };
+    final sep = sinAcentos && separador == SeparadorDelNombre.espacio ? '_' : separador.codigo;
+    final nombre = [for (final p in piezas) limpio(valores[p]!)].where((s) => s.isNotEmpty).join(sep);
+    return '${nombre.isEmpty ? 'documento' : nombre}.pdf';
+  }
+}
+
+/// Una forma guardada («Portal de Grupo Industrial»). Se archiva, no se borra.
+class FormaGuardada {
+  const FormaGuardada({
+    required this.id,
+    required this.nombre,
+    required this.forma,
+    this.ligaId,
+    this.clienteNombre,
+    this.archivada,
+  });
+
+  factory FormaGuardada.deJson(Map<String, dynamic> j) => FormaGuardada(
+    id: _texto(j['id']) ?? '',
+    nombre: _texto(j['name']) ?? 'Sin nombre',
+    ligaId: _texto(j['linkId']),
+    clienteNombre: _texto(j['clientName']) ?? _texto(j['linkName']),
+    forma: FormaDelPaquete.deJson(j),
+    archivada: _cuando(j['archivedAt']),
+  );
+
+  final String id;
+  final String nombre;
+
+  /// Nulo: la forma es de un portal externo (sin Cumple).
+  final String? ligaId;
+  final String? clienteNombre;
+  final FormaDelPaquete forma;
+  final DateTime? archivada;
+
+  bool get estaArchivada => archivada != null;
+
+  String get paraQuien => ligaId == null ? 'Otro portal (sin Cumple)' : (clienteNombre ?? 'Cliente en Cumple');
+}
+
+/// Lo que se manda al guardar una forma.
+class FormaPorGuardar {
+  const FormaPorGuardar({required this.nombre, required this.forma, this.ligaId});
+
+  final String nombre;
+  final String? ligaId;
+  final FormaDelPaquete forma;
+
+  Map<String, Object?> get json => {'name': nombre.trim(), 'linkId': ligaId, ...forma.json};
+}
+
+/// Cómo va un documento del paquete.
+enum EstadoEnElPaquete {
+  aceptado('aceptado', 'Aceptado', entra: true),
+  seArma('se_arma', 'Se arma solo', entra: true),
+  enRevision('en_revision', 'En revisión'),
+  falta('falta', 'Falta'),
+  rechazado('rechazado', 'Rechazado');
+
+  const EstadoEnElPaquete(this.codigo, this.nombre, {this.entra = false});
+
+  final String codigo;
+  final String nombre;
+
+  /// Sólo lo aceptado (y lo que arma Cumple: índice y Excel) entra al ZIP.
+  final bool entra;
+
+  static EstadoEnElPaquete deCodigo(Object? c) => switch (c) {
+    'aceptado' || 'aceptada' || 'accepted' => EstadoEnElPaquete.aceptado,
+    'se_arma' || 'generado' || 'generated' => EstadoEnElPaquete.seArma,
+    'en_revision' || 'in_review' => EstadoEnElPaquete.enRevision,
+    'rechazado' || 'rechazada' || 'rejected' => EstadoEnElPaquete.rechazado,
+    // Lo que no se reconoce cuenta como faltante: nunca verde por omisión.
+    _ => EstadoEnElPaquete.falta,
+  };
+}
+
+String? _rutaDelArchivo(Object? x) => switch (x) {
+  final String t when t.trim().isNotEmpty => t.trim(),
+  final Map<String, dynamic> m => _texto(m['path']) ?? _texto(m['fileName']) ?? _texto(m['name']),
+  _ => null,
+};
+
+/// Un renglón de «Qué entra».
+class DocumentoDelPaquete {
+  const DocumentoDelPaquete({
+    required this.clave,
+    required this.nombre,
+    required this.estado,
+    required this.archivos,
+    this.carpeta,
+    this.motivo,
+    this.cuantos,
+  });
+
+  factory DocumentoDelPaquete.deJson(Map<String, dynamic> j) {
+    final archivos = <String>[
+      if (j['files'] case final List l)
+        for (final x in l)
+          if (_rutaDelArchivo(x) case final n?) n,
+    ];
+    return DocumentoDelPaquete(
+      clave: _texto(j['ruleCode']) ?? _texto(j['code']) ?? _texto(j['name']) ?? '',
+      nombre: _texto(j['name']) ?? _texto(j['ruleName']) ?? 'Documento',
+      estado: EstadoEnElPaquete.deCodigo(j['status']),
+      carpeta: _texto(j['folder']),
+      motivo: _texto(j['reason']),
+      archivos: archivos,
+      cuantos: _entero(j['fileCount']),
+    );
+  }
+
+  final String clave;
+  final String nombre;
+  final EstadoEnElPaquete estado;
+  final String? carpeta;
+  final String? motivo;
+
+  /// Las rutas finales dentro del ZIP («01 Empresa/RFC_Opinion-IMSS_2026-12.pdf»).
+  final List<String> archivos;
+  final int? cuantos;
+
+  int get numeroDeArchivos => cuantos ?? archivos.length;
+
+  bool get entra => estado.entra;
+
+  /// Lo que se dice cuando no entra.
+  String get porQueNoVa =>
+      motivo ??
+      switch (estado) {
+        EstadoEnElPaquete.enRevision => 'Cumple todavía no lo acepta',
+        EstadoEnElPaquete.rechazado => 'Se rechazó; súbelo de nuevo',
+        EstadoEnElPaquete.falta => 'No lo has subido',
+        _ => '',
+      };
+}
+
+/// La vista previa: qué entra, qué no y por qué.
+class VistaDelPaquete {
+  const VistaDelPaquete({required this.documentos, this.bytes, this.rfc, this.nombreDelZip});
+
+  factory VistaDelPaquete.deJson(Map<String, dynamic> j) => VistaDelPaquete(
+    documentos: [
+      if (j['items'] case final List l)
+        for (final x in l)
+          if (x is Map<String, dynamic>) DocumentoDelPaquete.deJson(x),
+    ],
+    bytes: _entero(j['estimatedBytes']),
+    rfc: _texto(j['supplierRfc']),
+    nombreDelZip: _texto(j['zipName']),
+  );
+
+  final List<DocumentoDelPaquete> documentos;
+  final int? bytes;
+  final String? rfc;
+  final String? nombreDelZip;
+
+  List<DocumentoDelPaquete> get faltantes => [for (final d in documentos) if (!d.entra) d];
+
+  int get archivosQueEntran => documentos.where((d) => d.entra).fold(0, (s, d) => s + d.numeroDeArchivos);
+
+  /// «12.4 MB». Nulo si el servidor no lo dijo.
+  String? get peso {
+    final b = bytes;
+    if (b == null) return null;
+    if (b < 1024 * 1024) return '${(b / 1024).ceil()} KB';
+    return '${(b / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+}
+
+/// Lo que se pide para la vista previa y para el ZIP.
+class PedidoDelPaquete {
+  const PedidoDelPaquete({
+    required this.periodo,
+    this.ligaId,
+    this.formaId,
+    this.forma,
+    this.fuera = const {},
+    this.personas = const [],
+  });
+
+  /// «2026-12».
+  final String periodo;
+
+  /// Nulo: para otro portal (sin Cumple).
+  final String? ligaId;
+  final String? formaId;
+
+  /// La forma sin guardar, si no hay [formaId].
+  final FormaDelPaquete? forma;
+
+  /// Los documentos que el proveedor desmarcó (por su clave).
+  final Set<String> fuera;
+
+  /// Sólo para otro portal: el personal que elige.
+  final List<String> personas;
+
+  Map<String, Object?> get json => {
+    'linkId': ligaId,
+    'period': periodo,
+    if (formaId != null) 'profileId': formaId,
+    if (formaId == null) 'form': (forma ?? const FormaDelPaquete()).json,
+    if (fuera.isNotEmpty) 'excludeRules': ([...fuera]..sort()),
+    if (ligaId == null) 'workerIds': personas,
+  };
+}
