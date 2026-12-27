@@ -44,6 +44,7 @@ Map<String, Object?> _cliente() => {
   'id': _liga,
   'clientCompanyName': 'Grupo Industrial Demo',
   'supplierName': 'Limpieza Demo Horizonte',
+  'supplierRfc': 'LDH190312AB4',
   'serviceDescription': 'Limpieza de planta',
   'status': 'active',
   'since': '2026-10-01T00:00:00Z',
@@ -65,30 +66,37 @@ Map<String, Object?> _guardada({String? archivada}) => {
   'archivedAt': archivada,
 };
 
+Map<String, Object?> _archivo(String ruta, int bytes) => {'supplierFileId': 'f', 'originalName': 'x.pdf', 'zipPath': ruta, 'bytes': bytes};
+
 Map<String, Object?> _vista() => {
-  'supplierRfc': 'LDH190312AB4',
-  'estimatedBytes': 3 * 1024 * 1024,
+  'period': '2026-11',
+  'linkId': _liga,
+  'destination': 'Grupo Industrial Demo',
+  'complete': false,
   'items': [
     {
       'ruleCode': 'opiniones',
-      'name': 'Opiniones del SAT, IMSS e Infonavit',
-      'folder': '01 Empresa',
+      'ruleName': 'Opiniones del SAT, IMSS e Infonavit',
+      'folder': '01-Empresa',
+      'period': '2026-11',
       'status': 'aceptado',
+      'included': true,
       'files': [
-        '01 Empresa/LDH190312AB4_Opinion-SAT_2026-11.pdf',
-        '01 Empresa/LDH190312AB4_Opinion-IMSS_2026-11.pdf',
-        '01 Empresa/LDH190312AB4_Opinion-Infonavit_2026-11.pdf',
+        _archivo('01-Empresa/LDH190312AB4_Opinion-SAT_2026-11.pdf', 1048576),
+        _archivo('01-Empresa/LDH190312AB4_Opinion-IMSS_2026-11.pdf', 1048576),
+        _archivo('01-Empresa/LDH190312AB4_Opinion-Infonavit_2026-11.pdf', 1048576),
       ],
     },
-    {'ruleCode': 'recibos_nomina', 'name': 'Recibos de nómina', 'folder': '03 Nomina', 'status': 'en_revision'},
-    {
-      'ruleCode': 'alta_imss',
-      'name': 'Alta del IMSS · Lucía Ramírez Soto',
-      'folder': '04 Personal',
-      'status': 'falta',
-    },
-    {'ruleCode': 'personal_excel', 'name': 'Excel del personal', 'status': 'se_arma', 'fileCount': 1},
+    {'ruleCode': 'recibos_nomina', 'ruleName': 'Recibos de nómina', 'folder': '03-Nomina', 'status': 'en_revision', 'included': true, 'files': []},
+    {'ruleCode': 'alta_imss', 'ruleName': 'Altas del IMSS del personal', 'folder': '04-Personal', 'status': 'incompleto', 'included': true, 'files': []},
   ],
+  'missing': ['Recibos de nómina: en revisión', 'Altas del IMSS del personal: incompleto'],
+  'warnings': ['2 personas sin alta del IMSS subida.'],
+  'staff': {'included': true, 'people': 3, 'withSalary': false, 'fileName': 'LDH190312AB4_Personal_2026-11.xlsx', 'imssRegistrations': 1},
+  'indexName': 'LDH190312AB4_Indice_2026-11.pdf',
+  'zipName': 'Paquete Grupo Industrial Demo 2026-11.zip',
+  'bytes': 3145728,
+  'tooLarge': false,
 };
 
 void main() {
@@ -139,8 +147,12 @@ void main() {
     pedidos.add(p);
     final ruta = p.url.path;
     if (ruta.endsWith('/cumple/clients')) return _json({'items': [_cliente()]});
-    if (ruta.endsWith('/portal-profiles') && p.method == 'GET') return _json({'items': formas ?? [_guardada()]});
-    if (ruta.endsWith('/portal-profiles') && p.method == 'POST') return _json({'id': 'nueva'}, 201);
+    if (ruta.endsWith('/portal-profiles') && p.method == 'GET') {
+      final todas = formas ?? [_guardada()];
+      final archivadas = p.url.queryParameters['tab'] == 'archivadas';
+      return _json({'items': [for (final f in todas) if ((f['archivedAt'] != null) == archivadas) f]});
+    }
+    if (ruta.endsWith('/portal-profiles') && p.method == 'POST') return _json({..._guardada(), 'id': 'nueva'}, 201);
     if (ruta.endsWith('/archive')) return http.Response('', 204);
     if (ruta.endsWith('/portal-package/preview')) return _json(_vista());
     if (ruta.endsWith('/portal-package')) {
@@ -185,24 +197,35 @@ void main() {
     test('lo que no se reconoce cuenta como faltante: nunca verde por omisión', () {
       final v = VistaDelPaquete.deJson({
         'items': [
-          {'ruleCode': 'a', 'name': 'A', 'status': 'aceptado', 'files': ['x.pdf']},
-          {'ruleCode': 'b', 'name': 'B', 'status': 'quién sabe'},
-          {'ruleCode': 'c', 'name': 'C', 'status': 'rechazado', 'reason': 'El PDF no es el original'},
+          {'ruleCode': 'a', 'ruleName': 'A', 'status': 'aceptado', 'files': [_archivo('x.pdf', 10)]},
+          {'ruleCode': 'b', 'ruleName': 'B', 'status': 'quién sabe'},
+          {'ruleCode': 'c', 'ruleName': 'C', 'status': 'incompleto', 'included': false},
         ],
       });
       expect(v.faltantes.map((d) => d.clave), ['b', 'c']);
       expect(v.faltantes.first.estado, EstadoEnElPaquete.falta);
-      expect(v.faltantes.last.porQueNoVa, 'El PDF no es el original');
-      expect(v.archivosQueEntran, 1);
+      expect(v.faltantes.last.porQueNoVa, 'Le falta una parte');
+      expect(v.faltantes.last.elegido, isFalse);
+      expect((v.archivosQueEntran, v.completo), (1, false));
+      expect(v.reglas, ['a', 'b', 'c']);
+    });
+
+    test('el Excel y el índice los arma Cumple y no son reglas', () {
+      final v = VistaDelPaquete.deJson(_vista());
+      expect(v.documentos.where((d) => d.armadoPorCumple).map((d) => d.nombre), [
+        'Excel del personal (3 personas)',
+        'Índice del paquete (PDF con tu logo)',
+      ]);
+      expect(v.reglas, ['opiniones', 'recibos_nomina', 'alta_imss']);
+      expect((v.archivosQueEntran, v.avisos.single, v.nombreDelZip), (5, '2 personas sin alta del IMSS subida.', 'Paquete Grupo Industrial Demo 2026-11.zip'));
     });
 
     test('para otro portal se manda sin cliente y con el personal elegido', () {
-      const p = PedidoDelPaquete(periodo: '2026-11', personas: ['w2'], fuera: {'b', 'a'});
+      const p = PedidoDelPaquete(periodo: '2026-11', personas: ['w2'], reglas: ['a']);
       expect(p.json, {
         'linkId': null,
         'period': '2026-11',
-        'form': const FormaDelPaquete().json,
-        'excludeRules': ['a', 'b'],
+        'form': {...const FormaDelPaquete().json, 'includeRules': ['a']},
         'workerIds': ['w2'],
       });
       const g = PedidoDelPaquete(periodo: '2026-11', ligaId: _liga, formaId: _forma);
@@ -221,11 +244,12 @@ void main() {
       expect(find.text('Opiniones del SAT, IMSS e Infonavit'), findsOneWidget);
       expect(find.text('En revisión'), findsOneWidget);
       expect(find.text('Cumple todavía no lo acepta'), findsOneWidget);
-      expect(find.text('No lo has subido'), findsOneWidget);
-      expect(find.text('Se arma solo'), findsOneWidget);
+      expect(find.text('Le falta una parte'), findsOneWidget);
+      expect(find.text('Se arma solo'), findsNWidgets(2));
+      expect(find.text('2 personas sin alta del IMSS subida.'), findsOneWidget);
       expect(find.textContaining('LDH190312AB4_Opinion-IMSS_2026-11.pdf'), findsOneWidget);
-      // 3 opiniones + el Excel; 2 cosas faltan.
-      expect(find.descendant(of: find.byKey(const Key('paquete-cifra-entran')), matching: find.text('4')), findsOneWidget);
+      // 3 opiniones + el Excel + el índice; 2 cosas faltan.
+      expect(find.descendant(of: find.byKey(const Key('paquete-cifra-entran')), matching: find.text('5')), findsOneWidget);
       expect(find.descendant(of: find.byKey(const Key('paquete-cifra-faltan')), matching: find.text('2')), findsOneWidget);
     });
 
@@ -248,7 +272,7 @@ void main() {
       final zip = pedidos.lastWhere((p) => p.url.path.endsWith('/portal-package'));
       expect(cuerpo(zip)['profileId'], _forma);
       expect(abierto?.tipo, 'application/zip');
-      expect(abierto?.nombre, contains('Grupo Industrial Demo'));
+      expect(abierto?.nombre, 'Paquete Grupo Industrial Demo 2026-11.zip');
     });
 
     testWidgets('lo que se desmarca no se manda ni cuenta como faltante', (tester) async {
@@ -264,8 +288,11 @@ void main() {
       await tester.tap(find.byKey(const Key('paquete-descargar')));
       await espera(tester);
       expect(find.byKey(const Key('paquete-lo-que-falta')), findsNothing);
-      final zip = pedidos.lastWhere((p) => p.url.path.endsWith('/portal-package'));
-      expect(cuerpo(zip)['excludeRules'], ['alta_imss', 'recibos_nomina']);
+      // Con documentos desmarcados se manda la forma con los que sí van.
+      final zip = cuerpo(pedidos.lastWhere((p) => p.url.path.endsWith('/portal-package')));
+      expect(zip.containsKey('profileId'), isFalse);
+      expect(zip['linkId'], _liga);
+      expect((zip['form'] as Map)['includeRules'], ['opiniones']);
     });
 
     testWidgets('para otro portal trae el personal y manda a quien se elige', (tester) async {

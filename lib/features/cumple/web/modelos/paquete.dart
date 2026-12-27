@@ -238,11 +238,12 @@ class FormaPorGuardar {
   Map<String, Object?> get json => {'name': nombre.trim(), 'linkId': ligaId, ...forma.json};
 }
 
-/// Cómo va un documento del paquete.
+/// Cómo va un documento del paquete (los `status` del servidor).
 enum EstadoEnElPaquete {
   aceptado('aceptado', 'Aceptado', entra: true),
   seArma('se_arma', 'Se arma solo', entra: true),
   enRevision('en_revision', 'En revisión'),
+  incompleto('incompleto', 'Incompleto'),
   falta('falta', 'Falta'),
   rechazado('rechazado', 'Rechazado');
 
@@ -255,20 +256,27 @@ enum EstadoEnElPaquete {
   final bool entra;
 
   static EstadoEnElPaquete deCodigo(Object? c) => switch (c) {
-    'aceptado' || 'aceptada' || 'accepted' => EstadoEnElPaquete.aceptado,
-    'se_arma' || 'generado' || 'generated' => EstadoEnElPaquete.seArma,
-    'en_revision' || 'in_review' => EstadoEnElPaquete.enRevision,
-    'rechazado' || 'rechazada' || 'rejected' => EstadoEnElPaquete.rechazado,
+    'aceptado' => EstadoEnElPaquete.aceptado,
+    'se_arma' => EstadoEnElPaquete.seArma,
+    'en_revision' => EstadoEnElPaquete.enRevision,
+    'incompleto' => EstadoEnElPaquete.incompleto,
+    'rechazado' => EstadoEnElPaquete.rechazado,
     // Lo que no se reconoce cuenta como faltante: nunca verde por omisión.
     _ => EstadoEnElPaquete.falta,
   };
 }
 
-String? _rutaDelArchivo(Object? x) => switch (x) {
-  final String t when t.trim().isNotEmpty => t.trim(),
-  final Map<String, dynamic> m => _texto(m['path']) ?? _texto(m['fileName']) ?? _texto(m['name']),
-  _ => null,
-};
+/// Un archivo dentro del ZIP.
+class ArchivoDelPaquete {
+  const ArchivoDelPaquete({required this.ruta, this.bytes});
+
+  factory ArchivoDelPaquete.deJson(Map<String, dynamic> j) =>
+      ArchivoDelPaquete(ruta: _texto(j['zipPath']) ?? _texto(j['originalName']) ?? 'archivo', bytes: _entero(j['bytes']));
+
+  /// «05-Facturas-y-contrato/ABC010101AB1_Factura-del-servicio_2026-11.xml».
+  final String ruta;
+  final int? bytes;
+}
 
 /// Un renglón de «Qué entra».
 class DocumentoDelPaquete {
@@ -278,108 +286,152 @@ class DocumentoDelPaquete {
     required this.estado,
     required this.archivos,
     this.carpeta,
-    this.motivo,
+    this.periodo,
+    this.elegido = true,
     this.cuantos,
+    this.armadoPorCumple = false,
   });
 
-  factory DocumentoDelPaquete.deJson(Map<String, dynamic> j) {
-    final archivos = <String>[
+  factory DocumentoDelPaquete.deJson(Map<String, dynamic> j) => DocumentoDelPaquete(
+    clave: _texto(j['ruleCode']) ?? '',
+    nombre: _texto(j['ruleName']) ?? _texto(j['ruleCode']) ?? 'Documento',
+    estado: EstadoEnElPaquete.deCodigo(j['status']),
+    carpeta: _texto(j['folder']),
+    periodo: _texto(j['period']),
+    elegido: j['included'] != false,
+    archivos: [
       if (j['files'] case final List l)
         for (final x in l)
-          if (_rutaDelArchivo(x) case final n?) n,
-    ];
-    return DocumentoDelPaquete(
-      clave: _texto(j['ruleCode']) ?? _texto(j['code']) ?? _texto(j['name']) ?? '',
-      nombre: _texto(j['name']) ?? _texto(j['ruleName']) ?? 'Documento',
-      estado: EstadoEnElPaquete.deCodigo(j['status']),
-      carpeta: _texto(j['folder']),
-      motivo: _texto(j['reason']),
-      archivos: archivos,
-      cuantos: _entero(j['fileCount']),
-    );
-  }
+          if (x is Map<String, dynamic>) ArchivoDelPaquete.deJson(x),
+    ],
+  );
 
   final String clave;
   final String nombre;
   final EstadoEnElPaquete estado;
   final String? carpeta;
-  final String? motivo;
+  final String? periodo;
 
-  /// Las rutas finales dentro del ZIP («01 Empresa/RFC_Opinion-IMSS_2026-12.pdf»).
-  final List<String> archivos;
+  /// Falso: la forma guardada no lo elige.
+  final bool elegido;
+  final List<ArchivoDelPaquete> archivos;
   final int? cuantos;
 
+  /// El índice y el Excel: no se eligen por regla, los arma Cumple.
+  final bool armadoPorCumple;
+
   int get numeroDeArchivos => cuantos ?? archivos.length;
+
+  int get bytes => archivos.fold(0, (s, a) => s + (a.bytes ?? 0));
 
   bool get entra => estado.entra;
 
   /// Lo que se dice cuando no entra.
-  String get porQueNoVa =>
-      motivo ??
-      switch (estado) {
-        EstadoEnElPaquete.enRevision => 'Cumple todavía no lo acepta',
-        EstadoEnElPaquete.rechazado => 'Se rechazó; súbelo de nuevo',
-        EstadoEnElPaquete.falta => 'No lo has subido',
-        _ => '',
-      };
+  String get porQueNoVa => switch (estado) {
+    EstadoEnElPaquete.enRevision => 'Cumple todavía no lo acepta',
+    EstadoEnElPaquete.incompleto => 'Le falta una parte',
+    EstadoEnElPaquete.rechazado => 'Se rechazó; súbelo de nuevo',
+    EstadoEnElPaquete.falta => 'No lo has subido',
+    _ => '',
+  };
 }
 
 /// La vista previa: qué entra, qué no y por qué.
 class VistaDelPaquete {
-  const VistaDelPaquete({required this.documentos, this.bytes, this.rfc, this.nombreDelZip});
+  const VistaDelPaquete({
+    required this.documentos,
+    this.bytes,
+    this.nombreDelZip,
+    this.completo = false,
+    this.faltaEnTexto = const [],
+    this.avisos = const [],
+    this.muyGrande = false,
+  });
 
-  factory VistaDelPaquete.deJson(Map<String, dynamic> j) => VistaDelPaquete(
-    documentos: [
-      if (j['items'] case final List l)
-        for (final x in l)
-          if (x is Map<String, dynamic>) DocumentoDelPaquete.deJson(x),
-    ],
-    bytes: _entero(j['estimatedBytes']),
-    rfc: _texto(j['supplierRfc']),
-    nombreDelZip: _texto(j['zipName']),
-  );
+  factory VistaDelPaquete.deJson(Map<String, dynamic> j) {
+    final staff = j['staff'];
+    return VistaDelPaquete(
+      documentos: [
+        if (j['items'] case final List l)
+          for (final x in l)
+            if (x is Map<String, dynamic>) DocumentoDelPaquete.deJson(x),
+        // El Excel y el índice no son reglas: Cumple los arma y van en la raíz.
+        if (staff is Map<String, dynamic> && staff['included'] == true)
+          DocumentoDelPaquete(
+            clave: '__excel__',
+            nombre: 'Excel del personal (${_entero(staff['people']) ?? 0} personas'
+                '${staff['withSalary'] == true ? ', con salario' : ''})',
+            estado: EstadoEnElPaquete.seArma,
+            archivos: [if (_texto(staff['fileName']) case final n?) ArchivoDelPaquete(ruta: n)],
+            cuantos: 1,
+            armadoPorCumple: true,
+          ),
+        if (_texto(j['indexName']) case final n?)
+          DocumentoDelPaquete(
+            clave: '__indice__',
+            nombre: 'Índice del paquete (PDF con tu logo)',
+            estado: EstadoEnElPaquete.seArma,
+            archivos: [ArchivoDelPaquete(ruta: n)],
+            cuantos: 1,
+            armadoPorCumple: true,
+          ),
+      ],
+      bytes: _entero(j['bytes']),
+      nombreDelZip: _texto(j['zipName']),
+      completo: j['complete'] == true,
+      faltaEnTexto: _textos(j['missing']),
+      avisos: _textos(j['warnings']),
+      muyGrande: j['tooLarge'] == true,
+    );
+  }
 
   final List<DocumentoDelPaquete> documentos;
   final int? bytes;
-  final String? rfc;
   final String? nombreDelZip;
+
+  /// Lo que dice el servidor: verdadero sólo si todo lo elegido está aceptado.
+  final bool completo;
+  final List<String> faltaEnTexto;
+  final List<String> avisos;
+
+  /// Pasa del tope de 200 MB: hay que bajarlo por partes.
+  final bool muyGrande;
 
   List<DocumentoDelPaquete> get faltantes => [for (final d in documentos) if (!d.entra) d];
 
   int get archivosQueEntran => documentos.where((d) => d.entra).fold(0, (s, d) => s + d.numeroDeArchivos);
 
-  /// «12.4 MB». Nulo si el servidor no lo dijo.
-  String? get peso {
-    final b = bytes;
-    if (b == null) return null;
-    if (b < 1024 * 1024) return '${(b / 1024).ceil()} KB';
-    return '${(b / (1024 * 1024)).toStringAsFixed(1)} MB';
-  }
+  /// Las reglas que se pueden elegir (el índice y el Excel no).
+  List<String> get reglas => [for (final d in documentos) if (!d.armadoPorCumple) d.clave];
 }
 
-/// Lo que se pide para la vista previa y para el ZIP.
+/// «12.4 MB».
+String pesoEnTexto(int bytes) =>
+    bytes < 1024 * 1024 ? '${(bytes / 1024).ceil()} KB' : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+
+/// Lo que se pide para la vista previa y para el ZIP (`PackageRequest`).
 class PedidoDelPaquete {
   const PedidoDelPaquete({
     required this.periodo,
     this.ligaId,
     this.formaId,
     this.forma,
-    this.fuera = const {},
+    this.reglas,
     this.personas = const [],
   });
 
-  /// «2026-12».
+  /// «2026-11».
   final String periodo;
 
   /// Nulo: para otro portal (sin Cumple).
   final String? ligaId;
   final String? formaId;
 
-  /// La forma sin guardar, si no hay [formaId].
+  /// La forma sin guardar, o la guardada cuando se eligen documentos para esta descarga.
   final FormaDelPaquete? forma;
 
-  /// Los documentos que el proveedor desmarcó (por su clave).
-  final Set<String> fuera;
+  /// Los documentos elegidos (`includeRules`); nulo = los de la forma.
+  final List<String>? reglas;
 
   /// Sólo para otro portal: el personal que elige.
   final List<String> personas;
@@ -388,8 +440,7 @@ class PedidoDelPaquete {
     'linkId': ligaId,
     'period': periodo,
     if (formaId != null) 'profileId': formaId,
-    if (formaId == null) 'form': (forma ?? const FormaDelPaquete()).json,
-    if (fuera.isNotEmpty) 'excludeRules': ([...fuera]..sort()),
+    if (formaId == null) 'form': {...(forma ?? const FormaDelPaquete()).json, if (reglas case final r?) 'includeRules': r},
     if (ligaId == null) 'workerIds': personas,
   };
 }

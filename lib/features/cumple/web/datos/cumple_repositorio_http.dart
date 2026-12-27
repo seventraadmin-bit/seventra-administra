@@ -660,14 +660,25 @@ class CumpleRepositorioHttp {
   // CU-12 · el paquete para otros portales (lado del proveedor, cumple.entregas.capturar)
   // ---------------------------------------------------------------------------
 
-  /// Las formas guardadas, archivadas incluidas (la web las separa en su pestaña).
-  Future<Result<List<FormaGuardada>>> formasDelPaquete(String empresaId) async => _lista(
-    await _api.get(_ruta(empresaId, '/portal-profiles'), query: {'tab': 'todas'}),
-    'las formas guardadas',
-    FormaGuardada.deJson,
-  );
+  /// Las formas guardadas: las activas y las archivadas (la web las separa en su pestaña).
+  Future<Result<List<FormaGuardada>>> formasDelPaquete(String empresaId) async {
+    final activas = _lista(
+      await _api.get(_ruta(empresaId, '/portal-profiles'), query: {'tab': 'activas'}),
+      'las formas guardadas',
+      FormaGuardada.deJson,
+    );
+    final archivadas = _lista(
+      await _api.get(_ruta(empresaId, '/portal-profiles'), query: {'tab': 'archivadas'}),
+      'las formas archivadas',
+      FormaGuardada.deJson,
+    );
+    return activas.when(
+      failure: Result.failure,
+      ok: (a) => archivadas.when(failure: Result.failure, ok: (x) => Result.ok([...a, ...x])),
+    );
+  }
 
-  /// Guarda una forma nueva. Responde su id.
+  /// Guarda una forma nueva. Responde su id (el servidor regresa la forma completa).
   Future<Result<String>> guardarForma(String empresaId, FormaPorGuardar forma) async => leerUno(
     await _api.post(_ruta(empresaId, '/portal-profiles'), json: forma.json),
     'la forma',

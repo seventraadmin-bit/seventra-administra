@@ -98,14 +98,48 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
 
   String get _paraQuien => _esOtroPortal ? 'otro portal' : (_cliente?.clienteNombre ?? 'tu cliente');
 
+  List<String> get _personas => [..._personasElegidas]..sort();
+
+  /// La vista previa va con la forma tal cual: trae TODOS los documentos, y los que la forma no
+  /// elige vienen con `included: false` (se muestran desmarcados).
   PedidoDelPaquete get _pedido => PedidoDelPaquete(
     periodo: _clave,
     ligaId: _ligaId,
     formaId: _formaId,
     forma: _formaId == null ? _formaSuelta : null,
-    fuera: _fuera,
-    personas: [..._personasElegidas]..sort(),
+    personas: _personas,
   );
+
+  /// El ZIP: si el proveedor cambió qué entra, se manda la forma con esos documentos.
+  PedidoDelPaquete get _pedidoDelZip {
+    final vista = _vista;
+    final cambio = vista != null && vista.documentos.any((d) => !d.armadoPorCumple && (d.elegido == _fuera.contains(d.clave)));
+    if (!cambio) return _pedido;
+    return PedidoDelPaquete(
+      periodo: _clave,
+      ligaId: _ligaId,
+      forma: _formaEnUso,
+      reglas: [for (final r in vista.reglas) if (!_fuera.contains(r)) r],
+      personas: _personas,
+    );
+  }
+
+  int? get _bytesQueEntran {
+    final v = _vista;
+    if (v == null) return null;
+    final elegidos = v.documentos.where((d) => d.entra && !_fuera.contains(d.clave));
+    final suma = elegidos.fold(0, (s, d) => s + d.bytes);
+    return suma == 0 ? v.bytes : suma;
+  }
+
+  static const _tope = 200 * 1024 * 1024;
+
+  bool get _muyGrande {
+    final b = _bytesQueEntran;
+    return b != null && b > _tope || (_vista?.muyGrande ?? false) && _fuera.isEmpty;
+  }
+
+  String get _rfc => _clientes.map((c) => c.proveedorRfc).whereType<String>().firstOrNull ?? 'RFC';
 
   Future<void> _inicio() async {
     setState(() {
@@ -148,7 +182,12 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
     if (!mounted) return;
     setState(() {
       _armando = false;
-      r.when(ok: (v) => _vista = v, failure: (f) {
+      r.when(ok: (v) {
+        _vista = v;
+        _fuera
+          ..clear()
+          ..addAll([for (final d in v.documentos) if (!d.elegido) d.clave]);
+      }, failure: (f) {
         _vista = null;
         _fallo = f;
       });
@@ -186,7 +225,7 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
           empresaId: widget.empresaId,
           ligaId: _ligaId,
           paraQuien: _paraQuien,
-          rfc: _vista?.rfc ?? 'RFC',
+          rfc: _rfc,
           periodo: _clave,
           guardada: forma,
           inicial: _formaEnUso,
@@ -240,7 +279,7 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
     }
     setState(() => _bajando = true);
     final nombre = vista.nombreDelZip ?? 'Paquete ${_esOtroPortal ? 'otro portal' : _paraQuien} ${MesDeCumple.enPalabras(_clave)}.zip';
-    final r = await widget.repositorio.descargarPaquete(widget.empresaId, _pedido, nombre);
+    final r = await widget.repositorio.descargarPaquete(widget.empresaId, _pedidoDelZip, nombre);
     if (!mounted) return;
     setState(() => _bajando = false);
     r.when(ok: widget.abrir, failure: (f) => RisegFeedback.showError(context, MensajesHumanos.deEmpresa(f)));
@@ -318,7 +357,7 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
                   nombre: faltan == 0 ? 'Le falta' : 'Le faltan',
                   cifra: faltan == 0 ? 'Nada' : '$faltan',
                 ),
-                if (v.peso case final p?) CifraEnLaFranja(nombre: 'Pesa más o menos', cifra: p),
+                if (_bytesQueEntran case final b?) CifraEnLaFranja(nombre: 'Pesa más o menos', cifra: pesoEnTexto(b)),
               ],
             ),
     );
@@ -371,7 +410,7 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
             ],
           ),
           Text(
-            'Así se llaman los archivos: ${forma.ejemplo(rfc: _vista?.rfc ?? 'RFC', periodo: _clave)}'
+            'Así se llaman los archivos: ${forma.ejemplo(rfc: _rfc, periodo: _clave)}'
             '${forma.porCarpetas ? ' · una carpeta por tipo' : ' · todo en una carpeta'}'
             '${forma.conExcel ? ' · con el Excel del personal' : ''}',
             key: const Key('paquete-asi-se-llaman'),
@@ -460,13 +499,24 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
       alDerecha: FilledButton.icon(
         key: const Key('paquete-descargar'),
         style: FilledButton.styleFrom(backgroundColor: ColoresDeCumple.verde),
-        onPressed: _armando || _bajando || docs.every((d) => !d.entra || _fuera.contains(d.clave)) ? null : _descargar,
+        onPressed: _armando || _bajando || _muyGrande || docs.every((d) => !d.entra || _fuera.contains(d.clave)) ? null : _descargar,
         icon: _bajando
             ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
             : const Icon(Icons.folder_zip_outlined),
         label: const Text('Descargar paquete'),
       ),
-      hijo: RisegTableBase<DocumentoDelPaquete>(
+      hijo: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.sm,
+        children: [
+          if (_muyGrande)
+            const _Aviso(
+              key: Key('paquete-muy-grande'),
+              texto: 'El paquete pasa de 200 MB. Desmarca algunos documentos y bájalo por partes.',
+              grave: true,
+            ),
+          for (final a in _vista?.avisos ?? const <String>[]) _Aviso(texto: a),
+          RisegTableBase<DocumentoDelPaquete>(
         key: const Key('paquete-lista'),
         loading: _armando,
         rows: docs,
@@ -482,7 +532,7 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
             cellBuilder: (d) => Checkbox(
               key: Key('paquete-incluir-${d.clave}'),
               value: !_fuera.contains(d.clave),
-              onChanged: _armando
+              onChanged: _armando || d.armadoPorCumple
                   ? null
                   : (si) {
                       setState(() => si == true ? _fuera.remove(d.clave) : _fuera.add(d.clave));
@@ -510,10 +560,14 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
             cellBuilder: (d) => d.entra
                 ? NombreYDetalle(
                     '${d.numeroDeArchivos}',
-                    d.archivos.isEmpty ? null : (d.archivos.length == 1 ? d.archivos.first : '${d.archivos.first} y ${d.archivos.length - 1} más'),
+                    d.archivos.isEmpty
+                        ? null
+                        : (d.archivos.length == 1 ? d.archivos.first.ruta : '${d.archivos.first.ruta} y ${d.archivos.length - 1} más'),
                   )
                 : const Text('—'),
           ),
+        ],
+      ),
         ],
       ),
     );
@@ -550,6 +604,30 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
   );
 }
 
+/// Un aviso del servidor («2 personas sin alta del IMSS subida») o el del tope.
+class _Aviso extends StatelessWidget {
+  const _Aviso({required this.texto, this.grave = false, super.key});
+
+  final String texto;
+  final bool grave;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(AppSpacing.sm),
+    decoration: BoxDecoration(
+      color: grave ? const Color(0xFFFDE7E7) : const Color(0xFFFFF4D6),
+      borderRadius: AppRadius.mdRadius,
+    ),
+    child: Row(
+      spacing: AppSpacing.sm,
+      children: [
+        Icon(grave ? Icons.block : Icons.info_outline, size: 18, color: grave ? const Color(0xFFB42318) : const Color(0xFF8A5A00)),
+        Expanded(child: Text(texto, style: AppTypography.caption.copyWith(color: grave ? const Color(0xFFB42318) : const Color(0xFF8A5A00)))),
+      ],
+    ),
+  );
+}
+
 /// La pastilla de «Cómo va».
 class _EstadoEnElPaquete extends StatelessWidget {
   const _EstadoEnElPaquete(this.estado, {super.key});
@@ -561,7 +639,8 @@ class _EstadoEnElPaquete extends StatelessWidget {
     final (fondo, tinta) = switch (estado) {
       EstadoEnElPaquete.aceptado || EstadoEnElPaquete.seArma => (const Color(0xFFE3F5EA), ColoresDeCumple.verde),
       EstadoEnElPaquete.enRevision => (const Color(0xFFFFF4D6), const Color(0xFF8A5A00)),
-      EstadoEnElPaquete.falta || EstadoEnElPaquete.rechazado => (const Color(0xFFFDE7E7), const Color(0xFFB42318)),
+      EstadoEnElPaquete.falta || EstadoEnElPaquete.rechazado || EstadoEnElPaquete.incompleto =>
+        (const Color(0xFFFDE7E7), const Color(0xFFB42318)),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -782,7 +861,8 @@ class _FormaDelPaqueteDialogoState extends State<FormaDelPaqueteDialogo> with De
                         side: BorderSide.none,
                         labelStyle: AppTypography.bodyStrong.copyWith(color: ColoresDeCumple.verde),
                         deleteIconColor: ColoresDeCumple.verde,
-                        onDeleted: _forma.piezas.length > 1 ? () => _quitarPieza(p) : null,
+                        // El servidor exige que el nombre lleve el documento.
+                        onDeleted: p == PiezaDelNombre.documento || _forma.piezas.length <= 1 ? null : () => _quitarPieza(p),
                       ),
                     ],
                   ],
