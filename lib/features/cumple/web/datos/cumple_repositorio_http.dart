@@ -207,13 +207,36 @@ class CumpleRepositorioHttp {
     DocumentoParaElCliente.deJson,
   );
 
-  /// CU-13: lo que se borrará en los próximos días porque ya cumplió el plazo que pide la ley
-  /// (del lado del cliente, de sus proveedores; del lado del proveedor, lo suyo).
-  Future<Result<PorBorrarPronto>> porBorrarPronto(String empresaId) async => leerUno(
+  /// CU-13, cliente: lo de sus proveedores que se borra pronto porque ya cumplió el plazo.
+  Future<Result<ListaDeGuardado>> porBorrarPronto(String empresaId) async => leerUno(
     await _api.get(_ruta(empresaId, '/retention/expiring')),
     'lo que se va a borrar',
-    PorBorrarPronto.deJson,
+    ListaDeGuardado.deJson,
   );
+
+  /// CU-13, cliente: todo lo que SEVENTRA guarda de un proveedor suyo.
+  Future<Result<ListaDeGuardado>> guardadoDelProveedor(String empresaId, String ligaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/suppliers/$ligaId/retention')),
+    'lo que se guarda del proveedor',
+    ListaDeGuardado.deJson,
+  );
+
+  /// CU-13, proveedor: todos sus archivos de Cumple, con el plazo y su fundamento.
+  Future<Result<ListaDeGuardado>> loQueGuardamos(String empresaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/retention')),
+    'lo que guardamos',
+    ListaDeGuardado.deJson,
+  );
+
+  /// Baja un archivo guardado: del proveedor [ligaId] (lado cliente) o propio (sin liga).
+  Future<Result<ArchivoParaAbrir>> bajarGuardado(String empresaId, ArchivoGuardado a, {String? ligaId, String nombre = 'documento'}) async {
+    final ruta = ligaId == null
+        ? _ruta(empresaId, '/retention/${a.archivoId}/content')
+        : _ruta(empresaId, '/suppliers/$ligaId/retention/${a.archivoId}/content');
+    final r = await _api.getBytes(ruta);
+    final cabeceras = r.when(ok: (x) => x.headers, failure: (_) => const <String, String>{});
+    return leerArchivo(r, nombre: nombreDeDescarga(cabeceras) ?? nombre, tipo: cabeceras['content-type']);
+  }
 
   /// CU-7A: lo que dicen del proveedor la 69-B, la 69-B Bis y las del artículo 69 del SAT.
   Future<Result<List<ListaDelSat>>> listasDelSat(String empresaId, String ligaId) async => leerLista(
@@ -730,4 +753,14 @@ class CumpleRepositorioHttp {
     'tu personal',
     (j) => _items(j, PersonaDelPersonal.deJson),
   );
+}
+
+/// El nombre original que manda el servidor en `Content-Disposition`, si viene.
+String? nombreDeDescarga(Map<String, String> cabeceras) {
+  final d = cabeceras['content-disposition'] ?? cabeceras['Content-Disposition'];
+  if (d == null) return null;
+  final utf = RegExp(r"filename\*=UTF-8''([^;]+)", caseSensitive: false).firstMatch(d);
+  if (utf != null) return Uri.decodeComponent(utf[1]!.trim());
+  final simple = RegExp(r'filename="?([^";]+)"?', caseSensitive: false).firstMatch(d);
+  return simple?[1]?.trim();
 }

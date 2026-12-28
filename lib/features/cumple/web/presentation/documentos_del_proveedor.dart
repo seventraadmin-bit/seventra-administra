@@ -174,41 +174,8 @@ class _DocumentosDelProveedorState extends State<DocumentosDelProveedor> {
                           ],
                         ),
                 ),
-                RisegColumn(
-                  label: 'SE GUARDA HASTA',
-                  width: 170,
-                  cellBuilder: (d) {
-                    final g = d.seGuardaHasta;
-                    return Text(
-                      g.texto,
-                      key: Key('documentos-guarda-${d.id}'),
-                      style: g.dia == null
-                          ? AppTypography.body.copyWith(color: colors.textMuted)
-                          : AppTypography.body,
-                    );
-                  },
-                ),
               ],
             ),
-          if (_fallo == null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Row(
-              key: const Key('documentos-nota-conservacion'),
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.lock_clock_outlined, size: 16, color: colors.textMuted),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: Text(
-                    'SEVENTRA guarda cada documento 5 años desde que vence la declaración anual de su año, '
-                    'como pide el Código Fiscal. Nadie puede borrarlo antes. Los de la empresa (acta, REPSE, '
-                    'contrato) se guardan mientras estén vigentes y el plazo corre desde que se reemplazan.',
-                    style: AppTypography.caption.copyWith(color: colors.textMuted),
-                  ),
-                ),
-              ],
-            ),
-          ],
         ],
       ),
     ),

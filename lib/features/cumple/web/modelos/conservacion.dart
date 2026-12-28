@@ -1,7 +1,8 @@
-/// **CU-13 · guardar 5 años.** Hasta cuándo se guarda cada documento de Cumple.
+/// **CU-13 · guardar 5 años.** Hasta cuándo guarda SEVENTRA cada archivo de Cumple.
 ///
-/// El servidor calcula la fecha con la política vigente (el plazo no vive en la web: si la
-/// ley cambia, cambia un dato del servidor). La web sólo la pinta.
+/// El servidor calcula todo con la política vigente (el plazo no vive en la web: si la ley
+/// cambia, cambia un dato del servidor). Cada renglón es **un archivo**; la web sólo lo pinta
+/// y, si conviene, lo agrupa por proveedor.
 library;
 
 import '../../../../core/fechas/dia_de_negocio.dart';
@@ -10,99 +11,200 @@ import '../../../../core/fechas/fecha_en_pantalla.dart';
 String? _texto(Object? v) => v is String && v.isNotEmpty ? v : null;
 int? _entero(Object? v) => v is num ? v.toInt() : null;
 
-/// Lee `2032-04-30` como **día**, sin hora ni zona: «30/abr/2032» se lee igual en
-/// cualquier reloj.
-DiaDeNegocio? diaDeConservacion(Object? valor) => DiaDeNegocio.deTexto(_texto(valor));
-
-/// La mayor de dos fechas: si un archivo sirve a varios meses, gana la más lejana.
-DiaDeNegocio? mayorDe(DiaDeNegocio? a, DiaDeNegocio? b) {
-  if (a == null) return b;
-  if (b == null) return a;
-  return a.enTexto.compareTo(b.enTexto) >= 0 ? a : b;
+/// Lee `2032-04-30` como **día**, sin hora ni zona: «30/abr/2032» se lee igual en cualquier
+/// reloj. Si llega una hora ISO, toma su día.
+DiaDeNegocio? diaDeConservacion(Object? valor) {
+  final t = _texto(valor);
+  if (t == null) return null;
+  return DiaDeNegocio.deTexto(t.length > 10 ? t.substring(0, 10) : t);
 }
 
-/// Hasta cuándo se guarda un documento, como se pinta.
-///
-/// * con fecha: «30/abr/2032»;
-/// * documento de la empresa (acta, REPSE, contrato) aún vigente: el plazo no corre;
-/// * sin archivo aceptado: «—» (no hay nada que guardar todavía).
-class SeGuardaHasta {
-  const SeGuardaHasta._(this.dia, this.vigente);
+/// Cómo va un archivo (columna `status` del contrato).
+enum EstadoDeConservacion {
+  /// Lo de la empresa, una firma o el alta de quien sigue en el servicio: el plazo no corre.
+  vigente,
 
-  const SeGuardaHasta.fecha(DiaDeNegocio dia) : this._(dia, false);
-  const SeGuardaHasta.mientrasVigente() : this._(null, true);
-  const SeGuardaHasta.nada() : this._(null, false);
+  /// Tiene fecha y falta más que el aviso.
+  guardado,
 
-  /// [keepUntil] es la fecha del servidor; [deLaEmpresa] dice si el documento no es de
-  /// un mes; [conArchivo], si ya hay algo aceptado que guardar.
-  factory SeGuardaHasta.de({
-    required DiaDeNegocio? keepUntil,
-    required bool deLaEmpresa,
-    required bool conArchivo,
-  }) {
-    if (keepUntil != null) return SeGuardaHasta.fecha(keepUntil);
-    if (conArchivo && deLaEmpresa) return const SeGuardaHasta.mientrasVigente();
-    return const SeGuardaHasta.nada();
-  }
+  /// Ya entró al aviso: se puede bajar antes de que se borre.
+  porBorrar,
 
-  final DiaDeNegocio? dia;
-  final bool vigente;
+  /// SEVENTRA lo retiene (auditoría o juicio).
+  conservar,
 
-  String get texto => switch (this) {
-    SeGuardaHasta(:final dia?) => fechaDeNegocioCorta(dia),
-    SeGuardaHasta(vigente: true) => 'Mientras esté vigente',
-    _ => '—',
+  /// Ya se borró; queda la constancia.
+  borrado;
+
+  static EstadoDeConservacion de(Object? v) => switch (v) {
+    'vigente' => vigente,
+    'por_borrar' => porBorrar,
+    'conservar' => conservar,
+    'borrado' => borrado,
+    _ => guardado,
   };
 }
 
-/// Un grupo de documentos que se borrará pronto (`GET /cumple/retention/expiring`): de un
-/// proveedor (lado cliente) o de un cliente (lado proveedor), de un año.
-class PorBorrar {
-  const PorBorrar({
-    required this.nombre,
+/// «factura_servicio» → «Factura servicio»; «firma: Contrato» → «Firma: Contrato».
+/// [nombres] trae los del catálogo que ya tiene la pantalla (código → nombre).
+String nombreDeDocumentos(String codigos, [Map<String, String> nombres = const {}]) {
+  if (codigos.trim().isEmpty) return 'Archivo';
+  if (codigos.startsWith('cumple.')) return 'Archivo sin colocar en un documento';
+  if (codigos.startsWith('firma:')) return 'Firma:${codigos.substring(6)}';
+  return codigos
+      .split(', ')
+      .map((c) => nombres[c] ?? _legible(c))
+      .join(', ');
+}
+
+String _legible(String codigo) {
+  final t = codigo.replaceAll('_', ' ').trim();
+  return t.isEmpty ? codigo : '${t[0].toUpperCase()}${t.substring(1)}';
+}
+
+/// Un archivo que SEVENTRA guarda (o ya borró).
+class ArchivoGuardado {
+  const ArchivoGuardado({
+    required this.archivoId,
     required this.documentos,
-    required this.seBorra,
+    required this.base,
+    required this.estado,
+    this.seGuardaHasta,
+    this.seBorraDesde,
+    this.avisoEnviado = false,
+    this.borradoEl,
     this.ligaId,
-    this.anio,
+    this.proveedor,
   });
 
-  factory PorBorrar.deJson(Map<String, dynamic> j) => PorBorrar(
+  factory ArchivoGuardado.deJson(Map<String, dynamic> j) => ArchivoGuardado(
+    archivoId: _texto(j['fileId']) ?? '',
+    documentos: _texto(j['documents']) ?? '',
+    base: _texto(j['basisKind']) ?? 'periodo',
+    estado: EstadoDeConservacion.de(j['status']),
+    seGuardaHasta: diaDeConservacion(j['keepUntil']),
+    seBorraDesde: diaDeConservacion(j['deletesFrom']),
+    avisoEnviado: j['noticeSent'] == true,
+    borradoEl: diaDeConservacion(j['purgedAt']),
     ligaId: _texto(j['linkId']),
-    nombre: _texto(j['counterpartName']) ?? _texto(j['supplierName']) ?? _texto(j['clientName']) ?? '',
-    anio: _entero(j['year']),
-    documentos: _entero(j['documents']) ?? _entero(j['files']) ?? 0,
-    seBorra: diaDeConservacion(j['purgeOn'] ?? j['keepUntil']),
+    proveedor: _texto(j['supplierName']),
   );
+
+  final String archivoId;
+
+  /// Los códigos de los documentos donde está el archivo, separados por «, ».
+  final String documentos;
+
+  /// `periodo`, `empresa`, `personal` o `quitado`.
+  final String base;
+  final EstadoDeConservacion estado;
+  final DiaDeNegocio? seGuardaHasta;
+  final DiaDeNegocio? seBorraDesde;
+  final bool avisoEnviado;
+  final DiaDeNegocio? borradoEl;
+  final String? ligaId;
+  final String? proveedor;
+
+  /// Sólo lo que sigue guardado se puede bajar.
+  bool get sePuedeBajar => estado != EstadoDeConservacion.borrado;
+
+  /// Lo que dice el contrato que se enseña en cada estado.
+  String get enPalabras => switch (estado) {
+    EstadoDeConservacion.vigente => 'Se guarda mientras siga vigente',
+    EstadoDeConservacion.guardado =>
+      seGuardaHasta == null ? 'Se guarda' : 'Se guarda hasta el ${fechaDeNegocioCorta(seGuardaHasta!)}',
+    EstadoDeConservacion.porBorrar =>
+      seBorraDesde == null ? 'Se borra pronto' : 'Se borra desde el ${fechaDeNegocioCorta(seBorraDesde!)}',
+    EstadoDeConservacion.conservar => 'SEVENTRA lo conserva',
+    EstadoDeConservacion.borrado =>
+      borradoEl == null ? 'Ya se borró' : 'Se borró el ${fechaDeNegocioCorta(borradoEl!)}',
+  };
+}
+
+/// Los archivos de un proveedor que se borran pronto, juntos para el aviso.
+class GrupoPorBorrar {
+  const GrupoPorBorrar({required this.nombre, required this.archivos, this.ligaId});
 
   final String? ligaId;
   final String nombre;
-  final int? anio;
-  final int documentos;
-  final DiaDeNegocio? seBorra;
+  final List<ArchivoGuardado> archivos;
+
+  /// El primer día en que se puede borrar alguno.
+  DiaDeNegocio? get desde {
+    DiaDeNegocio? menor;
+    for (final a in archivos) {
+      final d = a.seBorraDesde;
+      if (d != null && (menor == null || d.enTexto.compareTo(menor.enTexto) < 0)) menor = d;
+    }
+    return menor;
+  }
 
   String get enPalabras {
-    final cuantos = documentos == 1 ? '1 documento' : '$documentos documentos';
-    final deAnio = anio == null ? '' : ' de $anio';
-    final cuando = seBorra == null ? '' : ' · se borran el ${fechaDeNegocioCorta(seBorra!)}';
-    return '$cuantos$deAnio$cuando';
+    final n = archivos.length;
+    final cuantos = n == 1 ? '1 archivo' : '$n archivos';
+    final d = desde;
+    return d == null ? cuantos : '$cuantos · se borran desde el ${fechaDeNegocioCorta(d)}';
   }
 }
 
-/// Lo que se borrará en los próximos días (la política dice cuántos: hoy 60).
-class PorBorrarPronto {
-  const PorBorrarPronto({required this.grupos, this.diasDeAviso});
+/// Una lista de archivos guardados: lo que se borra pronto (`/retention/expiring`), lo de un
+/// proveedor (`/suppliers/{linkId}/retention`) o todo lo del proveedor (`/retention`, que trae
+/// además el plazo y su fundamento).
+class ListaDeGuardado {
+  const ListaDeGuardado({required this.archivos, this.diasDeAviso, this.anios, this.fundamento});
 
-  factory PorBorrarPronto.deJson(Map<String, dynamic> j) => PorBorrarPronto(
+  factory ListaDeGuardado.deJson(Map<String, dynamic> j) => ListaDeGuardado(
     diasDeAviso: _entero(j['noticeDays']),
-    grupos: [
+    anios: _entero(j['years']),
+    fundamento: _texto(j['legalBasis']),
+    archivos: [
       if (j['items'] case final List l)
         for (final x in l)
-          if (x is Map<String, dynamic>) PorBorrar.deJson(x),
+          if (x is Map<String, dynamic>) ArchivoGuardado.deJson(x),
     ],
   );
 
   final int? diasDeAviso;
-  final List<PorBorrar> grupos;
+  final int? anios;
+  final String? fundamento;
+  final List<ArchivoGuardado> archivos;
 
-  int get documentos => grupos.fold(0, (s, g) => s + g.documentos);
+  List<ArchivoGuardado> get porBorrar => [
+    for (final a in archivos)
+      if (a.estado == EstadoDeConservacion.porBorrar) a,
+  ];
+
+  List<ArchivoGuardado> get vivos => [
+    for (final a in archivos)
+      if (a.estado != EstadoDeConservacion.borrado) a,
+  ];
+
+  List<ArchivoGuardado> get borrados => [
+    for (final a in archivos)
+      if (a.estado == EstadoDeConservacion.borrado) a,
+  ];
+
+  /// Lo que se borra pronto, por proveedor (del lado del proveedor no hay nombre: un grupo).
+  List<GrupoPorBorrar> get gruposPorBorrar {
+    final grupos = <String, List<ArchivoGuardado>>{};
+    final nombres = <String, String>{};
+    for (final a in porBorrar) {
+      final llave = a.ligaId ?? a.proveedor ?? '';
+      (grupos[llave] ??= []).add(a);
+      nombres[llave] = a.proveedor ?? '';
+    }
+    return [
+      for (final e in grupos.entries)
+        GrupoPorBorrar(ligaId: e.key.isEmpty ? null : e.value.first.ligaId, nombre: nombres[e.key] ?? '', archivos: e.value),
+    ];
+  }
+
+  /// «SEVENTRA guarda cada documento 5 años … (CFF art. 30)». Sin el plazo, sin número.
+  String get nota {
+    final plazo = anios == null ? 'el plazo que pide la ley' : (anios == 1 ? '1 año' : '$anios años');
+    final ley = fundamento == null ? 'como pide el Código Fiscal' : 'como pide la ley ($fundamento)';
+    return 'SEVENTRA guarda cada documento $plazo desde que vence la declaración anual de su año, $ley. '
+        'Nadie puede borrarlo antes. Lo de la empresa (acta, REPSE, contrato) se guarda mientras siga vigente '
+        'y el plazo corre desde que se reemplaza. Antes de borrar algo te avisamos para que lo descargues.';
+  }
 }

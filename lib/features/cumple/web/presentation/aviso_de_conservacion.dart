@@ -11,7 +11,7 @@ import '../modelos/conservacion.dart';
 class AvisoDeConservacion extends StatelessWidget {
   const AvisoDeConservacion({required this.porBorrar, required this.delLadoDelCliente, this.alVer, super.key});
 
-  final PorBorrarPronto porBorrar;
+  final ListaDeGuardado porBorrar;
 
   /// Del lado del cliente los grupos son de sus proveedores; del lado del proveedor, de sus
   /// clientes.
@@ -22,7 +22,7 @@ class AvisoDeConservacion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final total = porBorrar.documentos;
+    final total = porBorrar.porBorrar.length;
     if (total == 0) return const SizedBox.shrink();
     const ambar = Color(0xFF8A5A12);
     final colors = context.colors;
@@ -51,7 +51,7 @@ class AvisoDeConservacion extends StatelessWidget {
               spacing: AppSpacing.xxs,
               children: [
                 Text(
-                  total == 1 ? 'Se va a borrar 1 documento' : 'Se van a borrar $total documentos',
+                  total == 1 ? 'Se va a borrar 1 archivo' : 'Se van a borrar $total archivos',
                   style: AppTypography.bodyStrong,
                 ),
                 Text(
@@ -61,9 +61,9 @@ class AvisoDeConservacion extends StatelessWidget {
                   style: AppTypography.body.copyWith(color: colors.textMuted),
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                for (final (i, g) in porBorrar.grupos.indexed)
+                for (final (i, g) in porBorrar.gruposPorBorrar.indexed)
                   Text(
-                    '• ${g.nombre.isEmpty ? (delLadoDelCliente ? 'Proveedor' : 'Cliente') : g.nombre}: ${g.enPalabras}',
+                    g.nombre.isEmpty ? '• ${g.enPalabras}' : '• ${g.nombre}: ${g.enPalabras}',
                     key: Key('cumple-aviso-conservacion-$i'),
                     style: AppTypography.body,
                   ),

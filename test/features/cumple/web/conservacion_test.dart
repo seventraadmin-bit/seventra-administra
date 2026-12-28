@@ -14,8 +14,7 @@ import 'package:riseg_one/core/config/api_config.dart';
 import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/features/cumple/web/datos/cumple_repositorio_http.dart';
 import 'package:riseg_one/features/cumple/web/modelos/conservacion.dart';
-import 'package:riseg_one/features/cumple/web/modelos/documentos.dart';
-import 'package:riseg_one/features/cumple/web/presentation/documentos_del_proveedor.dart';
+import 'package:riseg_one/features/cumple/web/presentation/lo_que_guardamos.dart';
 import 'package:riseg_one/features/cumple/web/presentation/inicio_cumple_screen.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 
@@ -37,34 +36,35 @@ class _Almacen implements AlmacenSesionRemota {
 const _empresa = '0193f0a0-0000-7000-8000-000000000001';
 const _liga = '0193f0a0-0000-7000-8000-0000000000c1';
 
-Map<String, dynamic> _archivo(String id, String nombre, {String? hasta}) => {
-  'supplierFileId': id,
-  'fileName': nombre,
-  'pieceName': 'Archivo',
-  'acceptedAt': '2027-01-10T16:00:00Z',
+Map<String, dynamic> _renglon(String id, String docs, String status, {String basis = 'periodo', String? hasta, String? desde, String? borrado, String? liga, String? proveedor}) => {
+  'fileId': id,
+  'documents': docs,
+  'basisKind': basis,
   'keepUntil': hasta,
-};
-
-Map<String, dynamic> _documento(String id, String nombre, {String? periodo, List<Map<String, dynamic>> archivos = const [], String status = 'listo'}) => {
-  'id': id,
-  'ruleCode': id,
-  'ruleName': nombre,
-  'period': periodo,
-  'scope': 'empresa',
+  'deletesFrom': desde,
+  'noticeSent': desde != null,
   'status': status,
-  'files': archivos,
+  'purgedAt': borrado,
+  'linkId': liga,
+  'supplierName': proveedor,
 };
 
-final _documentos = [
-    _documento('imss', 'Pago de cuotas del IMSS', periodo: '2026-12-01', archivos: [_archivo('f1', 'sua.pdf', hasta: '2032-04-30')]),
-    _documento('repse', 'Registro REPSE', archivos: [_archivo('f2', 'repse.pdf')]),
-    _documento('isr', 'ISR retenido', periodo: '2026-12-01', status: 'falta'),
-];
+final _delProveedor = {
+  'items': [
+    _renglon('f1', 'imss_pago', 'guardado', hasta: '2032-04-30'),
+    _renglon('f2', 'acta_constitutiva', 'vigente', basis: 'empresa'),
+    _renglon('f3', 'factura_servicio', 'por_borrar', hasta: '2026-04-30', desde: '2027-02-25'),
+    _renglon('f4', 'firma: Contrato 2020', 'conservar', basis: 'empresa'),
+    _renglon('f5', 'sat_opinion', 'borrado', hasta: '2025-04-30', borrado: '2025-07-01T08:00:00Z'),
+  ],
+};
 
 final _porBorrar = {
   'noticeDays': 60,
   'items': [
-    {'linkId': _liga, 'counterpartName': 'Limpieza Demo Horizonte', 'year': 2026, 'documents': 36, 'purgeOn': '2032-04-30'},
+    for (var i = 0; i < 3; i++)
+      _renglon('a$i', 'factura_servicio', 'por_borrar', hasta: '2026-04-30', desde: '2027-02-25', liga: _liga, proveedor: 'Limpieza Demo Horizonte'),
+    _renglon('b1', 'imss_pago', 'por_borrar', hasta: '2026-04-30', desde: '2027-03-01', liga: 'otra', proveedor: 'Mantenimiento Demo Sur'),
   ],
 };
 
@@ -110,56 +110,94 @@ void main() {
   group('los datos', () {
     test('la fecha se lee como día, sin hora ni zona', () {
       expect(diaDeConservacion('2032-04-30')?.enTexto, '2032-04-30');
+      expect(diaDeConservacion('2025-07-01T08:00:00Z')?.enTexto, '2025-07-01');
       expect(diaDeConservacion(null), isNull);
-      expect(diaDeConservacion(''), isNull);
     });
 
-    test('un documento de un mes enseña su fecha; uno de la empresa vigente, «Mientras esté vigente»', () {
-      final docs = [for (final j in _documentos) DocumentoParaElCliente.deJson(j)];
-      expect(docs[0].seGuardaHasta.texto, '30/abr/2032');
-      expect(docs[1].seGuardaHasta.texto, 'Mientras esté vigente');
-      expect(docs[2].seGuardaHasta.texto, '—');
+    test('cada estado dice lo que pide el contrato', () {
+      final l = ListaDeGuardado.deJson(_delProveedor);
+      expect([for (final a in l.archivos) a.enPalabras], [
+        'Se guarda hasta el 30/abr/2032',
+        'Se guarda mientras siga vigente',
+        'Se borra desde el 25/feb/2027',
+        'SEVENTRA lo conserva',
+        'Se borró el 1/jul/2025',
+      ]);
+      expect(l.vivos, hasLength(4));
+      expect(l.borrados.single.sePuedeBajar, isFalse);
     });
 
-    test('si un archivo sirve a varios meses, gana la fecha mayor', () {
-      final d = DocumentoParaElCliente.deJson(_documento('x', 'Contrato', periodo: '2026-12-01', archivos: [
-        _archivo('a', 'a.pdf', hasta: '2032-04-30'),
-        _archivo('b', 'b.pdf', hasta: '2033-04-30'),
-      ]));
-      expect(d.seGuardaHasta.dia?.enTexto, '2033-04-30');
+    test('los códigos se traducen con el catálogo y, si no, se leen', () {
+      expect(nombreDeDocumentos('imss_pago, sat_opinion', {'imss_pago': 'Pago del IMSS'}), 'Pago del IMSS, Sat opinion');
+      expect(nombreDeDocumentos('firma: Contrato 2020'), 'Firma: Contrato 2020');
+      expect(nombreDeDocumentos('cumple.entrega'), 'Archivo sin colocar en un documento');
     });
 
-    test('en «Este mes» sólo cuenta lo aceptado', () {
-      final d = DocumentoDelMes.deJson({
-        'code': 'imss',
-        'name': 'Pago de cuotas del IMSS',
-        'uploadDeadline': '2027-01-17T06:00:00Z',
-        'status': 'rechazado',
-        'pieces': [
-          {
-            'code': 'sua',
-            'name': 'Cédula',
-            'files': [
-              {'supplierFileId': 'r', 'fileName': 'r.pdf', 'verdict': 'rechazado', 'keepUntil': '2032-04-30'},
-            ],
-          },
-        ],
-      });
-      expect(d.seGuardaHasta.texto, '—');
+    test('lo que se borra pronto se junta por proveedor', () {
+      final g = ListaDeGuardado.deJson(_porBorrar).gruposPorBorrar;
+      expect(g, hasLength(2));
+      expect(g.first.enPalabras, '3 archivos · se borran desde el 25/feb/2027');
     });
 
-    test('lo que se borrará pronto suma los documentos de todos', () {
-      final p = PorBorrarPronto.deJson(_porBorrar);
-      expect(p.documentos, 36);
-      expect(p.diasDeAviso, 60);
-      expect(p.grupos.single.enPalabras, '36 documentos de 2026 · se borran el 30/abr/2032');
+    test('la nota usa el plazo y el fundamento del servidor', () {
+      final l = ListaDeGuardado.deJson({'years': 7, 'legalBasis': 'CFF art. 30', 'items': []});
+      expect(l.nota, contains('7 años'));
+      expect(l.nota, contains('(CFF art. 30)'));
+      expect(ListaDeGuardado.deJson({'items': []}).nota, contains('el plazo que pide la ley'));
     });
   });
 
-  testWidgets('la ficha del proveedor dice hasta cuándo se guarda cada documento', (tester) async {
+  testWidgets('la ficha dice hasta cuándo se guarda cada archivo y deja bajarlo', (tester) async {
+    pantallaGrande(tester);
+    final pedidos = <String>[];
+    final cliente = await api((p) {
+      pedidos.add(p.url.path);
+      if (p.url.path.endsWith('/suppliers/$_liga/retention')) return _json(_delProveedor);
+      if (p.url.path.endsWith('/retention/f3/content')) {
+        return http.Response.bytes([37, 80, 68, 70], 200, headers: {'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="factura.pdf"'});
+      }
+      return http.Response('{}', 404);
+    });
+    final abiertos = <String>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MarcaSeventra.tema(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: TarjetaDeGuardado(
+              repositorio: CumpleRepositorioHttp(cliente),
+              empresaId: _empresa,
+              ligaId: _liga,
+              abrir: (a) => abiertos.add(a.nombre),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Se guarda hasta el 30/abr/2032'), findsOneWidget);
+    expect(find.text('Se borra desde el 25/feb/2027'), findsOneWidget);
+    expect(find.text('SEVENTRA lo conserva'), findsOneWidget);
+    expect(find.text('Se borró el 1/jul/2025'), findsNothing);
+    expect(find.byKey(const Key('cumple-guardado-nota')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('cumple-guardado-bajar-f3')));
+    await tester.pumpAndSettle();
+    expect(pedidos.last, endsWith('/suppliers/$_liga/retention/f3/content'));
+    expect(abiertos, ['factura.pdf']);
+
+    await tester.tap(find.text('Borrados (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Se borró el 1/jul/2025'), findsOneWidget);
+    expect(find.byKey(const Key('cumple-guardado-bajar-f5')), findsNothing);
+  });
+
+  testWidgets('el proveedor ve su plazo y fundamento en la nota', (tester) async {
     pantallaGrande(tester);
     final cliente = await api((p) {
-      if (p.url.path.endsWith('/suppliers/$_liga/documents')) return _json(_documentos);
+      if (p.url.path.endsWith('/cumple/retention')) return _json({'noticeDays': 60, 'years': 5, 'legalBasis': 'CFF art. 30', ..._delProveedor});
       return http.Response('{}', 404);
     });
 
@@ -168,22 +206,16 @@ void main() {
         theme: MarcaSeventra.tema(),
         home: Scaffold(
           body: SingleChildScrollView(
-            child: DocumentosDelProveedor(
-              repositorio: CumpleRepositorioHttp(cliente),
-              empresaId: _empresa,
-              ligaId: _liga,
-              hoy: DateTime(2027, 1, 14),
-            ),
+            child: TarjetaDeGuardado(repositorio: CumpleRepositorioHttp(cliente), empresaId: _empresa, nombres: const {'imss_pago': 'Pago del IMSS'}),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('SE GUARDA HASTA'), findsOneWidget);
-    expect(find.text('30/abr/2032'), findsOneWidget);
-    expect(find.text('Mientras esté vigente'), findsOneWidget);
-    expect(find.byKey(const Key('documentos-nota-conservacion')), findsOneWidget);
+    expect(find.text('Lo que guardamos'), findsOneWidget);
+    expect(find.text('Pago del IMSS'), findsOneWidget);
+    expect(find.textContaining('5 años desde que vence la declaración anual'), findsOneWidget);
   });
 
   testWidgets('el Inicio avisa lo que se va a borrar y lleva a los documentos', (tester) async {
@@ -213,10 +245,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Se van a borrar 36 documentos'), findsOneWidget);
-    expect(find.textContaining('Limpieza Demo Horizonte: 36 documentos de 2026'), findsOneWidget);
+    expect(find.text('Se van a borrar 4 archivos'), findsOneWidget);
+    expect(find.text('• Limpieza Demo Horizonte: 3 archivos · se borran desde el 25/feb/2027'), findsOneWidget);
     await tester.tap(find.byKey(const Key('cumple-aviso-conservacion-ver')));
-    expect(abiertos, 1);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('cumple-por-borrar-dialogo')), findsOneWidget);
+    expect(find.byKey(const Key('cumple-guardado-bajar-b1')), findsOneWidget);
+    expect(abiertos, 0);
   });
 
   testWidgets('sin nada por borrar, o si la consulta falla, no hay aviso', (tester) async {

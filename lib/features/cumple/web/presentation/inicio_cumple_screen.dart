@@ -9,6 +9,7 @@ import '../modelos/cumple.dart';
 import '../modelos/estado_comercial.dart';
 import '../modelos/semaforo.dart';
 import 'aviso_de_conservacion.dart';
+import 'lo_que_guardamos.dart';
 import 'franja_del_plan.dart';
 import 'piezas_de_cumple.dart';
 
@@ -73,7 +74,7 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
   int? _clientes;
   SemaforoDelCliente? _semaforo;
   EstadoComercialDeCumple? _plan;
-  PorBorrarPronto? _porBorrar;
+  ListaDeGuardado? _porBorrar;
 
   @override
   void initState() {
@@ -100,8 +101,9 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
     }
 
     // CU-13 · lo que se borrará pronto. Si falla, no se enseña nada: es un aviso, no un bloqueo.
+    // Cliente: lo de sus proveedores (`/retention/expiring`). Proveedor: lo suyo (`/retention`).
     if (widget.veProveedores || widget.veClientes) {
-      repo.porBorrarPronto(id).then((r) {
+      (widget.veProveedores ? repo.porBorrarPronto(id) : repo.loQueGuardamos(id)).then((r) {
         if (!mounted) return;
         r.when(ok: (p) => setState(() => _porBorrar = p), failure: (_) {});
       });
@@ -157,11 +159,17 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
                 titulo: 'Hola, ${widget.empresaNombre}',
                 detalle: 'Hoy es ${fechaCorta(DateTime.now())}. Esto es lo que tienes en Cumple.',
               ),
-            if (_porBorrar case final p? when p.documentos > 0)
+            if (_porBorrar case final p? when p.porBorrar.isNotEmpty)
               AvisoDeConservacion(
                 porBorrar: p,
                 delLadoDelCliente: widget.veProveedores,
-                alVer: widget.veProveedores ? widget.alAbrirVigentes : widget.alAbrirClientes,
+                alVer: () => mostrarLoQueSeBorra(
+                  context,
+                  repositorio: widget.repositorio,
+                  empresaId: widget.empresaId,
+                  lista: p,
+                  delLadoDelCliente: widget.veProveedores,
+                ),
               ),
             if (widget.veProveedores)
               Wrap(

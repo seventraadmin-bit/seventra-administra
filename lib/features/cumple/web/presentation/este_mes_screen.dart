@@ -10,6 +10,7 @@ import '../modelos/cumple.dart' show nombresDeEstados;
 import '../modelos/documentos.dart';
 import 'contrato_del_proveedor.dart';
 import 'lista_del_servicio.dart';
+import 'lo_que_guardamos.dart';
 import 'piezas_de_cumple.dart';
 
 /// **ESTE MES** (CU-4), del lado del proveedor. Imágenes aprobadas 3, 4 y 5:
@@ -360,6 +361,13 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
               alCambiar: _recargarEnSilencio,
             ),
           ),
+        // CU-13 · lo que SEVENTRA guarda de lo suyo, hasta cuándo, y bajarlo antes de que se borre.
+        TarjetaDeGuardado(
+          key: const Key('cumple-lo-que-guardamos'),
+          repositorio: widget.repositorio,
+          empresaId: widget.empresaId,
+          nombres: {for (final d in documentos) d.codigo: d.nombre},
+        ),
       ],
     );
   }
@@ -740,12 +748,6 @@ class _RenglonDeDocumento extends StatelessWidget {
               _Dato('ENTREGA A MÁS TARDAR', d.fechaLimite == null ? '—' : diaDe(d.fechaLimite)),
               _Dato('QUIÉN LO PIDE', d.pideLaLey ? 'La ley' : 'Tu cliente'),
               _Dato('¿DETIENE EL PAGO?', d.detienePago ? 'Sí' : 'No'),
-              // CU-13: sólo si ya hay algo aceptado que guardar.
-              if (d.seGuardaHasta case final g when g.dia != null || g.vigente)
-                KeyedSubtree(
-                  key: Key('este-mes-guarda-${d.codigo}'),
-                  child: _Dato('SE GUARDA HASTA', g.texto),
-                ),
               _insignia(d.estado),
             ],
           ),

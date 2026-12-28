@@ -5,9 +5,6 @@
 /// lo hace el servidor.
 library;
 
-import '../../../../core/fechas/dia_de_negocio.dart';
-import 'conservacion.dart';
-
 DateTime? _cuando(Object? valor) => valor is String ? DateTime.tryParse(valor)?.toLocal() : null;
 
 String? _texto(Object? valor) => valor is String && valor.isNotEmpty ? valor : null;
@@ -159,14 +156,7 @@ class Verificacion {
 
 /// Un archivo dentro de una parte de «Este mes».
 class ArchivoDeParte {
-  const ArchivoDeParte({
-    required this.id,
-    required this.nombre,
-    required this.veredicto,
-    this.motivo,
-    this.verificacion,
-    this.seGuardaHasta,
-  });
+  const ArchivoDeParte({required this.id, required this.nombre, required this.veredicto, this.motivo, this.verificacion});
 
   factory ArchivoDeParte.deJson(Map<String, dynamic> j) => ArchivoDeParte(
     id: j['supplierFileId'] as String,
@@ -174,7 +164,6 @@ class ArchivoDeParte {
     veredicto: j['verdict'] as String? ?? '',
     motivo: _texto(j['reason']),
     verificacion: Verificacion.deJson(j['verification']),
-    seGuardaHasta: diaDeConservacion(j['keepUntil']),
   );
 
   final String id;
@@ -184,9 +173,6 @@ class ArchivoDeParte {
   final String veredicto;
   final String? motivo;
   final Verificacion? verificacion;
-
-  /// CU-13: hasta cuándo se guarda este archivo.
-  final DiaDeNegocio? seGuardaHasta;
 
   bool get aceptado => veredicto == 'aceptado';
 }
@@ -251,7 +237,6 @@ class DocumentoDelMes {
     this.estadoDeLaRepublica,
     this.fechaLimite,
     this.documentoId,
-    this.keepUntil,
   });
 
   factory DocumentoDelMes.deJson(Map<String, dynamic> j) => DocumentoDelMes(
@@ -268,22 +253,7 @@ class DocumentoDelMes {
     queSubir: j['whatToUpload'] as String? ?? '',
     deDondeSacarlo: j['whereToGet'] as String? ?? '',
     partes: _lista(j['pieces'], ParteDeDocumento.deJson),
-    keepUntil: diaDeConservacion(j['keepUntil']),
   );
-
-  /// CU-13: la fecha del documento, si el servidor la manda junta.
-  final DiaDeNegocio? keepUntil;
-
-  /// CU-13: hasta cuándo se guarda lo aceptado. Un documento sin fecha límite de subida es
-  /// de la empresa (acta, REPSE…): mientras esté vigente, el plazo no corre.
-  SeGuardaHasta get seGuardaHasta {
-    final aceptados = [for (final p in partes) ...p.archivos.where((a) => a.aceptado)];
-    return SeGuardaHasta.de(
-      keepUntil: aceptados.fold<DiaDeNegocio?>(keepUntil, (m, a) => mayorDe(m, a.seGuardaHasta)),
-      deLaEmpresa: fechaLimite == null,
-      conArchivo: aceptados.isNotEmpty,
-    );
-  }
 
   final String codigo;
   final String nombre;
@@ -682,7 +652,6 @@ class DocumentoParaElCliente {
     this.periodo,
     this.estadoDeLaRepublica,
     this.desde,
-    this.keepUntil,
   });
 
   factory DocumentoParaElCliente.deJson(Map<String, dynamic> j) => DocumentoParaElCliente(
@@ -695,7 +664,6 @@ class DocumentoParaElCliente {
     estado: EstadoDeDocumento.deCodigo(j['status']),
     desde: _cuando(j['statusAt']),
     archivos: _lista(j['files'], ArchivoParaElCliente.deJson),
-    keepUntil: diaDeConservacion(j['keepUntil']),
   );
 
   final String id;
@@ -707,27 +675,10 @@ class DocumentoParaElCliente {
   final EstadoDeDocumento estado;
   final DateTime? desde;
   final List<ArchivoParaElCliente> archivos;
-
-  /// CU-13: la fecha del documento, si el servidor la manda junta.
-  final DiaDeNegocio? keepUntil;
-
-  /// CU-13: hasta cuándo se guarda. Si un archivo sirve a varios meses, gana la fecha mayor.
-  SeGuardaHasta get seGuardaHasta => SeGuardaHasta.de(
-    keepUntil: archivos.fold<DiaDeNegocio?>(keepUntil, (m, a) => mayorDe(m, a.seGuardaHasta)),
-    deLaEmpresa: periodo == null,
-    conArchivo: archivos.isNotEmpty,
-  );
 }
 
 class ArchivoParaElCliente {
-  const ArchivoParaElCliente({
-    required this.id,
-    required this.nombre,
-    required this.parte,
-    this.aceptado,
-    this.verificacion,
-    this.seGuardaHasta,
-  });
+  const ArchivoParaElCliente({required this.id, required this.nombre, required this.parte, this.aceptado, this.verificacion});
 
   factory ArchivoParaElCliente.deJson(Map<String, dynamic> j) => ArchivoParaElCliente(
     id: j['supplierFileId'] as String,
@@ -735,7 +686,6 @@ class ArchivoParaElCliente {
     parte: j['pieceName'] as String? ?? '',
     aceptado: _cuando(j['acceptedAt']),
     verificacion: Verificacion.deJson(j['verification']),
-    seGuardaHasta: diaDeConservacion(j['keepUntil']),
   );
 
   final String id;
@@ -743,7 +693,4 @@ class ArchivoParaElCliente {
   final String parte;
   final DateTime? aceptado;
   final Verificacion? verificacion;
-
-  /// CU-13: hasta cuándo se guarda este archivo. Nulo: documento vigente o aún sin fecha.
-  final DiaDeNegocio? seGuardaHasta;
 }

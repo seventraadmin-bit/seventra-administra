@@ -9,6 +9,7 @@ import '../modelos/cumple.dart';
 import 'contrato_para_el_cliente.dart';
 import 'cruce_del_proveedor.dart';
 import 'documentos_del_proveedor.dart';
+import 'lo_que_guardamos.dart';
 import 'firma_de_contratos.dart';
 import 'listas_del_sat_del_proveedor.dart';
 import 'piezas_de_cumple.dart';
@@ -258,6 +259,13 @@ class _FichaDeProveedorScreenState extends State<FichaDeProveedorScreen> {
             // CU-4 · lo que entregó, mes por mes, y bajarlo.
             DocumentosDelProveedor(
               key: ValueKey('documentos-${l.id}'),
+              repositorio: widget.repositorio,
+              empresaId: widget.empresaId,
+              ligaId: l.id,
+            ),
+            // CU-13 · hasta cuándo guarda SEVENTRA cada archivo, y bajarlo antes de que se borre.
+            TarjetaDeGuardado(
+              key: ValueKey('guardado-${l.id}'),
               repositorio: widget.repositorio,
               empresaId: widget.empresaId,
               ligaId: l.id,
