@@ -41,6 +41,14 @@ String esperaLegible(int segundos) {
 
 /// El mensaje de un fallo al entrar con correo y contraseña.
 String mensajeDeEntrada(Failure fallo) {
+  // «Cambios» 5 del contrato: el login también puede topar los códigos por hora o no
+  // poder mandar el correo. Ninguno de los dos es culpa de la conexión.
+  if (fallo is ApiHttpFailure && fallo.codigo == 'codigo_tope_hora') {
+    return 'Ya pedimos varios códigos para tu cuenta en la última hora. Espera un rato o revisa tu correo no deseado.';
+  }
+  if (fallo is ApiHttpFailure && fallo.codigo == 'correo_no_enviado') {
+    return 'No pudimos mandarte el código por correo. Vuelve a intentarlo en unos minutos.';
+  }
   // 429 · el límite por red. Se dice cuánto esperar si el servidor lo dijo.
   if (fallo is ApiHttpFailure && (fallo.codigo == 'demasiados_intentos' || fallo.statusCode == 429)) {
     final s = segundosDeEspera(fallo);

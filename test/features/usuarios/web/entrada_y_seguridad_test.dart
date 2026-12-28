@@ -305,6 +305,12 @@ void main() {
       expect(fallaDelCodigo(f(404, 'no_existe')).salida, SalidaDelCodigo.volverAEntrar);
     });
 
+    test('mensajeDeEntrada: el tope de códigos y el correo que no salió no culpan a la conexión', () {
+      expect(mensajeDeEntrada(f(429, 'codigo_tope_hora')), contains('varios códigos'));
+      expect(mensajeDeEntrada(f(503, 'correo_no_enviado')), contains('No pudimos mandarte el código'));
+      expect(mensajeDeEntrada(f(429, 'demasiados_intentos')), contains('desde esta conexión'));
+    });
+
     test('bloqueoDeCuenta: lo que manda es la hora', () {
       expect(bloqueoDeCuenta(f(423, 'cuenta_bloqueada', {'lockedUntil': '2026-12-28T17:57:00Z'})), isNotNull);
       expect(bloqueoDeCuenta(f(423, 'cuenta_bloqueada')), isNull);
