@@ -153,10 +153,12 @@ class _SelectorDeEmpresaScreenState extends State<SelectorDeEmpresaScreen> {
                   flex: 4,
                   child: AuthIdentityPanel(
                     azul: true,
-                    bienvenidaTitulo: 'Bienvenido a Seventra Administra',
+                    bienvenidaTitulo: 'Entra a tu cuenta',
                     bienvenidaMensaje:
                         'Elige con qué empresa quieres trabajar. '
-                        'Podrás cambiar en cualquier momento desde la barra de abajo.',
+                        'Podrás cambiar en cualquier momento desde el menú de arriba.',
+                    conProductos: true,
+                    pie: 'app.seventra.mx · conexión segura',
                   ),
                 ),
                 Expanded(
@@ -225,11 +227,12 @@ class _Eleccion extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xxs),
           ],
-          const Text('Elige una empresa', style: AppTypography.heading2),
+          // ENTRADA ÚNICA (28-dic-2026): la misma pregunta que la de los productos.
+          const Text('¿A dónde entras?', style: AppTypography.heading2),
           const SizedBox(height: AppSpacing.xxs),
           Text(
             // SE DICE CUÁNTAS, porque es la respuesta a «¿por qué me preguntan esto?».
-            'Tienes acceso a ${empresas.length}. Podrás cambiar después.',
+            'Tienes acceso a ${empresas.length} empresas. Sólo ves lo que cada una tiene contratado.',
             style: AppTypography.body.copyWith(color: colors.textMuted),
           ),
           const SizedBox(height: AppSpacing.xl),

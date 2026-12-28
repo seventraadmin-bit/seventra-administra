@@ -51,6 +51,7 @@ import 'package:riseg_one/core/company/company_api.dart';
 import 'package:riseg_one/core/company/company_remota.dart';
 import 'package:riseg_one/core/company/gestor_de_company.dart';
 import 'package:riseg_one/core/config/api_config.dart';
+import 'package:riseg_one/core/design_system/components/riseg_button.dart';
 import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/core/trabajo_sin_guardar/guardia_de_salida.dart';
 import 'package:riseg_one/features/comercial/web/datos/clientes_repositorio_http.dart';
@@ -321,7 +322,7 @@ void main() {
 
   /// Monta **el portón de verdad dentro del router de verdad**, con sesión y empresa
   /// resueltas, y devuelve el router para poder mirar la dirección.
-  Future<GoRouter> montar(WidgetTester tester) async {
+  Future<GoRouter> montar(WidgetTester tester, {bool porLaEntrada = false}) async {
     tester.view.physicalSize = const Size(1600, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -412,6 +413,22 @@ void main() {
 
     await tester.pump();
 
+    // ENTRADA Y SEGURIDAD · por la pantalla de entrada, como entra una persona: así el
+    // portón sabe que acaba de entrar y pregunta «¿A dónde entras?».
+    if (porLaEntrada) {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      final campos = find.byType(EditableText);
+      await tester.enterText(campos.at(0), 'prueba@ejemplo.mx');
+      await tester.enterText(campos.at(1), 'Contrasena-de-prueba-1');
+      await tester.tap(find.widgetWithText(RisegButton, 'Iniciar sesión'));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      return router;
+    }
+
     final entrada = await sesion.iniciarSesion(
       email: 'prueba@ejemplo.mx',
       password: 'Contrasena-de-prueba-1',
@@ -475,5 +492,27 @@ void main() {
     await cambiarA(tester, 'Cumple');
     expect(enElMenu('Proveedores'), findsOneWidget);
     expect(enElMenu('Comercial'), findsNothing);
+  });
+
+  // ENTRADA Y SEGURIDAD (imagen m2) · con los dos productos, al entrar se pregunta una
+  // vez a dónde; al recargar (sesión ya abierta) no.
+  testWidgets('al entrar con los dos productos pregunta «¿A dónde entras?» y lleva a Cumple', (tester) async {
+    await montar(tester, porLaEntrada: true);
+
+    expect(find.byKey(const Key('eleccion_de_producto')), findsOneWidget);
+    expect(find.byKey(const Key('eleccion_administra')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('eleccion_cumple')));
+    await esperar(tester);
+
+    expect(find.byKey(const Key('eleccion_de_producto')), findsNothing);
+    expect(enElMenu('Proveedores'), findsOneWidget);
+    expect(enElMenu('Comercial'), findsNothing);
+  });
+
+  testWidgets('con la sesión ya abierta no se pregunta', (tester) async {
+    await montar(tester);
+    await esperar(tester);
+    expect(find.byKey(const Key('eleccion_de_producto')), findsNothing);
   });
 }

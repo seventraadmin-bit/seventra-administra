@@ -40,6 +40,9 @@ void main() {
     // archivo vecino del escritorio abre un `File`.
     'lib/core/archivos/',
     'lib/core/auth/',
+    // ENTRADA Y SEGURIDAD (28-dic-2026) · lo poco que la entrada lee del navegador
+    // (userAgent, sacar el enlace de la barra), detrás de importación condicional.
+    'lib/core/navegador/',
     'lib/core/company/',
     // C1 — EL DOMICILIO COMPARTIDO: el tipo, sus diez campos y su sección. Dejaron de
     // vivir en el modelo del expediente cuando el de un cliente necesitó el mismo

@@ -137,35 +137,89 @@ class GestorDeSesion {
         return Result.failure(failure);
 
       case Ok<TokensDeSesion>(:final value):
-        // La generación cambia ANTES de adoptar la sesión nueva: si había un
-        // refresco de la anterior en vuelo, su resultado queda huérfano y no
-        // podrá sobrescribir lo que se guarda a continuación.
-        _invalidarGeneracion();
-
-        final credencial = CredencialRemota(
-          refreshToken: value.refreshToken,
-          refreshExpiresAt: value.refreshExpiresAt,
-          identityId: value.identityId,
-          sessionId: value.sessionId,
-          // El correo con el que se entró es el que vale si el backend no lo
-          // reenvía; nunca se inventa otro.
-          email: value.email ?? email,
-          displayName: value.displayName,
-        );
-
-        await _guardar(credencial);
-
-        _credencial = credencial;
-        _accessToken = value.accessToken;
-        _accessExpiresAt = value.accessExpiresAt;
-        _publicar(Autenticado(credencial.sesion));
-
-        _logger.info(
-          'Sesión remota iniciada — sesión: ${credencial.sessionId}',
-        );
-
-        return Result.ok(credencial.sesion);
+        return Result.ok(await _adoptar(value, email));
     }
+  }
+
+  /// ENTRADA Y SEGURIDAD (28-dic-2026) · entra, o devuelve el reto del código.
+  ///
+  /// Con [PasoCodigoRequerido] **nada cambia todavía**: no hay sesión ni credencial
+  /// hasta que el código se confirma con [confirmarCodigo].
+  Future<Result<PasoDeEntrada>> entrar({
+    required String email,
+    required String password,
+  }) async {
+    final resultado = await _api.entrar(email: email, password: password);
+
+    switch (resultado) {
+      case Err<RespuestaDeEntrada>(:final failure):
+        return Result.failure(failure);
+      case Ok<RespuestaDeEntrada>(value: EntradaConSesion(:final tokens)):
+        return Result.ok(PasoSesionIniciada(await _adoptar(tokens, email)));
+      case Ok<RespuestaDeEntrada>(value: EntradaConCodigo(:final reto)):
+        _correoDelReto = email;
+        return Result.ok(PasoCodigoRequerido(reto));
+    }
+  }
+
+  /// El correo con el que empezó el reto: el servidor puede no reenviarlo al confirmar.
+  String? _correoDelReto;
+
+  /// Confirma el código; si es correcto, la sesión queda iniciada igual que con [entrar].
+  Future<Result<SesionRemota>> confirmarCodigo({
+    required String challengeId,
+    required String codigo,
+    required bool recordarEquipo,
+  }) async {
+    final resultado = await _api.confirmarCodigo(
+      challengeId: challengeId,
+      codigo: codigo,
+      recordarEquipo: recordarEquipo,
+    );
+
+    switch (resultado) {
+      case Err<TokensDeSesion>(:final failure):
+        return Result.failure(failure);
+      case Ok<TokensDeSesion>(:final value):
+        final correo = _correoDelReto ?? value.email ?? '';
+        _correoDelReto = null;
+        return Result.ok(await _adoptar(value, correo));
+    }
+  }
+
+  Future<Result<ReenvioDeCodigo>> reenviarCodigo({required String challengeId}) =>
+      _api.reenviarCodigo(challengeId: challengeId);
+
+  /// Adopta una sesión recién emitida: la guarda y la publica.
+  Future<SesionRemota> _adoptar(TokensDeSesion value, String email) async {
+    // La generación cambia ANTES de adoptar la sesión nueva: si había un
+    // refresco de la anterior en vuelo, su resultado queda huérfano y no
+    // podrá sobrescribir lo que se guarda a continuación.
+    _invalidarGeneracion();
+
+    final credencial = CredencialRemota(
+      refreshToken: value.refreshToken,
+      refreshExpiresAt: value.refreshExpiresAt,
+      identityId: value.identityId,
+      sessionId: value.sessionId,
+      // El correo con el que se entró es el que vale si el backend no lo
+      // reenvía; nunca se inventa otro.
+      email: value.email ?? email,
+      displayName: value.displayName,
+    );
+
+    await _guardar(credencial);
+
+    _credencial = credencial;
+    _accessToken = value.accessToken;
+    _accessExpiresAt = value.accessExpiresAt;
+    _publicar(Autenticado(credencial.sesion));
+
+    _logger.info(
+      'Sesión remota iniciada — sesión: ${credencial.sessionId}',
+    );
+
+    return credencial.sesion;
   }
 
   /// Intenta recuperar la sesión guardada en el equipo y devuelve el estado
@@ -605,4 +659,21 @@ class GestorDeSesion {
       _logger.error('No se pudo borrar la credencial de la sesión remota.', e);
     }
   }
+}
+
+/// El resultado de [GestorDeSesion.entrar]: ya hay sesión, o falta el código.
+sealed class PasoDeEntrada {
+  const PasoDeEntrada();
+}
+
+final class PasoSesionIniciada extends PasoDeEntrada {
+  const PasoSesionIniciada(this.sesion);
+
+  final SesionRemota sesion;
+}
+
+final class PasoCodigoRequerido extends PasoDeEntrada {
+  const PasoCodigoRequerido(this.reto);
+
+  final RetoDeCodigo reto;
 }

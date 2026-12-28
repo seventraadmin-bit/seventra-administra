@@ -242,6 +242,12 @@ void main() {
       // Si alguien le cuelga una escritura, lo que está haciendo es mudar Personal por
       // la puerta de atrás — y entonces esto deja de ser una línea en una lista blanca.
       'lib/features/personal/web/datos/empleados_repositorio_http.dart',
+
+      // ENTRADA Y SEGURIDAD (28-dic-2026) — «Mi cuenta › Seguridad» con el cliente
+      // autenticado (rutas `/me/...`), y las páginas de los enlaces de los correos con el
+      // cliente DESNUDO: no hay sesión todavía, el enlace es la credencial.
+      'lib/features/usuarios/web/mi_cuenta/mi_cuenta_repositorio_http.dart',
+      'lib/features/usuarios/web/cuenta_publica/cuenta_publica_repositorio.dart',
     ];
 
     // LOS ARCHIVOS DEL PORTÓN WEB NO ENTRAN EN LA LISTA DE ARRIBA, y comprobarlo

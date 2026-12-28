@@ -146,7 +146,10 @@ import '../../organizacion/web/presentation/sucursales_web_screen.dart';
 
 import '../../../core/branding/fondo_azul_seventra.dart';
 import 'datos/usuarios_repositorio_http.dart';
+import 'entrada/eleccion_de_producto_screen.dart';
 import 'login_web_screen.dart';
+import 'mi_cuenta/mi_cuenta_repositorio_http.dart';
+import 'mi_cuenta/mi_cuenta_web_screen.dart';
 import 'marca_seventra.dart';
 import 'marco_administra.dart';
 import '../../inicio/web/presentation/buscador_global.dart';
@@ -205,6 +208,7 @@ import 'selector_de_empresa_screen.dart';
 class PortonWeb extends StatefulWidget {
   const PortonWeb({
     required this.repositorioDeLogotipos,
+    this.repositorioDeMiCuenta,
     required this.gestorDeSesion,
     required this.gestorDeCompany,
     required this.guardia,
@@ -348,6 +352,10 @@ class PortonWeb extends StatefulWidget {
   /// proveedor. Nulo en las pruebas que no lo montan: sus pestañas dicen «falta conectar».
   final CumpleRepositorioHttp? repositorioDeCumple;
 
+  /// ENTRADA Y SEGURIDAD (28-dic-2026) · «Mi cuenta › Seguridad». Nulo en las pruebas que
+  /// no lo montan: entonces el avatar no abre nada.
+  final MiCuentaRepositorioHttp? repositorioDeMiCuenta;
+
   @override
   State<PortonWeb> createState() => _PortonWebState();
 }
@@ -379,6 +387,11 @@ class _PortonWebState extends State<PortonWeb> {
   /// CU-3 · El producto cuyo menú se ve, y dónde se quedó cada uno, para volver ahí al
   /// cambiar de Administra a Cumple y de regreso.
   apartados.ProductoDelMenu _productoActivo = apartados.ProductoDelMenu.administra;
+
+  /// ENTRADA ÚNICA (28-dic-2026) · se acaba de entrar con la contraseña en ESTA pestaña:
+  /// si la empresa tiene Administra y Cumple, se pregunta «¿A dónde entras?» una vez. Al
+  /// recargar con la sesión guardada no se pregunta.
+  bool _preguntarProducto = false;
   final Map<apartados.ProductoDelMenu, String> _ultimaDireccionPorProducto = {};
 
   /// Lo último que se vio en la agenda —mes y filtros—, para que **volver de un documento**
@@ -1660,6 +1673,32 @@ class _PortonWebState extends State<PortonWeb> {
         ? productosConMenu.firstWhere((p) => p != _productoActivo)
         : null;
 
+    // ENTRADA ÚNICA · recién entrado y con los dos productos: se pregunta a cuál.
+    if (_preguntarProducto && productosConMenu.length > 1) {
+      return EleccionDeProductoScreen(
+        empresa: contexto.companyName,
+        usuario: identidad?.displayName ?? '',
+        alCerrarSesion: _cerrarSesion,
+        alElegir: (elegido) {
+          final producto = elegido == ProductoDeEntrada.cumple
+              ? apartados.ProductoDelMenu.cumple
+              : apartados.ProductoDelMenu.administra;
+          setState(() {
+            _preguntarProducto = false;
+            _productoActivo = producto;
+          });
+          context.go(apartados.primerApartadoConPantalla(
+                esMaestro: esMaestro,
+                permisos: permisos,
+                productos: {producto},
+              )?.ruta ??
+              '/');
+        },
+      );
+    }
+    // Con un solo producto no hay nada que preguntar, ni después.
+    _preguntarProducto = false;
+
     // NINGÚN APARTADO VISIBLE: no hay marco que montar, porque un marco con un menú
     // vacío y un hueco en medio no explica nada. Se recibe con la bienvenida.
     //
@@ -1721,6 +1760,19 @@ class _PortonWebState extends State<PortonWeb> {
       usuario: identidad?.displayName ?? '',
       correo: identidad?.email ?? '',
       alCerrarSesion: _cerrarSesion,
+      // ENTRADA Y SEGURIDAD · el avatar abre «Mi cuenta».
+      alAbrirMiCuenta: switch (widget.repositorioDeMiCuenta) {
+        final repo? => () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => MiCuentaWebScreen(
+              repositorio: repo,
+              nombre: identidad?.displayName ?? '',
+              correo: identidad?.email ?? '',
+            ),
+          ),
+        ),
+        null => null,
+      },
       // EL MENÚ DE LA BARRA, que sustituye al portazo. Hasta E1-B esto llamaba a
       // `olvidarSeleccion()`: borraba la preferencia y devolvía a la pantalla de
       // selección, desmontando la aplicación entera para un gesto pequeño.
@@ -3480,7 +3532,10 @@ class _PortonWebState extends State<PortonWeb> {
     // sesión abierta, y es exactamente lo que `AutenticacionSinResolver` evita.
     AutenticacionSinResolver() => const _Esperando(),
 
-    NoAutenticado() => LoginWebScreen(gestor: widget.gestorDeSesion),
+    NoAutenticado() => LoginWebScreen(
+      gestor: widget.gestorDeSesion,
+      alEntrar: () => _preguntarProducto = true,
+    ),
 
     // Hay una credencial guardada y el servidor no contestó NI UNA VEZ. Pedir la
     // contraseña sería inútil —el login también fallaría— y además haría pensar que

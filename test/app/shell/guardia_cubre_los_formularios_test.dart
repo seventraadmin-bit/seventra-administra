@@ -63,6 +63,20 @@ void main() {
   /// La segunda señal es la que deja fuera `dialogo_de_choque.dart`, que ofrece «Guardar
   /// con estas decisiones» y **no es un formulario**: las decisiones se toman en el propio
   /// diálogo, así que cerrarlo no pierde nada que estuviera a medias.
+  ///
+  /// ENTRADA Y SEGURIDAD (28-dic-2026) · **dos fuera, con nombre y razón**, porque lo que
+  /// tienen escrito es una CONTRASEÑA y no se guarda para luego:
+  ///
+  ///  · `cuenta_publica_screen.dart` es otra aplicación (la de los enlaces de los
+  ///    correos, sin sesión, sin router ni guardia) y lo escrito es la contraseña nueva;
+  ///  · `mi_cuenta_web_screen.dart` guarda sólo en el diálogo «Cambiar contraseña», que
+  ///    es modal: no hay «atrás» ni cambio de empresa con él abierto, y preguntar «¿salir
+  ///    sin guardar tu contraseña?» al recargar sería ofrecer conservarla.
+  const sinGuardiaPorSerContrasena = {
+    'lib/features/usuarios/web/cuenta_publica/cuenta_publica_screen.dart',
+    'lib/features/usuarios/web/mi_cuenta/mi_cuenta_web_screen.dart',
+  };
+
   bool guardaAlgo(String codigo) =>
       codigo.contains("'Guardar") &&
       (codigo.contains('TextEditingController') ||
@@ -90,6 +104,7 @@ void main() {
         if (!guardaAlgo(codigo)) continue;
 
         final ruta = normalizar(archivo.path);
+        if (sinGuardiaPorSerContrasena.contains(ruta)) continue;
 
         if (participaDelGuardia(codigo)) {
           cubiertos.add(ruta);
@@ -128,7 +143,9 @@ void main() {
     test('y la cuenta de formularios no crece sin que se note', () {
       final queGuardan = [
         for (final archivo in fuentesDeLaWeb())
-          if (guardaAlgo(archivo.readAsStringSync())) normalizar(archivo.path),
+          if (guardaAlgo(archivo.readAsStringSync()) &&
+              !sinGuardiaPorSerContrasena.contains(normalizar(archivo.path)))
+            normalizar(archivo.path),
       ]..sort();
 
       // SE ACOTA POR ARRIBA Y NO SE FIJA LA LISTA, que es la regla de este proyecto: así

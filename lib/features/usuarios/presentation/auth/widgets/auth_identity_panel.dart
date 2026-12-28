@@ -22,8 +22,17 @@ class AuthIdentityPanel extends StatelessWidget {
     required this.bienvenidaTitulo,
     required this.bienvenidaMensaje,
     this.azul = false,
+    this.conProductos = false,
+    this.pie,
     super.key,
   });
+
+  /// ENTRADA ÚNICA (28-dic-2026): las dos etiquetas de lo que se puede tener contratado,
+  /// Administra (azul) y Cumple (verde), debajo del mensaje.
+  final bool conProductos;
+
+  /// El renglón de abajo. Nulo: el de siempre.
+  final String? pie;
 
   final String bienvenidaTitulo;
   final String bienvenidaMensaje;
@@ -55,9 +64,20 @@ class AuthIdentityPanel extends StatelessWidget {
                   style: AppTypography.body.copyWith(color: Colors.white.withValues(alpha: 0.85), fontSize: 16),
                 ),
               ),
+              if (conProductos) ...[
+                const SizedBox(height: AppSpacing.lg),
+                const Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    EtiquetaDeProducto(nombre: 'Administra', verde: false),
+                    EtiquetaDeProducto(nombre: 'Cumple', verde: true),
+                  ],
+                ),
+              ],
               const Spacer(),
               Text(
-                'Administra. Opera. Cumple.',
+                pie ?? 'Administra. Opera. Cumple.',
                 style: AppTypography.caption.copyWith(color: Colors.white.withValues(alpha: 0.7)),
               ),
             ],
@@ -129,4 +149,28 @@ class _PalomitaDeFondo extends StatelessWidget {
       ),
     );
   }
+}
+
+/// La etiqueta de un producto sobre el azul: Administra translúcida, Cumple verde.
+class EtiquetaDeProducto extends StatelessWidget {
+  const EtiquetaDeProducto({required this.nombre, required this.verde, super.key});
+
+  final String nombre;
+  final bool verde;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+    decoration: BoxDecoration(
+      color: verde ? const Color(0xFF34C77B) : Colors.white.withValues(alpha: 0.16),
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Text(
+      nombre,
+      style: AppTypography.body.copyWith(
+        color: verde ? const Color(0xFF0B2E1B) : Colors.white,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
 }

@@ -50,6 +50,13 @@ class ApiErrorParser {
   static const Set<String> _clavesUtiles = {
     'usedBytes',
     'capacityBytes',
+
+    // ENTRADA Y SEGURIDAD (28-dic-2026) · cuándo termina el bloqueo, cuántos intentos le
+    // quedan al código y cuánto esperar antes de volver a pedir. Son números y fechas, no
+    // datos de la persona.
+    'lockedUntil',
+    'attemptsLeft',
+    'retryAfterSeconds',
     'step',
     'piece',
 

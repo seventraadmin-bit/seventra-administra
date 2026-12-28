@@ -75,6 +75,7 @@ class MarcoAdministra extends StatefulWidget {
     this.productoActivo,
     this.otroProducto,
     this.alCambiarDeProducto,
+    this.alAbrirMiCuenta,
     super.key,
   });
 
@@ -86,6 +87,9 @@ class MarcoAdministra extends StatefulWidget {
   final String? productoActivo;
   final String? otroProducto;
   final VoidCallback? alCambiarDeProducto;
+
+  /// ENTRADA Y SEGURIDAD (28-dic-2026) · el avatar abre «Mi cuenta». Nulo: no abre nada.
+  final VoidCallback? alAbrirMiCuenta;
 
   /// INICIO 13A — dónde busca la caja de la barra, ya filtrado por permiso. Vacío, no se pinta.
   final List<FuenteDeBusqueda> buscador;
@@ -351,14 +355,23 @@ class _BarraSuperior extends StatelessWidget {
                 ),
                 const SizedBox(width: AppSpacing.sm),
               ],
-              CircleAvatar(
-                radius: 16,
-                backgroundColor: colors.accentSoftBg,
-                child: Text(
-                  _inicial(marco.usuario, marco.correo),
-                  style: AppTypography.caption.copyWith(
-                    color: colors.accent,
-                    fontWeight: FontWeight.w700,
+              Tooltip(
+                message: 'Mi cuenta',
+                excludeFromSemantics: marco.alAbrirMiCuenta == null,
+                child: InkWell(
+                  key: const Key('marco_mi_cuenta'),
+                  customBorder: const CircleBorder(),
+                  onTap: marco.alAbrirMiCuenta,
+                  child: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: colors.accentSoftBg,
+                    child: Text(
+                      _inicial(marco.usuario, marco.correo),
+                      style: AppTypography.caption.copyWith(
+                        color: colors.accent,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
               ),

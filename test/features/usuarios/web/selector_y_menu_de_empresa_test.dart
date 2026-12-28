@@ -484,8 +484,8 @@ void main() {
 
       expect(find.byKey(const Key('selector_saludo')), findsOneWidget);
       expect(find.text('Hola, Marlon Rios'), findsOneWidget);
-      expect(find.text('Elige una empresa'), findsOneWidget);
-      expect(find.text('Tienes acceso a 2. Podrás cambiar después.'), findsOneWidget);
+      expect(find.text('¿A dónde entras?'), findsOneWidget);
+      expect(find.text('Tienes acceso a 2 empresas. Sólo ves lo que cada una tiene contratado.'), findsOneWidget);
       expect(find.byKey(const Key('selector_otra_cuenta')), findsOneWidget);
 
       // LAS DOS TARJETAS, con lo que cada una tiene que decir.

@@ -108,7 +108,7 @@ void main() {
     await tester.tap(find.byKey(const Key('recuperar_volver')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Qué gusto verte de nuevo.'), findsOneWidget);
+    expect(find.text('Con el correo y la contraseña de tu cuenta.'), findsOneWidget);
   });
 
   for (final estatus in [429, 500]) {
@@ -133,7 +133,7 @@ void main() {
     tester,
   ) async {
     await montar(tester, tamano: const Size(390, 780));
-    expect(find.text('Tu empresa, en un solo lugar'), findsOneWidget);
+    expect(find.text('Entra a tu cuenta'), findsOneWidget);
 
     await pedir(tester, 'laura@ejemplo.mx');
     expect(find.text('Revisa tu correo'), findsOneWidget);

@@ -221,7 +221,9 @@ void main() {
 
       // La web habla con el gestor directamente: no hay Riverpod en su árbol.
       expect(web, contains('GestorDeSesion'));
-      expect(web, contains('iniciarSesion'));
+      // Desde Entrada y seguridad (28-dic-2026) la web entra con `entrar`, que es el
+      // mismo motor y además sabe pedir el código del correo.
+      expect(web, anyOf(contains('iniciarSesion'), contains('gestor.entrar(')));
 
       // Y NINGUNA DE LAS DOS conoce el usuario local ni comprueba contraseñas.
       for (final ruta in [pantalla, pantallaWeb]) {
@@ -718,6 +720,11 @@ void main() {
         // autenticado por constructor y no resuelve ninguna identidad. Una sola lectura,
         // con los verbos de siempre.
         'lib/features/personal/web/datos/empleados_repositorio_http.dart',
+
+        // Entrada y seguridad — la pantalla del código habla con el gestor (como la
+        // de entrar) y «Mi cuenta › Seguridad» **recibe** el cliente autenticado.
+        'lib/features/usuarios/web/entrada/codigo_de_entrada_screen.dart',
+        'lib/features/usuarios/web/mi_cuenta/mi_cuenta_repositorio_http.dart',
       ];
 
       final infractores = <String>[];

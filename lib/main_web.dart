@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:http/browser_client.dart';
 import 'package:http/http.dart' as http;
 
 import 'app/shell/router_web.dart';
@@ -9,6 +10,8 @@ import 'core/api/api_client.dart';
 import 'core/api/api_client_autenticado.dart';
 import 'core/auth/almacen_sesion_remota_web.dart';
 import 'core/auth/auth_api.dart';
+import 'core/auth/etiqueta_de_equipo.dart';
+import 'core/navegador/navegador.dart';
 import 'core/auth/gestor_de_sesion.dart';
 import 'core/company/almacen_company_recordada.dart';
 import 'core/company/company_api.dart';
@@ -51,6 +54,10 @@ import 'features/organizacion/web/datos/sucursales_repositorio_http.dart';
 import 'features/usuarios/web/datos/usuarios_repositorio_http.dart';
 import 'features/usuarios/web/marca_seventra.dart';
 import 'features/usuarios/web/porton_web.dart';
+import 'features/usuarios/web/cuenta_publica/cuenta_publica_repositorio.dart';
+import 'features/usuarios/web/cuenta_publica/cuenta_publica_screen.dart';
+import 'features/usuarios/web/cuenta_publica/enlace_de_cuenta.dart';
+import 'features/usuarios/web/mi_cuenta/mi_cuenta_repositorio_http.dart';
 
 /// El arranque de **Administra en el navegador**.
 ///
@@ -123,6 +130,26 @@ void main() {
         logger: logger,
       );
 
+      // ENTRADA Y SEGURIDAD (D-19) · LAS PÁGINAS DE CUENTA DE LOS CORREOS —verificar el
+      // correo, contraseña nueva y las tres invitaciones— tampoco tienen sesión. El enlace
+      // sale de la barra de direcciones en cuanto se lee: así no se queda en el historial
+      // ni en una captura de pantalla.
+      if (enlaceDeCuenta(Uri.base) case final enlace?) {
+        if (enlace.token.isNotEmpty) reemplazarDireccion(enlace.pagina.ruta);
+        runApp(
+          CuentaPublicaApp(
+            tema: MarcaSeventra.tema(),
+            pantalla: CuentaPublicaScreen(
+              repositorio: CuentaPublicaRepositorio(cliente, enlace),
+              hayEnlace: enlace.token.isNotEmpty,
+              alIniciarSesion: () => irA('/'),
+            ),
+          ),
+        );
+
+        return;
+      }
+
       // FIRMA DE CONTRATOS · «#/firmar?t=…» es la página de quien firma, y NO TIENE SESIÓN: no
       // pasa por el portón ni por el router. Va antes de todo lo demás para que quien firma no
       // vea nunca una pantalla de entrada. Usa el cliente desnudo; el enlace viaja en el cuerpo.
@@ -145,8 +172,22 @@ void main() {
       // `AuthApi` toma el cliente DESNUDO, porque el decorador autenticado le pide
       // el token al gestor y el gestor llama a `AuthApi`. Si `AuthApi` usara el
       // decorador, pedir un token necesitaría un token.
+      // ENTRADA Y SEGURIDAD · LA AUTENTICACIÓN VA CON COOKIES (`withCredentials`), y sólo
+      // ella: el equipo recordado es una cookie HttpOnly que el servidor pone en
+      // `/api/v1/auth` y que JavaScript no puede leer. El resto de la aplicación sigue sin
+      // mandar cookies.
+      final clienteDeEntrada = ApiClient(
+        config: config,
+        cliente: BrowserClient()..withCredentials = true,
+        logger: logger,
+      );
+
       final gestorDeSesion = GestorDeSesion(
-        api: AuthApi(cliente),
+        api: AuthApi(
+          clienteDeEntrada,
+          cliente: 'web',
+          etiquetaDeEquipo: etiquetaDeEquipo(agenteDeUsuario()),
+        ),
         almacen: const AlmacenSesionRemotaWeb(),
         logger: logger,
       );
@@ -256,6 +297,8 @@ void main() {
         repositorioDeEventos: EventualesRepositorioHttp(vigilado),
         // CU-3 · SEVENTRA CUMPLE: proveedores, invitaciones y mis clientes.
         repositorioDeCumple: CumpleRepositorioHttp(vigilado),
+        // ENTRADA Y SEGURIDAD · «Mi cuenta › Seguridad», rutas de la persona (`/me/...`).
+        repositorioDeMiCuenta: MiCuentaRepositorioHttp(autenticado),
       );
 
       // LA AUTORIDAD SE LEE EN CADA REDIRECCIÓN, no se captura: el guardia del router

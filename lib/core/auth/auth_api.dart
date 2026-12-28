@@ -79,11 +79,21 @@ final class TokensDeSesion {
 /// necesita ni un cambio en el servidor, y por eso **no se debilita `HttpOnly`,
 /// `Secure` ni `SameSite`** para facilitarle la vida al escritorio.
 class AuthApi {
-  const AuthApi(this._cliente);
+  const AuthApi(this._cliente, {this.cliente, this.etiquetaDeEquipo});
 
   final ApiClient _cliente;
 
+  /// `web` o `console` (Entrada y seguridad, 28-dic-2026). Nulo en el escritorio: el
+  /// servidor lo acepta ausente.
+  final String? cliente;
+
+  /// «Chrome en Windows»: con qué se reconoce este equipo en «Mi cuenta › Seguridad» y en
+  /// el correo del código. Nunca un dato de la persona.
+  final String? etiquetaDeEquipo;
+
   static const String rutaLogin = '/auth/login';
+  static const String rutaCodigo = '/auth/login/code';
+  static const String rutaReenvioDeCodigo = '/auth/login/code/resend';
   static const String rutaRefresco = '/auth/refresh';
   static const String rutaCierre = '/auth/logout';
   static const String rutaOlvideContrasena = '/auth/forgot-password';
@@ -102,13 +112,101 @@ class AuthApi {
     required String email,
     required String password,
   }) async {
+    final paso = await entrar(email: email, password: password);
+
+    return switch (paso) {
+      Err(:final failure) => Result.failure(failure),
+      Ok(value: EntradaConSesion(:final tokens)) => Result.ok(tokens),
+      // El escritorio no sabe pedir el código: lo dice, en vez de fingir un fallo de red.
+      Ok(value: EntradaConCodigo()) => const Result.failure(
+        ApiHttpFailure(
+          statusCode: 200,
+          codigo: 'codigo_requerido',
+          message: 'Tu cuenta pide un código al entrar. Entra desde app.seventra.mx.',
+        ),
+      ),
+    };
+  }
+
+  /// Correo y contraseña, y lo que el servidor conteste: la sesión, o que hace falta el
+  /// código que mandó al correo (`status: codigo_requerido`, sin tokens).
+  Future<Result<RespuestaDeEntrada>> entrar({
+    required String email,
+    required String password,
+  }) async {
     final respuesta = await _cliente.post(
       rutaLogin,
-      json: {'email': email, 'password': password},
+      json: {
+        'email': email,
+        'password': password,
+        if (cliente != null) 'client': cliente,
+        if (etiquetaDeEquipo != null) 'deviceLabel': etiquetaDeEquipo,
+      },
+      timeout: timeoutDeLogin,
+    );
+
+    switch (respuesta) {
+      case Err<ApiRespuesta>(:final failure):
+        return Result.failure(failure);
+      case Ok<ApiRespuesta>(:final value):
+        if (!value.esExitosa) return Result.failure(ApiErrorParser.interpretar(value));
+
+        return value.comoObjeto().when(
+          failure: Result.failure,
+          ok: (json) {
+            if (json['status'] == 'codigo_requerido') {
+              final reto = RetoDeCodigo.desdeJson(json);
+              return reto == null
+                  ? const Result.failure(
+                      ApiRespuestaInesperadaFailure('El servidor pidió un código sin decir cuál.'),
+                    )
+                  : Result.ok(EntradaConCodigo(reto));
+            }
+
+            return _tokensDesdeObjeto(json).when(
+              ok: (t) => Result.ok(EntradaConSesion(t)),
+              failure: Result.failure,
+            );
+          },
+        );
+    }
+  }
+
+  /// El código de 6 números. `recordarEquipo` le pide al servidor la cookie del equipo
+  /// recordado (30 días).
+  Future<Result<TokensDeSesion>> confirmarCodigo({
+    required String challengeId,
+    required String codigo,
+    required bool recordarEquipo,
+  }) async {
+    final respuesta = await _cliente.post(
+      rutaCodigo,
+      json: {'challengeId': challengeId, 'code': codigo, 'rememberDevice': recordarEquipo},
       timeout: timeoutDeLogin,
     );
 
     return _leerSesion(respuesta);
+  }
+
+  /// Otro código para el mismo intento.
+  Future<Result<ReenvioDeCodigo>> reenviarCodigo({required String challengeId}) async {
+    final respuesta = await _cliente.post(rutaReenvioDeCodigo, json: {'challengeId': challengeId});
+
+    switch (respuesta) {
+      case Err<ApiRespuesta>(:final failure):
+        return Result.failure(failure);
+      case Ok<ApiRespuesta>(:final value):
+        if (!value.esExitosa) return Result.failure(ApiErrorParser.interpretar(value));
+        return value.comoObjeto().when(
+          failure: Result.failure,
+          ok: (json) => Result.ok(
+            ReenvioDeCodigo(
+              expiraEn: _instante(json['expiresAt']),
+              reenviarTrasSegundos: (json['resendAfterSeconds'] as num?)?.toInt() ?? 60,
+            ),
+          ),
+        );
+    }
   }
 
   /// Pide al backend que mande el correo de restablecimiento.
@@ -271,4 +369,67 @@ class AuthApi {
 
     return DateTime.tryParse(valor)?.toUtc();
   }
+}
+
+// ===========================================================================
+// ENTRADA Y SEGURIDAD (28-dic-2026) · el código al correo
+// ===========================================================================
+
+/// Lo que contesta `/auth/login`: la sesión, o que falta el código.
+sealed class RespuestaDeEntrada {
+  const RespuestaDeEntrada();
+}
+
+final class EntradaConSesion extends RespuestaDeEntrada {
+  const EntradaConSesion(this.tokens);
+
+  final TokensDeSesion tokens;
+}
+
+final class EntradaConCodigo extends RespuestaDeEntrada {
+  const EntradaConCodigo(this.reto);
+
+  final RetoDeCodigo reto;
+}
+
+/// El intento de entrada que espera el código. **No es una credencial**: sin el código
+/// que llegó al correo no sirve de nada, y vence en 10 minutos.
+final class RetoDeCodigo {
+  const RetoDeCodigo({
+    required this.challengeId,
+    required this.correoOculto,
+    this.expiraEn,
+    this.reenviarTrasSegundos = 60,
+  });
+
+  final String challengeId;
+
+  /// «m•••@gmail.com»: el servidor ya lo manda oculto.
+  final String correoOculto;
+  final DateTime? expiraEn;
+  final int reenviarTrasSegundos;
+
+  static RetoDeCodigo? desdeJson(Map<String, Object?> json) {
+    final id = json['challengeId'];
+    if (id is! String || id.trim().isEmpty) return null;
+    final pista = json['emailHint'];
+    final expira = json['expiresAt'];
+
+    return RetoDeCodigo(
+      challengeId: id.trim(),
+      correoOculto: pista is String ? pista : '',
+      expiraEn: expira is String ? DateTime.tryParse(expira)?.toUtc() : null,
+      reenviarTrasSegundos: (json['resendAfterSeconds'] as num?)?.toInt() ?? 60,
+    );
+  }
+
+  @override
+  String toString() => 'RetoDeCodigo($challengeId)';
+}
+
+final class ReenvioDeCodigo {
+  const ReenvioDeCodigo({this.expiraEn, this.reenviarTrasSegundos = 60});
+
+  final DateTime? expiraEn;
+  final int reenviarTrasSegundos;
 }

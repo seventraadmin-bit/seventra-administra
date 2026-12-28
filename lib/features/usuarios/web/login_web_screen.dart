@@ -5,9 +5,13 @@ import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import '../../../core/auth/gestor_de_sesion.dart';
 import '../../../core/design_system/design_system_web.dart';
 import '../../../core/error/mensajes_humanos.dart';
+import '../../../core/error/result.dart';
 import '../../../core/branding/fondo_azul_seventra.dart';
 import '../../../core/branding/marca_producto.dart';
+import '../../../core/auth/auth_api.dart' show RetoDeCodigo;
 import '../presentation/auth/widgets/auth_identity_panel.dart';
+import 'entrada/codigo_de_entrada_screen.dart';
+import 'entrada/textos_de_entrada.dart';
 
 /// Ancho mínimo para la composición de dos zonas. **El mismo número que el login
 /// del escritorio**, por el mismo motivo: por debajo, la zona decorativa se oculta
@@ -37,11 +41,15 @@ const double _anchoDosZonas = 900;
 ///    sigue pendiente: alargar la sesión en un navegador sin ella sería ampliar la
 ///    ventana de un token que JavaScript puede leer.
 class LoginWebScreen extends StatefulWidget {
-  const LoginWebScreen({required this.gestor, super.key});
+  const LoginWebScreen({required this.gestor, this.alEntrar, super.key});
 
   /// Se **recibe** por constructor y no se construye aquí: el trabajo de esta
   /// pantalla es recoger dos campos y mostrar el resultado.
   final GestorDeSesion gestor;
+
+  /// Se llama cuando la sesión quedó iniciada desde ESTA pantalla (con o sin código):
+  /// el portón la usa para preguntar «¿A dónde entras?» una vez, y no al recargar.
+  final VoidCallback? alEntrar;
 
   @override
   State<LoginWebScreen> createState() => _LoginWebScreenState();
@@ -103,34 +111,74 @@ class _LoginWebScreenState extends State<LoginWebScreen> {
       _errorContrasena = null;
     });
 
-    final resultado = await widget.gestor.iniciarSesion(
+    final resultado = await widget.gestor.entrar(
       email: correo,
       password: contrasena,
     );
+
+    // ANTES de mirar si sigue montada: al publicar la sesión el portón ya puede estar
+    // desmontando esta pantalla, y el aviso tiene que llegar igual.
+    if (resultado case Ok(value: PasoSesionIniciada())) widget.alEntrar?.call();
 
     if (!mounted) return;
 
     resultado.when(
       // NO SE NAVEGA DESDE AQUÍ. El gestor publica `Autenticado` y el portón, que
       // observa ese estado, decide qué sigue.
-      ok: (_) {
+      ok: (paso) {
         // Lo que hace que el navegador ofrezca guardar la contraseña: en web el
         // motor mantiene un formulario oculto para el `AutofillGroup`, y esta
         // llamada es la que lo cierra. Va ANTES de limpiar el campo.
         TextInput.finishAutofillContext();
         _contrasena.clear();
-        setState(() => _entrando = false);
+        setState(() {
+          _entrando = false;
+          if (paso case PasoCodigoRequerido(:final reto)) _reto = reto;
+        });
       },
       failure: (fallo) => setState(() {
         _entrando = false;
-        _error = MensajesHumanos.deLogin(fallo);
+        // ENTRADA Y SEGURIDAD · la cuenta bloqueada tiene su propia pantalla, con la hora
+        // en que termina y el botón para restablecer la contraseña.
+        final bloqueo = bloqueoDeCuenta(fallo);
+        if (bloqueo != null) {
+          _bloqueadaHasta = bloqueo;
+          return;
+        }
+        _error = mensajeDeEntrada(fallo);
       }),
     );
   }
 
+  // --- El código y el bloqueo (28-dic-2026) --------------------------------
+
+  /// El intento que espera el código del correo. Nulo: no se está pidiendo.
+  RetoDeCodigo? _reto;
+
+  /// Hasta cuándo está bloqueada la cuenta. Nulo: no lo está, o no se sabe.
+  DateTime? _bloqueadaHasta;
+
+  void _volverDelCodigo([String? aviso]) => setState(() {
+    _reto = null;
+    _limpiarErrores();
+    _error = aviso;
+  });
+
+  void _restablecerDesdeBloqueo() => setState(() {
+    _bloqueadaHasta = null;
+    _recuperando = true;
+    _correoEnviadoA = null;
+    _limpiarErrores();
+  });
+
+  void _salirDelBloqueo() => setState(() {
+    _bloqueadaHasta = null;
+    _limpiarErrores();
+  });
+
   // --- Recuperar la contraseña ---------------------------------------------
 
-  static const _lema = 'Tu empresa, en un solo lugar';
+  static const _lema = 'Entra a tu cuenta';
 
   bool _recuperando = false;
 
@@ -197,6 +245,15 @@ class _LoginWebScreenState extends State<LoginWebScreen> {
     final l10n = AppLocalizations.of(context)!;
     final colors = context.colors;
 
+    if (_reto case final reto?) {
+      return CodigoDeEntradaScreen(
+        gestor: widget.gestor,
+        reto: reto,
+        alVolver: _volverDelCodigo,
+        alEntrar: widget.alEntrar,
+      );
+    }
+
     return Scaffold(
       backgroundColor: colors.surface,
       body: LayoutBuilder(
@@ -205,7 +262,9 @@ class _LoginWebScreenState extends State<LoginWebScreen> {
 
           final formulario = ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 380),
-            child: _recuperando
+            child: _bloqueadaHasta != null
+                ? _Bloqueo(estado: this, colors: colors)
+                : _recuperando
                 ? _Recuperacion(
                     estado: this,
                     l10n: l10n,
@@ -220,13 +279,17 @@ class _LoginWebScreenState extends State<LoginWebScreen> {
               children: [
                 // LA MISMA PROPORCIÓN QUE EL ESCRITORIO: 4 de panel, 5 de
                 // formulario. No es casual que el formulario sea el lado ancho.
-                const Expanded(
+                Expanded(
                   flex: 4,
                   child: AuthIdentityPanel(
                     azul: true,
                     bienvenidaTitulo: _lema,
-                    bienvenidaMensaje:
-                        'Administración, control y operación, siempre al día.',
+                    bienvenidaMensaje: _bloqueadaHasta == null
+                        ? 'Una sola entrada para todo lo que tienes contratado. '
+                              'Al entrar te llevamos a tu producto.'
+                        : 'Una sola entrada para todo lo que tienes contratado.',
+                    conProductos: _bloqueadaHasta == null,
+                    pie: 'app.seventra.mx · conexión segura',
                   ),
                 ),
                 Expanded(
@@ -311,7 +374,7 @@ class _Formulario extends StatelessWidget {
         Text(l10n.loginTitulo, style: AppTypography.heading2),
         const SizedBox(height: AppSpacing.xxs),
         Text(
-          'Qué gusto verte de nuevo.',
+          'Con el correo y la contraseña de tu cuenta.',
           style: AppTypography.body.copyWith(color: colors.textMuted),
         ),
         const SizedBox(height: AppSpacing.xl),
@@ -381,7 +444,8 @@ class _Formulario extends StatelessWidget {
         const SizedBox(height: AppSpacing.lg),
         Center(
           child: Text(
-            '¿No tienes cuenta? Pide a quien administra tu empresa que te invite.',
+            '¿Eres proveedor y te invitaron a Cumple? Abre el enlace del correo de tu '
+            'invitación para crear tu cuenta; después entras aquí mismo.',
             textAlign: TextAlign.center,
             style: AppTypography.caption.copyWith(color: colors.textMuted),
           ),
@@ -518,4 +582,91 @@ class _Aviso extends StatelessWidget {
       style: AppTypography.body.copyWith(color: colors.error),
     ),
   );
+}
+
+/// ENTRADA Y SEGURIDAD (imagen 4 aprobada) · la cuenta quedó bloqueada por contraseñas
+/// equivocadas. Dice hasta cuándo, ofrece restablecer la contraseña —que desbloquea al
+/// cambiarla— y tranquiliza a quien no fue.
+class _Bloqueo extends StatelessWidget {
+  const _Bloqueo({required this.estado, required this.colors});
+
+  final _LoginWebScreenState estado;
+  final AppColorScheme colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasta = estado._bloqueadaHasta!;
+    const ambar = Color(0xFF8A5A00);
+
+    return Column(
+      key: const ValueKey('bloqueo'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Container(
+            width: 56,
+            height: 56,
+            decoration: const BoxDecoration(color: Color(0xFFFFF3DC), shape: BoxShape.circle),
+            child: const Icon(Icons.lock, color: Color(0xFFB7791F)),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        const Text('Pausamos la entrada un momento', style: AppTypography.heading2),
+        const SizedBox(height: AppSpacing.md),
+        Container(
+          key: const Key('bloqueo_aviso'),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFF7E6),
+            border: Border.all(color: const Color(0xFFF2D59A)),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                const TextSpan(text: 'Hubo '),
+                const TextSpan(
+                  text: 'demasiadas contraseñas equivocadas seguidas',
+                  style: TextStyle(fontWeight: FontWeight.w700, color: ambar),
+                ),
+                const TextSpan(text: ' en esta cuenta. Por seguridad no se puede entrar '),
+                TextSpan(
+                  text: 'hasta las ${horaLocal(hasta)}',
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: ambar),
+                ),
+                const TextSpan(text: '. Le avisamos por correo al dueño de la cuenta.'),
+              ],
+            ),
+            style: AppTypography.body,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Text(
+          'Si olvidaste tu contraseña, restablécela y podrás entrar en cuanto la cambies.',
+          style: AppTypography.body.copyWith(color: colors.textMuted),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        RisegButton(
+          key: const Key('bloqueo_restablecer'),
+          label: 'Restablecer mi contraseña',
+          onPressed: estado._restablecerDesdeBloqueo,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        OutlinedButton(
+          key: const Key('bloqueo_despues'),
+          onPressed: estado._salirDelBloqueo,
+          child: const Text('Volver a intentar después'),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        const Divider(),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          'Si no fuiste tú, no pasa nada: tu cuenta sigue protegida. Al entrar, revisa '
+          '«Mi cuenta › Seguridad».',
+          style: AppTypography.caption.copyWith(color: colors.textMuted),
+        ),
+      ],
+    );
+  }
 }
