@@ -75,6 +75,8 @@ class ArchivoGuardado {
     this.borradoEl,
     this.ligaId,
     this.proveedor,
+    this.nombresDelServidor,
+    this.archivoDelProveedorId,
   });
 
   factory ArchivoGuardado.deJson(Map<String, dynamic> j) => ArchivoGuardado(
@@ -88,6 +90,11 @@ class ArchivoGuardado {
     borradoEl: diaDeConservacion(j['purgedAt']),
     ligaId: _texto(j['linkId']),
     proveedor: _texto(j['supplierName']),
+    nombresDelServidor: switch (j['documentNames']) {
+      final List l => _texto(l.whereType<String>().where((x) => x.isNotEmpty).join(', ')),
+      final v => _texto(v),
+    },
+    archivoDelProveedorId: _texto(j['supplierFileId']),
   );
 
   final String archivoId;
@@ -104,6 +111,16 @@ class ArchivoGuardado {
   final DiaDeNegocio? borradoEl;
   final String? ligaId;
   final String? proveedor;
+
+  /// `documentNames`: los nombres legibles, si el servidor ya los manda.
+  final String? nombresDelServidor;
+
+  /// `supplierFileId`, si el servidor lo manda: une el renglón con la tabla de documentos.
+  final String? archivoDelProveedorId;
+
+  /// Qué documento es: el nombre del servidor y, si no viene, el código hecho legible.
+  String nombre([Map<String, String> nombres = const {}]) =>
+      nombresDelServidor ?? nombreDeDocumentos(documentos, nombres);
 
   /// Sólo lo que sigue guardado se puede bajar.
   bool get sePuedeBajar => estado != EstadoDeConservacion.borrado;
@@ -169,6 +186,12 @@ class ListaDeGuardado {
   final String? fundamento;
   final List<ArchivoGuardado> archivos;
 
+  /// Los renglones que traen `supplierFileId`, por ese id (para la tabla de documentos).
+  Map<String, ArchivoGuardado> get porArchivoDelProveedor => {
+    for (final a in archivos)
+      if (a.archivoDelProveedorId case final id?) id: a,
+  };
+
   List<ArchivoGuardado> get porBorrar => [
     for (final a in archivos)
       if (a.estado == EstadoDeConservacion.porBorrar) a,
@@ -207,4 +230,26 @@ class ListaDeGuardado {
         'Nadie puede borrarlo antes. Lo de la empresa (acta, REPSE, contrato) se guarda mientras siga vigente '
         'y el plazo corre desde que se reemplaza. Antes de borrar algo te avisamos para que lo descargues.';
   }
+}
+
+/// Para la columna «Se guarda hasta» de un documento con varios archivos: primero lo que se
+/// borra pronto; luego lo que se guarda con fecha (la más cercana); luego lo demás.
+ArchivoGuardado? elQueManda(Iterable<ArchivoGuardado> archivos) {
+  ArchivoGuardado? mejor;
+  int peso(ArchivoGuardado a) => switch (a.estado) {
+    EstadoDeConservacion.porBorrar => 0,
+    EstadoDeConservacion.guardado => 1,
+    EstadoDeConservacion.conservar => 2,
+    EstadoDeConservacion.vigente => 3,
+    EstadoDeConservacion.borrado => 4,
+  };
+  for (final a in archivos) {
+    if (mejor == null || peso(a) < peso(mejor)) {
+      mejor = a;
+    } else if (peso(a) == peso(mejor) && a.seGuardaHasta != null && mejor.seGuardaHasta != null &&
+        a.seGuardaHasta!.comoFechaLocal.isBefore(mejor.seGuardaHasta!.comoFechaLocal)) {
+      mejor = a;
+    }
+  }
+  return mejor;
 }

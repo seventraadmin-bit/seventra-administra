@@ -14,6 +14,7 @@ import 'package:riseg_one/core/config/api_config.dart';
 import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/features/cumple/web/datos/cumple_repositorio_http.dart';
 import 'package:riseg_one/features/cumple/web/modelos/conservacion.dart';
+import 'package:riseg_one/features/cumple/web/presentation/documentos_del_proveedor.dart';
 import 'package:riseg_one/features/cumple/web/presentation/lo_que_guardamos.dart';
 import 'package:riseg_one/features/cumple/web/presentation/inicio_cumple_screen.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
@@ -133,6 +134,38 @@ void main() {
       expect(nombreDeDocumentos('cumple.entrega'), 'Archivo sin colocar en un documento');
     });
 
+    test('si el servidor manda documentNames, se usan tal cual; si no, el código legible', () {
+      final l = ListaDeGuardado.deJson({
+        'items': [
+          {..._renglon('n1', 'imss_pago, sat_opinion', 'guardado'), 'documentNames': ['Pago del IMSS', 'Opinión del SAT']},
+          {..._renglon('n2', 'imss_pago', 'guardado'), 'documentNames': 'Pago del IMSS'},
+          {..._renglon('n3', 'factura_servicio', 'guardado'), 'documentNames': []},
+          _renglon('n4', 'factura_servicio', 'guardado'),
+        ],
+      });
+      expect([for (final a in l.archivos) a.nombre({'factura_servicio': 'Factura del servicio'})], [
+        'Pago del IMSS, Opinión del SAT',
+        'Pago del IMSS',
+        'Factura del servicio',
+        'Factura del servicio',
+      ]);
+      expect(l.archivos.last.nombre(), 'Factura servicio');
+    });
+
+    test('con supplierFileId se une con la tabla de documentos y manda lo que se borra antes', () {
+      final l = ListaDeGuardado.deJson({
+        'items': [
+          {..._renglon('x1', 'imss_pago', 'guardado', hasta: '2032-04-30'), 'supplierFileId': 's1'},
+          {..._renglon('x2', 'imss_pago', 'por_borrar', hasta: '2026-04-30', desde: '2027-02-25'), 'supplierFileId': 's2'},
+          _renglon('x3', 'imss_pago', 'guardado', hasta: '2031-04-30'),
+        ],
+      });
+      expect(l.porArchivoDelProveedor.keys, ['s1', 's2']);
+      expect(elQueManda(l.porArchivoDelProveedor.values)?.archivoId, 'x2');
+      expect(elQueManda([l.archivos[0], l.archivos[2]])?.archivoId, 'x3');
+      expect(elQueManda(const []), isNull);
+    });
+
     test('lo que se borra pronto se junta por proveedor', () {
       final g = ListaDeGuardado.deJson(_porBorrar).gruposPorBorrar;
       expect(g, hasLength(2));
@@ -192,6 +225,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Se borró el 1/jul/2025'), findsOneWidget);
     expect(find.byKey(const Key('cumple-guardado-bajar-f5')), findsNothing);
+  });
+
+  testWidgets('la tabla de documentos de la ficha lleva «SE GUARDA HASTA» sólo si viene supplierFileId', (tester) async {
+    pantallaGrande(tester);
+    final cliente = await api((p) {
+      if (p.url.path.endsWith('/suppliers/$_liga/documents')) {
+        return _json([
+          {
+            'id': 'd1', 'ruleCode': 'imss_pago', 'ruleName': 'Pago del IMSS', 'period': '2026-11', 'scope': 'empresa', 'status': 'listo',
+            'files': [{'supplierFileId': 's1', 'fileName': 'sua.pdf', 'pieceName': 'SUA', 'acceptedAt': '2026-12-10T10:00:00Z'}],
+          },
+          {
+            'id': 'd2', 'ruleCode': 'factura_servicio', 'ruleName': 'Factura del servicio', 'period': '2026-11', 'scope': 'empresa', 'status': 'listo',
+            'files': [{'supplierFileId': 's9', 'fileName': 'factura.pdf', 'pieceName': 'Factura', 'acceptedAt': '2026-12-10T10:00:00Z'}],
+          },
+        ]);
+      }
+      return http.Response('{}', 404);
+    });
+    final repo = CumpleRepositorioHttp(cliente);
+    Widget tabla(Map<String, ArchivoGuardado> g) => MaterialApp(
+      theme: MarcaSeventra.tema(),
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: DocumentosDelProveedor(repositorio: repo, empresaId: _empresa, ligaId: _liga, guardado: g, hoy: DateTime(2026, 12, 20)),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(tabla(const {}));
+    await tester.pumpAndSettle();
+    expect(find.text('Pago del IMSS'), findsOneWidget);
+    expect(find.text('SE GUARDA HASTA'), findsNothing);
+
+    final g = ListaDeGuardado.deJson({
+      'items': [{..._renglon('x1', 'imss_pago', 'guardado', hasta: '2032-04-30'), 'supplierFileId': 's1'}],
+    }).porArchivoDelProveedor;
+    await tester.pumpWidget(tabla(g));
+    await tester.pumpAndSettle();
+    expect(find.text('SE GUARDA HASTA'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('documentos-guarda-d1'))).data, 'Se guarda hasta el 30/abr/2032');
+    expect(tester.widget<Text>(find.byKey(const Key('documentos-guarda-d2'))).data, '—');
   });
 
   testWidgets('el proveedor ve su plazo y fundamento en la nota', (tester) async {

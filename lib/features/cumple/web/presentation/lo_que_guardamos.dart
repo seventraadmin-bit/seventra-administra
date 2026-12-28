@@ -22,6 +22,7 @@ class TarjetaDeGuardado extends StatefulWidget {
     this.ligaId,
     this.nombres = const {},
     this.abrir = abrirArchivo,
+    this.alCargar,
     super.key,
   });
 
@@ -32,6 +33,9 @@ class TarjetaDeGuardado extends StatefulWidget {
   /// Código de documento → nombre, si la pantalla ya los tiene.
   final Map<String, String> nombres;
   final void Function(ArchivoParaAbrir) abrir;
+
+  /// Avisa a la pantalla lo que se cargó (la ficha lo usa para la tabla de documentos).
+  final ValueChanged<ListaDeGuardado>? alCargar;
 
   @override
   State<TarjetaDeGuardado> createState() => _TarjetaDeGuardadoState();
@@ -56,6 +60,7 @@ class _TarjetaDeGuardadoState extends State<TarjetaDeGuardado> {
         : await widget.repositorio.guardadoDelProveedor(widget.empresaId, widget.ligaId!);
     if (!mounted) return;
     setState(() => r.when(ok: (l) => _lista = l, failure: (f) => _fallo = f));
+    if (_lista case final l?) widget.alCargar?.call(l);
   }
 
   Future<void> _bajar(ArchivoGuardado a) async {
@@ -64,7 +69,7 @@ class _TarjetaDeGuardadoState extends State<TarjetaDeGuardado> {
       widget.empresaId,
       a,
       ligaId: widget.ligaId,
-      nombre: nombreDeDocumentos(a.documentos, widget.nombres),
+      nombre: a.nombre(widget.nombres),
     );
     if (!mounted) return;
     setState(() => _bajando = null);
@@ -176,7 +181,7 @@ class ListaDeArchivosGuardados extends StatelessWidget {
                 Expanded(
                   flex: 3,
                   child: NombreYDetalle(
-                    nombreDeDocumentos(a.documentos, nombres),
+                    a.nombre(nombres),
                     [
                       if (conProveedor && a.proveedor != null) a.proveedor!,
                       switch (a.base) {
@@ -274,7 +279,7 @@ class _DialogoPorBorrarState extends State<_DialogoPorBorrar> {
       widget.empresaId,
       a,
       ligaId: widget.delLadoDelCliente ? a.ligaId : null,
-      nombre: nombreDeDocumentos(a.documentos),
+      nombre: a.nombre(),
     );
     if (!mounted) return;
     setState(() => _bajando = null);

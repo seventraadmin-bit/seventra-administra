@@ -6,6 +6,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../datos/cumple_repositorio_http.dart';
 import '../modelos/cumple.dart' show nombresDeEstados;
+import '../modelos/conservacion.dart';
 import '../modelos/documentos.dart';
 import 'piezas_de_cumple.dart';
 
@@ -17,6 +18,7 @@ class DocumentosDelProveedor extends StatefulWidget {
     required this.repositorio,
     required this.empresaId,
     required this.ligaId,
+    this.guardado = const {},
     this.hoy,
     super.key,
   });
@@ -24,6 +26,10 @@ class DocumentosDelProveedor extends StatefulWidget {
   final CumpleRepositorioHttp repositorio;
   final String empresaId;
   final String ligaId;
+
+  /// CU-13: lo que SEVENTRA guarda, por `supplierFileId`. Si alguno de los archivos de la
+  /// tabla está aquí, aparece la columna «SE GUARDA HASTA».
+  final Map<String, ArchivoGuardado> guardado;
 
   /// Sólo para las pruebas.
   final DateTime? hoy;
@@ -174,6 +180,28 @@ class _DocumentosDelProveedorState extends State<DocumentosDelProveedor> {
                           ],
                         ),
                 ),
+                if (_documentos.any((d) => d.archivos.any((a) => widget.guardado.containsKey(a.id))))
+                  RisegColumn(
+                    label: 'SE GUARDA HASTA',
+                    width: 220,
+                    cellBuilder: (d) {
+                      final g = elQueManda([
+                        for (final a in d.archivos)
+                          if (widget.guardado[a.id] case final x?) x,
+                      ]);
+                      return Text(
+                        g?.enPalabras ?? '—',
+                        key: Key('documentos-guarda-${d.id}'),
+                        style: AppTypography.body.copyWith(
+                          color: switch (g?.estado) {
+                            null || EstadoDeConservacion.borrado => colors.textMuted,
+                            EstadoDeConservacion.porBorrar => const Color(0xFF8A5A12),
+                            _ => null,
+                          },
+                        ),
+                      );
+                    },
+                  ),
               ],
             ),
         ],

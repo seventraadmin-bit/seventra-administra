@@ -5,6 +5,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/mensajes_humanos.dart';
 import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../datos/cumple_repositorio_http.dart';
+import '../modelos/conservacion.dart';
 import '../modelos/cumple.dart';
 import 'contrato_para_el_cliente.dart';
 import 'cruce_del_proveedor.dart';
@@ -49,6 +50,8 @@ class FichaDeProveedorScreen extends StatefulWidget {
 }
 
 class _FichaDeProveedorScreenState extends State<FichaDeProveedorScreen> {
+  /// CU-13: lo que guarda SEVENTRA, por `supplierFileId` (vacío si el servidor no lo manda).
+  Map<String, ArchivoGuardado> _guardado = const {};
   LigaDeCumple? _liga;
   Failure? _fallo;
   bool _cargando = true;
@@ -262,6 +265,7 @@ class _FichaDeProveedorScreenState extends State<FichaDeProveedorScreen> {
               repositorio: widget.repositorio,
               empresaId: widget.empresaId,
               ligaId: l.id,
+              guardado: _guardado,
             ),
             // CU-13 · hasta cuándo guarda SEVENTRA cada archivo, y bajarlo antes de que se borre.
             TarjetaDeGuardado(
@@ -269,6 +273,10 @@ class _FichaDeProveedorScreenState extends State<FichaDeProveedorScreen> {
               repositorio: widget.repositorio,
               empresaId: widget.empresaId,
               ligaId: l.id,
+              alCargar: (g) {
+                final m = g.porArchivoDelProveedor;
+                if (m.isNotEmpty) setState(() => _guardado = m);
+              },
             ),
             if (widget.puedeGestionar)
               RisegTarjeta(
