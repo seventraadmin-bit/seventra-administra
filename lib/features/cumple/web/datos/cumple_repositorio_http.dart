@@ -10,6 +10,7 @@ import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../finanzas/web/datos/leer_respuesta.dart';
 import '../modelos/campana.dart';
+import '../modelos/conservacion.dart';
 import '../modelos/contrato.dart';
 import '../modelos/cumple.dart';
 import '../modelos/documentos.dart';
@@ -204,6 +205,14 @@ class CumpleRepositorioHttp {
     await _api.get(_ruta(empresaId, '/suppliers/$ligaId/documents'), query: {'period': periodo}),
     'los documentos del proveedor',
     DocumentoParaElCliente.deJson,
+  );
+
+  /// CU-13: lo que se borrará en los próximos días porque ya cumplió el plazo que pide la ley
+  /// (del lado del cliente, de sus proveedores; del lado del proveedor, lo suyo).
+  Future<Result<PorBorrarPronto>> porBorrarPronto(String empresaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/retention/expiring')),
+    'lo que se va a borrar',
+    PorBorrarPronto.deJson,
   );
 
   /// CU-7A: lo que dicen del proveedor la 69-B, la 69-B Bis y las del artículo 69 del SAT.

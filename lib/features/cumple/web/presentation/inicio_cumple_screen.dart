@@ -4,9 +4,11 @@ import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/dinero/dinero_en_pantalla.dart';
 import '../../../../core/fechas/fecha_en_pantalla.dart';
 import '../datos/cumple_repositorio_http.dart';
+import '../modelos/conservacion.dart';
 import '../modelos/cumple.dart';
 import '../modelos/estado_comercial.dart';
 import '../modelos/semaforo.dart';
+import 'aviso_de_conservacion.dart';
 import 'franja_del_plan.dart';
 import 'piezas_de_cumple.dart';
 
@@ -71,6 +73,7 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
   int? _clientes;
   SemaforoDelCliente? _semaforo;
   EstadoComercialDeCumple? _plan;
+  PorBorrarPronto? _porBorrar;
 
   @override
   void initState() {
@@ -93,6 +96,14 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
       repo.estadoDelPlan(widget.organizationId!).then((r) {
         if (!mounted) return;
         r.when(ok: (e) => setState(() => _plan = e), failure: (_) {});
+      });
+    }
+
+    // CU-13 · lo que se borrará pronto. Si falla, no se enseña nada: es un aviso, no un bloqueo.
+    if (widget.veProveedores || widget.veClientes) {
+      repo.porBorrarPronto(id).then((r) {
+        if (!mounted) return;
+        r.when(ok: (p) => setState(() => _porBorrar = p), failure: (_) {});
       });
     }
 
@@ -145,6 +156,12 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
               FranjaDeCumple(
                 titulo: 'Hola, ${widget.empresaNombre}',
                 detalle: 'Hoy es ${fechaCorta(DateTime.now())}. Esto es lo que tienes en Cumple.',
+              ),
+            if (_porBorrar case final p? when p.documentos > 0)
+              AvisoDeConservacion(
+                porBorrar: p,
+                delLadoDelCliente: widget.veProveedores,
+                alVer: widget.veProveedores ? widget.alAbrirVigentes : widget.alAbrirClientes,
               ),
             if (widget.veProveedores)
               Wrap(

@@ -977,6 +977,7 @@ class _PortonWebState extends State<PortonWeb> {
     final misClientes = rutas.direccionDe(apartados.apartadoMisClientes.ruta, 'mis-clientes');
     final personal = rutas.direccionDe('/personal-cumple', 'personal-cumple');
     final plan = rutas.direccionDe('/configuracion', 'empresas');
+    final inicio = rutas.direccionDe('/cumple', 'resumen-cumple');
 
     return switch (destino) {
       DestinoDeAviso(pantalla: 'ficha_proveedor', :final ligaId?) => '$vigentes/$ligaId',
@@ -986,7 +987,10 @@ class _PortonWebState extends State<PortonWeb> {
       DestinoDeAviso(pantalla: 'personal_cumple') => personal,
       DestinoDeAviso(pantalla: 'proveedores') => vigentes,
       DestinoDeAviso(pantalla: 'plan-cumple') => plan,
+      // CU-13 · «se van a borrar…»: al Inicio, donde está el aviso con lo que vence.
+      DestinoDeAviso(pantalla: 'conservacion' || 'inicio_cumple') => inicio,
       _ => switch (grupo) {
+        'cli_conservacion' || 'prov_conservacion' => inicio,
         'cli_pagos_detenidos' || 'cli_pagos_manana' => pagos,
         GruposDeLaCampana.planDelCliente => plan,
         'prov_repse' => misClientes,

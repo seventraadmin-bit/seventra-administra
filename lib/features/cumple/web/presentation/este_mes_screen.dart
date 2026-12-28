@@ -740,6 +740,12 @@ class _RenglonDeDocumento extends StatelessWidget {
               _Dato('ENTREGA A MÁS TARDAR', d.fechaLimite == null ? '—' : diaDe(d.fechaLimite)),
               _Dato('QUIÉN LO PIDE', d.pideLaLey ? 'La ley' : 'Tu cliente'),
               _Dato('¿DETIENE EL PAGO?', d.detienePago ? 'Sí' : 'No'),
+              // CU-13: sólo si ya hay algo aceptado que guardar.
+              if (d.seGuardaHasta case final g when g.dia != null || g.vigente)
+                KeyedSubtree(
+                  key: Key('este-mes-guarda-${d.codigo}'),
+                  child: _Dato('SE GUARDA HASTA', g.texto),
+                ),
               _insignia(d.estado),
             ],
           ),
