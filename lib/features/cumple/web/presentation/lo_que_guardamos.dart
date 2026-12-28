@@ -184,12 +184,8 @@ class ListaDeArchivosGuardados extends StatelessWidget {
                     a.nombre(nombres),
                     [
                       if (conProveedor && a.proveedor != null) a.proveedor!,
-                      switch (a.base) {
-                        'empresa' => 'De la empresa',
-                        'personal' => 'Alta de una persona',
-                        'quitado' => 'Quitado sin aceptar',
-                        _ => 'De un mes',
-                      },
+                      if (a.cliente case final c?) c,
+                      a.deQueEs,
                     ].join(' · '),
                   ),
                 ),

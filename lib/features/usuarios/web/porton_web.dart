@@ -981,7 +981,7 @@ class _PortonWebState extends State<PortonWeb> {
     return switch (destino) {
       DestinoDeAviso(pantalla: 'ficha_proveedor', :final ligaId?) => '$vigentes/$ligaId',
       DestinoDeAviso(pantalla: 'pagos_cumple') => pagos,
-      DestinoDeAviso(pantalla: 'este_mes' || 'contrato_proveedor') => esteMes,
+      DestinoDeAviso(pantalla: 'este_mes' || 'contrato_proveedor' || 'guardado_cumple') => esteMes,
       DestinoDeAviso(pantalla: 'mis_clientes_repse') => misClientes,
       DestinoDeAviso(pantalla: 'personal_cumple') => personal,
       DestinoDeAviso(pantalla: 'proveedores') => vigentes,

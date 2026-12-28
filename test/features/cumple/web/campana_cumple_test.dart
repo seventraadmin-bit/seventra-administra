@@ -149,14 +149,19 @@ void main() {
         'Cumple · Proveedores por atender',
         'Cumple · El contrato no cuadra',
         'Cumple · Listas del SAT',
+        'Cumple · Documentos que se borran pronto',
       ]);
     });
 
     test('cliente con pagos de mañana, y proveedor', () async {
       final g = await grupos(cliente: true, manana: true, proveedor: true);
-      expect(g.length, 10);
-      expect(g[4].nombre, 'Cumple · Pagos de mañana');
-      expect(g[5].nombre, 'Cumple · Te detuvieron un pago');
+      expect(g.length, 12);
+      expect(g[4].nombre, 'Cumple · Documentos que se borran pronto');
+      expect(g[5].nombre, 'Cumple · Pagos de mañana');
+      expect(g[6].nombre, 'Cumple · Te detuvieron un pago');
+      expect(g.last.nombre, 'Cumple · Documentos que se borran pronto');
+      expect(GruposDeLaCampana.cliente.map((x) => x.$1), contains('cli_conservacion'));
+      expect(GruposDeLaCampana.proveedor.map((x) => x.$1), contains('prov_conservacion'));
     });
 
     test('sin ninguno de los dos lados no hay grupos de Cumple', () async {
@@ -189,11 +194,13 @@ void main() {
     expect(leidos[1].length, maximoPorGrupo + 1);
     expect(leidos[1].first.urgencia, RisegStatusTone.warning);
     expect(leidos[2], isEmpty);
-    expect(leidos[4].single.urgencia, RisegStatusTone.success);
-    expect(leidos[6].single.urgencia, RisegStatusTone.neutral);
+    // El 4 es «Documentos que se borran pronto» (CU-13), vacío aquí.
+    expect(leidos[4], isEmpty);
+    expect(leidos[5].single.urgencia, RisegStatusTone.success);
+    expect(leidos[7].single.urgencia, RisegStatusTone.neutral);
 
     leidos[0].single.alAbrir();
-    leidos[6].single.alAbrir();
+    leidos[7].single.alAbrir();
     g[1].verTodos();
     expect(abiertos, [
       ('ficha_proveedor', _liga, 'cli_pagos_detenidos'),

@@ -5,7 +5,7 @@ import '../modelos/conservacion.dart';
 
 /// **CU-13 · imagen 2 aprobada.** «Se van a borrar N documentos»: lo que ya cumplió el plazo
 /// que pide la ley y se borrará en los próximos días. Antes de eso se puede descargar; después
-/// queda la constancia (qué era, su huella y cuándo se borró).
+/// queda la constancia (qué era y cuándo se borró).
 ///
 /// No se pinta si no hay nada por borrar.
 class AvisoDeConservacion extends StatelessWidget {
@@ -57,7 +57,7 @@ class AvisoDeConservacion extends StatelessWidget {
                 Text(
                   'Ya cumplieron el plazo que pide la ley${dias == null ? '' : ' y se borran en los próximos $dias días'}. '
                   'Si los quieres conservar en tu empresa, descárgalos antes de esa fecha. '
-                  'Después queda la constancia: qué documento era, su huella y cuándo se borró.',
+                  'Después queda la constancia: qué documento era y cuándo se borró.',
                   style: AppTypography.body.copyWith(color: colors.textMuted),
                 ),
                 const SizedBox(height: AppSpacing.xs),

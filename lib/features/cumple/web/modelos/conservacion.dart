@@ -75,6 +75,8 @@ class ArchivoGuardado {
     this.borradoEl,
     this.ligaId,
     this.proveedor,
+    this.cliente,
+    this.periodo,
     this.nombresDelServidor,
     this.archivoDelProveedorId,
   });
@@ -90,6 +92,8 @@ class ArchivoGuardado {
     borradoEl: diaDeConservacion(j['purgedAt']),
     ligaId: _texto(j['linkId']),
     proveedor: _texto(j['supplierName']),
+    cliente: _texto(j['clientName']),
+    periodo: diaDeConservacion(j['period']),
     nombresDelServidor: switch (j['documentNames']) {
       final List l => _texto(l.whereType<String>().where((x) => x.isNotEmpty).join(', ')),
       final v => _texto(v),
@@ -111,6 +115,20 @@ class ArchivoGuardado {
   final DiaDeNegocio? borradoEl;
   final String? ligaId;
   final String? proveedor;
+
+  /// Del lado del proveedor: de qué cliente(s) es el archivo (`clientName`).
+  final String? cliente;
+
+  /// El mes del documento (`period`, el día 1), si es de un mes.
+  final DiaDeNegocio? periodo;
+
+  /// Cómo se distingue en la lista: el mes («De enero 2020») o de qué es.
+  String get deQueEs => switch (base) {
+    'empresa' => 'De la empresa',
+    'personal' => 'Alta de una persona',
+    'quitado' => 'Quitado sin aceptar',
+    _ => periodo == null ? 'De un mes' : 'De ${mesCompleto(periodo!)} ${periodo!.anio}',
+  };
 
   /// `documentNames`: los nombres legibles, si el servidor ya los manda.
   final String? nombresDelServidor;

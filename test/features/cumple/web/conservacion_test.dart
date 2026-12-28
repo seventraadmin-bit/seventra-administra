@@ -37,7 +37,7 @@ class _Almacen implements AlmacenSesionRemota {
 const _empresa = '0193f0a0-0000-7000-8000-000000000001';
 const _liga = '0193f0a0-0000-7000-8000-0000000000c1';
 
-Map<String, dynamic> _renglon(String id, String docs, String status, {String basis = 'periodo', String? hasta, String? desde, String? borrado, String? liga, String? proveedor}) => {
+Map<String, dynamic> _renglon(String id, String docs, String status, {String basis = 'periodo', String? hasta, String? desde, String? borrado, String? liga, String? proveedor, String? cliente, String? periodo}) => {
   'fileId': id,
   'documents': docs,
   'basisKind': basis,
@@ -48,6 +48,8 @@ Map<String, dynamic> _renglon(String id, String docs, String status, {String bas
   'purgedAt': borrado,
   'linkId': liga,
   'supplierName': proveedor,
+  'clientName': cliente,
+  'period': periodo,
 };
 
 final _delProveedor = {
@@ -272,7 +274,18 @@ void main() {
   testWidgets('el proveedor ve su plazo y fundamento en la nota', (tester) async {
     pantallaGrande(tester);
     final cliente = await api((p) {
-      if (p.url.path.endsWith('/cumple/retention')) return _json({'noticeDays': 60, 'years': 5, 'legalBasis': 'CFF art. 30', ..._delProveedor});
+      if (p.url.path.endsWith('/cumple/retention')) {
+        return _json({
+          'noticeDays': 60,
+          'years': 5,
+          'legalBasis': 'CFF art. 30',
+          'items': [
+            _renglon('f1', 'imss_pago', 'guardado', hasta: '2032-04-30', cliente: 'Corporativo Demo Norte', periodo: '2026-12-01'),
+            _renglon('f6', 'imss_pago', 'guardado', hasta: '2032-04-30', cliente: 'Corporativo Demo Norte', periodo: '2026-11-01'),
+            _renglon('f2', 'acta_constitutiva', 'vigente', basis: 'empresa'),
+          ],
+        });
+      }
       return http.Response('{}', 404);
     });
 
@@ -289,8 +302,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Lo que guardamos'), findsOneWidget);
-    expect(find.text('Pago del IMSS'), findsOneWidget);
+    expect(find.text('Pago del IMSS'), findsNWidgets(2));
     expect(find.textContaining('5 años desde que vence la declaración anual'), findsOneWidget);
+    // Dos pagos iguales se distinguen por el cliente y el mes.
+    expect(find.text('Corporativo Demo Norte · De diciembre 2026'), findsOneWidget);
+    expect(find.text('Corporativo Demo Norte · De noviembre 2026'), findsOneWidget);
+    expect(find.text('De la empresa'), findsWidgets);
   });
 
   testWidgets('el Inicio avisa lo que se va a borrar y lleva a los documentos', (tester) async {

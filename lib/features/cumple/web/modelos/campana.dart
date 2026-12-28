@@ -113,6 +113,8 @@ abstract final class GruposDeLaCampana {
     ('cli_proveedores', 'Cumple · Proveedores por atender'),
     ('cli_contrato', 'Cumple · El contrato no cuadra'),
     ('cli_listas_sat', 'Cumple · Listas del SAT'),
+    // CU-13 · lo que SEVENTRA guardó por ley y se borra pronto; lleva a la ficha del proveedor.
+    ('cli_conservacion', 'Cumple · Documentos que se borran pronto'),
     ('cli_pagos_manana', 'Cumple · Pagos de mañana'),
     // CU-10 · sólo el Maestro: el plan por vencer, en gracia o en pausa.
     (planDelCliente, 'Cumple · Tu plan de Cumple'),
@@ -127,6 +129,8 @@ abstract final class GruposDeLaCampana {
     ('prov_por_confirmar', 'Cumple · Por confirmar'),
     ('prov_repse', 'Cumple · Tu REPSE'),
     ('prov_contrato', 'Cumple · Tu contrato'),
+    // CU-13 · lleva a «Lo que guardamos», en Este mes.
+    ('prov_conservacion', 'Cumple · Documentos que se borran pronto'),
   ];
 }
 
