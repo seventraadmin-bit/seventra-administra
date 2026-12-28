@@ -175,8 +175,14 @@ class FormaDelPaquete {
           t = t.replaceAll(de[i], a[i]);
         }
       }
-      // Dentro de una pieza las palabras se unen con guion, para no confundirse con el separador.
-      return t.replaceAll(RegExp(r'\s+'), separador == SeparadorDelNombre.espacio && !sinAcentos ? ' ' : '-');
+      // Lo mismo que quita el servidor: lo que Windows no acepta y la puntuación; sin acentos,
+      // sólo letras, números y guiones.
+      t = t.replaceAll(RegExp(r'[.,;<>:"|?*/\\]'), ' ');
+      if (sinAcentos) t = t.replaceAll(RegExp(r'[^A-Za-z0-9\-\s]'), '');
+      // Dentro de una pieza las palabras se unen como en el servidor: con acentos, con espacio; sin
+      // ellos, con guion (o con «_» si el separador es el guion), para no confundirse con el separador.
+      final union = !sinAcentos ? ' ' : (separador == SeparadorDelNombre.guion ? '_' : '-');
+      return t.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).join(union);
     }
 
     final valores = <PiezaDelNombre, String>{

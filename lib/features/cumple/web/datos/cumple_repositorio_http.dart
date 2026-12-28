@@ -692,6 +692,10 @@ class CumpleRepositorioHttp {
   Future<Result<void>> archivarForma(String empresaId, String formaId) async =>
       _sinCuerpo(await _api.post(_ruta(empresaId, '/portal-profiles/$formaId/archive')));
 
+  /// Regresa una forma archivada a «Activas» (409 si ya hay otra activa con su nombre).
+  Future<Result<void>> regresarForma(String empresaId, String formaId) async =>
+      _sinCuerpo(await _api.post(_ruta(empresaId, '/portal-profiles/$formaId/restore')));
+
   /// Qué entra, qué no y por qué, con el nombre final de cada archivo.
   Future<Result<VistaDelPaquete>> vistaDelPaquete(String empresaId, PedidoDelPaquete pedido) async => leerUno(
     await _api.post(_ruta(empresaId, '/portal-package/preview'), json: pedido.json),

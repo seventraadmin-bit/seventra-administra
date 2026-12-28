@@ -141,6 +141,16 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
 
   String get _rfc => _clientes.map((c) => c.proveedorRfc).whereType<String>().firstOrNull ?? 'RFC';
 
+  /// El documento del ejemplo «Así se llaman los archivos»: uno que sí está en el mes elegido
+  /// (de preferencia uno que entra), no uno fijo.
+  String get _documentoDeEjemplo {
+    final docs = [for (final d in _vista?.documentos ?? const <DocumentoDelPaquete>[]) if (!d.armadoPorCumple) d];
+    return (docs.where((d) => d.entra).firstOrNull ?? docs.firstOrNull)?.nombre ?? 'Documento';
+  }
+
+  /// Sin clientes en Cumple no hay nada que juntar: el apartado es para proveedores.
+  bool get _sinClientes => !_cargando && _fallo == null && _clientes.isEmpty;
+
   Future<void> _inicio() async {
     setState(() {
       _cargando = true;
@@ -159,7 +169,8 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
       _elegirFormaDelDestino();
       _cargando = false;
     });
-    if (fallo == null) await _armar();
+    // Sin clientes no hay paquete que armar: sólo el aviso para proveedores.
+    if (fallo == null && _clientes.isNotEmpty) await _armar();
   }
 
   void _elegirFormaDelDestino() {
@@ -227,6 +238,7 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
           paraQuien: _paraQuien,
           rfc: _rfc,
           periodo: _clave,
+          documento: _documentoDeEjemplo,
           guardada: forma,
           inicial: _formaEnUso,
           guardia: widget.guardia,
@@ -298,6 +310,8 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
             _franja(),
             if (_cargando)
               const Center(child: Padding(padding: EdgeInsets.all(AppSpacing.xl), child: CircularProgressIndicator()))
+            else if (_sinClientes)
+              const _ParaProveedores(key: Key('paquete-para-proveedores'))
             else ...[
               _paraQuienYMes(),
               if (_esOtroPortal) _elegirPersonal(),
@@ -321,7 +335,7 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
       titulo: 'Tus documentos, listos para otros portales',
       detalle: 'Descarga de un jalón lo que Cumple ya aceptó, ordenado y con nombres claros, para '
           'subirlo al portal de proveedores de cada cliente, aunque ese cliente no use Cumple.',
-      accion: Wrap(
+      accion: _sinClientes ? null : Wrap(
         spacing: AppSpacing.sm,
         runSpacing: AppSpacing.sm,
         children: [
@@ -341,7 +355,7 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
           ),
         ],
       ),
-      abajo: v == null
+      abajo: v == null || _sinClientes
           ? null
           : Wrap(
               spacing: AppSpacing.md,
@@ -410,7 +424,7 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
             ],
           ),
           Text(
-            'Así se llaman los archivos: ${forma.ejemplo(rfc: _rfc, periodo: _clave)}'
+            'Así se llaman los archivos: ${forma.ejemplo(rfc: _rfc, periodo: _clave, documento: _documentoDeEjemplo)}'
             '${forma.porCarpetas ? ' · una carpeta por tipo' : ' · todo en una carpeta'}'
             '${forma.conExcel ? ' · con el Excel del personal' : ''}',
             key: const Key('paquete-asi-se-llaman'),
@@ -605,6 +619,37 @@ class _PaquetePortalesScreenState extends State<PaquetePortalesScreen> {
 }
 
 /// Un aviso del servidor («2 personas sin alta del IMSS subida») o el del tope.
+/// Sin clientes en Cumple: el apartado es para proveedores y todavía no hay qué juntar.
+class _ParaProveedores extends StatelessWidget {
+  const _ParaProveedores({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(AppSpacing.lg),
+    decoration: BoxDecoration(color: context.colors.surface, borderRadius: AppRadius.mdRadius),
+    child: Row(
+      spacing: AppSpacing.md,
+      children: [
+        const Icon(Icons.inventory_2_outlined, color: ColoresDeCumple.verde, size: 36),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpacing.xs,
+            children: [
+              const Text('Este apartado es para proveedores', style: AppTypography.bodyStrong),
+              Text(
+                'Cuando un cliente te invite a Cumple podrás armar aquí tus paquetes: tus documentos del mes, '
+                'ordenados y con nombres claros, listos para subir al portal que te pidan.',
+                style: AppTypography.body.copyWith(color: context.colors.textMuted),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _Aviso extends StatelessWidget {
   const _Aviso({required this.texto, this.grave = false, super.key});
 
@@ -725,6 +770,7 @@ class FormaDelPaqueteDialogo extends StatefulWidget {
     required this.rfc,
     required this.periodo,
     required this.inicial,
+    this.documento = 'Documento',
     this.guardada,
     this.guardia,
     super.key,
@@ -737,6 +783,9 @@ class FormaDelPaqueteDialogo extends StatefulWidget {
   final String rfc;
   final String periodo;
   final FormaDelPaquete inicial;
+
+  /// Un documento que sí está en el mes elegido, para el «Así se verá».
+  final String documento;
   final FormaGuardada? guardada;
   final GuardiaDeSalida? guardia;
 
@@ -888,7 +937,7 @@ class _FormaDelPaqueteDialogoState extends State<FormaDelPaqueteDialogo> with De
                 padding: const EdgeInsets.all(AppSpacing.sm),
                 color: const Color(0xFFEFF7F1),
                 child: Text(
-                  'Así se verá: ${_forma.ejemplo(rfc: widget.rfc, periodo: widget.periodo)}',
+                  'Así se verá: ${_forma.ejemplo(rfc: widget.rfc, periodo: widget.periodo, documento: widget.documento)}',
                   key: const Key('paquete-asi-se-vera'),
                   style: AppTypography.bodyStrong.copyWith(color: ColoresDeCumple.verde),
                 ),
@@ -1019,6 +1068,27 @@ class _FormasGuardadasDialogoState extends State<FormasGuardadasDialogo> {
   String? _ocupada;
 
   Future<void> _archivar(FormaGuardada f) async {
+    final seguro = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('paquete-archivar-confirmar'),
+        title: Text('¿Archivar «${f.nombre}»?'),
+        content: const Text(
+          'Pasa a «Archivadas» y deja de aparecer al armar el paquete. No se borra: '
+          'puedes regresarla a «Activas» cuando quieras.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Cancelar')),
+          FilledButton(
+            key: const Key('paquete-archivar-si'),
+            style: FilledButton.styleFrom(backgroundColor: ColoresDeCumple.verde),
+            onPressed: () => Navigator.of(c).pop(true),
+            child: const Text('Archivar'),
+          ),
+        ],
+      ),
+    );
+    if (seguro != true || !mounted) return;
     setState(() => _ocupada = f.id);
     final r = await widget.repositorio.archivarForma(widget.empresaId, f.id);
     if (!mounted) return;
@@ -1028,6 +1098,25 @@ class _FormasGuardadasDialogoState extends State<FormasGuardadasDialogo> {
           for (final x in _formas)
             if (x.id == f.id)
               FormaGuardada(id: x.id, nombre: x.nombre, forma: x.forma, ligaId: x.ligaId, clienteNombre: x.clienteNombre, archivada: DateTime.now())
+            else
+              x,
+        ];
+      }),
+      failure: (e) => RisegFeedback.showError(context, MensajesHumanos.deEmpresa(e)),
+    );
+    setState(() => _ocupada = null);
+  }
+
+  Future<void> _regresar(FormaGuardada f) async {
+    setState(() => _ocupada = f.id);
+    final r = await widget.repositorio.regresarForma(widget.empresaId, f.id);
+    if (!mounted) return;
+    r.when(
+      ok: (_) => setState(() {
+        _formas = [
+          for (final x in _formas)
+            if (x.id == f.id)
+              FormaGuardada(id: x.id, nombre: x.nombre, forma: x.forma, ligaId: x.ligaId, clienteNombre: x.clienteNombre)
             else
               x,
         ];
@@ -1080,7 +1169,11 @@ class _FormasGuardadasDialogoState extends State<FormasGuardadasDialogo> {
                   title: Text(f.nombre),
                   subtitle: Text('${f.paraQuien} · ${f.forma.ejemplo(rfc: 'RFC', periodo: '2026-12')}'),
                   trailing: f.estaArchivada
-                      ? null
+                      ? TextButton(
+                          key: Key('paquete-regresar-${f.id}'),
+                          onPressed: _ocupada != null ? null : () => _regresar(f),
+                          child: const Text('Volver a activas'),
+                        )
                       : TextButton(
                           key: Key('paquete-archivar-${f.id}'),
                           onPressed: _ocupada != null ? null : () => _archivar(f),

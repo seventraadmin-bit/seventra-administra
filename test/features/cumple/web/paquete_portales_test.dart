@@ -143,10 +143,10 @@ void main() {
   }
 
   /// Un servidor de mentiras que anota lo que le piden.
-  http.Response Function(http.Request) servidor(List<http.Request> pedidos, {List<Map<String, Object?>>? formas}) => (p) {
+  http.Response Function(http.Request) servidor(List<http.Request> pedidos, {List<Map<String, Object?>>? formas, bool sinClientes = false}) => (p) {
     pedidos.add(p);
     final ruta = p.url.path;
-    if (ruta.endsWith('/cumple/clients')) return _json({'items': [_cliente()]});
+    if (ruta.endsWith('/cumple/clients')) return _json({'items': sinClientes ? <Object?>[] : [_cliente()]});
     if (ruta.endsWith('/portal-profiles') && p.method == 'GET') {
       final todas = formas ?? [_guardada()];
       final archivadas = p.url.queryParameters['tab'] == 'archivadas';
@@ -154,6 +154,7 @@ void main() {
     }
     if (ruta.endsWith('/portal-profiles') && p.method == 'POST') return _json({..._guardada(), 'id': 'nueva'}, 201);
     if (ruta.endsWith('/archive')) return http.Response('', 204);
+    if (ruta.endsWith('/restore')) return _json({..._guardada(), 'archivedAt': null});
     if (ruta.endsWith('/portal-package/preview')) return _json(_vista());
     if (ruta.endsWith('/portal-package')) {
       return http.Response.bytes(Uint8List.fromList([80, 75, 3, 4]), 200, headers: {'content-type': 'application/zip'});
@@ -177,14 +178,14 @@ void main() {
       expect(f.ejemplo(rfc: 'LDH190312AB4', periodo: '2026-12'), 'LDH190312AB4_Opinion-IMSS_2026-12.pdf');
       expect(
         f.copiar(separador: SeparadorDelNombre.guion, periodo: FormatoDelPeriodo.abreviado).ejemplo(rfc: 'X', periodo: '2026-12'),
-        'X-Opinion-IMSS-DIC2026.pdf',
+        'X-Opinion_IMSS-DIC2026.pdf',
       );
       expect(
         f.copiar(piezas: [PiezaDelNombre.cliente, PiezaDelNombre.periodo], periodo: FormatoDelPeriodo.mesAnio, sinAcentos: false)
             .ejemplo(rfc: 'X', periodo: '2026-03'),
-        'Grupo-Industrial-Demo_03-2026.pdf',
+        'Grupo Industrial Demo_03-2026.pdf',
       );
-      expect(f.copiar(sinAcentos: false).ejemplo(rfc: 'X', periodo: '2026-12'), 'X_Opinión-IMSS_2026-12.pdf');
+      expect(f.copiar(sinAcentos: false).ejemplo(rfc: 'X', periodo: '2026-12'), 'X_Opinión IMSS_2026-12.pdf');
     });
 
     test('el salario va apagado salvo que venga prendido, y sin Excel nunca va', () {
@@ -247,7 +248,7 @@ void main() {
       expect(find.text('Le falta una parte'), findsOneWidget);
       expect(find.text('Se arma solo'), findsNWidgets(2));
       expect(find.text('2 personas sin alta del IMSS subida.'), findsOneWidget);
-      expect(find.textContaining('LDH190312AB4_Opinion-IMSS_2026-11.pdf'), findsOneWidget);
+      expect(find.textContaining('LDH190312AB4_Opiniones-del-SAT-IMSS-e-Infonavit_2026-11.pdf'), findsOneWidget);
       // 3 opiniones + el Excel + el índice; 2 cosas faltan.
       expect(find.descendant(of: find.byKey(const Key('paquete-cifra-entran')), matching: find.text('5')), findsOneWidget);
       expect(find.descendant(of: find.byKey(const Key('paquete-cifra-faltan')), matching: find.text('2')), findsOneWidget);
@@ -323,10 +324,11 @@ void main() {
 
       await tester.tap(find.byKey(const Key('paquete-nombres')));
       await tester.pumpAndSettle();
-      expect(find.text('Así se verá: LDH190312AB4_Opinion-IMSS_2026-11.pdf'), findsOneWidget);
+      // El ejemplo usa un documento que sí está en el mes, no uno fijo.
+      expect(find.text('Así se verá: LDH190312AB4_Opiniones-del-SAT-IMSS-e-Infonavit_2026-11.pdf'), findsOneWidget);
       await tester.tap(find.byKey(const Key('paquete-agregar-cliente')));
       await tester.pumpAndSettle();
-      expect(find.text('Así se verá: LDH190312AB4_Opinion-IMSS_2026-11_Grupo-Industrial-Demo.pdf'), findsOneWidget);
+      expect(find.text('Así se verá: LDH190312AB4_Opiniones-del-SAT-IMSS-e-Infonavit_2026-11_Grupo-Industrial-Demo.pdf'), findsOneWidget);
       expect(find.text('Usar sólo esta vez'), findsOneWidget);
 
       await tester.enterText(find.byKey(const Key('paquete-forma-nombre')), 'Portal de Grupo Industrial');
@@ -350,6 +352,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Activas (1)'), findsOneWidget);
       await tester.tap(find.byKey(const Key('paquete-archivar-$_forma')));
+      await tester.pumpAndSettle();
+      // Primero pregunta; «Cancelar» no archiva.
+      expect(find.byKey(const Key('paquete-archivar-confirmar')), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(pedidos.any((p) => p.url.path.endsWith('/archive')), isFalse);
+      await tester.tap(find.byKey(const Key('paquete-archivar-$_forma')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('paquete-archivar-si')));
       await espera(tester);
       expect(pedidos.any((p) => p.url.path.endsWith('/portal-profiles/$_forma/archive')), isTrue);
       expect(find.text('Archivadas (1)'), findsOneWidget);
@@ -357,6 +368,24 @@ void main() {
       await tester.tap(find.text('Archivadas (1)'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('paquete-forma-$_forma')), findsOneWidget);
+
+      // Y se puede regresar a «Activas».
+      await tester.tap(find.byKey(const Key('paquete-regresar-$_forma')));
+      await espera(tester);
+      expect(pedidos.any((p) => p.url.path.endsWith('/portal-profiles/$_forma/restore')), isTrue);
+      expect(find.text('Activas (1)'), findsOneWidget);
+      expect(find.text('Archivadas (0)'), findsOneWidget);
+    });
+
+    testWidgets('sin clientes en Cumple explica que el apartado es para proveedores', (tester) async {
+      final pedidos = <http.Request>[];
+      final r = await tester.runAsync(() => repo(servidor(pedidos, sinClientes: true)));
+      await pintar(tester, PaquetePortalesScreen(repositorio: r!, empresaId: _empresa, hoy: DateTime(2026, 12, 27)));
+
+      expect(find.byKey(const Key('paquete-para-proveedores')), findsOneWidget);
+      expect(find.text('Este apartado es para proveedores'), findsOneWidget);
+      expect(find.textContaining('Le falta'), findsNothing);
+      expect(pedidos.any((p) => p.url.path.endsWith('/preview')), isFalse);
     });
   });
 }
