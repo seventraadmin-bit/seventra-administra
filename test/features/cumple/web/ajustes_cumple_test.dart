@@ -360,14 +360,14 @@ void main() {
       await esperar(tester);
 
       expect(cambios.single.$1, 'opinion_sat');
-      expect(cambios.single.$2, {'active': true});
+      expect(cambios.single.$2, {'active': true, 'blocksPayment': false});
       expect(interruptor(tester, 'pide-opinion_sat').value, isTrue);
       expect(find.text('Opinión del SAT: desde hoy se le pide a tus proveedores.'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('no-pagar-isn_edomex')));
       await esperar(tester);
       expect(cambios.last.$1, 'isn_edomex');
-      expect(cambios.last.$2, {'blocksPayment': false});
+      expect(cambios.last.$2, {'active': true, 'blocksPayment': false});
     });
 
     testWidgets('si falla, el documento vuelve a como estaba', (tester) async {
@@ -383,7 +383,7 @@ void main() {
       await pintarAjustes(tester, (p) {
         if (p.method == 'PUT') {
           final codigo = p.url.path.split('/').last;
-          expect(jsonDecode(p.body), {'active': true});
+          expect(jsonDecode(p.body), {'active': true, 'blocksPayment': false});
           encendidos.add(codigo);
           return _json(_opcion(codigo, codigo, active: true));
         }
@@ -615,6 +615,166 @@ void main() {
     testWidgets('si no se pueden leer, lo dice', (tester) async {
       await pintarFechas(tester, (p) => _json({'title': 'falló'}, 500));
       expect(find.byKey(const Key('fechas-proveedor-fallo')), findsOneWidget);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  group('arreglos de la ronda del 29-dic', () {
+    testWidgets('«¿recomienda no pagar?» de un documento del cliente NO lo apaga: manda los dos campos', (tester) async {
+      final cambios = <(String, Map<String, dynamic>)>[];
+      await pintarAjustes(tester, (p) {
+        if (p.method == 'PUT') {
+          final codigo = p.url.path.split('/').last;
+          final cuerpo = jsonDecode(p.body) as Map<String, dynamic>;
+          cambios.add((codigo, cuerpo));
+          return _json(_opcion(codigo, codigo, active: cuerpo['active'] as bool, blocksPayment: cuerpo['blocksPayment'] as bool));
+        }
+        return _json(_ajustes(satActivo: true));
+      });
+
+      await tester.tap(find.byKey(const Key('no-pagar-opinion_sat')));
+      await esperar(tester);
+      expect(cambios.single.$1, 'opinion_sat');
+      expect(cambios.single.$2, {'active': true, 'blocksPayment': true});
+      expect(interruptor(tester, 'pide-opinion_sat').value, isTrue);
+      expect(interruptor(tester, 'no-pagar-opinion_sat').value, isTrue);
+
+      // Y lo de la ley va siempre encendido.
+      await tester.tap(find.byKey(const Key('no-pagar-pago_iva')));
+      await esperar(tester);
+      expect(cambios.last.$1, 'pago_iva');
+      expect(cambios.last.$2, {'active': true, 'blocksPayment': true});
+    });
+
+    testWidgets('el aviso general no dice que el ISR vence el 17 para todos', (tester) async {
+      await pintarAjustes(tester, (p) => _json(_ajustes()));
+      final aviso = tester.widget<AvisoDeCumple>(find.byKey(const Key('ajustes-antes-que-la-ley')));
+      expect(aviso.texto, contains('el IMSS y el impuesto sobre nómina vencen el 17'));
+      expect(aviso.texto, contains('entre el 17 y el 24'));
+      expect(aviso.texto, isNot(contains('el ISR, el IMSS')));
+    });
+
+    testWidgets('si la tolerancia no cabe antes del pago, lo avisa', (tester) async {
+      final a = _ajustes();
+      (a['dates']! as Map<String, Object?>)
+        ..['payDay'] = {'rule': 'dia_del_mes', 'day': 15}
+        ..['uploadDay'] = 10
+        ..['toleranceBusinessDays'] = 5;
+      await pintarAjustes(tester, (p) => _json(a));
+      expect(find.byKey(const Key('ajustes-tolerancia-no-cabe')), findsOneWidget);
+      expect(find.textContaining('no cabe entre tu fecha límite y tu día de pago'), findsOneWidget);
+    });
+
+    testWidgets('con la tolerancia que sí cabe no hay aviso', (tester) async {
+      await pintarAjustes(tester, (p) => _json(_ajustes()));
+      expect(find.byKey(const Key('ajustes-tolerancia-no-cabe')), findsNothing);
+    });
+
+    testWidgets('al guardar queda «Guardado» junto al botón hasta que se mueve algo', (tester) async {
+      await pintarAjustes(tester, (p) => p.method == 'PUT' ? http.Response('', 204) : _json(_ajustes()));
+      expect(find.byKey(const Key('ajustes-guardado')), findsNothing);
+
+      await tester.tap(find.text('Un día del mes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ajustes-guardar')));
+      await esperar(tester);
+      // El servidor devuelve lo de antes (simulado): lo que se ve es el renglón de «Guardado».
+      expect(find.byKey(const Key('ajustes-guardado')), findsOneWidget);
+    });
+
+    testWidgets('mover un interruptor de Documentos no regresa la página arriba', (tester) async {
+      await pintarAjustes(tester, (p) {
+        if (p.method == 'PUT') {
+          final codigo = p.url.path.split('/').last;
+          return _json(_opcion(codigo, codigo, active: true));
+        }
+        return _json(_ajustes());
+      });
+      tester.view.physicalSize = const Size(1500, 900);
+      await tester.pumpAndSettle();
+
+      final desplazable = find.byKey(const PageStorageKey('ajustes-cumple-desplazamiento'));
+      await tester.drag(desplazable, const Offset(0, -500));
+      await tester.pumpAndSettle();
+      final posicion = tester.state<ScrollableState>(
+        find.descendant(of: desplazable, matching: find.byType(Scrollable)).first,
+      ).position;
+      final antes = posicion.pixels;
+      expect(antes, greaterThan(0));
+
+      await tester.tap(find.byKey(const Key('pide-opinion_imss')));
+      await esperar(tester);
+      expect(posicion.pixels, antes);
+    });
+  });
+
+  group('arreglos de la ronda del 29-dic · ficha del proveedor', () {
+    Map<String, Object?> calendarioDoble() => {
+      'linkId': _liga,
+      'period': '2026-12',
+      'catalogPublished': true,
+      'items': [
+        {
+          'code': 'pago_imss',
+          'name': 'el pago del IMSS',
+          'requestedBy': 'ley',
+          'lawDate': '2027-01-17',
+          'uploadDeadline': '2027-01-10',
+          'earlierThanLaw': true,
+        },
+        {
+          'code': 'isr',
+          'name': 'el ISR retenido',
+          'requestedBy': 'ley',
+          'lawDate': '2027-01-24',
+          'uploadDeadline': '2027-01-10',
+          'earlierThanLaw': true,
+        },
+      ],
+    };
+
+    test('el aviso da la fecha de ley de cada documento', () {
+      final c = CalendarioDelProveedor.deJson(calendarioDoble());
+      final texto = avisoAntesQueLaLey(c.antesQueLaLey);
+      expect(texto, contains('el pago del IMSS el 10 de enero (la ley da hasta el 17 de enero)'));
+      expect(texto, contains('el ISR retenido el 10 de enero (la ley da hasta el 24 de enero)'));
+    });
+
+    Future<void> pintarFicha(WidgetTester tester, Map<String, Object?> fechas) => pintar(
+      tester,
+      (r) => SingleChildScrollView(
+        child: FechasDelProveedorTarjeta(
+          repositorio: r,
+          empresaId: _empresa,
+          ligaId: _liga,
+          puedeCambiar: true,
+          hoy: hoy,
+        ),
+      ),
+      (p) {
+        if (p.url.path.endsWith('/dates')) return _json(fechas);
+        if (p.url.path.endsWith('/calendar')) return _json(calendarioDoble());
+        return _json(_ajustes());
+      },
+    );
+
+    testWidgets('dice «del Estado de México» y tocar el texto cambia el interruptor', (tester) async {
+      await pintarFicha(tester, {'states': ['MEX', 'CMX'], 'clientWithholds': <String>[]});
+      expect(find.textContaining('nómina del Estado de México'), findsOneWidget);
+      expect(find.textContaining('nómina de la Ciudad de México'), findsOneWidget);
+      expect(find.textContaining('de el Estado'), findsNothing);
+
+      expect(interruptor(tester, 'retengo-isn_edomex').value, isFalse);
+      await tester.tap(find.textContaining('nómina del Estado de México'));
+      await tester.pumpAndSettle();
+      expect(interruptor(tester, 'retengo-isn_edomex').value, isTrue);
+    });
+
+    testWidgets('el aviso ámbar de la ficha enseña las dos fechas de ley', (tester) async {
+      await pintarFicha(tester, {'uploadDay': 10, 'states': <String>[]});
+      final aviso = tester.widget<AvisoDeCumple>(find.byKey(const Key('fechas-proveedor-antes-que-la-ley')));
+      expect(aviso.texto, contains('hasta el 17 de enero'));
+      expect(aviso.texto, contains('hasta el 24 de enero'));
     });
   });
 }

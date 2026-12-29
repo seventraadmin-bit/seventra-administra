@@ -332,15 +332,19 @@ class CumpleRepositorioHttp {
       _sinCuerpo(await _api.put(_ruta(empresaId, '/settings'), json: f.json));
 
   /// Pide o deja de pedir un documento, o decide si recomienda no pagar cuando falta.
+  ///
+  /// ⚠️ **SIEMPRE LOS DOS CAMPOS JUNTOS** (ronda del 29-dic-2026): el servidor toma el
+  /// `active` que no llega como «apagado», así que mover sólo «¿recomienda no pagar?» de un
+  /// documento del cliente lo apagaba. Quien llama pasa el valor actual del que no cambia.
   Future<Result<DocumentoQuePide>> elegirDocumento(
     String empresaId,
     String codigo, {
-    bool? activo,
-    bool? recomiendaNoPagar,
+    required bool activo,
+    required bool recomiendaNoPagar,
   }) async => leerUno(
     await _api.put(
       _ruta(empresaId, '/rule-choices/$codigo'),
-      json: {if (activo != null) 'active': activo, if (recomiendaNoPagar != null) 'blocksPayment': recomiendaNoPagar},
+      json: {'active': activo, 'blocksPayment': recomiendaNoPagar},
     ),
     'el documento',
     DocumentoQuePide.deJson,

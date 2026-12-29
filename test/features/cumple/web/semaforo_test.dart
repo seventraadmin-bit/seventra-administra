@@ -169,6 +169,9 @@ void main() {
     expect(find.text('1 sigue en plazo y a 1 no le pagues.'), findsOneWidget);
     expect(find.text('PRÓXIMO PAGO: JUEVES 7 DE ENERO'), findsOneWidget);
     expect(find.text('9 de 12'), findsOneWidget);
+    // Ronda 29-dic: la cifra cuenta sólo los que detienen el pago, y ahora lo dice.
+    expect(find.text('Listos de los que detienen el pago'), findsOneWidget);
+    expect(find.text('Documentos listos'), findsNothing);
     expect(find.text('No liberes el pago a Limpieza Demo'), findsOneWidget);
     expect(find.text('Detenido'), findsOneWidget);
     expect(find.text('En plazo'), findsOneWidget);

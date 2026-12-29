@@ -262,7 +262,13 @@ class _InicioCumpleScreenState extends State<InicioCumpleScreen> {
             CifraEnLaFranja(nombre: 'Listos para pagar', cifra: '$verdes'),
             CifraEnLaFranja(nombre: 'Todavía en plazo', cifra: '$amarillos'),
             CifraEnLaFranja(nombre: 'No pagar', cifra: '$rojos'),
-            CifraEnLaFranja(nombre: 'Documentos listos', cifra: '${s.documentosListos} de ${s.documentosPedidos}'),
+            // El servidor cuenta sólo los que detienen el pago (`docsRequired`): el proveedor ve
+            // todos los que se le piden, y sin decirlo las dos cifras no cuadraban (ronda 29-dic).
+            CifraEnLaFranja(
+              key: const Key('cumple-inicio-documentos-listos'),
+              nombre: 'Listos de los que detienen el pago',
+              cifra: '${s.documentosListos} de ${s.documentosPedidos}',
+            ),
             if (s.conImportes)
               CifraEnLaFranja(
                 key: const Key('cumple-inicio-por-pagar'),

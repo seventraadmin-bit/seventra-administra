@@ -42,6 +42,15 @@ class AjustesCumpleScreen extends StatefulWidget {
 class _AjustesCumpleScreenState extends State<AjustesCumpleScreen> with DeclaraSuTrabajoSinGuardar {
   final _sinGuardia = GuardiaDeSalida();
 
+  /// Propio y con su llave: al mover un interruptor la página NO vuelve arriba (ronda 29-dic).
+  final _desplazamiento = ScrollController();
+
+  @override
+  void dispose() {
+    _desplazamiento.dispose();
+    super.dispose();
+  }
+
   @override
   GuardiaDeSalida get guardia => widget.guardia ?? _sinGuardia;
 
@@ -57,6 +66,10 @@ class _AjustesCumpleScreenState extends State<AjustesCumpleScreen> with DeclaraS
   bool _guardando = false;
   bool _activando = false;
   String? _errorAlGuardar;
+
+  /// «Guardado» junto al botón hasta que se vuelva a mover algo (el aviso flotante se va solo
+  /// y en la ronda del 29-dic-2026 no se vio).
+  bool _recienGuardado = false;
   final Set<String> _documentosGuardando = {};
 
   // El formulario.
@@ -148,6 +161,7 @@ class _AjustesCumpleScreenState extends State<AjustesCumpleScreen> with DeclaraS
     setState(() => _guardando = false);
     r.when(
       ok: (_) {
+        setState(() => _recienGuardado = true);
         RisegFeedback.showSuccess(context, 'Guardado. Vale desde hoy y queda en el historial.');
         _cargar();
       },
@@ -191,8 +205,9 @@ class _AjustesCumpleScreenState extends State<AjustesCumpleScreen> with DeclaraS
     final r = await widget.repositorio.elegirDocumento(
       widget.empresaId,
       d.codigo,
-      activo: activo,
-      recomiendaNoPagar: recomiendaNoPagar,
+      // Lo de la ley siempre va encendido; lo del cliente, con el valor que tenga el que no se movió.
+      activo: d.loPideLaLey || (activo ?? d.activo),
+      recomiendaNoPagar: recomiendaNoPagar ?? d.recomiendaNoPagar,
     );
     if (!mounted) return;
     setState(() {
@@ -228,7 +243,12 @@ class _AjustesCumpleScreenState extends State<AjustesCumpleScreen> with DeclaraS
     setState(() => _activando = true);
     Failure? fallo;
     for (final d in faltan) {
-      final r = await widget.repositorio.elegirDocumento(widget.empresaId, d.codigo, activo: true);
+      final r = await widget.repositorio.elegirDocumento(
+        widget.empresaId,
+        d.codigo,
+        activo: true,
+        recomiendaNoPagar: d.recomiendaNoPagar,
+      );
       r.when(ok: (_) {}, failure: (f) => fallo ??= f);
       if (fallo != null) break;
     }
@@ -247,6 +267,8 @@ class _AjustesCumpleScreenState extends State<AjustesCumpleScreen> with DeclaraS
     child: Scaffold(
       backgroundColor: context.colors.surfaceSunken,
       body: SingleChildScrollView(
+        key: const PageStorageKey('ajustes-cumple-desplazamiento'),
+        controller: _desplazamiento,
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -435,11 +457,29 @@ class _AjustesCumpleScreenState extends State<AjustesCumpleScreen> with DeclaraS
               style: AppTypography.caption.copyWith(color: const Color(0xFFB42318), fontWeight: FontWeight.w600),
             ),
           if (widget.puedeCambiar)
-            RisegButton(
-              key: const Key('ajustes-guardar'),
-              label: _guardando ? 'Guardando…' : 'Guardar',
-              loading: _guardando,
-              onPressed: _guardando || !_cambiaron ? null : _guardar,
+            Row(
+              spacing: AppSpacing.md,
+              children: [
+                RisegButton(
+                  key: const Key('ajustes-guardar'),
+                  label: _guardando ? 'Guardando…' : 'Guardar',
+                  loading: _guardando,
+                  onPressed: _guardando || !_cambiaron ? null : _guardar,
+                ),
+                if (_recienGuardado && !_difiere)
+                  Row(
+                    key: const Key('ajustes-guardado'),
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 4,
+                    children: [
+                      const Icon(Icons.check_circle, color: ColoresDeCumple.verde, size: 18),
+                      Text(
+                        'Guardado',
+                        style: AppTypography.bodyStrong.copyWith(color: ColoresDeCumple.verde),
+                      ),
+                    ],
+                  ),
+              ],
             ),
         ],
       ),
@@ -473,6 +513,14 @@ class _AjustesCumpleScreenState extends State<AjustesCumpleScreen> with DeclaraS
               detalle: 'Termina la tolerancia de $_tolerancia ${_tolerancia == 1 ? 'día hábil' : 'días hábiles'}. '
                   'Si falta algo, Cumple recomienda no pagar.',
             ),
+          if (v.toleranciaHasta == null && _tolerancia > 0 && v.pago != null)
+            AvisoDeCumple(
+              key: const Key('ajustes-tolerancia-no-cabe'),
+              icono: Icons.priority_high,
+              ambar: true,
+              texto: 'La tolerancia de $_tolerancia ${_tolerancia == 1 ? 'día hábil' : 'días hábiles'} no cabe entre tu '
+                  'fecha límite y tu día de pago. Baja la tolerancia o mueve una de las dos fechas.',
+            ),
           if (v.pago case final p?)
             _Hito(
               color: ColoresDeCumple.verde,
@@ -485,10 +533,12 @@ class _AjustesCumpleScreenState extends State<AjustesCumpleScreen> with DeclaraS
             icono: antesQueLaLey ? Icons.priority_high : Icons.info_outline,
             ambar: antesQueLaLey,
             texto: antesQueLaLey
-                ? 'Pides el día $_diaLimite, pero el ISR, el IMSS y el impuesto sobre nómina vencen el $diaDeLaLey. '
-                      'Puede que esos comprobantes todavía no existan; en la ficha de cada proveedor Cumple te lo marca.'
-                : 'Si tu fecha límite es antes de lo que da la ley para algún documento (el ISR vence el $diaDeLaLey), '
-                      'Cumple te lo marca en la ficha del proveedor para que la ajustes.',
+                ? 'Pides el día $_diaLimite, pero el IMSS y el impuesto sobre nómina vencen el $diaDeLaLey, y el ISR, '
+                      'según el RFC del proveedor, entre el $diaDeLaLey y el 24. Puede que esos comprobantes todavía no '
+                      'existan; en la ficha de cada proveedor Cumple te marca la fecha de cada uno.'
+                : 'Si tu fecha límite es antes de lo que da la ley para algún documento (el IMSS y el impuesto sobre '
+                      'nómina vencen el $diaDeLaLey; el ISR, según el RFC, entre el $diaDeLaLey y el 24), Cumple te lo '
+                      'marca en la ficha del proveedor para que la ajustes.',
           ),
           Text(
             'Sin contar días festivos. Cumple te recomienda; tú decides y registras el pago. Cumple no mueve dinero.',

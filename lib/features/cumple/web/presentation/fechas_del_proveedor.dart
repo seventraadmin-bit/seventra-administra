@@ -393,34 +393,36 @@ class _FechasDelProveedorTarjetaState extends State<FechasDelProveedorTarjeta> w
         ),
         for (final e in _estados)
           if (_impuestoDelEstado[e] case final codigo?)
-            Row(
+            InkWell(
               key: Key('retengo-$codigo'),
-              spacing: AppSpacing.sm,
-              children: [
-                InterruptorDeCumple(
-                  key: Key('retengo-$codigo-interruptor'),
-                  valor: _retengo.contains(codigo),
-                  alCambiar: edita
-                      ? (v) => setState(() => v ? _retengo.add(codigo) : _retengo.remove(codigo))
-                      : null,
-                ),
-                Expanded(
-                  child: Text(
-                    'El impuesto sobre nómina de ${e == 'MEX' ? 'el Estado de México' : 'la Ciudad de México'} '
-                    'lo retengo y pago yo: no se le pide.',
-                    style: AppTypography.body,
+              onTap: edita ? () => setState(() => _retengo.contains(codigo) ? _retengo.remove(codigo) : _retengo.add(codigo)) : null,
+              borderRadius: BorderRadius.circular(8),
+              child: Row(
+                spacing: AppSpacing.sm,
+                children: [
+                  InterruptorDeCumple(
+                    key: Key('retengo-$codigo-interruptor'),
+                    valor: _retengo.contains(codigo),
+                    alCambiar: edita
+                        ? (v) => setState(() => v ? _retengo.add(codigo) : _retengo.remove(codigo))
+                        : null,
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: Text(
+                      'El impuesto sobre nómina ${e == 'MEX' ? 'del Estado de México' : 'de la Ciudad de México'} '
+                      'lo retengo y pago yo: no se le pide.',
+                      style: AppTypography.body,
+                    ),
+                  ),
+                ],
+              ),
             ),
         if (antes.isNotEmpty && sugerido != null)
           AvisoDeCumple(
             key: const Key('fechas-proveedor-antes-que-la-ley'),
             icono: Icons.priority_high,
             ambar: true,
-            texto: 'Pides ${_lista([for (final r in antes) r.nombre])} '
-                '${antes.first.fechaLimite == null ? 'antes' : 'el ${fechaCorta(antes.first.fechaLimite!)}'}, '
-                'pero la ley da hasta el $sugerido. Puede que esos comprobantes todavía no existan.',
+            texto: avisoAntesQueLaLey(antes),
             accion: widget.puedeCambiar
                 ? RisegButton(
                     key: const Key('fechas-proveedor-cambiar'),
@@ -509,8 +511,19 @@ class _FechasDelProveedorTarjetaState extends State<FechasDelProveedorTarjeta> w
     );
   }
 
-  static String _lista(List<String> xs) {
-    if (xs.length <= 1) return xs.join();
-    return '${xs.sublist(0, xs.length - 1).join(', ')} y ${xs.last}';
-  }
+}
+
+/// El aviso de «pides antes de lo que da la ley», con la fecha de ley de CADA documento
+/// (ronda del 29-dic-2026: el IMSS vence el 17 y el ISR, según el RFC, hasta el 24; una sola
+/// fecha para todos decía algo falso de alguno).
+String avisoAntesQueLaLey(List<RenglonDelCalendario> antes) {
+  final partes = [
+    for (final r in antes)
+      '${r.nombre} el ${r.fechaLimite == null ? '—' : fechaCorta(r.fechaLimite!)}'
+          '${r.fechaDeLey == null ? '' : ' (la ley da hasta el ${fechaCorta(r.fechaDeLey!)})'}',
+  ];
+  final lista = partes.length <= 1
+      ? partes.join()
+      : '${partes.sublist(0, partes.length - 1).join('; ')} y ${partes.last}';
+  return 'Pides antes de lo que da la ley: $lista. Puede que esos comprobantes todavía no existan.';
 }
