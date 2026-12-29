@@ -40,6 +40,7 @@ import '../../eventuales/web/datos/eventuales_repositorio_http.dart';
 import '../../cumple/web/datos/cumple_repositorio_http.dart';
 import '../../cumple/web/modelos/campana.dart';
 import '../../cumple/web/presentation/avisos_de_cumple.dart';
+import '../../cumple/web/presentation/ajustes_cumple_screen.dart';
 import '../../cumple/web/presentation/mis_correos_cumple_screen.dart';
 import '../../cumple/web/presentation/este_mes_screen.dart';
 import '../../cumple/web/presentation/ficha_de_proveedor_screen.dart';
@@ -2608,6 +2609,13 @@ class _PortonWebState extends State<PortonWeb> {
         alSubirLoQueFalta: () => context.go(rutas.direccionDe('/este-mes', 'este-mes')),
       ),
       // CU-9 · qué correos de Cumple le llegan a quien tiene la sesión.
+      'cumple-ajustes' when widget.repositorioDeCumple != null => AjustesCumpleScreen(
+        key: ValueKey('cumple-ajustes-${contexto.companyId}'),
+        repositorio: widget.repositorioDeCumple!,
+        empresaId: contexto.companyId,
+        puedeCambiar: apartados.puedeEditarFechasDeCumple(contexto.effectivePermissions),
+        guardia: widget.guardia,
+      ),
       'correos-cumple' when widget.repositorioDeCumple != null => MisCorreosCumpleScreen(
         key: ValueKey('correos-cumple-${contexto.companyId}'),
         repositorio: widget.repositorioDeCumple!,
@@ -2971,6 +2979,7 @@ class _PortonWebState extends State<PortonWeb> {
         ligaId: ligaId,
         puedeGestionar: puedeGestionar,
         puedeMandarAFirmar: apartados.puedeMandarContratosAFirmar(contexto.effectivePermissions),
+        puedeEditarFechas: apartados.puedeEditarFechasDeCumple(contexto.effectivePermissions),
         guardia: widget.guardia,
         alVolver: () => context.go(deLaPestana),
         alConocerElNombre: (nombre) => _conocerElNombre(ligaId, nombre),

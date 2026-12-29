@@ -449,7 +449,7 @@ void main() {
 
       expect(
         config.pestanas.map((p) => p.nombre),
-        ['Usuarios', 'Auditoría', 'Días festivos', 'Empresas y plan', 'Mis correos de Cumple'],
+        ['Usuarios', 'Auditoría', 'Días festivos', 'Empresas y plan', 'Cumple: fechas y documentos', 'Mis correos de Cumple'],
       );
 
       // CU-9 · MIS CORREOS DE CUMPLE: de quien tiene la sesión, y sólo con un permiso de Cumple
@@ -464,6 +464,20 @@ void main() {
         pestanasPara(config, esMaestro: false, permisos: {PermisoCompany.cumpleClientesVer}).map((p) => p.id),
         contains('correos-cumple'),
       );
+
+      // AJUSTES DE CUMPLE (29-dic) · lo ve quien ve a los proveedores; sólo el Administrador lo cambia.
+      final ajustes = config.pestanas.firstWhere((p) => p.id == 'cumple-ajustes');
+      expect(ajustes.permiso, PermisoCompany.cumpleProveedoresVer);
+      expect(
+        pestanasPara(config, esMaestro: false, permisos: {PermisoCompany.cumpleClientesVer}).map((p) => p.id),
+        isNot(contains('cumple-ajustes')),
+      );
+      expect(
+        pestanasPara(config, esMaestro: false, permisos: {PermisoCompany.cumpleProveedoresVer}).map((p) => p.id),
+        contains('cumple-ajustes'),
+      );
+      expect(puedeEditarFechasDeCumple({PermisoCompany.cumpleProveedoresVer}), isFalse);
+      expect(puedeEditarFechasDeCumple({PermisoCompany.cumpleFechasEditar}), isTrue);
 
       // ETAPA 14 · EMPRESAS Y PLAN ES DE LA ORGANIZACIÓN, no de la empresa: no pide un
       // permiso de Company y sólo se ofrece con la autoridad de la organización.

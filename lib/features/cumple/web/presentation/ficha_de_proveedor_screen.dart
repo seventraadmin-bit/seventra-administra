@@ -10,6 +10,7 @@ import '../modelos/cumple.dart';
 import 'contrato_para_el_cliente.dart';
 import 'cruce_del_proveedor.dart';
 import 'documentos_del_proveedor.dart';
+import 'fechas_del_proveedor.dart';
 import 'lo_que_guardamos.dart';
 import 'firma_de_contratos.dart';
 import 'listas_del_sat_del_proveedor.dart';
@@ -25,6 +26,7 @@ class FichaDeProveedorScreen extends StatefulWidget {
     required this.puedeGestionar,
     required this.alVolver,
     this.puedeMandarAFirmar = false,
+    this.puedeEditarFechas = false,
     this.guardia,
     this.alConocerElNombre,
     super.key,
@@ -38,6 +40,9 @@ class FichaDeProveedorScreen extends StatefulWidget {
 
   /// «Mandar contratos a firmar» (cumple.contratos.firmar).
   final bool puedeMandarAFirmar;
+
+  /// Cambiar las fechas de este proveedor (cumple.fechas.editar, el Administrador).
+  final bool puedeEditarFechas;
 
   /// El de la sesión, para el formulario de «Enviar a firmar».
   final GuardiaDeSalida? guardia;
@@ -219,6 +224,15 @@ class _FichaDeProveedorScreenState extends State<FichaDeProveedorScreen> {
                   _dato('Estado', 'Vigente'),
                 ],
               ),
+            ),
+            // AJUSTES DE CUMPLE (29-dic, imagen M4) · sus fechas, sus estados y lo que retiene el cliente.
+            FechasDelProveedorTarjeta(
+              key: ValueKey('fechas-${l.id}'),
+              repositorio: widget.repositorio,
+              empresaId: widget.empresaId,
+              ligaId: l.id,
+              puedeCambiar: widget.puedeEditarFechas,
+              guardia: widget.guardia,
             ),
             // 5B · la gente del servicio y su cruce del mes (imagen 11).
             CruceDelProveedor(

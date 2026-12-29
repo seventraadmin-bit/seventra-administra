@@ -667,6 +667,15 @@ const List<ApartadoDeAdministra> apartados = [
         icono: Icons.workspace_premium_outlined,
         deOrganizacion: true,
       ),
+      // AJUSTES DE CUMPLE (29-dic) · día de pago, fecha límite, tolerancia y documentos que se
+      // piden. Lo ve quien ve a los proveedores; sólo el Administrador lo cambia.
+      PestanaDeApartado(
+        id: 'cumple-ajustes',
+        nombre: 'Cumple: fechas y documentos',
+        mudada: true,
+        icono: Icons.event_note_outlined,
+        permiso: PermisoCompany.cumpleProveedoresVer,
+      ),
       // CU-9 · qué correos de Cumple le llegan a quien tiene la sesión. Sólo con Cumple: esos
       // permisos sólo los traen sus módulos.
       PestanaDeApartado(
@@ -859,6 +868,9 @@ final ApartadoDeAdministra apartadoMisClientes = apartados.firstWhere(
 );
 
 /// CU-3 · ver proveedores (lado del cliente).
+/// Ajustes de Cumple: cambiar fechas y documentos (el Administrador).
+bool puedeEditarFechasDeCumple(Set<String> permisos) => permisos.contains(PermisoCompany.cumpleFechasEditar);
+
 bool puedeVerProveedoresDeCumple(Set<String> permisos) =>
     permisos.contains(PermisoCompany.cumpleProveedoresVer);
 

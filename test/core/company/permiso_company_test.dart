@@ -31,6 +31,8 @@ void main() {
         'cumple.pagos.con_faltantes',
         // FIRMA DE CONTRATOS (0127) · «Mandar contratos a firmar».
         'cumple.contratos.firmar',
+        // AJUSTES DE CUMPLE (29-dic) · fechas y documentos, sólo el Administrador.
+        'cumple.fechas.editar',
         'cumple.clientes.ver',
         'cumple.entregas.capturar',
         'personal.read',
@@ -412,6 +414,8 @@ void main() {
         'cumple.pagos.con_faltantes',
         // FIRMA DE CONTRATOS (0127) · «Mandar contratos a firmar».
         'cumple.contratos.firmar',
+        // AJUSTES DE CUMPLE (29-dic) · fechas y documentos, sólo el Administrador.
+        'cumple.fechas.editar',
         'cumple.clientes.ver',
         'cumple.entregas.capturar',
         // En `clients_services`.

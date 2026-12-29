@@ -9,6 +9,7 @@ import '../../../../core/company/company_ruta.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../finanzas/web/datos/leer_respuesta.dart';
+import '../modelos/ajustes.dart';
 import '../modelos/campana.dart';
 import '../modelos/conservacion.dart';
 import '../modelos/contrato.dart';
@@ -316,6 +317,59 @@ class CumpleRepositorioHttp {
   Future<Result<void>> cambiarTolerancia(String empresaId, int? porciento) async => _sinCuerpo(
     await _api.put(_ruta(empresaId, '/settings/contract-tolerance'), json: {'overStaffPct': porciento}),
   );
+
+  // --- Ajustes del cliente (CU-2 en el servidor; pantallas del 29-dic-2026) --------------
+
+  /// El día de pago, la fecha límite, la tolerancia y los documentos que decide el cliente.
+  Future<Result<AjustesDeCumple>> ajustes(String empresaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/settings')),
+    'tus fechas de Cumple',
+    AjustesDeCumple.deJson,
+  );
+
+  /// Guarda lo general. Sólo el Administrador (`cumple.fechas.editar`).
+  Future<Result<void>> guardarFechas(String empresaId, FechasDelCliente f) async =>
+      _sinCuerpo(await _api.put(_ruta(empresaId, '/settings'), json: f.json));
+
+  /// Pide o deja de pedir un documento, o decide si recomienda no pagar cuando falta.
+  Future<Result<DocumentoQuePide>> elegirDocumento(
+    String empresaId,
+    String codigo, {
+    bool? activo,
+    bool? recomiendaNoPagar,
+  }) async => leerUno(
+    await _api.put(
+      _ruta(empresaId, '/rule-choices/$codigo'),
+      json: {if (activo != null) 'active': activo, if (recomiendaNoPagar != null) 'blocksPayment': recomiendaNoPagar},
+    ),
+    'el documento',
+    DocumentoQuePide.deJson,
+  );
+
+  Future<Result<FechasDelProveedor>> fechasDelProveedor(String empresaId, String ligaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/suppliers/$ligaId/dates')),
+    'las fechas del proveedor',
+    FechasDelProveedor.deJson,
+  );
+
+  /// Los nulos de [f] vuelven a lo general del cliente.
+  Future<Result<FechasDelProveedor>> guardarFechasDelProveedor(
+    String empresaId,
+    String ligaId,
+    FechasDelProveedor f,
+  ) async => leerUno(
+    await _api.put(_ruta(empresaId, '/suppliers/$ligaId/dates'), json: f.json),
+    'las fechas del proveedor',
+    FechasDelProveedor.deJson,
+  );
+
+  /// Qué se le pide al proveedor en [periodo] («2026-12») y cuándo vence cada cosa.
+  Future<Result<CalendarioDelProveedor>> calendarioDelProveedor(String empresaId, String ligaId, String periodo) async =>
+      leerUno(
+        await _api.get(_ruta(empresaId, '/suppliers/$ligaId/calendar'), query: {'period': periodo}),
+        'el calendario del proveedor',
+        CalendarioDelProveedor.deJson,
+      );
 
   /// Del lado del cliente: la lista de trabajadores del servicio en [periodo] («2027-01»).
   Future<Result<ListaDeTrabajadores>> listaDelProveedor(String empresaId, String ligaId, String periodo) async =>

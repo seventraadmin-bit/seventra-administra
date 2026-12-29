@@ -421,6 +421,10 @@ class PermisoCompany {
   /// al proveedor.
   static const String cumpleContratosFirmar = 'cumple.contratos.firmar';
 
+  /// AJUSTES DE CUMPLE (29-dic) · cambiar el día de pago, la fecha límite, la tolerancia, los
+  /// documentos que se piden y las fechas de cada proveedor. El Administrador; los demás ven.
+  static const String cumpleFechasEditar = 'cumple.fechas.editar';
+
   // --- SEVENTRA CUMPLE · lado del proveedor (módulo cumple_proveedor, 0104) -----
 
   /// Ver a los clientes que lo invitaron.
@@ -437,6 +441,7 @@ class PermisoCompany {
     cumplePagosRegistrar,
     cumplePagosConFaltantes,
     cumpleContratosFirmar,
+    cumpleFechasEditar,
     cumpleClientesVer,
     cumpleEntregasCapturar,
     personalRead,
