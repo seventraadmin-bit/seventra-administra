@@ -5,7 +5,7 @@ import '../../../core/company/gestor_de_company.dart';
 import '../../../core/company/logotipos_de_empresa.dart';
 import '../../../core/design_system/design_system_web.dart';
 import '../../../core/error/mensajes_humanos.dart';
-import '../../../core/branding/marca_producto.dart';
+import 'marca_seventra.dart';
 import '../presentation/auth/widgets/auth_identity_panel.dart';
 import 'tarjeta_de_empresa.dart';
 
@@ -153,6 +153,7 @@ class _SelectorDeEmpresaScreenState extends State<SelectorDeEmpresaScreen> {
                   flex: 4,
                   child: AuthIdentityPanel(
                     azul: true,
+                    soloSeventra: true,
                     bienvenidaTitulo: 'Entra a tu cuenta',
                     bienvenidaMensaje:
                         'Elige con qué empresa quieres trabajar. '
@@ -185,9 +186,9 @@ class _SelectorDeEmpresaScreenState extends State<SelectorDeEmpresaScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const LogotipoProducto(
+                  const LogotipoSeventra(
                     key: Key('selector_logo'),
-                    ancho: 260,
+                    alto: 58,
                   ),
                   const SizedBox(height: AppSpacing.xxl),
                   eleccion,
@@ -266,7 +267,7 @@ class _Eleccion extends StatelessWidget {
               key: const Key('selector_otra_cuenta'),
               onPressed: abriendo ? null : estado.widget.alCerrarSesion,
               style: TextButton.styleFrom(foregroundColor: colors.textMuted),
-              child: const Text('Entrar con otra cuenta'),
+              child: const Text('Usar otra cuenta'),
             ),
           ),
         ],

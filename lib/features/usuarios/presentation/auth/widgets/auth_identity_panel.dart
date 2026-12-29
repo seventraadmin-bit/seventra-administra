@@ -7,6 +7,7 @@ import 'package:riseg_one/core/branding/marca_producto.dart';
 // con `dart:io` y rompe la build del navegador. Aqui solo se usan tokens
 // —`AppColors`, `AppSpacing`— que el barrel web exporta igual.
 import 'package:riseg_one/core/design_system/design_system_web.dart';
+import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 
 /// Panel izquierdo de identidad, compartido por Login y por el
 /// bootstrap del primer Maestro (Etapa 15) — la marca del **producto**
@@ -24,8 +25,14 @@ class AuthIdentityPanel extends StatelessWidget {
     this.azul = false,
     this.conProductos = false,
     this.pie,
+    this.soloSeventra = false,
     super.key,
   });
+
+  /// ENTRADA ÚNICA (ronda del 28-dic-2026): la entrada, las páginas de cuenta y el
+  /// selector sirven para Administra y para Cumple, así que el logotipo dice sólo
+  /// SEVENTRA y no «SEVENTRA Administra».
+  final bool soloSeventra;
 
   /// ENTRADA ÚNICA (28-dic-2026): las dos etiquetas de lo que se puede tener contratado,
   /// Administra (azul) y Cumple (verde), debajo del mensaje.
@@ -50,7 +57,10 @@ class AuthIdentityPanel extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const LogotipoProducto(key: Key('auth_logo'), ancho: 260, sobreFondoOscuro: true),
+              if (soloSeventra)
+                const LogotipoSeventra(key: Key('auth_logo'), alto: 58, blanco: true)
+              else
+                const LogotipoProducto(key: Key('auth_logo'), ancho: 260, sobreFondoOscuro: true),
               const Spacer(),
               Text(
                 bienvenidaTitulo,

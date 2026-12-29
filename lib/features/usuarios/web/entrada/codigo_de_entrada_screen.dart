@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/auth/auth_api.dart' show RetoDeCodigo;
 import '../../../../core/auth/gestor_de_sesion.dart';
-import '../../../../core/branding/marca_producto.dart';
+import '../marca_seventra.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/result.dart';
 import 'textos_de_entrada.dart';
@@ -36,6 +36,25 @@ class CodigoDeEntradaScreen extends StatefulWidget {
 
   static const int digitos = 6;
 
+  /// Lo que dura un código (contrato: 10 minutos). Sirve de tope cuando el reloj del
+  /// equipo y el del servidor no coinciden, y de respaldo si no llega `expiresAt`.
+  static const int vigenciaSegundos = 600;
+
+  /// Segundos que le quedan a un código que vence en [expira], vistos desde [ahora].
+  static int segundosDeVigencia(DateTime? expira, DateTime ahora) {
+    if (expira == null) return vigenciaSegundos;
+    final s = expira.toUtc().difference(ahora.toUtc()).inSeconds;
+    return s.clamp(0, vigenciaSegundos);
+  }
+
+  /// «Vence en N minutos» / «Vence en menos de un minuto» / venció.
+  static String textoDeVigencia(int segundos) {
+    if (segundos <= 0) return 'El código venció. Pide uno nuevo.';
+    if (segundos <= 60) return 'Vence en menos de un minuto.';
+    final minutos = (segundos / 60).ceil();
+    return 'Vence en $minutos minutos.';
+  }
+
   @override
   State<CodigoDeEntradaScreen> createState() => _CodigoDeEntradaScreenState();
 }
@@ -50,6 +69,7 @@ class _CodigoDeEntradaScreenState extends State<CodigoDeEntradaScreen> {
   String? _error;
   String? _aviso;
   late int _esperaReenvio = widget.reto.reenviarTrasSegundos;
+  late int _vigencia = CodigoDeEntradaScreen.segundosDeVigencia(widget.reto.expiraEn, DateTime.now());
 
   @override
   void initState() {
@@ -58,13 +78,17 @@ class _CodigoDeEntradaScreenState extends State<CodigoDeEntradaScreen> {
     _arrancarReloj();
   }
 
+  /// UN SOLO RELOJ para las dos cuentas regresivas: el reenvío y la vigencia.
   void _arrancarReloj() {
     _reloj?.cancel();
-    if (_esperaReenvio <= 0) return;
+    if (_esperaReenvio <= 0 && _vigencia <= 0) return;
     _reloj = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) return;
-      setState(() => _esperaReenvio--);
-      if (_esperaReenvio <= 0) t.cancel();
+      setState(() {
+        if (_esperaReenvio > 0) _esperaReenvio--;
+        if (_vigencia > 0) _vigencia--;
+      });
+      if (_esperaReenvio <= 0 && _vigencia <= 0) t.cancel();
     });
   }
 
@@ -129,6 +153,7 @@ class _CodigoDeEntradaScreenState extends State<CodigoDeEntradaScreen> {
         _enviando = false;
         _aviso = 'Te mandamos un código nuevo. El anterior ya no sirve.';
         _esperaReenvio = v.reenviarTrasSegundos;
+        _vigencia = CodigoDeEntradaScreen.segundosDeVigencia(v.expiraEn, DateTime.now());
         _campo.clear();
         _arrancarReloj();
       }),
@@ -167,7 +192,7 @@ class _CodigoDeEntradaScreenState extends State<CodigoDeEntradaScreen> {
             color: Colors.white,
             child: Row(
               children: [
-                const LogotipoProducto(ancho: 130, sobreFondoOscuro: false),
+                const LogotipoSeventra(key: Key('codigo_logo'), alto: 29),
                 const Spacer(),
                 Text('Paso 2 de 2', style: AppTypography.body.copyWith(color: colors.textMuted)),
               ],
@@ -225,8 +250,12 @@ class _CodigoDeEntradaScreenState extends State<CodigoDeEntradaScreen> {
                             ),
                             const SizedBox(height: AppSpacing.sm),
                             Text(
-                              'Vence en 10 minutos.',
-                              style: AppTypography.caption.copyWith(color: colors.textMuted),
+                              CodigoDeEntradaScreen.textoDeVigencia(_vigencia),
+                              key: const Key('codigo_vigencia'),
+                              style: AppTypography.caption.copyWith(
+                                color: _vigencia <= 0 ? colors.error : colors.textMuted,
+                                fontWeight: _vigencia <= 0 ? FontWeight.w700 : null,
+                              ),
                             ),
                             if (_error != null) ...[
                               const SizedBox(height: AppSpacing.sm),
@@ -314,7 +343,7 @@ class _CodigoDeEntradaScreenState extends State<CodigoDeEntradaScreen> {
                               child: TextButton(
                                 key: const Key('codigo_volver'),
                                 onPressed: _enviando ? null : () => widget.alVolver(),
-                                child: const Text('Entrar con otra cuenta'),
+                                child: const Text('Usar otra cuenta'),
                               ),
                             ),
                           ],
@@ -354,9 +383,12 @@ class _Casillas extends StatelessWidget {
     return Stack(
       children: [
         // El campo de verdad: invisible, pero recibe el foco, el teclado y el pegado.
+        // `alwaysIncludeSemantics`: SIN ÉL, Opacity 0 le quita el campo al lector de
+        // pantalla y quien lo usa no puede escribir el código (ronda del 28-dic-2026).
         Positioned.fill(
           child: Opacity(
             opacity: 0,
+            alwaysIncludeSemantics: true,
             child: TextField(
               key: const Key('codigo_campo'),
               controller: campo,
@@ -368,7 +400,13 @@ class _Casillas extends StatelessWidget {
               maxLength: CodigoDeEntradaScreen.digitos,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               showCursor: false,
-              decoration: const InputDecoration(counterText: '', border: InputBorder.none),
+              decoration: const InputDecoration(
+                counterText: '',
+                border: InputBorder.none,
+                // El nombre del campo para el lector de pantalla.
+                labelText: 'Código de 6 números',
+                floatingLabelBehavior: FloatingLabelBehavior.never,
+              ),
               onChanged: (v) {
                 if (v.length == CodigoDeEntradaScreen.digitos) alCompletar();
               },
@@ -376,7 +414,9 @@ class _Casillas extends StatelessWidget {
           ),
         ),
         IgnorePointer(
-          child: Row(
+          // Las casillas sólo pintan: el lector de pantalla lee el campo, no seis cajas.
+          child: ExcludeSemantics(
+            child: Row(
             children: [
               for (var i = 0; i < CodigoDeEntradaScreen.digitos; i++) ...[
                 if (i > 0) const SizedBox(width: 10),
@@ -399,6 +439,7 @@ class _Casillas extends StatelessWidget {
                 ),
               ],
             ],
+          ),
           ),
         ),
       ],

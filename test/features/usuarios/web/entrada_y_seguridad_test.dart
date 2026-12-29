@@ -182,7 +182,7 @@ void main() {
     expect(find.textContaining('Hubo demasiados intentos con ese código'), findsOneWidget);
   });
 
-  testWidgets('«Entrar con otra cuenta» regresa al formulario', (tester) async {
+  testWidgets('«Usar otra cuenta» regresa al formulario', (tester) async {
     await montar(tester, (_) => _json(_reto));
     await entrar(tester);
     await tester.pump();

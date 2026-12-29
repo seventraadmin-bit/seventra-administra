@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/branding/marca_producto.dart';
+import '../marca_seventra.dart';
 import '../../../../core/design_system/design_system_web.dart';
 
 /// Los dos productos que se pueden elegir al entrar.
@@ -52,7 +52,7 @@ class EleccionDeProductoScreen extends StatelessWidget {
             color: Colors.white,
             child: Row(
               children: [
-                const LogotipoProducto(ancho: 130, sobreFondoOscuro: false),
+                const LogotipoSeventra(key: Key('eleccion_logo'), alto: 29),
                 const Spacer(),
                 if (usuario.trim().isNotEmpty)
                   Text('${usuario.trim()} · ', style: AppTypography.body.copyWith(color: colors.textMuted)),

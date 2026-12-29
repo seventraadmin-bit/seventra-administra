@@ -266,6 +266,7 @@ class _CuentaPublicaScreenState extends State<CuentaPublicaScreen> {
                   flex: 4,
                   child: AuthIdentityPanel(
                     azul: true,
+                    soloSeventra: true,
                     bienvenidaTitulo: _pagina == PaginaDeCuenta.restablecer
                         ? 'Recupera tu contraseña'
                         : 'Tu empresa, en un solo lugar',

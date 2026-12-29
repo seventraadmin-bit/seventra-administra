@@ -334,6 +334,12 @@ class _SeguridadDeMiCuentaState extends State<SeguridadDeMiCuenta> {
       accion: Switch(
         key: const Key('seguridad_codigo_interruptor'),
         value: seguridad.pideCodigo,
+        // OBLIGATORIO = ENCENDIDO Y QUIETO, con color (ronda del 28-dic-2026): el
+        // interruptor desactivado de Material se pinta gris y parecía apagado. Los
+        // colores no dependen del estado deshabilitado, como en Console.
+        thumbColor: seguridad.obligatorio ? const WidgetStatePropertyAll(Colors.white) : null,
+        trackColor: seguridad.obligatorio ? const WidgetStatePropertyAll(_verdeObligatorio) : null,
+        trackOutlineColor: seguridad.obligatorio ? const WidgetStatePropertyAll(_verdeObligatorio) : null,
         // Obligatorio por el rol: no se puede apagar, y la pantalla dice por qué.
         onChanged: seguridad.obligatorio || _ocupado
             ? null
@@ -528,6 +534,10 @@ String mensajeDeContrasena(Failure f) {
   }
   return MensajesHumanos.deMutacion(f);
 }
+
+/// El verde de Seventra (el de Cumple y el de las palomitas), para lo que está activo
+/// y no se puede apagar.
+const _verdeObligatorio = Color(0xFF1E7F45);
 
 const _meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 

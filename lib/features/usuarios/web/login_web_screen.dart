@@ -7,11 +7,11 @@ import '../../../core/design_system/design_system_web.dart';
 import '../../../core/error/mensajes_humanos.dart';
 import '../../../core/error/result.dart';
 import '../../../core/branding/fondo_azul_seventra.dart';
-import '../../../core/branding/marca_producto.dart';
 import '../../../core/auth/auth_api.dart' show RetoDeCodigo;
 import '../presentation/auth/widgets/auth_identity_panel.dart';
 import 'entrada/codigo_de_entrada_screen.dart';
 import 'entrada/textos_de_entrada.dart';
+import 'marca_seventra.dart';
 
 /// Ancho mínimo para la composición de dos zonas. **El mismo número que el login
 /// del escritorio**, por el mismo motivo: por debajo, la zona decorativa se oculta
@@ -283,6 +283,7 @@ class _LoginWebScreenState extends State<LoginWebScreen> {
                   flex: 4,
                   child: AuthIdentityPanel(
                     azul: true,
+                    soloSeventra: true,
                     bienvenidaTitulo: _lema,
                     bienvenidaMensaje: _bloqueadaHasta == null
                         ? 'Una sola entrada para todo lo que tienes contratado. '
@@ -320,10 +321,10 @@ class _LoginWebScreenState extends State<LoginWebScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const LogotipoProducto(
+                          const LogotipoSeventra(
                             key: Key('login_logo'),
-                            ancho: 190,
-                            sobreFondoOscuro: true,
+                            alto: 42,
+                            blanco: true,
                           ),
                           const SizedBox(height: AppSpacing.xl),
                           Text(
@@ -635,7 +636,7 @@ class _Bloqueo extends StatelessWidget {
                   text: 'hasta las ${horaLocal(hasta)}',
                   style: const TextStyle(fontWeight: FontWeight.w700, color: ambar),
                 ),
-                const TextSpan(text: '. Le avisamos por correo al dueño de la cuenta.'),
+                const TextSpan(text: '. Te mandamos un correo para avisarte.'),
               ],
             ),
             style: AppTypography.body,

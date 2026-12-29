@@ -357,8 +357,16 @@ class _BarraSuperior extends StatelessWidget {
               ],
               Tooltip(
                 message: 'Mi cuenta',
-                excludeFromSemantics: marco.alAbrirMiCuenta == null,
-                child: InkWell(
+                // EL NOMBRE LO PONE `Semantics`, no el globo: el lector de pantalla leía
+                // sólo la inicial (ronda del 28-dic-2026).
+                excludeFromSemantics: true,
+                child: Semantics(
+                  // Su propio nodo: si no, se funde con el nombre y el correo de la barra.
+                  container: true,
+                  label: marco.alAbrirMiCuenta == null ? null : 'Mi cuenta',
+                  button: marco.alAbrirMiCuenta != null,
+                  excludeSemantics: marco.alAbrirMiCuenta != null,
+                  child: InkWell(
                   key: const Key('marco_mi_cuenta'),
                   customBorder: const CircleBorder(),
                   onTap: marco.alAbrirMiCuenta,
@@ -373,6 +381,7 @@ class _BarraSuperior extends StatelessWidget {
                       ),
                     ),
                   ),
+                ),
                 ),
               ),
               const SizedBox(width: AppSpacing.xxs),

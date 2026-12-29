@@ -1699,6 +1699,20 @@ class _PortonWebState extends State<PortonWeb> {
     // Con un solo producto no hay nada que preguntar, ni después.
     _preguntarProducto = false;
 
+    // ENTRADA Y SEGURIDAD · «Mi cuenta». Nulo en las pruebas que no montan su repositorio.
+    final VoidCallback? abrirMiCuenta = switch (widget.repositorioDeMiCuenta) {
+      final repo? => () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => MiCuentaWebScreen(
+            repositorio: repo,
+            nombre: identidad?.displayName ?? '',
+            correo: identidad?.email ?? '',
+          ),
+        ),
+      ),
+      null => null,
+    };
+
     // NINGÚN APARTADO VISIBLE: no hay marco que montar, porque un marco con un menú
     // vacío y un hueco en medio no explica nada. Se recibe con la bienvenida.
     //
@@ -1709,6 +1723,9 @@ class _PortonWebState extends State<PortonWeb> {
         nombre: identidad?.displayName ?? '',
         empresa: contexto.companyName,
         alCerrarSesion: _cerrarSesion,
+        // RONDA DEL 28-dic-2026: sin accesos tampoco hay marco ni avatar, y sin esto
+        // no había cómo cambiar la contraseña ni cerrar los otros equipos.
+        alAbrirMiCuenta: abrirMiCuenta,
       );
     }
 
@@ -1761,18 +1778,7 @@ class _PortonWebState extends State<PortonWeb> {
       correo: identidad?.email ?? '',
       alCerrarSesion: _cerrarSesion,
       // ENTRADA Y SEGURIDAD · el avatar abre «Mi cuenta».
-      alAbrirMiCuenta: switch (widget.repositorioDeMiCuenta) {
-        final repo? => () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => MiCuentaWebScreen(
-              repositorio: repo,
-              nombre: identidad?.displayName ?? '',
-              correo: identidad?.email ?? '',
-            ),
-          ),
-        ),
-        null => null,
-      },
+      alAbrirMiCuenta: abrirMiCuenta,
       // EL MENÚ DE LA BARRA, que sustituye al portazo. Hasta E1-B esto llamaba a
       // `olvidarSeleccion()`: borraba la preferencia y devolvía a la pantalla de
       // selección, desmontando la aplicación entera para un gesto pequeño.

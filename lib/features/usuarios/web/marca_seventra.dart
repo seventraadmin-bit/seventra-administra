@@ -86,9 +86,15 @@ abstract final class MarcaSeventra {
 /// Se dimensiona por **altura**: el logotipo es muy apaisado y fijar el ancho lo
 /// dejaría minúsculo o desbordado según la pantalla.
 class LogotipoSeventra extends StatelessWidget {
-  const LogotipoSeventra({this.alto = 34, super.key});
+  const LogotipoSeventra({this.alto = 34, this.blanco = false, super.key});
 
   final double alto;
+
+  /// La variante blanca, para el fondo azul de la entrada única (28-dic-2026): la
+  /// entrada sirve para Administra y para Cumple, así que dice sólo SEVENTRA.
+  final bool blanco;
+
+  static const String rutaBlanca = 'assets/images/seventra-logo-blanco.png';
 
   /// El logotipo completo con el nombre. El ícono suelto —la palomita— es
   /// `assets/images/seventra-icono.png`, y es el que va a la pestaña del navegador.
@@ -96,7 +102,7 @@ class LogotipoSeventra extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Image.asset(
-    ruta,
+    blanco ? rutaBlanca : ruta,
     height: alto,
     // `contain` y no `fill`: deformar un logotipo es de las pocas cosas que se ven
     // mal incluso sin saber por qué.
@@ -107,7 +113,7 @@ class LogotipoSeventra extends StatelessWidget {
     errorBuilder: (context, error, stack) => Text(
       MarcaSeventra.nombre,
       style: TextStyle(
-        color: MarcaSeventra.tinta,
+        color: blanco ? Colors.white : MarcaSeventra.tinta,
         fontSize: alto * 0.72,
         fontWeight: FontWeight.w700,
         letterSpacing: alto * 0.045,

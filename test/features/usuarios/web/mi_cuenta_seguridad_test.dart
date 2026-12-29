@@ -233,6 +233,10 @@ void main() {
     final interruptor = tester.widget<Switch>(find.byKey(const Key('seguridad_codigo_interruptor')));
     expect(interruptor.value, isTrue);
     expect(interruptor.onChanged, isNull);
+    // RONDA DEL 28-dic-2026: encendido y quieto, CON COLOR aunque esté deshabilitado.
+    const deshabilitado = {WidgetState.disabled, WidgetState.selected};
+    expect(interruptor.trackColor?.resolve(deshabilitado), const Color(0xFF1E7F45));
+    expect(interruptor.thumbColor?.resolve(deshabilitado), Colors.white);
     expect(find.textContaining('Siempre activo porque tu cuenta es de Maestro.'), findsOneWidget);
   });
 

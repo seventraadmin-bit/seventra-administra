@@ -38,8 +38,13 @@ class SinAccesosWebScreen extends StatelessWidget {
     required this.nombre,
     required this.empresa,
     required this.alCerrarSesion,
+    this.alAbrirMiCuenta,
     super.key,
   });
+
+  /// «Mi cuenta»: cambiar la contraseña y ver los equipos aunque no haya accesos.
+  /// Nulo: no se enseña el botón.
+  final VoidCallback? alAbrirMiCuenta;
 
   /// Cómo se llama quien entró. Vacío si la sesión restaurada no lo trae:
   /// `/auth/refresh` responde con `displayName` nulo.
@@ -97,6 +102,16 @@ class SinAccesosWebScreen extends StatelessWidget {
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: AppSpacing.lg),
+                  if (alAbrirMiCuenta != null) ...[
+                    RisegButton(
+                      key: const Key('sin_accesos_mi_cuenta'),
+                      label: 'Mi cuenta',
+                      variant: RisegButtonVariant.secondary,
+                      icon: Icons.manage_accounts_outlined,
+                      onPressed: alAbrirMiCuenta,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
                   RisegButton(
                     label: 'Cerrar sesión',
                     variant: RisegButtonVariant.secondary,
