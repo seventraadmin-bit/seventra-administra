@@ -303,8 +303,8 @@ class _EmpresasAdministracionScreenState
       nota: uso == null
           ? null
           : 'Sería la ${uso.empresas.usado + 1} de las ${uso.empresas.total} '
-                'empresas de tu plan. Tú serás su primer Maestro; el RFC, el domicilio '
-                'fiscal, el logo y los bancos se llenan después en Organización › Empresa.',
+                'empresas de tu plan. Tú serás su primer Maestro; el domicilio fiscal, el '
+                'logo y los bancos se llenan después en Organización › Empresa.',
     );
     if (datos == null || !mounted) return;
 
@@ -317,15 +317,36 @@ class _EmpresasAdministracionScreenState
       return;
     }
 
+    // EL RFC YA VIENE REVISADO por el diálogo, que no cierra con uno malo.
+    Failure? rfcSinGuardar;
+
     await _operar(
       companyId: null,
-      operacion: () => widget.repositorio.crear(
-        organizationId: widget.organizationId,
-        nombre: nombre,
-        razonSocial: datos.razonSocial,
-      ),
+      operacion: () async {
+        final alta = await widget.repositorio.crearConRfc(
+          organizationId: widget.organizationId,
+          nombre: nombre,
+          rfc: datos.rfc,
+          razonSocial: datos.razonSocial,
+        );
+        final falloAlCrear = alta.falloAlCrear;
+        if (falloAlCrear != null) return Result.failure(falloAlCrear);
+        rfcSinGuardar = alta.falloDelRfc;
+        return const Result.ok(null);
+      },
       exito: 'Empresa «$nombre» creada. Ya puedes entrar en ella.',
     );
+
+    // CREADA PERO SIN RFC: se dice, y se dice dónde escribirlo. Callarlo dejaría a
+    // Cumple sin poder revisar sus facturas sin que nadie lo sepa.
+    final f = rfcSinGuardar;
+    if (f != null && mounted) {
+      RisegFeedback.showError(
+        context,
+        'La empresa «$nombre» se creó, pero su RFC no se guardó: ${_humano(f)} '
+        'Escríbelo en Organización › Empresa › Editar.',
+      );
+    }
   }
 
   Future<void> _desactivar(EmpresaAdministrada empresa) async {
@@ -1485,6 +1506,8 @@ class _Menu extends StatelessWidget {
 class _LoEscrito {
   String nombre = '';
   String razonSocial = '';
+  String rfc = '';
+  String? errorDelRfc;
   String motivo = '';
   String confirmacion = '';
 }
@@ -1499,7 +1522,12 @@ Future<_LoEscrito?> _pedirAlta(BuildContext context, {String? nota}) {
     confirmLabel: 'Crear',
     cancelLabel: 'Cancelar',
     contentBuilder: (_) => _FormularioDeAlta(escrito: escrito, nota: nota),
-    onConfirm: () async => escrito,
+    // NULO DEJA EL DIÁLOGO ABIERTO con el error bajo el RFC: cerrarlo obligaría a
+    // escribir todo otra vez por una letra.
+    onConfirm: () async {
+      escrito.errorDelRfc = CamposDeAltaDeEmpresa.problemaDelRfc(escrito.rfc);
+      return escrito.errorDelRfc == null ? escrito : null;
+    },
   );
 }
 
@@ -1524,6 +1552,8 @@ class _FormularioDeAlta extends StatelessWidget {
         CamposDeAltaDeEmpresa(
           alEscribirNombre: (v) => escrito.nombre = v,
           alEscribirRazonSocial: (v) => escrito.razonSocial = v,
+          alEscribirRfc: (v) => escrito.rfc = v,
+          errorDelRfc: escrito.errorDelRfc,
         ),
         if (nota != null) ...[
           const SizedBox(height: AppSpacing.sm),

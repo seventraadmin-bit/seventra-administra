@@ -91,6 +91,14 @@ class _PrimeraEmpresaScreenState extends State<PrimeraEmpresaScreen> {
 
   String _nombre = '';
   String _razonSocial = '';
+  String _rfc = '';
+
+  /// Lo que se dice bajo el RFC, puesto al intentar crear.
+  String? _errorDelRfc;
+
+  /// La empresa que **ya se creó** pero cuyo RFC no se guardó. Mientras tenga valor, el
+  /// botón sólo reintenta el RFC: volver a crear haría una segunda empresa.
+  String? _creadaSinRfc;
 
   bool _creando = false;
   String? _error;
@@ -119,14 +127,35 @@ class _PrimeraEmpresaScreenState extends State<PrimeraEmpresaScreen> {
     final donde = _donde;
     if (donde == null) return;
 
+    // EL RFC MALO TAMPOCO LLEGA AL SERVIDOR, y se dice bajo el campo, no arriba.
+    final problema = CamposDeAltaDeEmpresa.problemaDelRfc(_rfc);
+    if (problema != null) {
+      setState(() => _errorDelRfc = problema);
+      return;
+    }
+
     setState(() {
       _creando = true;
       _error = null;
+      _errorDelRfc = null;
     });
 
-    final resultado = await widget.repositorio.crear(
+    // YA CREADA: sólo falta su RFC.
+    final yaCreada = _creadaSinRfc;
+    if (yaCreada != null) {
+      final r = await widget.repositorio.guardarRfc(empresaId: yaCreada, rfc: _rfc);
+      if (!mounted) return;
+      await r.when(
+        ok: (_) => widget.alCreada(),
+        failure: (fallo) async => _rfcSinGuardar(fallo),
+      );
+      return;
+    }
+
+    final alta = await widget.repositorio.crearConRfc(
       organizationId: donde.organizationId,
       nombre: _nombre.trim(),
+      rfc: _rfc,
       // Vacía es ausente, y el servidor la normaliza igual. Se manda tal cual para que
       // la regla viva en un sitio y no en dos.
       razonSocial: _razonSocial.trim().isEmpty ? null : _razonSocial.trim(),
@@ -134,22 +163,39 @@ class _PrimeraEmpresaScreenState extends State<PrimeraEmpresaScreen> {
 
     if (!mounted) return;
 
-    await resultado.when(
-      ok: (_) async {
-        // NO SE APAGA `_creando` EN EL CAMINO FELIZ: la empresa existe y el portón está
-        // a punto de desmontar esta pantalla. Devolver los campos a su estado editable
-        // durante ese instante invitaría a un segundo clic, y un segundo clic crearía
-        // una segunda empresa.
-        await widget.alCreada();
-      },
-      failure: (fallo) async {
-        if (!mounted) return;
-        setState(() {
-          _creando = false;
-          _error = _humano(fallo);
-        });
-      },
-    );
+    final falloAlCrear = alta.falloAlCrear;
+    if (falloAlCrear != null) {
+      setState(() {
+        _creando = false;
+        _error = _humano(falloAlCrear);
+      });
+      return;
+    }
+
+    final falloDelRfc = alta.falloDelRfc;
+    if (falloDelRfc != null) {
+      _creadaSinRfc = alta.empresaId;
+      _rfcSinGuardar(falloDelRfc);
+      return;
+    }
+
+    // NO SE APAGA `_creando` EN EL CAMINO FELIZ: la empresa existe y el portón está
+    // a punto de desmontar esta pantalla. Devolver los campos a su estado editable
+    // durante ese instante invitaría a un segundo clic, y un segundo clic crearía
+    // una segunda empresa.
+    await widget.alCreada();
+  }
+
+  /// La empresa existe y su RFC no se guardó. **Se dice las dos cosas**: callar la
+  /// primera invitaría a crearla otra vez.
+  void _rfcSinGuardar(Failure fallo) {
+    if (!mounted) return;
+    setState(() {
+      _creando = false;
+      _error =
+          'La empresa ya quedó creada, pero su RFC no se guardó: ${_humano(fallo)} '
+          'Revisa el RFC y vuelve a intentarlo.';
+    });
   }
 
   /// Lo que se le dice a una persona por cada respuesta del servidor.
@@ -321,6 +367,9 @@ class _Contenido extends StatelessWidget {
             CamposDeAltaDeEmpresa(
               alEscribirNombre: estado._anotarNombre,
               alEscribirRazonSocial: (v) => estado._razonSocial = v,
+              alEscribirRfc: (v) => estado._rfc = v,
+              errorDelRfc: estado._errorDelRfc,
+              nombreHabilitado: estado._creadaSinRfc == null,
               habilitado: !estado._creando,
               alEnviar: estado._crear,
             ),
@@ -329,7 +378,9 @@ class _Contenido extends StatelessWidget {
 
             RisegButton(
               key: const Key('primera_empresa_crear'),
-              label: 'Crear empresa y entrar',
+              label: estado._creadaSinRfc == null
+                  ? 'Crear empresa y entrar'
+                  : 'Guardar el RFC y entrar',
               loading: estado._creando,
               onPressed: estado._puedeCrear ? estado._crear : null,
             ),

@@ -1,5 +1,6 @@
 import '../../../../core/api/api_client_autenticado.dart';
 import '../../../../core/api/api_error_parser.dart';
+import '../../../../core/validation/rfc_validator.dart';
 import '../../../../core/company/autoridad_de_organizacion.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
@@ -7,6 +8,7 @@ import '../modelos/empresa_administrada.dart';
 import '../modelos/organizacion_propia.dart';
 import '../modelos/uso_del_plan.dart';
 import '../modelos/plan_de_producto.dart';
+import 'expedientes_repositorio_http.dart';
 
 /// E2 · La administración de empresas de una Organization, contra la API.
 ///
@@ -333,6 +335,92 @@ class EmpresasRepositorioHttp {
     return _sinCuerpo(respuesta);
   }
 
+  /// Da de alta una empresa **con su RFC**, que desde la corrida del 30-dic-2026 se pide
+  /// al crearla y no después.
+  ///
+  /// ## Por qué son dos viajes y no uno
+  ///
+  /// `POST /organizations/{id}/companies` no recibe RFC; el RFC vive en el expediente
+  /// (`PUT /companies/{id}/profile`), que es quien lo valida y lo normaliza. Una
+  /// organización que sólo contrata Cumple no ve Organización, así que sin esto se
+  /// quedaba sin forma de escribirlo, y Cumple lo necesita para revisar facturas y ligar
+  /// proveedores. Se reutiliza la ruta que ya existe en vez de ensanchar el alta del
+  /// servidor.
+  ///
+  /// ## Lo que devuelve
+  ///
+  /// [AltaConRfc] separa los dos fallos a propósito: si el alta falla no se creó nada; si
+  /// falla el RFC, **la empresa ya existe** y la pantalla tiene que decirlo y ofrecer
+  /// [guardarRfc] para reintentar sólo eso. Colapsarlos haría que un reintento creara
+  /// una segunda empresa.
+  Future<AltaConRfc> crearConRfc({
+    required String organizationId,
+    required String nombre,
+    required String rfc,
+    String? razonSocial,
+  }) async {
+    final respuesta = await _api.post(
+      '/organizations/$organizationId/companies',
+      json: {
+        'name': nombre,
+        if (razonSocial != null && razonSocial.trim().isNotEmpty)
+          'legalName': razonSocial.trim(),
+      },
+    );
+
+    final alta = respuesta.when<Result<String>>(
+      failure: Result.failure,
+      ok: (r) {
+        if (!r.esExitosa) return Result.failure(ApiErrorParser.interpretar(r));
+        return r.comoObjeto().when(
+          failure: Result.failure,
+          ok: (json) => switch (json['id']) {
+            final String id when id.isNotEmpty => Result.ok(id),
+            _ => const Result.failure(
+              ApiJsonInvalidoFailure('El alta de la empresa no trajo su identificador.'),
+            ),
+          },
+        );
+      },
+    );
+
+    return switch (alta) {
+      Err<String>(:final failure) => AltaConRfc.sinCrear(failure),
+      Ok<String>(:final value) => await guardarRfc(empresaId: value, rfc: rfc).then(
+        (r) => r.when(
+          ok: (_) => AltaConRfc.completa(value),
+          failure: (f) => AltaConRfc.sinRfc(value, f),
+        ),
+      ),
+    };
+  }
+
+  /// Escribe el RFC en el expediente de una empresa **recién creada**.
+  ///
+  /// Lee primero el expediente —el `PUT` reemplaza y exige su `profileVersion`— y
+  /// devuelve lo que leyó sin tocarlo, con el RFC normalizado encima. El servidor vuelve
+  /// a validar con la misma regla que [RfcValidator].
+  Future<Result<void>> guardarRfc({required String empresaId, required String rfc}) async {
+    final expedientes = ExpedientesRepositorioHttp(_api);
+    final leido = await expedientes.leerDeEmpresa(empresaId);
+
+    return switch (leido) {
+      Err(:final failure) => Result.failure(failure),
+      Ok(:final value) => (await expedientes.guardarDeEmpresa(
+        empresaId: empresaId,
+        version: value.version,
+        razonSocial: value.razonSocial,
+        rfc: RfcValidator.normalizar(rfc),
+        representanteLegal: value.representanteLegal,
+        eslogan: value.eslogan,
+        regimenFiscal: value.regimenFiscal,
+        direccion: value.direccion,
+        contacto: value.contacto,
+        colorDeDocumentos: value.colorDeDocumentos,
+      )).when(ok: (_) => const Result.ok(null), failure: Result.failure),
+    };
+  }
+
   /// Desactiva una empresa. **El motivo es obligatorio** y va a la auditoría.
   Future<Result<void>> desactivar({
     required String organizationId,
@@ -388,4 +476,27 @@ class EmpresasRepositorioHttp {
             ? const Result.ok(null)
             : Result.failure(ApiErrorParser.interpretar(r)),
       );
+}
+
+/// Lo que pasó al dar de alta una empresa con su RFC. Ver
+/// [EmpresasRepositorioHttp.crearConRfc].
+final class AltaConRfc {
+  const AltaConRfc._(this.empresaId, this.falloAlCrear, this.falloDelRfc);
+
+  const AltaConRfc.completa(String empresaId) : this._(empresaId, null, null);
+
+  const AltaConRfc.sinCrear(Failure fallo) : this._(null, fallo, null);
+
+  const AltaConRfc.sinRfc(String empresaId, Failure fallo) : this._(empresaId, null, fallo);
+
+  /// Nulo sólo si no se creó.
+  final String? empresaId;
+
+  /// No se creó nada.
+  final Failure? falloAlCrear;
+
+  /// La empresa **sí** existe, pero su RFC no se guardó.
+  final Failure? falloDelRfc;
+
+  bool get completa => falloAlCrear == null && falloDelRfc == null;
 }

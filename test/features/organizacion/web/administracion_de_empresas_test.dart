@@ -179,6 +179,28 @@ class _RepositorioFalso implements EmpresasRepositorioHttp {
     String? razonSocial,
   }) async => const Result.ok(null);
 
+  final List<String> rfcsDeAlta = [];
+
+  @override
+  Future<AltaConRfc> crearConRfc({
+    required String organizationId,
+    required String nombre,
+    required String rfc,
+    String? razonSocial,
+  }) async {
+    rfcsDeAlta.add(rfc);
+    return falloDelRfc == null
+        ? const AltaConRfc.completa('0193f0a0-0000-7000-8000-00000000c0de')
+        : AltaConRfc.sinRfc('0193f0a0-0000-7000-8000-00000000c0de', falloDelRfc!);
+  }
+
+  /// Si se da, la empresa se crea pero su RFC no se guarda.
+  Failure? falloDelRfc;
+
+  @override
+  Future<Result<void>> guardarRfc({required String empresaId, required String rfc}) async =>
+      const Result.ok(null);
+
   @override
   Future<Result<void>> desactivar({
     required String organizationId,
@@ -628,6 +650,83 @@ void main() {
         findsOneWidget,
       );
       expect(dentroDe('plan_empresas', 'ya no queda lugar'), findsOneWidget);
+    });
+
+    // EL RFC AL NACER (corrida del 30-dic-2026): una organización que sólo contrata
+    // Cumple no ve Organización, así que si no se pide aquí no hay dónde escribirlo.
+    Future<void> abrirAlta(WidgetTester tester) async {
+      await tester.tap(_botonDe('Nueva empresa'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('alta_nombre')), 'Aceros del Norte');
+    }
+
+    testWidgets('Nueva empresa sin RFC no se crea y el diálogo sigue abierto', (tester) async {
+      final repositorio = await montar(
+        tester,
+        empresas: [_empresa(id: _idA, nombre: 'Servicios del Valle')],
+        activaId: _idA,
+        uso: _uso(),
+      );
+      await abrirAlta(tester);
+
+      await tester.tap(find.text('Crear'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Falta el RFC.'), findsOneWidget);
+      expect(find.byKey(const Key('alta_nombre')), findsOneWidget);
+      expect(repositorio.rfcsDeAlta, isEmpty);
+    });
+
+    testWidgets('Nueva empresa con RFC de forma mala no se crea', (tester) async {
+      final repositorio = await montar(
+        tester,
+        empresas: [_empresa(id: _idA, nombre: 'Servicios del Valle')],
+        activaId: _idA,
+        uso: _uso(),
+      );
+      await abrirAlta(tester);
+      await tester.enterText(find.byKey(const Key('alta_rfc')), 'ABC12');
+
+      await tester.tap(find.text('Crear'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('12 caracteres'), findsOneWidget);
+      expect(repositorio.rfcsDeAlta, isEmpty);
+    });
+
+    testWidgets('Nueva empresa manda el RFC en mayúsculas y sin espacios', (tester) async {
+      final repositorio = await montar(
+        tester,
+        empresas: [_empresa(id: _idA, nombre: 'Servicios del Valle')],
+        activaId: _idA,
+        uso: _uso(),
+      );
+      await abrirAlta(tester);
+      await tester.enterText(find.byKey(const Key('alta_rfc')), 'and 010101 ab1');
+
+      await tester.tap(find.text('Crear'));
+      await tester.pumpAndSettle();
+
+      expect(repositorio.rfcsDeAlta, ['AND010101AB1']);
+      expect(find.byKey(const Key('alta_nombre')), findsNothing);
+    });
+
+    testWidgets('si el RFC no se guardó, se dice que la empresa SÍ se creó', (tester) async {
+      final repositorio = await montar(
+        tester,
+        empresas: [_empresa(id: _idA, nombre: 'Servicios del Valle')],
+        activaId: _idA,
+        uso: _uso(),
+      );
+      repositorio.falloDelRfc = const ApiSinConexionFailure('Sin conexión.');
+      await abrirAlta(tester);
+      await tester.enterText(find.byKey(const Key('alta_rfc')), 'AND010101AB1');
+
+      await tester.tap(find.text('Crear'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('se creó, pero su RFC no se guardó'), findsOneWidget);
+      expect(find.textContaining('Organización › Empresa › Editar'), findsOneWidget);
     });
 
     testWidgets('EN CUMPLE se enseña el plan de Cumple, en verde, y no el de Administra', (

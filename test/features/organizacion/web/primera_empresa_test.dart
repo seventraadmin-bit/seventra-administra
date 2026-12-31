@@ -87,11 +87,12 @@ const _idUnica = '0193f0a0-0000-7000-8000-0000000000c1';
 /// pantalla. Un alta que pinta bien y manda el campo equivocado es exactamente el
 /// defecto que E3 vino a arreglar.
 class _Alta {
-  _Alta(this.organizationId, this.nombre, this.razonSocial);
+  _Alta(this.organizationId, this.nombre, this.razonSocial, [this.rfc]);
 
   final String organizationId;
   final String nombre;
   final String? razonSocial;
+  final String? rfc;
 }
 
 class _RepositorioFalso implements EmpresasRepositorioHttp {
@@ -113,6 +114,35 @@ class _RepositorioFalso implements EmpresasRepositorioHttp {
 
     final f = fallo;
     return f == null ? const Result.ok(null) : Result.failure(f);
+  }
+
+  /// Si se da, la empresa se crea pero su RFC no se guarda (la primera vez).
+  Failure? falloDelRfc;
+
+  /// Los reintentos de sólo el RFC.
+  final List<String> rfcsReintentados = [];
+
+  static const idCreada = '0193f0a0-0000-7000-8000-00000000c0de';
+
+  @override
+  Future<AltaConRfc> crearConRfc({
+    required String organizationId,
+    required String nombre,
+    required String rfc,
+    String? razonSocial,
+  }) async {
+    altas.add(_Alta(organizationId, nombre, razonSocial, rfc));
+
+    final f = fallo;
+    if (f != null) return AltaConRfc.sinCrear(f);
+    final r = falloDelRfc;
+    return r == null ? const AltaConRfc.completa(idCreada) : AltaConRfc.sinRfc(idCreada, r);
+  }
+
+  @override
+  Future<Result<void>> guardarRfc({required String empresaId, required String rfc}) async {
+    rfcsReintentados.add('$empresaId|$rfc');
+    return const Result.ok(null);
   }
 
   // ---------------------------------------------------------------------------
@@ -283,6 +313,7 @@ void main() {
         find.byKey(const Key('alta_razon_social')),
         'RISEG SERVICIOS SA DE CV',
       );
+      await tester.enterText(find.byKey(const Key('alta_rfc')), 'AND010101AB1');
       await tester.pumpAndSettle();
 
       // SIN `pumpAndSettle`: en el camino feliz el botón se queda girando a propósito
@@ -302,6 +333,90 @@ void main() {
       expect(creadas, ['resuelta']);
     });
 
+    // EL RFC AL NACER (corrida del 30-dic-2026).
+    testWidgets('sin RFC no llama al servidor y lo dice bajo el campo', (tester) async {
+      final (repositorio, creadas) = await montar(
+        tester,
+        organizaciones: const [
+          OrganizacionPropia(organizationId: _orgA, nombre: 'Cliente de Prueba'),
+        ],
+      );
+
+      await tester.enterText(find.byKey(const Key('alta_nombre')), 'Aceros del Norte');
+      await tester.pumpAndSettle();
+      await tester.tap(_botonDe('Crear empresa y entrar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Falta el RFC.'), findsOneWidget);
+      expect(repositorio.altas, isEmpty);
+      expect(creadas, isEmpty);
+    });
+
+    testWidgets('con RFC de forma mala no llama al servidor', (tester) async {
+      final (repositorio, creadas) = await montar(
+        tester,
+        organizaciones: const [
+          OrganizacionPropia(organizationId: _orgA, nombre: 'Cliente de Prueba'),
+        ],
+      );
+
+      await tester.enterText(find.byKey(const Key('alta_nombre')), 'Aceros del Norte');
+      await tester.enterText(find.byKey(const Key('alta_rfc')), 'AND-0101');
+      await tester.pumpAndSettle();
+      await tester.tap(_botonDe('Crear empresa y entrar'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('12 caracteres'), findsOneWidget);
+      expect(repositorio.altas, isEmpty);
+      expect(creadas, isEmpty);
+    });
+
+    testWidgets('el RFC viaja en mayúsculas y sin espacios', (tester) async {
+      final (repositorio, creadas) = await montar(
+        tester,
+        organizaciones: const [
+          OrganizacionPropia(organizationId: _orgA, nombre: 'Cliente de Prueba'),
+        ],
+      );
+
+      await tester.enterText(find.byKey(const Key('alta_nombre')), 'Aceros del Norte');
+      await tester.enterText(find.byKey(const Key('alta_rfc')), 'and 010101 ab1');
+      await tester.pumpAndSettle();
+      await tester.tap(_botonDe('Crear empresa y entrar'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(repositorio.altas.single.rfc, 'AND010101AB1');
+      expect(creadas, ['resuelta']);
+    });
+
+    testWidgets('si el RFC no se guardó, reintenta SÓLO el RFC y no crea otra', (tester) async {
+      final (repositorio, creadas) = await montar(
+        tester,
+        organizaciones: const [
+          OrganizacionPropia(organizationId: _orgA, nombre: 'Cliente de Prueba'),
+        ],
+      );
+      repositorio.falloDelRfc = const ApiSinConexionFailure('Sin conexión.');
+
+      await tester.enterText(find.byKey(const Key('alta_nombre')), 'Aceros del Norte');
+      await tester.enterText(find.byKey(const Key('alta_rfc')), 'AND010101AB1');
+      await tester.pumpAndSettle();
+      await tester.tap(_botonDe('Crear empresa y entrar'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('ya quedó creada, pero su RFC no se guardó'), findsOneWidget);
+      expect(creadas, isEmpty);
+
+      await tester.tap(_botonDe('Guardar el RFC y entrar'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(repositorio.altas, hasLength(1));
+      expect(repositorio.rfcsReintentados, ['${_RepositorioFalso.idCreada}|AND010101AB1']);
+      expect(creadas, ['resuelta']);
+    });
+
     testWidgets('la razón social en blanco viaja como AUSENTE, no como vacía', (
       tester,
     ) async {
@@ -317,6 +432,7 @@ void main() {
 
       await tester.enterText(find.byKey(const Key('alta_nombre')), 'Sin razón');
       await tester.enterText(find.byKey(const Key('alta_razon_social')), '   ');
+      await tester.enterText(find.byKey(const Key('alta_rfc')), 'AND010101AB1');
       await tester.pumpAndSettle();
 
       await tester.tap(_botonDe('Crear empresa y entrar'));
@@ -345,6 +461,7 @@ void main() {
       );
 
       await tester.enterText(find.byKey(const Key('alta_nombre')), 'La segunda');
+      await tester.enterText(find.byKey(const Key('alta_rfc')), 'AND010101AB1');
       await tester.pumpAndSettle();
 
       await tester.tap(_botonDe('Crear empresa y entrar'));
@@ -377,6 +494,7 @@ void main() {
       );
 
       await tester.enterText(find.byKey(const Key('alta_nombre')), 'La que no se crea');
+      await tester.enterText(find.byKey(const Key('alta_rfc')), 'AND010101AB1');
       await tester.pumpAndSettle();
 
       await tester.tap(_botonDe('Crear empresa y entrar'));
