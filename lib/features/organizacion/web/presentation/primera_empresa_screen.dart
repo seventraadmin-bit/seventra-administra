@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../../core/branding/marca_producto.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
+import '../../../../core/error/result.dart';
 import '../../../usuarios/presentation/auth/widgets/auth_identity_panel.dart';
+import '../../../usuarios/web/marca_seventra.dart';
 import '../datos/empresas_repositorio_http.dart';
 import '../modelos/organizacion_propia.dart';
+import '../modelos/plan_de_producto.dart';
 import 'campos_de_alta_de_empresa.dart';
 
 /// Ancho mínimo para la composición de dos zonas. **El mismo número que el login y que
@@ -14,6 +17,45 @@ import 'campos_de_alta_de_empresa.dart';
 const double _anchoDosZonas = 900;
 
 const double _anchoDelFormulario = 440;
+
+/// Lo que tiene contratado la Organization donde va a nacer la primera empresa, sólo
+/// para decir la bienvenida correcta (corrida del 30-dic-2026).
+enum ContratadoEnLaOrganizacion {
+  administra(
+    titulo: 'Bienvenido a Seventra Administra',
+    porQue: 'Administra organiza el personal, las sucursales y los clientes '
+        'dentro de una empresa, así que es lo primero.',
+  ),
+  cumple(
+    titulo: 'Bienvenido a SEVENTRA Cumple',
+    porQue: 'Cumple revisa que tus proveedores tengan al día sus documentos del IMSS, '
+        'el SAT y la nómina, y eso se lleva dentro de una empresa, así que es lo primero.',
+  ),
+  ambos(
+    titulo: 'Bienvenido a SEVENTRA',
+    porQue: 'Administra y Cumple trabajan dentro de una empresa, así que es lo primero.',
+  ),
+
+  /// Todavía no se sabe, o no se pudo saber: el texto que es verdad para todos.
+  sinSaber(
+    titulo: 'Bienvenido a SEVENTRA',
+    porQue: 'En SEVENTRA todo se trabaja dentro de una empresa, así que es lo primero.',
+  );
+
+  const ContratadoEnLaOrganizacion({required this.titulo, required this.porQue});
+
+  final String titulo;
+  final String porQue;
+
+  /// `true` lo tiene, `false` no lo tiene (404 `producto_sin_plan`), `null` no se sabe.
+  static ContratadoEnLaOrganizacion de({required bool? administra, required bool? cumple}) =>
+      switch ((administra, cumple)) {
+        (true, true) => ContratadoEnLaOrganizacion.ambos,
+        (true, false) => ContratadoEnLaOrganizacion.administra,
+        (false, true) => ContratadoEnLaOrganizacion.cumple,
+        _ => ContratadoEnLaOrganizacion.sinSaber,
+      };
+}
 
 /// E3 · **Crea tu primera empresa.**
 ///
@@ -103,17 +145,62 @@ class _PrimeraEmpresaScreenState extends State<PrimeraEmpresaScreen> {
   bool _creando = false;
   String? _error;
 
+  /// Lo que tiene contratado la Organization elegida, para la bienvenida (corrida del
+  /// 30-dic-2026: a quien sólo compró Cumple se le decía «Bienvenido a Seventra
+  /// Administra»). **Mientras no se sabe, el texto es el de SEVENTRA**, que es verdad
+  /// para todos.
+  ContratadoEnLaOrganizacion _contratado = ContratadoEnLaOrganizacion.sinSaber;
+
+  /// Para no publicar la respuesta de una organización que ya no es la elegida.
+  int _generacionDeProductos = 0;
+
   @override
   void initState() {
     super.initState();
-    if (widget.organizaciones.length == 1) _donde = widget.organizaciones.single;
+    if (widget.organizaciones.length == 1) {
+      _donde = widget.organizaciones.single;
+      _averiguarProductos(_donde!);
+    }
   }
 
   bool get _puedeCrear => _nombre.trim().isNotEmpty && !_creando;
 
   /// Elige la Organization donde nacerá la empresa. Sólo se llega aquí con varias.
-  void _elegir(OrganizacionPropia organizacion) =>
-      setState(() => _donde = organizacion);
+  void _elegir(OrganizacionPropia organizacion) {
+    setState(() {
+      _donde = organizacion;
+      _contratado = ContratadoEnLaOrganizacion.sinSaber;
+    });
+    _averiguarProductos(organizacion);
+  }
+
+  /// Lee el plan de Administra y el de Cumple de la organización, con la misma ruta que
+  /// usa Configuración › Empresas y plan (`GET …/products/{producto}/plan`).
+  ///
+  /// **Sólo el 404 `producto_sin_plan` cuenta como «no lo tiene»**: un fallo de red o de
+  /// permiso no dice nada del contrato, y entonces se queda el texto de SEVENTRA.
+  Future<void> _averiguarProductos(OrganizacionPropia organizacion) async {
+    final generacion = ++_generacionDeProductos;
+
+    final respuestas = await Future.wait([
+      widget.repositorio.planDelProducto(organizacion.organizationId, 'administra'),
+      widget.repositorio.planDelProducto(organizacion.organizationId, 'cumple'),
+    ]);
+
+    if (!mounted || generacion != _generacionDeProductos) return;
+
+    bool? tiene(Result<PlanDeProducto> r) => r.when(
+      ok: (_) => true,
+      failure: (f) => f is ApiHttpFailure && f.codigo == 'producto_sin_plan' ? false : null,
+    );
+
+    setState(() {
+      _contratado = ContratadoEnLaOrganizacion.de(
+        administra: tiene(respuestas[0]),
+        cumple: tiene(respuestas[1]),
+      );
+    });
+  }
 
   /// El nombre se anota CON `setState` porque de él depende el botón; la razón social
   /// no, porque no habilita nada y repintar en cada tecla sería trabajo para nada.
@@ -239,11 +326,14 @@ class _PrimeraEmpresaScreenState extends State<PrimeraEmpresaScreen> {
               children: [
                 // LA MISMA PROPORCIÓN QUE EL LOGIN Y EL SELECTOR: 4 de panel, 5 de
                 // contenido.
-                const Expanded(
+                Expanded(
                   flex: 4,
                   child: AuthIdentityPanel(
                     azul: true,
-                    bienvenidaTitulo: 'Bienvenido a Seventra Administra',
+                    // EL LOGOTIPO DE ADMINISTRA SÓLO A QUIEN SÓLO TIENE ADMINISTRA; a los
+                    // demás, el de SEVENTRA.
+                    soloSeventra: _contratado != ContratadoEnLaOrganizacion.administra,
+                    bienvenidaTitulo: _contratado.titulo,
                     bienvenidaMensaje:
                         'Tu cuenta y tu plan ya están listos. Falta dar de alta '
                         'la empresa con la que vas a trabajar.',
@@ -271,10 +361,16 @@ class _PrimeraEmpresaScreenState extends State<PrimeraEmpresaScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const LogotipoProducto(
-                    key: Key('primera_empresa_logo'),
-                    ancho: 260,
-                  ),
+                  if (_contratado == ContratadoEnLaOrganizacion.administra)
+                    const LogotipoProducto(
+                      key: Key('primera_empresa_logo'),
+                      ancho: 260,
+                    )
+                  else
+                    const LogotipoSeventra(
+                      key: Key('primera_empresa_logo'),
+                      alto: 43,
+                    ),
                   const SizedBox(height: AppSpacing.xxl),
                   contenido,
                 ],
@@ -341,8 +437,8 @@ class _Contenido extends StatelessWidget {
             Text(
               // SE DICE POR QUÉ, porque es la primera vez que alguien ve esto y la
               // pregunta natural es «¿y esto para qué?».
-              'Administra organiza el personal, las sucursales y los clientes '
-              'dentro de una empresa, así que es lo primero.',
+              estado._contratado.porQue,
+              key: const Key('primera_empresa_por_que'),
               style: AppTypography.body.copyWith(color: colors.textMuted),
             ),
 

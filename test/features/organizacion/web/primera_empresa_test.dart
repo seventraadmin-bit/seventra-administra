@@ -74,6 +74,7 @@ import 'package:riseg_one/features/organizacion/web/modelos/plan_de_producto.dar
 import 'package:riseg_one/features/organizacion/web/presentation/primera_empresa_screen.dart';
 import 'package:riseg_one/features/usuarios/web/datos/usuarios_repositorio_http.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
+import 'package:riseg_one/core/branding/marca_producto.dart';
 import 'package:riseg_one/features/usuarios/web/porton_web.dart';
 
 const _orgA = '0193f0a0-0000-7000-8000-0000000000aa';
@@ -96,7 +97,14 @@ class _Alta {
 }
 
 class _RepositorioFalso implements EmpresasRepositorioHttp {
-  _RepositorioFalso({this.fallo});
+  _RepositorioFalso({this.fallo, this.contratados = const {}, this.falloDelPlan});
+
+  /// Lo que tiene contratado cada organización. La que no aparece no tiene nada: sus
+  /// planes responden 404 `producto_sin_plan`.
+  final Map<String, Set<String>> contratados;
+
+  /// Si se da, leer cualquier plan falla así (red, permiso…).
+  final Failure? falloDelPlan;
 
   /// Lo que responde `crear`. Nulo = sale bien.
   final Failure? fallo;
@@ -167,8 +175,26 @@ class _RepositorioFalso implements EmpresasRepositorioHttp {
       throw UnimplementedError('la primera empresa no enseña el plan');
 
   @override
-  Future<Result<PlanDeProducto>> planDelProducto(String organizationId, String producto) async =>
-      throw UnimplementedError('la primera empresa no enseña el plan de Cumple');
+  Future<Result<PlanDeProducto>> planDelProducto(String organizationId, String producto) async {
+    // LA BIENVENIDA lo lee para saber qué dice (corrida del 30-dic-2026).
+    final f = falloDelPlan;
+    if (f != null) return Result.failure(f);
+    if (contratados[organizationId]?.contains(producto) ?? false) {
+      return Result.ok(PlanDeProducto(
+        producto: producto,
+        nombreDelProducto: producto,
+        planCodigo: '${producto}_esencial',
+        planNombre: 'Esencial',
+        estado: 'active',
+        capacidades: const [],
+      ));
+    }
+    return const Result.failure(ApiHttpFailure(
+      statusCode: 404,
+      message: 'La organización no tiene un plan corriente de ese producto.',
+      codigo: 'producto_sin_plan',
+    ));
+  }
 
   @override
   Future<Result<void>> desactivar({
@@ -204,12 +230,18 @@ void main() {
       required List<OrganizacionPropia> organizaciones,
       Failure? fallo,
       String usuario = 'Marlon Rios',
+      Map<String, Set<String>> contratados = const {},
+      Failure? falloDelPlan,
     }) async {
       tester.view.physicalSize = const Size(1400, 1600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
-      final repositorio = _RepositorioFalso(fallo: fallo);
+      final repositorio = _RepositorioFalso(
+        fallo: fallo,
+        contratados: contratados,
+        falloDelPlan: falloDelPlan,
+      );
       final creadas = <String>[];
 
       await tester.pumpWidget(
@@ -273,6 +305,76 @@ void main() {
 
       // Y SE DICE DÓNDE, ahora que sí fue una decisión.
       expect(find.text('En Otro Cliente.'), findsOneWidget);
+    });
+
+    // LA BIENVENIDA SEGÚN LO CONTRATADO (corrida del 30-dic-2026): a quien sólo compró
+    // Cumple se le decía «Bienvenido a Seventra Administra».
+    const unaSola = [OrganizacionPropia(organizationId: _orgA, nombre: 'Cliente de Prueba')];
+
+    testWidgets('sólo con CUMPLE, la bienvenida es de Cumple y no de Administra', (tester) async {
+      await montar(tester, organizaciones: unaSola, contratados: const {_orgA: {'cumple'}});
+
+      expect(find.text('Bienvenido a SEVENTRA Cumple'), findsOneWidget);
+      expect(find.textContaining('Cumple revisa que tus proveedores'), findsOneWidget);
+      expect(find.text('Bienvenido a Seventra Administra'), findsNothing);
+      expect(find.textContaining('Administra organiza'), findsNothing);
+      // Y EL LOGOTIPO ES EL DE SEVENTRA, no el de Administra.
+      expect(find.byType(LogotipoSeventra), findsOneWidget);
+      expect(find.byType(LogotipoProducto), findsNothing);
+    });
+
+    testWidgets('con LOS DOS, la bienvenida es de SEVENTRA y nombra a ambos', (tester) async {
+      await montar(
+        tester,
+        organizaciones: unaSola,
+        contratados: const {_orgA: {'administra', 'cumple'}},
+      );
+
+      expect(find.text('Bienvenido a SEVENTRA'), findsOneWidget);
+      expect(
+        find.text('Administra y Cumple trabajan dentro de una empresa, así que es lo primero.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('sólo con ADMINISTRA, la de siempre', (tester) async {
+      await montar(tester, organizaciones: unaSola, contratados: const {_orgA: {'administra'}});
+
+      expect(find.text('Bienvenido a Seventra Administra'), findsOneWidget);
+      expect(find.textContaining('Administra organiza el personal'), findsOneWidget);
+      expect(find.textContaining('Cumple revisa'), findsNothing);
+      expect(find.byType(LogotipoProducto), findsOneWidget);
+    });
+
+    testWidgets('si no se pudo leer el plan, NO adivina: dice SEVENTRA', (tester) async {
+      await montar(
+        tester,
+        organizaciones: unaSola,
+        falloDelPlan: const ApiHttpFailure(statusCode: 500, message: 'Falla'),
+      );
+
+      expect(find.text('Bienvenido a SEVENTRA'), findsOneWidget);
+      expect(find.textContaining('Administra organiza'), findsNothing);
+      expect(find.textContaining('Cumple revisa'), findsNothing);
+    });
+
+    testWidgets('con dos organizaciones, la bienvenida sigue a la ELEGIDA', (tester) async {
+      await montar(
+        tester,
+        organizaciones: const [
+          OrganizacionPropia(organizationId: _orgA, nombre: 'Cliente de Prueba'),
+          OrganizacionPropia(organizationId: _orgB, nombre: 'Otro Cliente'),
+        ],
+        contratados: const {_orgA: {'administra'}, _orgB: {'cumple'}},
+      );
+
+      // Antes de elegir no se sabe cuál: SEVENTRA.
+      expect(find.text('Bienvenido a SEVENTRA'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('primera_empresa_org_$_orgB')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bienvenido a SEVENTRA Cumple'), findsOneWidget);
     });
 
     testWidgets('sin nombre no llama al servidor', (tester) async {
