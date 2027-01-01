@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
 import '../error/failure.dart';
 import '../error/result.dart';
 import '../logging/app_logger.dart';
+import 'almacen_sesion_por_pestana.dart' show AlmacenQueDistingueLaEntrada;
 import 'almacen_sesion_remota.dart';
 import 'auth_api.dart';
 import 'candado_de_refresco.dart';
@@ -114,6 +115,11 @@ class GestorDeSesion {
   /// backend la haya confirmado.
   bool get hayCredencial => _credencial != null;
 
+  /// La identidad de la sesión de ESTE gestor (en la web, de esta pestaña), o
+  /// `null`. Con ella se separan los datos por usuario que se guardan en el origen,
+  /// como la empresa recordada: dos identidades en el mismo navegador no se mezclan.
+  String? get identityIdActual => _credencial?.identityId;
+
   // -------------------------------------------------------------------------
   // Entrar
   // -------------------------------------------------------------------------
@@ -208,7 +214,9 @@ class GestorDeSesion {
       displayName: value.displayName,
     );
 
-    await _guardar(credencial);
+    // ENTRAR NO ES ROTAR: en la web, entrar pasa a ser la sesión por omisión de
+    // las pestañas nuevas; rotar nunca le quita ese lugar a otra identidad.
+    await _guardar(credencial, alEntrar: true);
 
     _credencial = credencial;
     _accessToken = value.accessToken;
@@ -568,9 +576,19 @@ class GestorDeSesion {
   /// No poder ESCRIBIR no invalida la sesión que acaba de emitirse: sigue siendo
   /// usable en esta ejecución, y lo que se pierde es poder restaurarla mañana.
   /// Convertirlo en fallo tiraría una sesión buena por un problema del almacén.
-  Future<void> _guardar(CredencialRemota credencial) async {
+  Future<void> _guardar(
+    CredencialRemota credencial, {
+    bool alEntrar = false,
+  }) async {
     try {
-      await _almacen.escribir(credencial);
+      final almacen = _almacen;
+      if (alEntrar && almacen is AlmacenQueDistingueLaEntrada) {
+        await (almacen as AlmacenQueDistingueLaEntrada).escribirAlEntrar(
+          credencial,
+        );
+      } else {
+        await almacen.escribir(credencial);
+      }
     } catch (e) {
       _logger.error(
         'No se pudo guardar la credencial de la sesión remota. La sesión '
@@ -627,7 +645,11 @@ class GestorDeSesion {
   ) async {
     final guardada = await _leerCredencial();
 
+    // LA IDENTIDAD SE COMPARA ADEMÁS DE LA SESIÓN (1-ene-2027): la sesión ya la
+    // implica, pero la regla «una pestaña nunca adopta otra identidad» no debe
+    // colgar de esa deducción.
     if (guardada == null ||
+        guardada.identityId != enMemoria.identityId ||
         guardada.sessionId != enMemoria.sessionId ||
         guardada.refreshToken == enMemoria.refreshToken) {
       return enMemoria;

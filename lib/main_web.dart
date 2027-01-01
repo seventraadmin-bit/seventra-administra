@@ -205,7 +205,11 @@ void main() {
         // para saber qué permisos tienes sería circular—, y aun así el bucle no debe
         // depender de que eso no cambie nunca.
         api: CompanyApi(autenticado),
-        almacen: const AlmacenCompanyRecordadaPreferencias(),
+        // LA EMPRESA RECORDADA VA POR IDENTIDAD: la de esta pestaña, no la del
+        // último que entró en el navegador.
+        almacen: AlmacenCompanyRecordadaPreferencias(
+          identidad: () => gestorDeSesion.identityIdActual,
+        ),
         logger: logger,
       );
 

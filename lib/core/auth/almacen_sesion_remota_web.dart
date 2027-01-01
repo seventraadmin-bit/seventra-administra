@@ -1,9 +1,14 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import 'sesion_remota.dart';
-import 'almacen_sesion_remota.dart';
+import 'almacen_sesion_por_pestana.dart';
+// `sessionStorage` sólo existe en el navegador; en la VM (pruebas) el cajón de la
+// pestaña es memoria.
+import 'cajon_de_pestana_web.dart'
+    if (dart.library.io) 'cajon_de_pestana_io.dart';
 
-/// La credencial de sesión, en el navegador.
+/// La credencial de sesión, en el navegador: **una por pestaña** (ver
+/// [AlmacenSesionPorPestana], que es donde vive la regla) sobre dos cajones: el
+/// `sessionStorage` de la pestaña y el `localStorage` cifrado del origen.
 ///
 /// **No se reutiliza `AlmacenSesionRemotaWindows`**, y no es por el nombre: es que el
 /// modelo de seguridad **no es el mismo y conviene no fingir que lo es**.
@@ -33,55 +38,29 @@ import 'almacen_sesion_remota.dart';
 ///
 /// Contra el **ensayo**, con datos inventados, el riesgo es aceptable y está escrito.
 /// Con datos del piloto dentro, ya no lo es.
-class AlmacenSesionRemotaWeb implements AlmacenSesionRemota {
-  const AlmacenSesionRemotaWeb({FlutterSecureStorage? almacen})
+class AlmacenSesionRemotaWeb extends AlmacenSesionPorPestana {
+  const AlmacenSesionRemotaWeb()
+    : super(
+        compartido: const CajonSeguroDelOrigen(),
+        pestana: const CajonDeLaPestana(),
+      );
+}
+
+/// El `localStorage` del origen, a través de `flutter_secure_storage` (cifrado),
+/// como antes de que hubiera credencial por pestaña.
+class CajonSeguroDelOrigen implements CajonDeTexto {
+  const CajonSeguroDelOrigen({FlutterSecureStorage? almacen})
     : _almacen = almacen ?? const FlutterSecureStorage();
 
   final FlutterSecureStorage _almacen;
 
-  /// **La misma clave que en escritorio, a propósito.** Son almacenamientos
-  /// distintos que nunca se ven entre sí, y usar dos nombres sólo haría que una
-  /// búsqueda en el código no encontrara los dos sitios.
-  static const String nombreClave = AlmacenSesionRemotaWindows.nombreClave;
+  @override
+  Future<String?> leer(String clave) => _almacen.read(key: clave);
 
   @override
-  Future<CredencialRemota?> leer() async {
-    // TODA LECTURA PUEDE FALLAR Y NO DEBE TUMBAR EL ARRANQUE. En una ventana privada
-    // o con los datos del sitio bloqueados, el acceso lanza. Y una credencial
-    // ilegible es exactamente lo mismo que no tener credencial: se pide entrar otra
-    // vez, que es lo que el usuario puede resolver.
-    try {
-      final texto = await _almacen.read(key: nombreClave);
-
-      if (texto == null || texto.isEmpty) return null;
-
-      // `desdeTexto` ya devuelve `null` ante un texto que no entiende: es una
-      // función pura y es LA MISMA que usa el almacén de escritorio. Reimplementar
-      // el JSON aquí habría creado una segunda forma de leer la misma credencial.
-      return CredencialRemota.desdeTexto(texto);
-    } on Object {
-      return null;
-    }
-  }
+  Future<void> escribir(String clave, String valor) =>
+      _almacen.write(key: clave, value: valor);
 
   @override
-  Future<void> escribir(CredencialRemota credencial) async {
-    try {
-      await _almacen.write(key: nombreClave, value: credencial.aTexto());
-    } on Object {
-      // NO SE PROPAGA: no poder recordar la sesión degrada la comodidad —habrá que
-      // entrar de nuevo al recargar— pero no impide trabajar en esta pestaña. Hacer
-      // fallar el login por esto sería convertir una molestia en un bloqueo.
-    }
-  }
-
-  @override
-  Future<void> borrar() async {
-    try {
-      await _almacen.delete(key: nombreClave);
-    } on Object {
-      // Si no se puede borrar, la sesión ya se invalidó en el servidor: lo que quede
-      // aquí no abre nada.
-    }
-  }
+  Future<void> borrar(String clave) => _almacen.delete(key: clave);
 }
