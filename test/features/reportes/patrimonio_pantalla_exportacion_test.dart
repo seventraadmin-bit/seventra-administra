@@ -85,6 +85,9 @@ const _costoBien = 20000;
 /// Devuelve el contenedor ya desechado: sólo existe para poder invocar
 /// la cadena real de conciliación (nunca se insertan renglones a mano).
 Future<void> sembrarBajas(AppDatabase db, {required DateTime fechaBaja, bool conVehiculo = false}) async {
+  // En los primeros días de enero el 5, el 10 y el 15 aún no llegan: nada queda después de
+  // la baja (antes fallaba del 1 al 15 de enero).
+  DateTime aMasTardar(DateTime d) => d.isAfter(fechaBaja) ? fechaBaja : d;
   final container = ProviderContainer(overrides: [
     appDatabaseProvider.overrideWithValue(db),
     sesionControllerProvider.overrideWith(_SesionMaestro.new),
@@ -147,7 +150,7 @@ Future<void> sembrarBajas(AppDatabase db, {required DateTime fechaBaja, bool con
             tipoMovimiento: TipoMovimientoInventario.entrada.name,
             cantidad: 1,
             costoUnitario: const Value(_costoBien),
-            fecha: DateTime(fechaBaja.year, 1, 10),
+            fecha: aMasTardar(DateTime(fechaBaja.year, 1, 10)),
           ),
         );
     return (articuloId: articulo.id, unidadId: unidad.id);
@@ -159,7 +162,7 @@ Future<void> sembrarBajas(AppDatabase db, {required DateTime fechaBaja, bool con
           unidadId: bien.unidadId,
           cantidad: 1,
           empleadoId: empleadoId,
-          fechaEntrega: DateTime(fechaBaja.year, 1, 15),
+          fechaEntrega: aMasTardar(DateTime(fechaBaja.year, 1, 15)),
         );
     return asignacion.id;
   }
@@ -196,7 +199,7 @@ Future<void> sembrarBajas(AppDatabase db, {required DateTime fechaBaja, bool con
         AsignacionServicioCompanion.insert(
           empleadoId: exEmpleado.id,
           servicioId: servicio.id,
-          fechaInicio: DateTime(fechaBaja.year, 1, 5),
+          fechaInicio: aMasTardar(DateTime(fechaBaja.year, 1, 5)),
         ),
       );
   final camisola = await crearBien('Camisola tactica con bordado institucional');
@@ -269,7 +272,7 @@ Future<void> sembrarBajas(AppDatabase db, {required DateTime fechaBaja, bool con
     final asignacionVehiculo = await container.read(asignacionVehiculoRepositoryProvider).crear(
           vehiculoId: vehiculo.id,
           empleadoId: exVehiculo.id,
-          fechaInicio: DateTime(fechaBaja.year, 1, 15),
+          fechaInicio: aMasTardar(DateTime(fechaBaja.year, 1, 15)),
         );
     await conciliar(exVehiculo.id, [
       ResolucionResguardo(

@@ -133,6 +133,9 @@ void main() {
     // Primer dia del mes en curso: la baja cae dentro del rango anual y
     // tambien dentro del preset por omision.
     final fechaBaja = DateTime(hoy.year, hoy.month, 1, 10);
+    // En los primeros días de enero el 10 y el 15 de enero aún no llegan: lo que se
+    // entrega nunca queda después de la baja (antes fallaba del 1 al 15 de enero).
+    DateTime aMasTardar(DateTime d) => d.isAfter(fechaBaja) ? DateTime(fechaBaja.year, fechaBaja.month, fechaBaja.day) : d;
     var n = 0;
 
     Future<EmpleadoData> crearEmpleado(String nombres, String apellido, {bool administrativo = false}) async {
@@ -195,7 +198,7 @@ void main() {
               tipoMovimiento: TipoMovimientoInventario.entrada.name,
               cantidad: 1,
               costoUnitario: const Value(1287500),
-              fecha: DateTime(hoy.year, 1, 10),
+              fecha: aMasTardar(DateTime(hoy.year, 1, 10)),
             ),
           );
       return (articuloId: articulo.id, unidadId: unidad.id);
@@ -207,7 +210,7 @@ void main() {
             unidadId: bien.unidadId,
             cantidad: 1,
             empleadoId: empleadoId,
-            fechaEntrega: DateTime(hoy.year, 1, 15),
+            fechaEntrega: aMasTardar(DateTime(hoy.year, 1, 15)),
           );
     }
 
@@ -225,7 +228,7 @@ void main() {
       return container.read(asignacionVehiculoRepositoryProvider).crear(
             vehiculoId: vehiculo.id,
             empleadoId: empleadoId,
-            fechaInicio: DateTime(hoy.year, 1, 15),
+            fechaInicio: aMasTardar(DateTime(hoy.year, 1, 15)),
           );
     }
 
@@ -268,7 +271,7 @@ void main() {
             AsignacionServicioCompanion.insert(
               empleadoId: empleadoId,
               servicioId: servicioId,
-              fechaInicio: DateTime(hoy.year, 1, 5),
+              fechaInicio: aMasTardar(DateTime(hoy.year, 1, 5)),
               fechaTermino: Value(termino),
             ),
           );
@@ -381,7 +384,11 @@ void main() {
   /// para que la serie temporal tenga varias cubetas pobladas.
   Future<void> sembrarDatos() async {
     final hoy = DateTime.now();
-    DateTime enMes(int mes, int dia) => DateTime(hoy.year, mes, dia, 11);
+    // Nunca en el futuro: a principios de año los meses que faltan se quedan en hoy.
+    DateTime enMes(int mes, int dia) {
+      final d = DateTime(hoy.year, mes, dia, 11);
+      return d.isAfter(hoy) ? DateTime(hoy.year, hoy.month, hoy.day) : d;
+    }
 
     for (var mes = 1; mes <= 6; mes++) {
       final r = await container.read(registrarIngresoManualUseCaseProvider).ejecutar(

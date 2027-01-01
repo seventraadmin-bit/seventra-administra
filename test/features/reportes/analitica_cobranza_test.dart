@@ -705,7 +705,9 @@ void main() {
       // cubrir ambos hechos para ver el neto. Con un rango que sólo
       // cubriera junio, el cargo aparecería sin su reversión, y eso
       // sería correcto: el periodo realmente tuvo ese cargo.
-      final anioCompleto = RangoPeriodo(inicio: DateTime(2026, 1, 1), fin: DateTime(2026, 12, 31));
+      // Hasta hoy: desde 2027 la cancelación (fechada hoy) ya no cae en 2026.
+      final hoy = DateTime.now();
+      final anioCompleto = RangoPeriodo(inicio: DateTime(2026, 1, 1), fin: DateTime(hoy.year, 12, 31));
       final operativo =
           await container.read(obtenerAnalisisOperativoUseCaseProvider).ejecutar(rango: anioCompleto);
       final deuda = await analizarDeuda(rango: anioCompleto);
