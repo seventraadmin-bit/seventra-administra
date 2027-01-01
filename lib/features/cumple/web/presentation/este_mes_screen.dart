@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/archivos/abrir_archivo.dart';
 import '../../../../core/archivos/elegir_archivo.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
@@ -28,6 +29,7 @@ class EsteMesScreen extends StatefulWidget {
     required this.empresaId,
     this.elegirVarios = elegirVariosArchivos,
     this.elegirUno = elegirArchivo,
+    this.abrir = abrirArchivo,
     this.hoy,
     this.guardia,
     super.key,
@@ -40,6 +42,9 @@ class EsteMesScreen extends StatefulWidget {
   final String empresaId;
   final SelectorDeVariosArchivos elegirVarios;
   final SelectorDeArchivo elegirUno;
+
+  /// «Ver»: abre el archivo subido en el navegador.
+  final AbridorDeArchivo abrir;
 
   /// Sólo para las pruebas.
   final DateTime? hoy;
@@ -210,6 +215,35 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
     _refrescarDetalle();
   }
 
+  /// «Ver» (S8): abre el archivo que subió, el PDF tal cual.
+  Future<void> _ver(String archivoId, String nombre) async {
+    final r = await widget.repositorio.abrirEntrega(widget.empresaId, archivoId, nombre: nombre);
+    if (!mounted) return;
+    r.when(ok: widget.abrir, failure: (f) => RisegFeedback.showError(context, MensajesHumanos.deEmpresa(f)));
+  }
+
+  /// «Quitar» de un archivo sin acomodar (S8): con motivo; queda en el historial, no se borra.
+  Future<void> _quitarSinColocar(String archivoId, String nombre) async {
+    final motivo = await mostrarDialogoMotivo(
+      context,
+      titulo: 'Quitar «$nombre»',
+      etiquetaMotivo: '¿Por qué lo quitas?',
+      advertencia: 'Sale de «Archivos sin acomodar». Queda en tu historial con la fecha y el motivo.',
+      confirmarLabel: 'Quitar',
+      cancelarLabel: 'Cancelar',
+      errorMotivoRequerido: 'Escribe por qué lo quitas.',
+      destructivo: true,
+    );
+    if (motivo == null || !mounted) return;
+    final r = await widget.repositorio.quitarEntrega(widget.empresaId, archivoId, motivo);
+    if (!mounted) return;
+    r.when(
+      ok: (_) => RisegFeedback.showSuccess(context, 'Listo: quitaste «$nombre».'),
+      failure: (f) => RisegFeedback.showError(context, MensajesHumanos.deEmpresa(f)),
+    );
+    await _cargar();
+  }
+
   /// «¿Qué documento es?»: el proveedor dice dónde va un archivo que Cumple no reconoció.
   Future<void> _elegirDocumento(String archivoId, String nombre) async {
     final mes = _mes;
@@ -268,6 +302,7 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
               documentoId: id,
               alVolver: () => setState(() => _documentoAbierto = null),
               alQuitar: _quitar,
+              alVer: _ver,
               alSubir: _subirAqui,
               alCambiar: _cargar,
             ),
@@ -346,7 +381,12 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
                 '${detienen.length == 1 ? 'podrá' : 'podrán'} liberar el pago de ${MesDeCumple.enPalabras(_periodo)}',
             detalle: 'Abajo dice qué detiene el pago y qué no.',
           ),
-        if (mes.sinColocar.isNotEmpty) _SinColocar(archivos: mes.sinColocar, alElegir: _elegirDocumento),
+        if (mes.sinColocar.isNotEmpty) _SinColocar(
+            archivos: mes.sinColocar,
+            alElegir: _elegirDocumento,
+            alVer: _ver,
+            alQuitar: _quitarSinColocar,
+          ),
         if (mes.clientes.isEmpty)
           const RisegTarjeta(
             hijo: RisegEmptyState(
@@ -978,10 +1018,12 @@ class _ParteDelMes extends StatelessWidget {
 
 /// Lo que subió y Cumple no supo dónde va.
 class _SinColocar extends StatelessWidget {
-  const _SinColocar({required this.archivos, required this.alElegir});
+  const _SinColocar({required this.archivos, required this.alElegir, required this.alVer, required this.alQuitar});
 
   final List<ArchivoSinColocar> archivos;
   final Future<void> Function(String archivoId, String nombre) alElegir;
+  final Future<void> Function(String archivoId, String nombre) alVer;
+  final Future<void> Function(String archivoId, String nombre) alQuitar;
 
   @override
   Widget build(BuildContext context) => RisegTarjeta(
@@ -1000,10 +1042,26 @@ class _SinColocar extends StatelessWidget {
             leading: const Icon(Icons.help_outline),
             title: Text(a.nombre, style: AppTypography.body),
             subtitle: Text('Subido el ${diaDe(a.subido)}', style: AppTypography.caption),
-            trailing: RisegButton(
-              label: '¿Qué documento es?',
-              size: RisegButtonSize.compact,
-              onPressed: () => alElegir(a.id, a.nombre),
+            trailing: Wrap(
+              spacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TextButton(
+                  key: Key('sin-colocar-ver-${a.id}'),
+                  onPressed: () => alVer(a.id, a.nombre),
+                  child: const Text('Ver'),
+                ),
+                TextButton(
+                  key: Key('sin-colocar-quitar-${a.id}'),
+                  onPressed: () => alQuitar(a.id, a.nombre),
+                  child: const Text('Quitar'),
+                ),
+                RisegButton(
+                  label: '¿Qué documento es?',
+                  size: RisegButtonSize.compact,
+                  onPressed: () => alElegir(a.id, a.nombre),
+                ),
+              ],
             ),
           ),
       ],
@@ -1493,6 +1551,7 @@ class _Detalle extends StatefulWidget {
     required this.documentoId,
     required this.alVolver,
     required this.alQuitar,
+    required this.alVer,
     required this.alSubir,
     required this.alCambiar,
     super.key,
@@ -1503,6 +1562,7 @@ class _Detalle extends StatefulWidget {
   final String documentoId;
   final VoidCallback alVolver;
   final _AlQuitar alQuitar;
+  final Future<void> Function(String archivoId, String nombre) alVer;
   final _AlSubirAqui alSubir;
   final Future<void> Function() alCambiar;
 
@@ -1799,7 +1859,17 @@ class _DetalleState extends State<_Detalle> {
                       spacing: AppSpacing.xs,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(a.nombre, style: AppTypography.body),
+                        InkWell(
+                          key: Key('detalle-nombre-${a.id}'),
+                          onTap: () => widget.alVer(a.id, a.nombre),
+                          child: Text(
+                            a.nombre,
+                            style: AppTypography.body.copyWith(
+                              color: ColoresDeCumple.verde,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ),
                         insigniaDelArchivo(a.veredicto, a.verificacion),
                         if (a.porRevisar && a.motivo != null)
                           Text(a.motivo!, style: AppTypography.caption.copyWith(color: colors.textMuted)),
@@ -1814,9 +1884,19 @@ class _DetalleState extends State<_Detalle> {
                       ].join(' · '),
                       style: AppTypography.caption,
                     ),
-                    trailing: TextButton(
-                      onPressed: () => widget.alQuitar(doc.id, a.id, a.nombre),
-                      child: const Text('Quitar'),
+                    trailing: Wrap(
+                      spacing: AppSpacing.xs,
+                      children: [
+                        TextButton(
+                          key: Key('detalle-ver-${a.id}'),
+                          onPressed: () => widget.alVer(a.id, a.nombre),
+                          child: const Text('Ver'),
+                        ),
+                        TextButton(
+                          onPressed: () => widget.alQuitar(doc.id, a.id, a.nombre),
+                          child: const Text('Quitar'),
+                        ),
+                      ],
                     ),
                   ),
                 const SizedBox(height: AppSpacing.xs),

@@ -176,6 +176,19 @@ class CumpleRepositorioHttp {
         Revision.deJson,
       );
 
+  /// S8: el proveedor abre un archivo suyo (de un documento o sin acomodar).
+  Future<Result<ArchivoParaAbrir>> abrirEntrega(String empresaId, String archivoId, {String nombre = 'documento'}) async {
+    final r = await _api.getBytes(_ruta(empresaId, '/deliveries/$archivoId/content'));
+    final cabeceras = r.when(ok: (x) => x.headers, failure: (_) => const <String, String>{});
+    return leerArchivo(r, nombre: nombreDeDescarga(cabeceras) ?? nombre, tipo: cabeceras['content-type']);
+  }
+
+  /// S8: quita un archivo que no quedó en ningún documento, con motivo. No se borra: pasa a
+  /// «quitados» con su historial.
+  Future<Result<void>> quitarEntrega(String empresaId, String archivoId, String motivo) async => _sinCuerpo(
+    await _api.post(_ruta(empresaId, '/deliveries/$archivoId/remove'), json: {'reason': motivo.trim()}),
+  );
+
   /// Lo quita del documento, con motivo. El archivo sigue entre lo recibido.
   Future<Result<void>> quitar(String empresaId, String documentoId, String archivoId, String motivo) async =>
       _sinCuerpo(

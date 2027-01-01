@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:riseg_one/core/api/api_client.dart';
 import 'package:riseg_one/core/api/api_client_autenticado.dart';
+import 'package:riseg_one/core/archivos/abrir_archivo.dart';
 import 'package:riseg_one/core/archivos/elegir_archivo.dart';
 import 'package:riseg_one/core/auth/almacen_sesion_remota.dart';
 import 'package:riseg_one/core/auth/auth_api.dart';
@@ -597,5 +598,186 @@ void main() {
     expect(find.text('La reconocimos, pero este cliente no la pide.'), findsOneWidget);
     expect(find.text('Listo'), findsNothing);
     expect(find.text('Revisamos tus archivos: 1 recibido y 1 para revisión'), findsOneWidget);
+  });
+
+  // ---------------------------------------------------------------------------
+  // Segunda tanda (W8, API S8): ver y quitar lo subido.
+  // ---------------------------------------------------------------------------
+
+  const sinColocarId = '0193f0a0-0000-7000-8000-0000000000e1';
+
+  http.Response pdf() => http.Response.bytes(
+    [37, 80, 68, 70],
+    200,
+    headers: {'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="raro.pdf"'},
+  );
+
+  testWidgets('W8: «Archivos sin acomodar» tiene «Ver» (abre el PDF) y «Quitar» (pide motivo)', (tester) async {
+    final mes = _mes()
+      ..['unplaced'] = [
+        {'supplierFileId': sinColocarId, 'fileName': 'raro.pdf', 'kind': 'pdf', 'uploadedAt': '2026-12-14T10:00:00Z'},
+      ];
+    http.Request? quitado;
+    String? pedido;
+    final cliente = await api((p) {
+      if (p.url.path.endsWith('/cumple/month')) {
+        return http.Response(jsonEncode(mes), 200, headers: {'content-type': 'application/json'});
+      }
+      if (p.url.path.endsWith('/cumple/deliveries/$sinColocarId/content')) {
+        pedido = p.url.path;
+        return pdf();
+      }
+      if (p.url.path.endsWith('/cumple/deliveries/$sinColocarId/remove')) {
+        quitado = p;
+        return http.Response('', 204);
+      }
+      return http.Response('{}', 404);
+    });
+    final abiertos = <ArchivoParaAbrir>[];
+    tester.view.physicalSize = const Size(1600, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MarcaSeventra.tema(),
+        home: EsteMesScreen(
+          repositorio: CumpleRepositorioHttp(cliente),
+          empresaId: _empresa,
+          hoy: DateTime(2026, 12, 14),
+          abrir: abiertos.add,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Archivos sin acomodar'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('sin-colocar-ver-$sinColocarId')));
+    await tester.tap(find.byKey(const Key('sin-colocar-ver-$sinColocarId')));
+    await tester.pumpAndSettle();
+    expect(pedido, isNotNull);
+    expect(abiertos.single.nombre, 'raro.pdf');
+    expect(abiertos.single.bytes, [37, 80, 68, 70]);
+
+    await tester.tap(find.byKey(const Key('sin-colocar-quitar-$sinColocarId')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Lo subí por error');
+    await tester.tap(find.text('Quitar').last);
+    await tester.pumpAndSettle();
+    expect(jsonDecode(quitado!.body), {'reason': 'Lo subí por error'});
+    expect(find.textContaining('quitaste «raro.pdf»'), findsOneWidget);
+  });
+
+  testWidgets('W8: en el detalle del documento, el nombre y «Ver» abren el archivo subido', (tester) async {
+    const docId = '0193f0a0-0000-7000-8000-0000000000d2';
+    const archivoId = '0193f0a0-0000-7000-8000-0000000000f2';
+    var abiertoPor = 0;
+    final cliente = await api((p) {
+      if (p.url.path.endsWith('/cumple/month')) {
+        return http.Response(jsonEncode(_mes()), 200, headers: {'content-type': 'application/json'});
+      }
+      if (p.url.path.endsWith('/cumple/documents/$docId')) {
+        return http.Response(
+          jsonEncode({
+            'id': docId,
+            'ruleCode': 'sat_opinion',
+            'ruleName': 'Opinión del SAT',
+            'period': '2026-11',
+            'scope': 'empresa',
+            'linkId': _liga,
+            'clientName': 'Comercial Demo',
+            'status': 'listo',
+            'whatToUpload': 'La opinión del mes.',
+            'whereToGet': 'Del portal del SAT.',
+            'frequency': 'mensual',
+            'pieces': [
+              {
+                'code': 'opinion',
+                'name': 'Opinión de cumplimiento',
+                'required': true,
+                'fileKinds': ['pdf'],
+                'originalPdfOnly': true,
+                'accepted': true,
+                'files': [
+                  {
+                    'supplierFileId': archivoId,
+                    'fileName': 'opinion.pdf',
+                    'kind': 'pdf',
+                    'pieceCode': 'opinion',
+                    'verdict': 'aceptado',
+                    'warnings': <String>[],
+                    'decidedBy': 'cumple',
+                    'createdAt': '2026-12-14T10:00:00Z',
+                  },
+                ],
+              },
+            ],
+            'history': <Object>[],
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      if (p.url.path.endsWith('/cumple/deliveries/$archivoId/content')) return pdf();
+      if (p.url.path.endsWith('/cumple/deliveries') && p.method == 'POST') {
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {
+                'name': 'opinion.pdf',
+                'result': 'guardado',
+                'kind': 'pdf',
+                'id': archivoId,
+                'review': {
+                  'outcome': 'colocado',
+                  'placements': [
+                    {
+                      'documentId': docId,
+                      'ruleCode': 'sat_opinion',
+                      'ruleName': 'Opinión del SAT',
+                      'pieceCode': 'opinion',
+                      'pieceName': 'Opinión de cumplimiento',
+                      'period': '2026-11',
+                      'scope': 'empresa',
+                      'verdict': 'aceptado',
+                      'warnings': <String>[],
+                      'documentStatus': 'listo',
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('{}', 404);
+    });
+    tester.view.physicalSize = const Size(1600, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MarcaSeventra.tema(),
+        home: EsteMesScreen(
+          repositorio: CumpleRepositorioHttp(cliente),
+          empresaId: _empresa,
+          hoy: DateTime(2026, 12, 14),
+          elegirVarios: (_) async => [ArchivoElegido(nombre: 'opinion.pdf', bytes: Uint8List.fromList([1]))],
+          abrir: (_) => abiertoPor++,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('este-mes-subir')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ver').first);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('detalle-ver-$archivoId')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('detalle-nombre-$archivoId')));
+    await tester.pumpAndSettle();
+    expect(abiertoPor, 2);
   });
 }
