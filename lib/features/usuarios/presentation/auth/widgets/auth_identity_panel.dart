@@ -26,8 +26,13 @@ class AuthIdentityPanel extends StatelessWidget {
     this.conProductos = false,
     this.pie,
     this.soloSeventra = false,
+    this.cumple = false,
     super.key,
   });
+
+  /// La invitación de un cliente de **SEVENTRA Cumple** (el proveedor crea su cuenta):
+  /// fondo verde y «SEVENTRA Cumple» en vez del azul de Administra. Sólo con [azul].
+  final bool cumple;
 
   /// ENTRADA ÚNICA (ronda del 28-dic-2026): la entrada, las páginas de cuenta y el
   /// selector sirven para Administra y para Cumple, así que el logotipo dice sólo
@@ -52,12 +57,15 @@ class AuthIdentityPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     if (azul) {
       return FondoAzulSeventra(
+        verde: cumple,
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.xxl),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (soloSeventra)
+              if (cumple)
+                const LogotipoSeventraCumple(key: Key('auth_logo'))
+              else if (soloSeventra)
                 const LogotipoSeventra(key: Key('auth_logo'), alto: 58, blanco: true)
               else
                 const LogotipoProducto(key: Key('auth_logo'), ancho: 260, sobreFondoOscuro: true),
@@ -131,6 +139,37 @@ class AuthIdentityPanel extends StatelessWidget {
     );
   }
 
+}
+
+/// «SEVENTRA» en blanco y, debajo, «Cumple» en verde claro: el mismo del menú de Cumple.
+class LogotipoSeventraCumple extends StatelessWidget {
+  const LogotipoSeventraCumple({this.alto = 58, super.key});
+
+  final double alto;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'SEVENTRA Cumple',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ExcludeSemantics(child: LogotipoSeventra(alto: alto, blanco: true)),
+        const SizedBox(height: AppSpacing.xs),
+        ExcludeSemantics(
+          child: Text(
+            'Cumple',
+            style: TextStyle(
+              color: const Color(0xFFB9F2CF),
+              fontSize: alto * 0.45,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.5,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// La palomita de la marca, enorme y tenue, como textura del panel.

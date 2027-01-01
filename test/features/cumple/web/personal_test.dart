@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:riseg_one/core/api/api_client.dart';
 import 'package:riseg_one/core/api/api_client_autenticado.dart';
+import 'package:riseg_one/core/archivos/elegir_archivo.dart';
 import 'package:riseg_one/core/auth/almacen_sesion_remota.dart';
 import 'package:riseg_one/core/auth/auth_api.dart';
 import 'package:riseg_one/core/auth/gestor_de_sesion.dart';
@@ -67,7 +70,7 @@ void main() {
   final config = ApiConfig.resolve(raw: 'http://localhost:5199').when(ok: (c) => c, failure: (f) => throw StateError(f.message));
   final t0 = DateTime.utc(2026, 12, 14, 12);
 
-  Future<ApiClientAutenticado> api(http.Response Function(http.Request p) responder) async {
+  Future<ApiClientAutenticado> api(FutureOr<http.Response> Function(http.Request p) responder) async {
     final desnudo = ApiClient(
       config: config,
       cliente: MockClient((p) async {
@@ -243,5 +246,76 @@ void main() {
     expect(find.text('No aparece'), findsOneWidget);
     expect(find.text('Cuadra'), findsOneWidget);
     expect(find.textContaining('6610'), findsNothing);
+  });
+
+  // Arreglo de la corrida (1-ene-2027), W3 y W5: el alta dice «Subiendo alta…» mientras sube y,
+  // si no entra, dice por qué y lo deja escrito en el renglón.
+  testWidgets('W3 y W5: «Subiendo alta…» y, si el PDF no es un alta, dice por qué', (tester) async {
+    tester.view.physicalSize = const Size(1800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final respuesta = Completer<http.Response>();
+    final cliente = await api((p) {
+      final ruta = p.url.path;
+      if (ruta.endsWith('/cumple/clients')) {
+        return _json({
+          'items': [
+            {
+              'id': _liga,
+              'clientCompanyName': 'Corporativo Demo',
+              'supplierName': 'Limpieza Demo',
+              'serviceDescription': 'Limpieza de oficinas',
+              'status': 'active',
+              'supplierCanAct': true,
+            },
+          ],
+        });
+      }
+      if (ruta.endsWith('/clients/$_liga/workers') && p.method == 'GET') {
+        final yaNoEstan = p.url.queryParameters['tab'] == 'ya_no_estan';
+        return _json({'items': yaNoEstan ? <Object>[] : [_persona('2', 'Pedro', 'Lima Ortiz', alta: false)]});
+      }
+      if (ruta.endsWith('/workers/w-2/imss')) return respuesta.future;
+      return http.Response('{}', 404);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MarcaSeventra.tema(),
+        home: PersonalScreen(
+          repositorio: CumpleRepositorioHttp(cliente),
+          empresaId: _empresa,
+          guardia: GuardiaDeSalida(),
+          elegirUno: (_) async => ArchivoElegido(nombre: 'otro.pdf', bytes: Uint8List.fromList([1, 2])),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Subir'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('personal-subiendo-alta-w-2')), findsOneWidget);
+    expect(find.text('Subiendo alta…'), findsOneWidget);
+
+    respuesta.complete(
+      http.Response(
+        jsonEncode({'code': 'entrada_invalida', 'message': 'Ese PDF no es un alta del IMSS.'}),
+        400,
+        headers: {'content-type': 'application/json'},
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('No se subió el alta de Pedro Lima Ortiz'), findsOneWidget);
+    expect(find.textContaining('Ese PDF no es un alta del IMSS.'), findsWidgets);
+    await tester.tap(find.text('Entendido'));
+    await tester.pumpAndSettle();
+
+    // Se queda escrito en su renglón, con «Subir otro PDF».
+    expect(find.byKey(const Key('personal-alta-rechazada-w-2')), findsOneWidget);
+    expect(find.text('Subir otro PDF'), findsOneWidget);
+    expect(find.text('Subiendo alta…'), findsNothing);
   });
 }

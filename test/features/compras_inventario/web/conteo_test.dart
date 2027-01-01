@@ -129,7 +129,11 @@ void main() {
     await montar(tester);
 
     expect(dentroDe('conteo-contados', '0 de 4'), findsOneWidget);
-    expect(dentroDe('conteo-anterior', 'vie 11/dic'), findsOneWidget);
+    // Desde 2027 la fecha de 2026 lleva su año: la prueba no depende del año en curso.
+    expect(
+      find.descendant(of: find.byKey(const Key('conteo-anterior')), matching: find.textContaining(RegExp(r'^vie 11/dic'))),
+      findsOneWidget,
+    );
     expect(dentroDe('conteo-anterior', '1 diferencia de −\$680.00'), findsOneWidget);
     expect(find.byKey(const Key('conteo-candado')), findsOneWidget);
 

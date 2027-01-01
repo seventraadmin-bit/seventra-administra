@@ -182,12 +182,18 @@ class _InvitarProveedorScreenState extends State<InvitarProveedorScreen> {
           runSpacing: AppSpacing.sm,
           children: [
             for (final (codigo, nombre) in _todosLosEstados ? estadosDeMexico : estadosDeMexico.take(2))
+              // Elegido: letra blanca sobre verde, que se lea (antes, blanco sobre verde muy pálido).
               FilterChip(
                 key: Key('cumple-estado-$codigo'),
-                label: Text(nombre),
+                label: Text(
+                  nombre,
+                  style: _estados.contains(codigo)
+                      ? const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)
+                      : TextStyle(color: context.colors.textPrimary),
+                ),
                 selected: _estados.contains(codigo),
-                selectedColor: ColoresDeCumple.verdeSuave,
-                checkmarkColor: ColoresDeCumple.verde,
+                selectedColor: ColoresDeCumple.verde,
+                checkmarkColor: Colors.white,
                 onSelected: (si) => setState(() => si ? _estados.add(codigo) : _estados.remove(codigo)),
               ),
             if (!_todosLosEstados)

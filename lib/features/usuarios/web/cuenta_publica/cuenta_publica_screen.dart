@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 
+import '../../../../core/branding/fondo_azul_seventra.dart';
 import '../../../../core/design_system/design_system_web.dart';
 import '../../../../core/error/failure.dart';
+import '../../../cumple/web/presentation/piezas_de_cumple.dart' show ColoresDeCumple, TemaDeCumple;
 import '../../presentation/auth/widgets/auth_identity_panel.dart';
 import 'cuenta_publica_repositorio.dart';
 import 'enlace_de_cuenta.dart';
@@ -214,8 +216,18 @@ class _CuentaPublicaScreenState extends State<CuentaPublicaScreen> {
     ),
   };
 
+  /// La invitación de un proveedor es siempre de **SEVENTRA Cumple**: verde de punta a punta.
+  bool get _deCumple => _pagina == PaginaDeCuenta.aceptarProveedor;
+
   @override
   Widget build(BuildContext context) {
+    final pantalla = _pantalla(context);
+    return _deCumple ? TemaDeCumple(child: pantalla) : pantalla;
+  }
+
+  Widget _pantalla(BuildContext context) => Builder(builder: _construir);
+
+  Widget _construir(BuildContext context) {
     final colors = context.colors;
     final contenido = ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 420),
@@ -225,9 +237,12 @@ class _CuentaPublicaScreenState extends State<CuentaPublicaScreen> {
         _Vista.listo => _final(
           colors,
           titulo: _textos.exito,
-          cuerpo: _pagina == PaginaDeCuenta.restablecer
-              ? 'Ya puedes entrar con tu contraseña nueva.'
-              : 'Ya puedes entrar con tu correo y tu contraseña.',
+          cuerpo: switch (_pagina) {
+            PaginaDeCuenta.restablecer => 'Ya puedes entrar con tu contraseña nueva.',
+            PaginaDeCuenta.aceptarProveedor =>
+              'Ya puedes entrar a SEVENTRA Cumple con tu correo y tu contraseña y subir tus documentos.',
+            _ => 'Ya puedes entrar con tu correo y tu contraseña.',
+          },
           conEntrar: true,
         ),
         _Vista.caduco => _caduco(colors),
@@ -267,12 +282,18 @@ class _CuentaPublicaScreenState extends State<CuentaPublicaScreen> {
                   child: AuthIdentityPanel(
                     azul: true,
                     soloSeventra: true,
-                    bienvenidaTitulo: _pagina == PaginaDeCuenta.restablecer
-                        ? 'Recupera tu contraseña'
-                        : 'Tu empresa, en un solo lugar',
-                    bienvenidaMensaje: _pagina == PaginaDeCuenta.restablecer
-                        ? 'Elige una nueva y sigue donde te quedaste.'
-                        : 'Administración, cumplimiento y operación, siempre al día.',
+                    cumple: _deCumple,
+                    bienvenidaTitulo: switch (_pagina) {
+                      PaginaDeCuenta.restablecer => 'Recupera tu contraseña',
+                      PaginaDeCuenta.aceptarProveedor => 'Tus documentos, una sola vez',
+                      _ => 'Tu empresa, en un solo lugar',
+                    },
+                    bienvenidaMensaje: switch (_pagina) {
+                      PaginaDeCuenta.restablecer => 'Elige una nueva y sigue donde te quedaste.',
+                      PaginaDeCuenta.aceptarProveedor =>
+                        'Súbelos en SEVENTRA Cumple y tus clientes ven lo que les toca, sin correos ni portales.',
+                      _ => 'Administración, cumplimiento y operación, siempre al día.',
+                    },
                     pie: 'app.seventra.mx · conexión segura',
                   ),
                 ),
@@ -286,7 +307,19 @@ class _CuentaPublicaScreenState extends State<CuentaPublicaScreen> {
             );
           }
           return Center(
-            child: SingleChildScrollView(padding: const EdgeInsets.all(AppSpacing.xl), child: contenido),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_deCumple) ...[
+                    const _MarcaDeCumpleAngosta(),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
+                  contenido,
+                ],
+              ),
+            ),
           );
         },
       ),
@@ -312,7 +345,11 @@ class _CuentaPublicaScreenState extends State<CuentaPublicaScreen> {
           const SizedBox(height: AppSpacing.md),
           Container(
             padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(color: colors.successBg, borderRadius: BorderRadius.circular(AppRadius.md)),
+            decoration: BoxDecoration(
+              color: ColoresDeCumple.verdeSuave,
+              border: Border.all(color: ColoresDeCumple.verde.withValues(alpha: 0.35)),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -335,6 +372,12 @@ class _CuentaPublicaScreenState extends State<CuentaPublicaScreen> {
             value: _rfcExtra,
             onChanged: (v) => setState(() => _rfcExtra = v ?? false),
             title: const Text('Mi empresa dictamina o es gran contribuyente'),
+            subtitle: Text(
+              'Sólo márcala si un contador registrado dictamina tus estados financieros o el SAT te tiene '
+              'como gran contribuyente. Si no sabes, déjala sin marcar.',
+              key: const Key('cuenta_rfc_extra_ayuda'),
+              style: AppTypography.caption.copyWith(color: colors.textMuted),
+            ),
           ),
         ],
         if (!_pideClave && _pagina.esInvitacion) ...[
@@ -470,6 +513,27 @@ class _CuentaPublicaScreenState extends State<CuentaPublicaScreen> {
           child: const Text('Volver a intentar'),
         ),
     ],
+  );
+}
+
+/// En pantalla angosta no hay panel: la marca va arriba del formulario.
+class _MarcaDeCumpleAngosta extends StatelessWidget {
+  const _MarcaDeCumpleAngosta();
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(AppRadius.lg),
+    child: const SizedBox(
+      width: 420,
+      child: FondoAzulSeventra(
+        verde: true,
+        anchoDeLaPalomita: 180,
+        child: Padding(
+          padding: EdgeInsets.all(AppSpacing.lg),
+          child: LogotipoSeventraCumple(key: Key('cuenta_marca_cumple'), alto: 36),
+        ),
+      ),
+    ),
   );
 }
 

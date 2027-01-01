@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -111,7 +112,7 @@ void main() {
   final config = ApiConfig.resolve(raw: 'http://localhost:5199').when(ok: (c) => c, failure: (f) => throw StateError(f.message));
   final t0 = DateTime.utc(2026, 12, 14, 12);
 
-  Future<ApiClientAutenticado> api(http.Response Function(http.Request p) responder) async {
+  Future<ApiClientAutenticado> api(FutureOr<http.Response> Function(http.Request p) responder) async {
     final desnudo = ApiClient(
       config: config,
       cliente: MockClient((p) async {
@@ -238,11 +239,11 @@ void main() {
           repositorio: CumpleRepositorioHttp(cliente),
           empresaId: _empresa,
           hoy: DateTime(2026, 12, 14),
-          elegirUno: (ext) async {
+          // W2: «Subir aquí» deja elegir varios.
+          elegirVarios: (ext) async {
             expect(ext, ['pdf']);
-            return ArchivoElegido(nombre: 'opinion.pdf', bytes: Uint8List.fromList([1, 2, 3]));
+            return [ArchivoElegido(nombre: 'opinion.pdf', bytes: Uint8List.fromList([1, 2, 3]))];
           },
-          elegirVarios: (_) async => const [],
         ),
       ),
     );
@@ -269,8 +270,10 @@ void main() {
     expect(cuerpo, contains(_liga));
     expect(cuerpo, contains('2026-11'));
 
-    expect(find.text('Revisamos tus archivos: 1 listo'), findsOneWidget);
-    expect(find.text('Listo'), findsOneWidget);
+    // W1: recibido no es verificado; nunca «Listo» por omisión.
+    expect(find.text('Revisamos tus archivos: 1 recibido'), findsOneWidget);
+    expect(find.text('Recibido · falta verificar'), findsOneWidget);
+    expect(find.text('Listo'), findsNothing);
   });
 
   testWidgets('CU-8A: el contrato firmado avisa «Revisa lo que leímos de tu contrato»', (tester) async {
@@ -333,5 +336,266 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Revisa lo que leímos de tu contrato y confírmalo.'), findsOneWidget);
     expect(find.byKey(const Key('cumple-contrato-abrir')), findsOneWidget);
+  });
+
+  // ---------------------------------------------------------------------------
+  // Arreglo de la corrida (1-ene-2027): W1, W2, W3 y W4.
+  // ---------------------------------------------------------------------------
+
+  Map<String, dynamic> colocacion(String regla, String nombre, String veredicto, {String? motivo, bool noLaPide = false, List<String> avisos = const []}) => {
+    'documentId': '0193f0a0-0000-7000-8000-0000000000d9',
+    'ruleCode': regla,
+    'ruleName': nombre,
+    'pieceCode': 'archivo',
+    'pieceName': 'Archivo',
+    'period': '2026-11',
+    'scope': 'empresa',
+    'clientName': 'Comercial Demo',
+    'verdict': veredicto,
+    'reason': motivo,
+    'reasonCode': motivo == null ? null : 'choca_con_aceptado',
+    'warnings': avisos,
+    'warningCodes': [for (final _ in avisos) 'opinion_para_pagar'],
+    'notRequested': noLaPide,
+    'documentStatus': veredicto == 'aceptado' ? 'listo' : 'en_revision',
+  };
+
+  Map<String, dynamic> subido(String nombre, List<Map<String, dynamic>> colocaciones) => {
+    'name': nombre,
+    'result': 'guardado',
+    'kind': 'pdf',
+    'id': '0193f0a0-0000-7000-8000-0000000000f${nombre.length}',
+    'review': {'outcome': 'colocado', 'hint': null, 'placements': colocaciones},
+  };
+
+  /// El mes con la parte de recibos de nómina: 1 de 4, un archivo «para revisión» y otro
+  /// aceptado que falta verificar.
+  Map<String, dynamic> mesConRecibos() => {
+    'period': '2026-11',
+    'clients': [
+      {
+        'linkId': _liga,
+        'clientName': 'Comercial Demo',
+        'supplierCanAct': true,
+        'ready': 0,
+        'total': 1,
+        'items': [
+          {
+            'code': 'cfdi_nomina',
+            'name': 'Recibos de nómina',
+            'level': 'servicio',
+            'requestedBy': 'ley',
+            'blocksPayment': true,
+            'uploadDeadline': '2026-12-17',
+            'documentId': _documento,
+            'status': 'incompleto',
+            'missingPieces': <String>[],
+            'whatToUpload': 'Los recibos timbrados del mes.',
+            'whereToGet': 'De tu sistema de nómina.',
+            'pieces': [
+              {
+                'code': 'recibos',
+                'name': 'Recibos de nómina',
+                'required': true,
+                'fileKinds': ['xml_nomina'],
+                'originalPdfOnly': false,
+                'accepted': true,
+                'expected': 4,
+                'received': 1,
+                'files': [
+                  {
+                    'supplierFileId': _archivo,
+                    'fileName': 'recibo-1.xml',
+                    'verdict': 'aceptado',
+                    'verification': {'status': 'pendiente', 'method': 'sat_cfdi'},
+                  },
+                  {
+                    'supplierFileId': '0193f0a0-0000-7000-8000-0000000000f7',
+                    'fileName': 'recibo-2.xml',
+                    'verdict': 'por_revisar',
+                    'reasonCode': 'choca_con_aceptado',
+                    'reason': 'Ya había un archivo aceptado aquí (recibo-1.xml). No lo reemplazamos: SEVENTRA revisa cuál va.',
+                    'warnings': ['Para pagar hoy conviene una opinión reciente: ésta es del 2 de octubre de 2026.'],
+                    'warningCodes': ['opinion_para_pagar'],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    'unplaced': <Object>[],
+  };
+
+  test('W4: los modelos leen esperados, recibidos, «por revisar», avisos y «no la pide»', () {
+    final m = MesDelProveedor.deJson(mesConRecibos());
+    final parte = m.clientes.single.documentos.single.partes.single;
+    expect(parte.cuenta, '1 de 4');
+    expect(parte.archivos.last.porRevisar, isTrue);
+    expect(parte.archivos.last.aceptado, isFalse);
+    expect(parte.archivos.last.codigosDeAviso, ['opinion_para_pagar']);
+    final c = Colocacion.deJson(colocacion('csf_sat', 'Constancia de situación fiscal (SAT)', 'aceptado', noLaPide: true));
+    expect(c.noLaPide, isTrue);
+    // Sin personal (0 esperados) no se dice nada.
+    final sinGente = ParteDeDocumento.deJson({'code': 'recibos', 'expected': 0, 'received': 0});
+    expect(sinGente.cuenta, isNull);
+  });
+
+  Future<void> montar(WidgetTester tester, ApiClientAutenticado cliente, {
+    SelectorDeVariosArchivos? varios,
+    SelectorDeArchivo? uno,
+  }) async {
+    tester.view.physicalSize = const Size(1600, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MarcaSeventra.tema(),
+        home: EsteMesScreen(
+          repositorio: CumpleRepositorioHttp(cliente),
+          empresaId: _empresa,
+          hoy: DateTime(2026, 12, 14),
+          elegirVarios: varios ?? (_) async => const [],
+          elegirUno: uno ?? (_) async => null,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('W1 y W4: un solo chip por archivo, «1 de 4» y «Para revisión» sin decir rechazado', (tester) async {
+    final cliente = await api((p) {
+      if (p.url.path.endsWith('/cumple/month')) {
+        return http.Response(jsonEncode(mesConRecibos()), 200, headers: {'content-type': 'application/json'});
+      }
+      return http.Response('{}', 404);
+    });
+    await montar(tester, cliente);
+
+    await tester.tap(find.text('Recibos de nómina').first);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('cumple-cuenta-recibos')), findsOneWidget);
+    expect(find.text('1 de 4'), findsOneWidget);
+    // El aceptado sin verificar: un solo chip, no «Aceptado» + «Pendiente de revisión».
+    expect(find.text('Recibido · falta verificar'), findsOneWidget);
+    expect(find.text('Aceptado'), findsNothing);
+    expect(find.text('Pendiente de revisión'), findsNothing);
+    // El que choca: «Para revisión», con su porqué y el aviso de la opinión. Nunca «Rechazado».
+    expect(find.text('Para revisión'), findsOneWidget);
+    expect(find.text('Rechazado'), findsNothing);
+    expect(find.textContaining('No lo reemplazamos'), findsOneWidget);
+    expect(find.textContaining('Para pagar hoy conviene una opinión reciente'), findsOneWidget);
+  });
+
+  testWidgets('W2 y W3: «Subir aquí» deja elegir varios y la barra dice «1 de 2»', (tester) async {
+    final subidas = <http.Request>[];
+    final respuestas = <Completer<http.Response>>[];
+    final cliente = await api((p) {
+      if (p.url.path.endsWith('/cumple/month')) {
+        return http.Response(jsonEncode(_mes()), 200, headers: {'content-type': 'application/json'});
+      }
+      if (p.url.path.endsWith('/cumple/deliveries') && p.method == 'POST') {
+        subidas.add(p);
+        final c = Completer<http.Response>();
+        respuestas.add(c);
+        return c.future;
+      }
+      return http.Response('{}', 404);
+    });
+    var pidioUno = false;
+    await montar(
+      tester,
+      cliente,
+      varios: (ext) async {
+        expect(ext, ['pdf']);
+        return [
+          ArchivoElegido(nombre: 'opinion-a.pdf', bytes: Uint8List.fromList([1])),
+          ArchivoElegido(nombre: 'opinion-b.pdf', bytes: Uint8List.fromList([2])),
+        ];
+      },
+      uno: (_) async {
+        pidioUno = true;
+        return null;
+      },
+    );
+
+    await tester.tap(find.text('Opinión del SAT'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Subir aquí').last);
+    await tester.pump();
+    await tester.pump();
+
+    expect(pidioUno, isFalse, reason: 'toda parte admite varios archivos');
+    expect(find.byKey(const Key('cumple-subiendo')), findsOneWidget);
+    expect(find.text('Subiendo y revisando 1 de 2…'), findsOneWidget);
+
+    http.Response ok(String nombre) => http.Response(
+      jsonEncode({
+        'items': [subido(nombre, [colocacion('sat_opinion', 'Opinión del SAT', 'aceptado')])],
+      }),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+    respuestas.first.complete(ok('opinion-a.pdf'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Subiendo y revisando 2 de 2…'), findsOneWidget);
+    expect(find.text('Ya va 1 revisado.'), findsOneWidget);
+
+    respuestas.last.complete(ok('opinion-b.pdf'));
+    await tester.pumpAndSettle();
+    expect(subidas, hasLength(2));
+    expect(find.byKey(const Key('cumple-subiendo')), findsNothing);
+    expect(find.text('Revisamos tus archivos: 2 recibidos'), findsOneWidget);
+  });
+
+  testWidgets('W1: el mismo archivo en dos documentos va en UN renglón; «no la pide» no es rechazo', (tester) async {
+    final cliente = await api((p) {
+      if (p.url.path.endsWith('/cumple/month')) {
+        return http.Response(jsonEncode(_mes()), 200, headers: {'content-type': 'application/json'});
+      }
+      if (p.url.path.endsWith('/cumple/deliveries') && p.method == 'POST') {
+        final esContrato = utf8.decode(p.bodyBytes, allowMalformed: true).contains('Contrato.pdf');
+        return http.Response(
+          jsonEncode({
+            'items': [
+              if (esContrato)
+                subido('Contrato.pdf', [
+                  colocacion('contrato_servicio', 'Contrato del servicio firmado', 'aceptado'),
+                  colocacion('repse_aviso', 'Aviso del REPSE', 'por_revisar', motivo: 'Ya había un archivo aceptado aquí (repse.pdf).'),
+                ])
+              else
+                subido('csf.pdf', [colocacion('csf_sat', 'Constancia de situación fiscal (SAT)', 'aceptado', noLaPide: true)]),
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('{}', 404);
+    });
+    await montar(
+      tester,
+      cliente,
+      varios: (_) async => [
+        ArchivoElegido(nombre: 'Contrato.pdf', bytes: Uint8List.fromList([1])),
+        ArchivoElegido(nombre: 'csf.pdf', bytes: Uint8List.fromList([2])),
+      ],
+    );
+
+    await tester.tap(find.byKey(const Key('este-mes-subir')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Contrato.pdf'), findsOneWidget, reason: 'un renglón por archivo');
+    expect(find.textContaining('Contrato del servicio firmado', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Aviso del REPSE · Ya había', findRichText: true), findsOneWidget);
+    expect(find.text('Para revisión'), findsOneWidget);
+    expect(find.text('Rechazado'), findsNothing);
+    expect(find.text('Recibido · no la piden'), findsOneWidget);
+    expect(find.text('La reconocimos, pero este cliente no la pide.'), findsOneWidget);
+    expect(find.text('Listo'), findsNothing);
+    expect(find.text('Revisamos tus archivos: 1 recibido y 1 para revisión'), findsOneWidget);
   });
 }

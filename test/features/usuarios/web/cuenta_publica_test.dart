@@ -11,6 +11,7 @@ import 'package:http/testing.dart';
 import 'package:riseg_one/core/api/api_client.dart';
 import 'package:riseg_one/core/config/api_config.dart';
 import 'package:riseg_one/core/logging/app_logger.dart';
+import 'package:riseg_one/features/usuarios/presentation/auth/widgets/auth_identity_panel.dart';
 import 'package:riseg_one/features/usuarios/web/cuenta_publica/cuenta_publica_repositorio.dart';
 import 'package:riseg_one/features/usuarios/web/cuenta_publica/cuenta_publica_screen.dart';
 import 'package:riseg_one/features/usuarios/web/cuenta_publica/enlace_de_cuenta.dart';
@@ -249,5 +250,54 @@ void main() {
     await enviar(tester);
     expect(find.text('No pudimos conectar'), findsOneWidget);
     expect(find.byKey(const Key('cuenta_reintentar')), findsOneWidget);
+  });
+
+  // Arreglo de la corrida (1-ene-2027), W7: la invitación del proveedor es de SEVENTRA Cumple.
+  testWidgets('W7: «Crea tu cuenta» del proveedor va en verde con «SEVENTRA Cumple» y explica la casilla',
+      (tester) async {
+    await montar(tester, PaginaDeCuenta.aceptarProveedor, (p) {
+      if (p.url.path.endsWith('/lookup')) {
+        return _json({
+          'requiresPassword': true,
+          'clientCompanyName': 'Cliente Demo',
+          'legalName': 'Proveedor Demo',
+          'rfc': 'XAXX010101000',
+          'serviceDescription': 'Limpieza',
+          'email': 'proveedor@demo.mx',
+        });
+      }
+      return http.Response('', 204);
+    });
+
+    expect(find.byType(LogotipoSeventraCumple), findsOneWidget);
+    expect(find.text('Cumple'), findsOneWidget);
+    expect(find.text('Tus documentos, una sola vez'), findsOneWidget);
+    expect(
+      find.text('Sólo márcala si un contador registrado dictamina tus estados financieros o el SAT te tiene '
+          'como gran contribuyente. Si no sabes, déjala sin marcar.'),
+      findsOneWidget,
+    );
+    // El botón toma el verde de Cumple.
+    final boton = tester.element(find.byKey(const Key('cuenta_enviar')));
+    expect(Theme.of(boton).colorScheme.primary, const Color(0xFF1E7F45));
+
+    await tester.enterText(find.byKey(const Key('cuenta_nombre')), 'Ana Demo');
+    await tester.enterText(find.byKey(const Key('cuenta_clave')), 'una-clave-larga-1');
+    await tester.enterText(find.byKey(const Key('cuenta_otra')), 'una-clave-larga-1');
+    await enviar(tester);
+    expect(find.text('Tu empresa quedó ligada'), findsOneWidget);
+    expect(find.textContaining('Ya puedes entrar a SEVENTRA Cumple'), findsOneWidget);
+    expect(find.byType(LogotipoSeventraCumple), findsOneWidget);
+  });
+
+  testWidgets('W7: en pantalla angosta la marca de Cumple va arriba; las demás invitaciones siguen en azul',
+      (tester) async {
+    await montar(tester, PaginaDeCuenta.aceptarProveedor, (p) => _json({'requiresPassword': false}));
+    tester.view.physicalSize = const Size(600, 1400);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('cuenta_marca_cumple')), findsOneWidget);
+
+    await montar(tester, PaginaDeCuenta.aceptarAcceso, (p) => _json({'requiresPassword': true}));
+    expect(find.byType(LogotipoSeventraCumple), findsNothing);
   });
 }

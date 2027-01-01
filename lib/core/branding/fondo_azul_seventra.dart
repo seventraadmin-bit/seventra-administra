@@ -8,11 +8,13 @@ import '../design_system/tokens/app_colors.dart';
 /// acepta una invitación, quien inicia sesión y quien ya está trabajando tienen que sentir
 /// que es el mismo lugar. Por eso vive en la marca y no en una pantalla.
 class FondoAzulSeventra extends StatelessWidget {
+  /// `verde`: los tonos de **Seventra Cumple** (la página «Crea tu cuenta» del proveedor).
   const FondoAzulSeventra({
     required this.child,
     this.anchoDeLaPalomita = 620,
+    bool verde = false,
     super.key,
-  }) : _degradado = _aLoAncho;
+  }) : _degradado = verde ? _verdeAlAncho : _aLoAncho;
 
   /// Para una barra alta y angosta: la luz entra por arriba a la derecha y se apaga hacia
   /// abajo, así que los menús de abajo quedan sobre tinta.
@@ -49,6 +51,13 @@ class FondoAzulSeventra extends StatelessWidget {
     radius: 2.6,
     colors: _tonosDeCumple,
     stops: [0, 0.34, 0.7, 1],
+  );
+
+  static const _verdeAlAncho = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: _tonosDeCumple,
+    stops: [0, 0.38, 0.74, 1],
   );
 
   static const _aLoAncho = LinearGradient(

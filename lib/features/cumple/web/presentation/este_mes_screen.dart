@@ -58,6 +58,10 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
   bool _cargando = true;
   bool _subiendo = false;
 
+  /// «3 de 9»: cuántos van de la subida en curso.
+  int _subidos = 0;
+  int _porSubir = 0;
+
   /// La hoja de «Revisamos tus archivos» (imagen 4), si se acaba de subir algo.
   List<ArchivoSubido>? _resultados;
 
@@ -117,17 +121,27 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
     await _subir(archivos);
   }
 
-  /// «Subir aquí»: en la parte exacta de un documento.
+  /// «Subir aquí» / «Subir otro»: en la parte exacta de un documento. Toda parte admite más de
+  /// un archivo (recibos de nómina, varias hojas), así que se pueden elegir varios de una vez;
+  /// sólo la lista de la plantilla se sube de uno en uno.
   Future<void> _subirAqui({
     required String ligaId,
     required String regla,
     required String parte,
     required List<String> tipos,
     String? periodo,
+    bool varios = true,
   }) async {
-    final archivo = await widget.elegirUno(extensionesDe(tipos));
-    if (archivo == null || !mounted) return;
-    await _subir([archivo], ligaId: ligaId, regla: regla, parte: parte, periodo: periodo);
+    final extensiones = extensionesDe(tipos);
+    final List<ArchivoElegido> archivos;
+    if (varios) {
+      archivos = await widget.elegirVarios(extensiones);
+    } else {
+      final uno = await widget.elegirUno(extensiones);
+      archivos = [if (uno != null) uno];
+    }
+    if (archivos.isEmpty || !mounted) return;
+    await _subir(archivos, ligaId: ligaId, regla: regla, parte: parte, periodo: periodo);
   }
 
   Future<void> _subir(
@@ -137,7 +151,11 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
     String? parte,
     String? periodo,
   }) async {
-    setState(() => _subiendo = true);
+    setState(() {
+      _subiendo = true;
+      _subidos = 0;
+      _porSubir = archivos.length;
+    });
     final resultados = <ArchivoSubido>[];
     Failure? fallo;
     // Uno por uno: un archivo malo no tumba a los demás.
@@ -152,6 +170,7 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
         parte: parte,
       );
       r.when(ok: resultados.addAll, failure: (f) => fallo = f);
+      if (mounted) setState(() => _subidos++);
     }
     if (!mounted) return;
     setState(() {
@@ -265,10 +284,10 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
           },
         ),
         if (_subiendo)
-          const Positioned.fill(
+          Positioned.fill(
             child: ColoredBox(
-              color: Color(0x66FFFFFF),
-              child: Center(child: _Revisando()),
+              color: const Color(0x66FFFFFF),
+              child: Center(child: _Revisando(subidos: _subidos, total: _porSubir)),
             ),
           ),
       ],
@@ -400,6 +419,17 @@ RisegStatusBadge _insignia(EstadoDeDocumento e) => RisegStatusBadge(
     EstadoDeDocumento.enRevision => RisegStatusTone.info,
   },
 );
+
+/// Un solo chip por archivo (no «Aceptado» y junto «Pendiente de revisión»): rechazado, recibido
+/// sin verificar todavía, o verificado con su fuente.
+/// `por_revisar` (0133) no es rechazo: lo decide una persona de SEVENTRA (regla 19).
+RisegStatusBadge insigniaDelArchivo(String veredicto, Verificacion? v) => switch ((veredicto, v)) {
+  (veredictoPorRevisar, _) => const RisegStatusBadge(label: 'Para revisión', tone: RisegStatusTone.warning),
+  ('aceptado', final v?) when v.verificado || v.rechazado => insigniaDeVerificacion(v),
+  ('aceptado', null) => const RisegStatusBadge(label: 'Aceptado', tone: RisegStatusTone.success),
+  ('aceptado', _) => const RisegStatusBadge(label: 'Recibido · falta verificar', tone: RisegStatusTone.info),
+  _ => const RisegStatusBadge(label: 'Rechazado', tone: RisegStatusTone.error),
+};
 
 /// CU-5: cómo va la verificación de un archivo con su fuente oficial.
 RisegStatusBadge insigniaDeVerificacion(Verificacion v) => RisegStatusBadge(
@@ -612,6 +642,7 @@ typedef _AlSubirAqui = Future<void> Function({
   required String parte,
   required List<String> tipos,
   String? periodo,
+  bool varios,
 });
 
 /// El aviso del contrato de un servicio (CU-8A): la liga y cómo abrir el documento.
@@ -766,6 +797,7 @@ class _RenglonDeDocumento extends StatelessWidget {
                   parte: p.codigo,
                   tipos: p.tipos,
                   periodo: periodo,
+                  varios: !p.deLaPlantilla,
                 ),
                 alQuitar: d.documentoId == null ? null : (a) => alQuitar(d.documentoId!, a.id, a.nombre),
               ),
@@ -870,9 +902,23 @@ class _ParteDelMes extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  parte.obligatoria ? parte.nombre : '${parte.nombre} (si aplica)',
-                  style: AppTypography.bodyStrong,
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      parte.obligatoria ? parte.nombre : '${parte.nombre} (si aplica)',
+                      style: AppTypography.bodyStrong,
+                    ),
+                    if (parte.cuenta case final cuenta?)
+                      RisegStatusBadge(
+                        key: Key('cumple-cuenta-${parte.codigo}'),
+                        label: cuenta,
+                        tone: (parte.recibidos ?? 0) >= (parte.esperados ?? 0)
+                            ? RisegStatusTone.success
+                            : RisegStatusTone.warning,
+                      ),
+                  ],
                 ),
                 Text(
                   parte.deLaPlantilla
@@ -889,13 +935,17 @@ class _ParteDelMes extends StatelessWidget {
                       children: [
                         Icon(Icons.description_outlined, size: 16, color: colors.textMuted),
                         Text(a.nombre, style: AppTypography.body),
-                        RisegStatusBadge(
-                          label: a.aceptado ? 'Aceptado' : 'Rechazado',
-                          tone: a.aceptado ? RisegStatusTone.success : RisegStatusTone.error,
-                        ),
-                        if (a.aceptado && a.verificacion != null) insigniaDeVerificacion(a.verificacion!),
+                        insigniaDelArchivo(a.veredicto, a.verificacion),
                         if (!a.aceptado && a.motivo != null)
-                          Text(a.motivo!, style: AppTypography.caption.copyWith(color: colors.error)),
+                          Text(
+                            a.motivo!,
+                            style: AppTypography.caption.copyWith(color: a.porRevisar ? colors.textMuted : colors.error),
+                          ),
+                        for (final aviso in a.avisos)
+                          Text(
+                            aviso,
+                            style: AppTypography.caption.copyWith(color: colors.warning, fontWeight: FontWeight.w600),
+                          ),
                         if (alQuitar case final q?)
                           TextButton(onPressed: () => q(a), child: const Text('Quitar')),
                       ],
@@ -1002,42 +1052,113 @@ class _DialogoQueDocumentoEs extends StatelessWidget {
   );
 }
 
+/// Mientras sube: cuántos van («3 de 9») con su barra, para que no parezca atorado.
 class _Revisando extends StatelessWidget {
-  const _Revisando();
+  const _Revisando({required this.subidos, required this.total});
+
+  final int subidos;
+  final int total;
 
   @override
-  Widget build(BuildContext context) => const RisegTarjeta(
-    hijo: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        CircularProgressIndicator(color: ColoresDeCumple.verde),
-        SizedBox(width: AppSpacing.md),
-        Text('Subiendo y revisando tus archivos…', style: AppTypography.bodyStrong),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final enCurso = (subidos + 1).clamp(1, total < 1 ? 1 : total);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 440),
+      child: RisegTarjeta(
+        hijo: Column(
+          key: const Key('cumple-subiendo'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(color: ColoresDeCumple.verde, strokeWidth: 3),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Text(
+                    total > 1
+                        ? 'Subiendo y revisando $enCurso de $total…'
+                        : 'Subiendo y revisando tu archivo…',
+                    style: AppTypography.bodyStrong,
+                  ),
+                ),
+              ],
+            ),
+            if (total > 1) ...[
+              const SizedBox(height: AppSpacing.sm),
+              ClipRRect(
+                borderRadius: AppRadius.smRadius,
+                child: LinearProgressIndicator(
+                  value: subidos / total,
+                  minHeight: 8,
+                  color: ColoresDeCumple.verde,
+                  backgroundColor: context.colors.neutralBg,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                subidos == 1 ? 'Ya va 1 revisado.' : 'Ya van $subidos revisados.',
+                style: AppTypography.caption.copyWith(color: context.colors.textMuted),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 // -----------------------------------------------------------------------------
 // Imagen 4 · «Revisamos tus archivos»
 // -----------------------------------------------------------------------------
 
-/// Un renglón de la tabla: un archivo (o un recibo de un ZIP) con su colocación.
+/// Un renglón de la tabla: UN archivo (o un ZIP) con todos los lugares donde quedó. Un mismo
+/// archivo que Cumple puso en dos documentos va en un solo renglón, no repetido.
 class _Renglon {
-  const _Renglon({required this.archivo, this.colocacion, this.padre, this.dentro = 0, this.dentroListos = 0});
+  const _Renglon({
+    required this.archivo,
+    this.colocaciones = const [],
+    this.padre,
+    this.dentro = 0,
+    this.dentroListos = 0,
+  });
 
   final ArchivoSubido archivo;
-  final Colocacion? colocacion;
+  final List<Colocacion> colocaciones;
   final String? padre;
+
+  /// La que se abre con «Ver» / «Ver qué hacer»: la primera que no pasó, o la primera.
+  Colocacion? get colocacion => colocaciones.where((c) => !c.aceptado).firstOrNull ?? colocaciones.firstOrNull;
+
+  /// Lo que no pasó está «para revisión» (ninguno rechazado): lo decide SEVENTRA, no hay que corregir.
+  bool get soloPorRevisar =>
+      !esZip && colocaciones.any((c) => c.porRevisar) && colocaciones.every((c) => c.aceptado || c.porRevisar);
+
+  /// La reconoció pero ningún cliente la pide (0133).
+  bool get noLaPide => colocaciones.isNotEmpty && colocaciones.every((c) => c.noLaPide);
+
+  /// Alguna pasó y otra no.
+  bool get enParte => !esZip && colocaciones.any((c) => c.aceptado) && colocaciones.any((c) => !c.aceptado);
 
   /// Un ZIP va en UN renglón (imagen 4: «nomina_noviembre.zip · 24 recibos XML»).
   final int dentro;
   final int dentroListos;
 
   bool get esZip => dentro > 0;
-  bool get listo => esZip ? dentroListos == dentro : colocacion?.aceptado ?? false;
+  bool get listo => esZip ? dentroListos == dentro : colocaciones.isNotEmpty && colocaciones.every((c) => c.aceptado);
   bool get hayQueElegir => !esZip && (archivo.revision?.hayQueElegir ?? false);
 }
+
+/// «1 recibido, 2 para revisión y 1 por corregir».
+String _enLista(List<String> partes) => switch (partes.length) {
+  0 => 'nada',
+  1 => partes.single,
+  _ => '${partes.sublist(0, partes.length - 1).join(', ')} y ${partes.last}',
+};
 
 /// Un ZIP: cuántos traía y cuántos pasaron. Se enseña el primero que falló, para «Ver qué hacer».
 _Renglon _renglonDeZip(ArchivoSubido zip) {
@@ -1045,7 +1166,7 @@ _Renglon _renglonDeZip(ArchivoSubido zip) {
   final malo = hijos.where((h) => !h.listo).firstOrNull;
   return _Renglon(
     archivo: zip,
-    colocacion: (malo ?? hijos.firstOrNull)?.colocacion,
+    colocaciones: [if ((malo ?? hijos.firstOrNull)?.colocacion case final c?) c],
     dentro: hijos.length,
     dentroListos: hijos.where((h) => h.listo).length,
   );
@@ -1056,7 +1177,7 @@ List<_Renglon> _renglones(List<ArchivoSubido> archivos, [String? padre]) => [
     if (a.hijos.isNotEmpty)
       _renglonDeZip(a)
     else if (a.revision?.colocaciones case final c? when c.isNotEmpty)
-      for (final x in c) _Renglon(archivo: a, colocacion: x, padre: padre)
+      _Renglon(archivo: a, colocaciones: c, padre: padre)
     else
       _Renglon(archivo: a, padre: padre),
 ];
@@ -1085,7 +1206,8 @@ class _Resultados extends StatelessWidget {
     final colors = context.colors;
     final renglones = _renglones(resultados);
     final listos = renglones.where((r) => r.listo).length;
-    final corregir = renglones.length - listos;
+    final revisar = renglones.where((r) => !r.listo && r.soloPorRevisar).length;
+    final corregir = renglones.length - listos - revisar;
     final documentos = [for (final c in mes?.clientes ?? const <ClienteDelMes>[]) ...c.documentos];
     final listosDelMes = documentos.where((d) => d.estado == EstadoDeDocumento.listo).length;
 
@@ -1103,12 +1225,11 @@ class _Resultados extends StatelessWidget {
           ),
         ),
         Text(
-          switch ((listos, corregir)) {
-            (_, 0) => 'Revisamos tus archivos: ${listos == 1 ? '1 listo' : '$listos listos'}',
-            (0, _) => 'Revisamos tus archivos: ${corregir == 1 ? '1 por corregir' : '$corregir por corregir'}',
-            _ => 'Revisamos tus archivos: ${listos == 1 ? '1 listo' : '$listos listos'} y '
-                '${corregir == 1 ? '1 por corregir' : '$corregir por corregir'}',
-          },
+          'Revisamos tus archivos: ${_enLista([
+            if (listos > 0) listos == 1 ? '1 recibido' : '$listos recibidos',
+            if (revisar > 0) '$revisar para revisión',
+            if (corregir > 0) corregir == 1 ? '1 por corregir' : '$corregir por corregir',
+          ])}',
           style: AppTypography.heading1.copyWith(fontSize: 30),
         ),
         Text(
@@ -1171,23 +1292,30 @@ class _Resultados extends StatelessWidget {
                 label: 'DÓNDE QUEDÓ',
                 width: 220,
                 cellBuilder: (r) => Text(
-                  switch (r.colocacion) {
-                    final c? => [
-                      if (c.clienteNombre != null) c.clienteNombre!,
-                      _lugar(c.alcance, c.estadoDeLaRepublica),
-                    ].join(' · '),
-                    null => 'Sin colocar',
-                  },
+                  r.colocaciones.isEmpty
+                      ? 'Sin colocar'
+                      : {
+                          for (final c in r.colocaciones)
+                            [
+                              if (c.clienteNombre != null) c.clienteNombre!,
+                              _lugar(c.alcance, c.estadoDeLaRepublica),
+                            ].join(' · '),
+                        }.join('\n'),
                   style: AppTypography.body,
                 ),
               ),
               RisegColumn(
                 label: 'RESULTADO',
-                width: 140,
+                width: 190,
                 cellBuilder: (r) => Align(
                   alignment: Alignment.centerLeft,
                   child: switch ((r.listo, r.colocacion, r.hayQueElegir)) {
-                    (true, _, _) => const RisegStatusBadge(label: 'Listo', tone: RisegStatusTone.success),
+                    // Recibido no es verificado: nunca verde por omisión.
+                    (true, _, _) when r.noLaPide =>
+                      const RisegStatusBadge(label: 'Recibido · no la piden', tone: RisegStatusTone.neutral),
+                    (true, _, _) => const RisegStatusBadge(label: 'Recibido · falta verificar', tone: RisegStatusTone.info),
+                    _ when r.soloPorRevisar => const RisegStatusBadge(label: 'Para revisión', tone: RisegStatusTone.warning),
+                    _ when r.enParte => const RisegStatusBadge(label: 'Rechazado en parte', tone: RisegStatusTone.warning),
                     (_, _, true) => const RisegStatusBadge(label: 'Dinos qué es', tone: RisegStatusTone.warning),
                     (_, null, _) => const RisegStatusBadge(label: 'No se reconoce', tone: RisegStatusTone.warning),
                     _ => const RisegStatusBadge(label: 'Rechazado', tone: RisegStatusTone.error),
@@ -1296,13 +1424,42 @@ class _QueEs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    if (!r.esZip && r.colocaciones.length > 1) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final c in r.colocaciones)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: c.reglaNombre, style: AppTypography.bodyStrong),
+                    TextSpan(
+                      text: c.aceptado
+                          ? ' · ${[c.parteNombre, if (c.periodo != null) MesDeCumple.enPalabras(c.periodo)].join(' · ')}'
+                          : ' · ${c.motivo ?? (c.porRevisar ? 'SEVENTRA lo revisa.' : 'No pasó la revisión')}',
+                      style: AppTypography.caption.copyWith(
+                        color: c.aceptado || c.porRevisar ? colors.textMuted : colors.error,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      );
+    }
     final c = r.colocacion;
     final nombre = c == null ? (r.hayQueElegir ? 'Puede ser varios documentos' : 'No lo reconocimos') : c.reglaNombre;
     final detalle = switch (c) {
       final c? when r.esZip =>
         '${r.dentroListos} de ${r.dentro} aceptados'
             '${r.listo ? '' : ' · ${c.motivo ?? 'alguno no pasó la revisión'}'}',
+      final c? when c.porRevisar => c.motivo ?? 'SEVENTRA lo revisa.',
       final c? when !c.aceptado => c.motivo ?? 'No pasó la revisión',
+      final c? when c.noLaPide => 'La reconocimos, pero este cliente no la pide.',
       final c? => [c.parteNombre, if (c.periodo != null) MesDeCumple.enPalabras(c.periodo)].join(' · '),
       null => r.archivo.motivo ?? r.archivo.revision?.pista ?? 'Dinos tú qué documento es.',
     };
@@ -1313,8 +1470,13 @@ class _QueEs extends StatelessWidget {
         Text(nombre, style: AppTypography.bodyStrong),
         Text(
           detalle,
-          style: AppTypography.caption.copyWith(color: c != null && !c.aceptado ? colors.error : colors.textMuted),
+          style: AppTypography.caption.copyWith(
+            color: c != null && !c.aceptado && !c.porRevisar ? colors.error : colors.textMuted,
+          ),
         ),
+        if (!r.esZip)
+          for (final aviso in c?.avisos ?? const <String>[])
+            Text(aviso, style: AppTypography.caption.copyWith(color: colors.warning, fontWeight: FontWeight.w600)),
       ],
     );
   }
@@ -1398,7 +1560,9 @@ class _DetalleState extends State<_Detalle> {
         context,
         rev.colocaciones.any((c) => c.aceptado)
             ? 'Listo: quedó en ${MesDeCumple.enPalabras(elegido)} y pasó la revisión.'
-            : 'Lo movimos a ${MesDeCumple.enPalabras(elegido)}, pero ahí tampoco pasó la revisión.',
+            : rev.colocaciones.any((c) => c.porRevisar)
+                ? 'Lo movimos a ${MesDeCumple.enPalabras(elegido)}. SEVENTRA lo revisa.'
+                : 'Lo movimos a ${MesDeCumple.enPalabras(elegido)}, pero ahí tampoco pasó la revisión.',
       ),
       failure: (f) => RisegFeedback.showError(context, MensajesHumanos.deEmpresa(f)),
     );
@@ -1609,7 +1773,10 @@ class _DetalleState extends State<_Detalle> {
               const Text('Lo que has subido a este documento', style: AppTypography.heading3),
               const SizedBox(height: AppSpacing.xs),
               for (final p in doc.partes) ...[
-                Text(p.nombre, style: AppTypography.bodyStrong.copyWith(color: ColoresDeCumple.verde)),
+                Text(
+                  p.cuenta == null ? p.nombre : '${p.nombre} · ${p.cuenta}',
+                  style: AppTypography.bodyStrong.copyWith(color: ColoresDeCumple.verde),
+                ),
                 if (p.archivos.isEmpty)
                   Text('Nada todavía.', style: AppTypography.caption.copyWith(color: colors.textMuted)),
                 for (final a in p.archivos)
@@ -1617,15 +1784,27 @@ class _DetalleState extends State<_Detalle> {
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(
-                      a.aceptado ? Icons.check_circle_outline : Icons.cancel_outlined,
-                      color: a.aceptado ? ColoresDeCumple.verde : colors.error,
+                      a.aceptado
+                          ? Icons.check_circle_outline
+                          : a.porRevisar
+                              ? Icons.hourglass_top_outlined
+                              : Icons.cancel_outlined,
+                      color: a.aceptado
+                          ? ColoresDeCumple.verde
+                          : a.porRevisar
+                              ? colors.warning
+                              : colors.error,
                     ),
                     title: Wrap(
                       spacing: AppSpacing.xs,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(a.nombre, style: AppTypography.body),
-                        if (a.aceptado && a.verificacion != null) insigniaDeVerificacion(a.verificacion!),
+                        insigniaDelArchivo(a.veredicto, a.verificacion),
+                        if (a.porRevisar && a.motivo != null)
+                          Text(a.motivo!, style: AppTypography.caption.copyWith(color: colors.textMuted)),
+                        for (final aviso in a.avisos)
+                          Text(aviso, style: AppTypography.caption.copyWith(color: colors.warning, fontWeight: FontWeight.w600)),
                       ],
                     ),
                     subtitle: Text(

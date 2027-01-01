@@ -124,7 +124,14 @@ void main() {
     final pedido = pedidos.single;
     expect(pedido.url.queryParameters, {'month': '2026-12-01', 'branchId': 'suc-1'});
 
-    expect(dentroDe('inv-reportes-hay', 'al lun 21/dic · lo nuevo a costo promedio, lo usado a lo que vale usado'), findsOneWidget);
+    // Desde 2027 la fecha de 2026 lleva su año: la prueba no depende del año en curso.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('inv-reportes-hay')),
+        matching: find.textContaining(RegExp(r'^al lun 21/dic.* · lo nuevo a costo promedio, lo usado a lo que vale usado$')),
+      ),
+      findsOneWidget,
+    );
     expect(dentroDe('inv-reportes-hay', r'$60,555.00'), findsOneWidget);
     expect(dentroDe('inv-reportes-hay', r'$83,210.00'), findsOneWidget);
     expect(dentroDe('inv-reportes-servicios', 'Hospital San Rafael'), findsOneWidget);

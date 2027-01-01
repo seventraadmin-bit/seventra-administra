@@ -53,6 +53,12 @@ class _PersonalScreenState extends State<PersonalScreen> {
   Failure? _fallo;
   bool _cargando = true;
 
+  /// Personas cuya alta del IMSS se está subiendo ahora («Subiendo alta…»).
+  final Set<String> _subiendoAlta = {};
+
+  /// El alta que no se pudo subir, con el porqué (se queda a la vista en su renglón).
+  final Map<String, String> _altaRechazada = {};
+
   LigaDeCumple? get _liga => _clientes.where((l) => l.id == _ligaId).firstOrNull;
 
   @override
@@ -135,13 +141,41 @@ class _PersonalScreenState extends State<PersonalScreen> {
       },
     );
     if (guardada == null || !mounted) return;
-    if (alta case final a?) {
-      final r = await widget.repositorio.subirAlta(widget.empresaId, guardada.personaId, a.nombre, a.bytes);
-      if (!mounted) return;
-      r.when(ok: (_) {}, failure: _error);
-    }
+    // Aparece de inmediato en la lista; el alta sube después, con su «Subiendo alta…».
+    setState(() {
+      _estan = [..._estan.where((p) => p.asignacionId != guardada.asignacionId), guardada];
+    });
     RisegFeedback.showSuccess(context, 'Listo: ${guardada.nombre} quedó en el servicio.');
+    if (alta case final a?) await _mandarAlta(guardada, a, avisarSiSale: false);
+    if (!mounted) return;
     await _cargar();
+  }
+
+  /// Sube el alta de [p]. Si no se puede, dice por qué y lo deja escrito en su renglón.
+  Future<bool> _mandarAlta(PersonaDelServicio p, ArchivoElegido a, {bool avisarSiSale = true}) async {
+    setState(() {
+      _subiendoAlta.add(p.personaId);
+      _altaRechazada.remove(p.personaId);
+    });
+    final r = await widget.repositorio.subirAlta(widget.empresaId, p.personaId, a.nombre, a.bytes);
+    if (!mounted) return false;
+    final motivo = r.when<String?>(ok: (_) => null, failure: motivoDelAlta);
+    setState(() {
+      _subiendoAlta.remove(p.personaId);
+      if (motivo != null) _altaRechazada[p.personaId] = motivo;
+    });
+    if (motivo == null) {
+      if (avisarSiSale) RisegFeedback.showSuccess(context, 'Listo: se subió el alta de ${p.nombre}.');
+      return true;
+    }
+    await RisegDialog.showInformational(
+      context: context,
+      title: 'No se subió el alta de ${p.nombre}',
+      message: '$motivo\n\nSube el PDF del alta que descargas del IDSE o del Escritorio Virtual del IMSS, '
+          'con «Subir» en su renglón.',
+      dismissLabel: 'Entendido',
+    );
+    return false;
   }
 
   Future<void> _editar(PersonaDelServicio p) async {
@@ -178,9 +212,8 @@ class _PersonalScreenState extends State<PersonalScreen> {
   Future<void> _subirAlta(PersonaDelServicio p) async {
     final a = await widget.elegirUno(const ['pdf']);
     if (a == null || !mounted) return;
-    final r = await widget.repositorio.subirAlta(widget.empresaId, p.personaId, a.nombre, a.bytes);
+    await _mandarAlta(p, a);
     if (!mounted) return;
-    r.when(ok: (_) => RisegFeedback.showSuccess(context, 'Listo: se subió el alta de ${p.nombre}.'), failure: _error);
     await _cargar();
   }
 
@@ -517,16 +550,50 @@ class _PersonalScreenState extends State<PersonalScreen> {
             ),
             RisegColumn(
               label: 'ALTA DEL IMSS',
-              width: 130,
+              width: 170,
               cellBuilder: (p) => Align(
                 alignment: Alignment.centerLeft,
-                child: p.tieneAlta
-                    ? const RisegStatusBadge(label: 'Subida', tone: RisegStatusTone.success)
-                    : TextButton.icon(
+                child: switch ((_subiendoAlta.contains(p.personaId), p.tieneAlta, _altaRechazada[p.personaId])) {
+                  (true, _, _) => Row(
+                    key: Key('personal-subiendo-alta-${p.personaId}'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                      const SizedBox(width: AppSpacing.xs),
+                      Flexible(
+                        child: Text(
+                          'Subiendo alta…',
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                  (_, true, _) => const RisegStatusBadge(label: 'Subida', tone: RisegStatusTone.success),
+                  (_, _, final motivo) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextButton.icon(
+                        style: _compacto,
                         onPressed: () => _subirAlta(p),
                         icon: const Icon(Icons.upload_file_outlined, size: 18),
-                        label: const Text('Subir'),
+                        label: Text(motivo == null ? 'Subir' : 'Subir otro PDF'),
                       ),
+                      if (motivo != null)
+                        Tooltip(
+                          message: motivo,
+                          child: Text(
+                            motivo,
+                            key: Key('personal-alta-rechazada-${p.personaId}'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.caption.copyWith(color: context.colors.error),
+                          ),
+                        ),
+                    ],
+                  ),
+                },
               ),
             ),
             RisegColumn(
@@ -583,6 +650,14 @@ class EtiquetaDelCruce extends StatelessWidget {
     ),
   };
 }
+
+/// Por qué no entró un alta. Lo que el servidor rechaza del archivo (400/409/422: «El alta del
+/// IMSS va en PDF», «Ese PDF no es un alta del IMSS») ya viene escrito para el proveedor y se
+/// dice tal cual; antes salía «No se pudo abrir la empresa», que no dice nada.
+String motivoDelAlta(Failure f) => switch (f) {
+  ApiHttpFailure(statusCode: 400 || 409 || 422, :final message) when message.trim().isNotEmpty => message,
+  _ => MensajesHumanos.deEmpresa(f),
+};
 
 class _AvisoSinAlta extends StatelessWidget {
   const _AvisoSinAlta({required this.personas});

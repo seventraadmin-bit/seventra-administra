@@ -9,6 +9,14 @@ DateTime? _cuando(Object? valor) => valor is String ? DateTime.tryParse(valor)?.
 
 String? _texto(Object? valor) => valor is String && valor.isNotEmpty ? valor : null;
 
+int? _entero(Object? valor) => valor is num ? valor.toInt() : null;
+
+/// Arreglo de la corrida (0133): `por_revisar` no es rechazo, lo decide una persona de SEVENTRA.
+const veredictoPorRevisar = 'por_revisar';
+
+/// El aviso (no rechazo) de una opinión que conviene renovar para pagar hoy.
+const avisoOpinionParaPagar = 'opinion_para_pagar';
+
 List<String> _textos(Object? valor) => [
   if (valor case final List l)
     for (final x in l)
@@ -156,7 +164,16 @@ class Verificacion {
 
 /// Un archivo dentro de una parte de «Este mes».
 class ArchivoDeParte {
-  const ArchivoDeParte({required this.id, required this.nombre, required this.veredicto, this.motivo, this.verificacion});
+  const ArchivoDeParte({
+    required this.id,
+    required this.nombre,
+    required this.veredicto,
+    this.motivo,
+    this.verificacion,
+    this.motivoCodigo,
+    this.avisos = const [],
+    this.codigosDeAviso = const [],
+  });
 
   factory ArchivoDeParte.deJson(Map<String, dynamic> j) => ArchivoDeParte(
     id: j['supplierFileId'] as String,
@@ -164,17 +181,24 @@ class ArchivoDeParte {
     veredicto: j['verdict'] as String? ?? '',
     motivo: _texto(j['reason']),
     verificacion: Verificacion.deJson(j['verification']),
+    motivoCodigo: _texto(j['reasonCode']),
+    avisos: _textos(j['warnings']),
+    codigosDeAviso: _textos(j['warningCodes']),
   );
 
   final String id;
   final String nombre;
 
-  /// `aceptado` o `rechazado`.
+  /// `aceptado`, `rechazado` o `por_revisar`.
   final String veredicto;
   final String? motivo;
   final Verificacion? verificacion;
+  final String? motivoCodigo;
+  final List<String> avisos;
+  final List<String> codigosDeAviso;
 
   bool get aceptado => veredicto == 'aceptado';
+  bool get porRevisar => veredicto == veredictoPorRevisar;
 }
 
 /// Una parte de un documento: en el pago del IMSS, la cédula del SUA.
@@ -189,6 +213,8 @@ class ParteDeDocumento {
     required this.archivos,
     this.deLaPlantilla = false,
     this.estadoDeLaLista,
+    this.esperados,
+    this.recibidos,
   });
 
   factory ParteDeDocumento.deJson(Map<String, dynamic> j) => ParteDeDocumento(
@@ -201,6 +227,8 @@ class ParteDeDocumento {
     archivos: _lista(j['files'], ArchivoDeParte.deJson),
     deLaPlantilla: j['fromStaff'] == true,
     estadoDeLaLista: _texto(j['staffListStatus']),
+    esperados: _entero(j['expected']),
+    recibidos: _entero(j['received']),
   );
 
   final String codigo;
@@ -217,6 +245,17 @@ class ParteDeDocumento {
 
   /// `por_confirmar`, `confirmada` o `sin_personal` (sólo si [deLaPlantilla]).
   final String? estadoDeLaLista;
+
+  /// Recibos de nómina (0133): cuántos tocan en el mes y cuántos cuentan ya. Nulos en las
+  /// demás partes; con 0 esperados (sin personal) no se dice nada.
+  final int? esperados;
+  final int? recibidos;
+
+  /// «1 de 4», o nulo si esta parte no lleva cuenta.
+  String? get cuenta => switch ((esperados, recibidos)) {
+    (final e?, final r) when e > 0 => '${r ?? 0} de $e',
+    _ => null,
+  };
 
   String get formatos => formatosEnPalabras(tipos, soloPdfOriginal: soloPdfOriginal);
 }
@@ -349,6 +388,8 @@ class Colocacion {
     this.clienteNombre,
     this.motivoCodigo,
     this.motivo,
+    this.codigosDeAviso = const [],
+    this.noLaPide = false,
   });
 
   factory Colocacion.deJson(Map<String, dynamic> j) => Colocacion(
@@ -366,6 +407,8 @@ class Colocacion {
     motivo: _texto(j['reason']),
     avisos: _textos(j['warnings']),
     estadoDelDocumento: EstadoDeDocumento.deCodigo(j['documentStatus']),
+    codigosDeAviso: _textos(j['warningCodes']),
+    noLaPide: j['notRequested'] == true,
   );
 
   final String documentoId;
@@ -382,8 +425,13 @@ class Colocacion {
   final String? motivo;
   final List<String> avisos;
   final EstadoDeDocumento estadoDelDocumento;
+  final List<String> codigosDeAviso;
+
+  /// La reconoció, pero ningún cliente activo la pide (0133: la CSF del SAT, opiniones apagadas).
+  final bool noLaPide;
 
   bool get aceptado => veredicto == 'aceptado';
+  bool get porRevisar => veredicto == veredictoPorRevisar;
 }
 
 /// Lo que pasó con un archivo en la revisión.
@@ -459,6 +507,7 @@ class ArchivoDelDocumento {
     this.notaDeRevision,
     this.subido,
     this.verificacion,
+    this.codigosDeAviso = const [],
   });
 
   factory ArchivoDelDocumento.deJson(Map<String, dynamic> j) => ArchivoDelDocumento(
@@ -470,6 +519,7 @@ class ArchivoDelDocumento {
     motivoCodigo: _texto(j['reasonCode']),
     motivo: _texto(j['reason']),
     avisos: _textos(j['warnings']),
+    codigosDeAviso: _textos(j['warningCodes']),
     decidio: j['decidedBy'] as String? ?? 'cumple',
     revisionPedida: _cuando(j['reviewRequestedAt']),
     resultadoDeRevision: _texto(j['reviewResult']),
@@ -495,8 +545,11 @@ class ArchivoDelDocumento {
   final DateTime? subido;
   final Verificacion? verificacion;
 
+  final List<String> codigosDeAviso;
+
   bool get aceptado => veredicto == 'aceptado';
   bool get rechazado => veredicto == 'rechazado';
+  bool get porRevisar => veredicto == veredictoPorRevisar;
 }
 
 /// Una parte en el detalle de un documento.
@@ -509,6 +562,8 @@ class ParteDelDetalle {
     required this.soloPdfOriginal,
     required this.aceptada,
     required this.archivos,
+    this.esperados,
+    this.recibidos,
   });
 
   factory ParteDelDetalle.deJson(Map<String, dynamic> j) => ParteDelDetalle(
@@ -519,6 +574,8 @@ class ParteDelDetalle {
     soloPdfOriginal: j['originalPdfOnly'] as bool? ?? false,
     aceptada: j['accepted'] as bool? ?? false,
     archivos: _lista(j['files'], ArchivoDelDocumento.deJson),
+    esperados: _entero(j['expected']),
+    recibidos: _entero(j['received']),
   );
 
   final String codigo;
@@ -528,6 +585,15 @@ class ParteDelDetalle {
   final bool soloPdfOriginal;
   final bool aceptada;
   final List<ArchivoDelDocumento> archivos;
+
+  /// Recibos de nómina (0133): «1 de 4».
+  final int? esperados;
+  final int? recibidos;
+
+  String? get cuenta => switch ((esperados, recibidos)) {
+    (final e?, final r) when e > 0 => '${r ?? 0} de $e',
+    _ => null,
+  };
 
   String get formatos => formatosEnPalabras(tipos, soloPdfOriginal: soloPdfOriginal);
 }
