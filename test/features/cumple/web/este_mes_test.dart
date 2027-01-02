@@ -15,10 +15,12 @@ import 'package:riseg_one/core/auth/auth_api.dart';
 import 'package:riseg_one/core/auth/gestor_de_sesion.dart';
 import 'package:riseg_one/core/auth/sesion_remota.dart';
 import 'package:riseg_one/core/config/api_config.dart';
+import 'package:riseg_one/core/design_system/design_system_web.dart';
 import 'package:riseg_one/core/logging/app_logger.dart';
 import 'package:riseg_one/features/cumple/web/datos/cumple_repositorio_http.dart';
 import 'package:riseg_one/features/cumple/web/modelos/documentos.dart';
 import 'package:riseg_one/features/cumple/web/presentation/este_mes_screen.dart';
+import 'package:riseg_one/features/cumple/web/presentation/meses_de_cumple.dart';
 import 'package:riseg_one/features/usuarios/web/marca_seventra.dart';
 
 /// CU-4 · «Este mes» del proveedor: lo que la web lee del servidor y lo que pinta.
@@ -189,9 +191,10 @@ void main() {
     addTearDown(tester.view.reset);
 
     http.Request? subida;
+    final periodos = <String?>[];
     final cliente = await api((p) {
       if (p.url.path.endsWith('/cumple/month')) {
-        expect(p.url.queryParameters['period'], '2026-11');
+        periodos.add(p.url.queryParameters['period']);
         return http.Response(jsonEncode(_mes()), 200, headers: {'content-type': 'application/json'});
       }
       if (p.url.path.endsWith('/cumple/deliveries') && p.method == 'POST') {
@@ -250,10 +253,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Te faltan 2 documentos'), findsOneWidget);
-    expect(find.textContaining('Comercial Demo no podrá liberar el pago'), findsOneWidget);
+    // Primero el mes que se entrega (noviembre); luego, en paralelo, los de la tira que ya abrieron.
+    // Diciembre todavía no abre: no se pide.
+    expect(periodos.first, '2026-11');
+    expect(periodos.toSet(), {'2026-07', '2026-08', '2026-09', '2026-10', '2026-11'});
+    expect(find.text('Noviembre 2026: vas empezando'), findsOneWidget);
+    expect(find.textContaining('Te falta 1 documento que detiene el pago', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Comercial Demo no puede liberar tu pago'), findsOneWidget);
 
-    // El rechazado viene abierto: dice el motivo y el formato.
+    // Rediseño: el motivo del rechazo se ve en el renglón, sin abrirlo.
+    expect(find.textContaining('Motivo: Es de octubre y aquí va noviembre.', findRichText: true), findsOneWidget);
+    expect(find.text('Subir otra'), findsOneWidget);
+    // Al abrirlo: el motivo del archivo, el formato y «Quitar».
+    await tester.tap(find.text('Pago del IMSS'));
+    await tester.pumpAndSettle();
     expect(find.text('Es de octubre y aquí va noviembre.'), findsOneWidget);
     expect(find.textContaining('no foto ni escaneo'), findsWidgets);
     expect(find.text('Quitar'), findsOneWidget);
@@ -478,7 +491,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('cumple-cuenta-recibos')), findsOneWidget);
-    expect(find.text('1 de 4'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('cumple-cuenta-recibos')), matching: find.text('1 de 4')), findsOneWidget);
+    // Rediseño: el «1 de 4 recibidos» también va grande a la izquierda del renglón.
+    expect(find.descendant(of: find.byKey(const Key('cumple-cuenta-grande-recibos')), matching: find.text('1 de 4')), findsOneWidget);
     // El aceptado sin verificar: un solo chip, no «Aceptado» + «Pendiente de revisión».
     expect(find.text('Recibido · falta verificar'), findsOneWidget);
     expect(find.text('Aceptado'), findsNothing);
@@ -779,5 +794,432 @@ void main() {
     await tester.tap(find.byKey(const Key('detalle-nombre-$archivoId')));
     await tester.pumpAndSettle();
     expect(abiertoPor, 2);
+  });
+
+  // ---------------------------------------------------------------------------
+  // Rediseño aprobado (enero de 2027): tira de meses, círculo, tres secciones,
+  // «Todos los meses» y la vista de teléfono. Datos inventados.
+  // ---------------------------------------------------------------------------
+
+  group('rediseño de «Este mes»', () {
+    String id(int n) => '0193f0a0-0000-7000-8000-${n.toRadixString(16).padLeft(12, '0')}';
+
+    Map<String, dynamic> documento(
+      int n,
+      String codigo,
+      String nombre,
+      String estado, {
+      bool detiene = true,
+      String? fecha = '2026-12-17',
+      List<Map<String, dynamic>>? partes,
+    }) => {
+      'code': codigo,
+      'name': nombre,
+      'level': 'empresa',
+      'requestedBy': 'ley',
+      'blocksPayment': detiene,
+      'uploadDeadline': fecha,
+      'documentId': estado == 'falta' ? null : id(0xd00 + n),
+      'status': estado,
+      'missingPieces': <String>[],
+      'whatToUpload': 'Lo del mes.',
+      'whereToGet': 'Del portal.',
+      'pieces': partes ??
+          [
+            {
+              'code': 'archivo',
+              'name': 'Archivo',
+              'required': true,
+              'fileKinds': ['pdf'],
+              'originalPdfOnly': true,
+              'accepted': estado == 'listo' || estado == 'en_revision',
+              'files': [
+                if (estado == 'listo' || estado == 'en_revision')
+                  {
+                    'supplierFileId': id(0xf00 + n),
+                    'fileName': '$codigo.pdf',
+                    'verdict': 'aceptado',
+                    'verification': {'status': estado == 'listo' ? 'verificado' : 'pendiente', 'method': 'qr'},
+                  },
+              ],
+            },
+          ],
+    };
+
+    const listosDeSiempre = [
+      ('sat_opinion', 'Opinión de cumplimiento del SAT'),
+      ('infonavit_opinion', 'Opinión de cumplimiento del Infonavit'),
+      ('isr_retenido', 'Declaración de ISR retenido'),
+      ('cfdi_servicio', 'Factura (CFDI) del servicio'),
+      ('csf_sat', 'Constancia de situación fiscal'),
+      ('infonavit_pago', 'Pago de aportaciones Infonavit'),
+      ('imss_alta', 'Alta del personal ante el IMSS'),
+    ];
+
+    /// Noviembre: 2 detienen el pago, 2 en revisión y 7 listos (64 %). Octubre: falta 1 que no
+    /// detiene (91 %). Los demás meses: todo listo.
+    Map<String, dynamic> mesDe(String periodo) {
+      final items = <Map<String, dynamic>>[
+        for (final (i, (c, n)) in listosDeSiempre.indexed) documento(i, c, n, 'listo'),
+      ];
+      if (periodo == '2026-11') {
+        items.addAll([
+          documento(20, 'cfdi_nomina', 'Recibos de nómina (CFDI) del personal', 'incompleto', partes: [
+            {
+              'code': 'recibos',
+              'name': 'Recibos de nómina',
+              'required': true,
+              'fileKinds': ['xml_nomina'],
+              'originalPdfOnly': false,
+              'accepted': true,
+              'expected': 4,
+              'received': 1,
+              'files': [
+                {'supplierFileId': id(0xf20), 'fileName': 'recibo-1.xml', 'verdict': 'aceptado'},
+              ],
+            },
+          ]),
+          documento(21, 'imss_opinion', 'Opinión de cumplimiento del IMSS', 'rechazado', partes: [
+            {
+              'code': 'opinion',
+              'name': 'Opinión',
+              'required': true,
+              'fileKinds': ['pdf'],
+              'originalPdfOnly': true,
+              'accepted': false,
+              'files': [
+                {
+                  'supplierFileId': id(0xf21),
+                  'fileName': 'opinion-imss.pdf',
+                  'verdict': 'rechazado',
+                  'reason': 'Es de septiembre. Sube la que emitiste en noviembre (o una más reciente).',
+                },
+              ],
+            },
+          ]),
+          documento(22, 'iva_mensual', 'Declaración mensual de IVA', 'en_revision'),
+          documento(23, 'imss_pago', 'Pago de cuotas IMSS (SIPARE) y comprobante del banco', 'en_revision'),
+        ]);
+      } else if (periodo == '2026-10') {
+        items.addAll([
+          for (var i = 0; i < 3; i++) documento(30 + i, 'extra_$i', 'Documento extra $i', 'listo'),
+          documento(33, 'repse_aviso', 'Aviso del REPSE', 'falta', detiene: false, fecha: '2026-11-17'),
+        ]);
+      } else {
+        items.addAll([for (var i = 0; i < 4; i++) documento(30 + i, 'extra_$i', 'Documento extra $i', 'listo')]);
+      }
+      return {
+        'period': periodo,
+        'clients': [
+          {
+            'linkId': _liga,
+            'clientName': 'Aceros Demo',
+            'supplierCanAct': true,
+            'ready': items.where((d) => d['status'] == 'listo').length,
+            'total': items.length,
+            'items': items,
+          },
+        ],
+        'unplaced': <Object>[],
+      };
+    }
+
+    Future<List<String?>> pintar(
+      WidgetTester tester, {
+      Size tamano = const Size(1600, 2600),
+      SelectorDeVariosArchivos? varios,
+      List<http.Request>? subidas,
+    }) async {
+      final periodos = <String?>[];
+      final cliente = await api((p) {
+        if (p.url.path.endsWith('/cumple/month')) {
+          final periodo = p.url.queryParameters['period'];
+          periodos.add(periodo);
+          return http.Response(jsonEncode(mesDe(periodo!)), 200, headers: {'content-type': 'application/json'});
+        }
+        if (p.url.path.endsWith('/cumple/deliveries') && p.method == 'POST') {
+          subidas?.add(p);
+          return http.Response(jsonEncode({'items': <Object>[]}), 200, headers: {'content-type': 'application/json'});
+        }
+        return http.Response('{}', 404);
+      });
+      tester.view.physicalSize = tamano;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MarcaSeventra.tema(),
+          home: EsteMesScreen(
+            repositorio: CumpleRepositorioHttp(cliente),
+            empresaId: _empresa,
+            hoy: DateTime(2026, 12, 14),
+            elegirVarios: varios ?? (_) async => const [],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return periodos;
+    }
+
+    Finder enLaTarjeta(String clave, String texto) =>
+        find.descendant(of: find.byKey(Key('este-mes-tira-$clave')), matching: find.text(texto));
+
+    testWidgets('la tira: seis meses con su porcentaje y su color; un clic cambia de mes', (tester) async {
+      final periodos = await pintar(tester);
+
+      // Sólo se piden los meses de la tira que ya abrieron, y una vez cada uno.
+      expect(periodos.toSet(), {'2026-07', '2026-08', '2026-09', '2026-10', '2026-11'});
+      expect(periodos, hasLength(5));
+
+      expect(enLaTarjeta('2026-07', '100 %'), findsOneWidget);
+      expect(enLaTarjeta('2026-07', 'Completo'), findsOneWidget);
+      expect(enLaTarjeta('2026-10', '91 %'), findsOneWidget);
+      expect(enLaTarjeta('2026-10', 'Falta 1'), findsOneWidget);
+      expect(enLaTarjeta('2026-11', '64 %'), findsOneWidget);
+      expect(enLaTarjeta('2026-11', 'En curso · 2 detienen el pago'), findsOneWidget);
+      expect(enLaTarjeta('2026-12', 'Abre el 1 de ene.'), findsOneWidget);
+      expect(find.byKey(const Key('este-mes-ver-todos')), findsOneWidget);
+      expect(find.byTooltip('Mes anterior'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('este-mes-tira-2026-10')));
+      await tester.pumpAndSettle();
+      expect(periodos.last, '2026-10');
+      expect(find.text('Octubre 2026: ya casi'), findsOneWidget);
+      expect(find.text('Falta, pero no detiene el pago'), findsOneWidget);
+
+      // «Mes anterior» sigue funcionando y la tira se recorre para enseñarlo.
+      for (var i = 0; i < 4; i++) {
+        await tester.tap(find.byKey(const Key('este-mes-anterior')));
+        await tester.pumpAndSettle();
+      }
+      expect(find.byKey(const Key('este-mes-tira-2026-06')), findsOneWidget);
+      expect(find.text('Junio 2026: todo listo'), findsOneWidget);
+    });
+
+    testWidgets('el círculo: «64 % · 7 de 11 listos», cuántos faltan, en revisión y listos', (tester) async {
+      await pintar(tester);
+
+      expect(find.byKey(const Key('este-mes-anillo')), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('este-mes-porciento'))).data, '64 %');
+      expect(find.text('7 de 11 listos'), findsOneWidget);
+      expect(find.text('Noviembre 2026: vas a la mitad'), findsOneWidget);
+      expect(
+        find.textContaining('Te faltan 2 documentos que detienen el pago. La primera fecha límite es el 17 de diciembre.',
+            findRichText: true),
+        findsOneWidget,
+      );
+      String cuenta(String llave) =>
+          tester.widget<Text>(find.descendant(of: find.byKey(Key(llave)), matching: find.byType(Text))).textSpan!.toPlainText();
+      expect(cuenta('este-mes-cuenta-faltan'), '2  faltan');
+      expect(cuenta('este-mes-cuenta-revision'), '2  en revisión');
+      expect(cuenta('este-mes-cuenta-listos'), '7  listos');
+      expect(find.byKey(const Key('este-mes-subir')), findsOneWidget);
+      expect(find.text('Subir documentos'), findsOneWidget);
+    });
+
+    testWidgets('tres secciones en orden; «1 de 4 recibidos», «Subir los 3» y el motivo del rechazo', (tester) async {
+      final subidas = <http.Request>[];
+      List<String>? extensiones;
+      await pintar(
+        tester,
+        subidas: subidas,
+        varios: (ext) async {
+          extensiones = ext;
+          return [
+            for (var i = 2; i <= 4; i++) ArchivoElegido(nombre: 'recibo-$i.xml', bytes: Uint8List.fromList([i])),
+          ];
+        },
+      );
+
+      final detienen = find.byKey(const Key('este-mes-seccion-detienen'));
+      final revision = find.byKey(const Key('este-mes-seccion-revision'));
+      final listo = find.byKey(const Key('este-mes-seccion-listo'));
+      expect(tester.getTopLeft(detienen).dy, lessThan(tester.getTopLeft(revision).dy));
+      expect(tester.getTopLeft(revision).dy, lessThan(tester.getTopLeft(listo).dy));
+      expect(find.text('Falta y detiene el pago'), findsOneWidget);
+      expect(find.text('Sin esto, Aceros Demo no puede liberar tu pago'), findsOneWidget);
+      expect(find.text('En revisión'), findsOneWidget);
+      expect(find.text('Listo'), findsOneWidget);
+
+      // Lo que detiene el pago.
+      expect(find.byKey(const Key('cumple-cuenta-grande-recibos')), findsOneWidget);
+      expect(find.descendant(of: detienen, matching: find.text('Subir los 3')), findsOneWidget);
+      expect(find.descendant(of: detienen, matching: find.text('Subir otra')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: detienen,
+          matching: find.textContaining('Motivo: Es de septiembre. Sube la que emitiste en noviembre', findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: detienen, matching: find.text('17 dic.')), findsNWidgets(2));
+
+      // En revisión: «Recibido · falta verificar» y «Ver»; listos: «Verificado».
+      expect(find.descendant(of: revision, matching: find.text('Recibido · falta verificar')), findsNWidgets(2));
+      expect(find.descendant(of: revision, matching: find.text('Ver')), findsNWidgets(2));
+      expect(find.descendant(of: listo, matching: find.text('Verificado')), findsNWidgets(7));
+
+      // «Subir los 3» sube a la parte exacta de los recibos, varios a la vez.
+      await tester.tap(find.text('Subir los 3'));
+      await tester.pumpAndSettle();
+      expect(extensiones, ['xml', 'zip']);
+      expect(subidas, hasLength(3));
+      final cuerpo = utf8.decode(subidas.first.bodyBytes, allowMalformed: true);
+      expect(cuerpo, contains('cfdi_nomina'));
+      expect(cuerpo, contains('recibos'));
+      expect(cuerpo, contains('2026-11'));
+    });
+
+    testWidgets('«Todos los meses»: el año con cuatro datos y el círculo de cada mes', (tester) async {
+      final periodos = await pintar(tester);
+      await tester.tap(find.byKey(const Key('este-mes-ver-todos')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Todos los meses'), findsOneWidget);
+      expect(find.text('2026'), findsOneWidget);
+      // Se piden sólo los meses que faltaban, y los que no abren no.
+      expect(periodos.toSet(), {for (var m = 1; m <= 11; m++) '2026-${m.toString().padLeft(2, '0')}'});
+      expect(periodos, hasLength(11));
+
+      expect(find.text('9 de 11'), findsOneWidget);
+      expect(find.text('96 %'), findsOneWidget);
+      expect(find.text('116 de 121 documentos listos'), findsOneWidget);
+      expect(find.text('los dos en noviembre'), findsOneWidget);
+      expect(find.text('17 dic.'), findsOneWidget);
+      expect(find.text('faltan 3 días'), findsOneWidget);
+
+      Finder enElMes(String clave, String texto) =>
+          find.descendant(of: find.byKey(Key('todos-mes-$clave')), matching: find.text(texto));
+      expect(enElMes('2026-01', '100%'), findsOneWidget);
+      expect(enElMes('2026-10', 'Falta 1 · no detiene'), findsOneWidget);
+      expect(enElMes('2026-11', '2 detienen el pago'), findsOneWidget);
+      expect(enElMes('2026-11', 'Abrir ›'), findsOneWidget);
+      expect(enElMes('2026-12', 'Abre el 1 de enero'), findsOneWidget);
+
+      // Un clic en un mes lleva directo a él.
+      await tester.tap(find.byKey(const Key('todos-mes-2026-03')));
+      await tester.pumpAndSettle();
+      expect(find.text('Todos los meses'), findsNothing);
+      expect(find.text('Marzo 2026: todo listo'), findsOneWidget);
+      expect(find.byKey(const Key('este-mes-tira-2026-03')), findsOneWidget);
+    });
+
+    testWidgets('teléfono: los meses como pastillas y las mismas secciones', (tester) async {
+      await pintar(tester, tamano: const Size(390, 3200));
+
+      expect(find.byKey(const Key('este-mes-pastillas')), findsOneWidget);
+      expect(find.byType(TiraDeMeses), findsNothing);
+      expect(find.descendant(of: find.byKey(const Key('este-mes-tira-2026-11')), matching: find.text('Nov 64 %')),
+          findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('este-mes-tira-2026-10')), matching: find.text('Oct 91 %')),
+          findsOneWidget);
+      expect(find.text('Vas a la mitad'), findsOneWidget);
+      expect(find.text('Falta y detiene el pago'), findsOneWidget);
+      expect(find.text('En revisión'), findsOneWidget);
+      expect(find.text('Subir los 3'), findsOneWidget);
+
+      // «Listo» enseña tres y «y 4 más · Ver todos».
+      expect(find.text('Verificado'), findsNWidgets(3));
+      await tester.ensureVisible(find.text('y 4 más · Ver todos'));
+      await tester.tap(find.text('y 4 más · Ver todos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Verificado'), findsNWidgets(7));
+
+      // «Todos» abre el resumen del año, también en el teléfono.
+      await tester.dragUntilVisible(
+        find.byKey(const Key('este-mes-ver-todos')),
+        find.byKey(const Key('este-mes-pastillas')),
+        const Offset(-200, 0),
+      );
+      await tester.tap(find.byKey(const Key('este-mes-ver-todos')));
+      await tester.pumpAndSettle();
+      expect(find.text('Todos los meses'), findsOneWidget);
+    });
+
+    testWidgets('el conteo es de cualquier parte: el comprobante del banco dice «1 de 4» y lo completo «4 de 4»',
+        (tester) async {
+      Map<String, dynamic> parte(String codigo, String nombre, int esperados, int recibidos) => {
+        'code': codigo,
+        'name': nombre,
+        'required': true,
+        'fileKinds': ['pdf'],
+        'originalPdfOnly': false,
+        'accepted': recibidos > 0,
+        'expected': esperados,
+        'received': recibidos,
+        'files': [
+          for (var i = 1; i <= recibidos; i++)
+            {'supplierFileId': id(0xa00 + esperados * 10 + i), 'fileName': '$codigo-$i.pdf', 'verdict': 'aceptado'},
+        ],
+      };
+      final mes = {
+        'period': '2026-11',
+        'clients': [
+          {
+            'linkId': _liga,
+            'clientName': 'Aceros Demo',
+            'supplierCanAct': true,
+            'ready': 1,
+            'total': 2,
+            'items': [
+              documento(40, 'imss_pago', 'Pago de cuotas IMSS y comprobante del banco', 'incompleto', partes: [
+                parte('sipare', 'Línea de captura SIPARE', 0, 1),
+                parte('comprobante_banco', 'Comprobante del banco', 4, 1),
+              ]),
+              documento(41, 'cfdi_nomina', 'Recibos de nómina', 'listo', partes: [parte('recibos', 'Recibos', 4, 4)]),
+            ],
+          },
+        ],
+        'unplaced': <Object>[],
+      };
+      var varios = 0;
+      var uno = 0;
+      final cliente = await api((p) => p.url.path.endsWith('/cumple/month')
+          ? http.Response(jsonEncode(mes), 200, headers: {'content-type': 'application/json'})
+          : http.Response('{}', 404));
+      tester.view.physicalSize = const Size(1600, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MarcaSeventra.tema(),
+          home: EsteMesScreen(
+            repositorio: CumpleRepositorioHttp(cliente),
+            empresaId: _empresa,
+            hoy: DateTime(2026, 12, 14),
+            elegirVarios: (_) async {
+              varios++;
+              return const [];
+            },
+            elegirUno: (_) async {
+              uno++;
+              return null;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.descendant(of: find.byKey(const Key('cumple-cuenta-grande-comprobante_banco')), matching: find.text('1 de 4')),
+          findsOneWidget);
+      expect(find.text('Subir los 3'), findsOneWidget);
+      expect(find.textContaining('Recibos: 4 de 4'), findsOneWidget, reason: 'lo completo no dice sólo «Listo»');
+
+      await tester.tap(find.text('Pago de cuotas IMSS y comprobante del banco'));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byKey(const Key('cumple-cuenta-comprobante_banco')), matching: find.text('1 de 4')),
+          findsOneWidget);
+      // La línea de captura no lleva cuenta (0 esperados): no se dice nada.
+      expect(find.byKey(const Key('cumple-cuenta-sipare')), findsNothing);
+
+      // «Subir otro» dentro de la tarjeta abierta (parte «Comprobante del banco»): deja elegir VARIOS.
+      expect(find.textContaining('Puedes elegir varios archivos a la vez.'), findsWidgets);
+      final subirOtro = find.widgetWithText(RisegButton, 'Subir otro');
+      expect(subirOtro, findsNWidgets(2));
+      await tester.tap(subirOtro.last);
+      await tester.pumpAndSettle();
+      expect(varios, 1);
+      expect(uno, 0, reason: 'sólo la lista que arma Cumple se sube de uno en uno');
+    });
   });
 }

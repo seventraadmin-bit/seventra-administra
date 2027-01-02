@@ -366,7 +366,8 @@ void main() {
       var confirmada = false;
       await pintarMes(tester, (p) {
         if (p.url.path.endsWith('/cumple/month')) {
-          meses++;
+          // Sólo el mes elegido; la tira también lee los meses de antes.
+          if (p.url.queryParameters['period'] == '2026-12') meses++;
           return _json(mes(estadoDeLaLista: confirmada ? 'confirmada' : null));
         }
         if (p.url.path.endsWith('/clients/$_liga/staff-list/confirm') && p.method == 'POST') {

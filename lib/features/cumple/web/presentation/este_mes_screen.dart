@@ -12,6 +12,7 @@ import '../modelos/documentos.dart';
 import 'contrato_del_proveedor.dart';
 import 'lista_del_servicio.dart';
 import 'lo_que_guardamos.dart';
+import 'meses_de_cumple.dart';
 import 'piezas_de_cumple.dart';
 
 /// **ESTE MES** (CU-4), del lado del proveedor. Imágenes aprobadas 3, 4 y 5:
@@ -58,7 +59,32 @@ const _extensionesDeTodo = ['pdf', 'xml', 'zip', 'xlsx', 'jpg', 'jpeg', 'png'];
 
 class _EsteMesScreenState extends State<EsteMesScreen> {
   late DateTime _mesElegido = MesDeCumple.anterior(widget.hoy);
-  MesDelProveedor? _mes;
+
+  /// Cada mes leído, por su clave («2026-11»): el elegido y los de la tira. Con esto se saca
+  /// el porcentaje de cada mes sin pedirle nada nuevo al servidor.
+  final _meses = <String, MesDelProveedor>{};
+
+  /// Los meses que se están leyendo para la tira o «Todos los meses», y los que fallaron.
+  final _leyendo = <String>{};
+  final _fallidos = <String>{};
+
+  /// El último mes de la tira (son seis).
+  DateTime? _finDeLaTira;
+
+  /// «Todos los meses» abierto, y de qué año.
+  bool _verTodos = false;
+  int _anioDeTodos = DateTime.now().year;
+
+  /// El cliente elegido arriba a la derecha; nulo = todos.
+  String? _ligaElegida;
+
+  MesDelProveedor? get _mes => _meses[_periodo];
+
+  DateTime get _hoy => widget.hoy ?? DateTime.now();
+
+  /// El mes que se entrega ahora (mes vencido): los que siguen todavía no abren.
+  DateTime get _enCurso => MesDeCumple.anterior(widget.hoy);
+
   Failure? _fallo;
   bool _cargando = true;
   bool _subiendo = false;
@@ -87,34 +113,103 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
     if (antes.empresaId != widget.empresaId) {
       _resultados = null;
       _documentoAbierto = null;
+      _meses.clear();
+      _leyendo.clear();
+      _fallidos.clear();
+      _ligaElegida = null;
+      _verTodos = false;
       _cargar();
     }
   }
 
   Future<void> _cargar() async {
+    final periodo = _periodo;
     setState(() {
       _cargando = true;
       _fallo = null;
     });
-    final r = await widget.repositorio.mes(widget.empresaId, _periodo);
+    final r = await widget.repositorio.mes(widget.empresaId, periodo);
     if (!mounted) return;
     setState(() {
-      _cargando = false;
-      r.when(ok: (m) => _mes = m, failure: (f) => _fallo = f);
+      if (periodo == _periodo) _cargando = false;
+      r.when(
+        ok: (m) {
+          _meses[periodo] = m;
+          _fallidos.remove(periodo);
+        },
+        failure: (f) {
+          if (periodo == _periodo) _fallo = f;
+        },
+      );
     });
+    _pedirMeses(_mesesDeLaTira);
   }
 
   /// Después de confirmar la lista: el mes cambia sin quitar la pantalla de enfrente.
   Future<void> _recargarEnSilencio() async {
-    final r = await widget.repositorio.mes(widget.empresaId, _periodo);
+    final periodo = _periodo;
+    final r = await widget.repositorio.mes(widget.empresaId, periodo);
     if (!mounted) return;
-    r.when(ok: (m) => setState(() => _mes = m), failure: (_) {});
+    r.when(ok: (m) => setState(() => _meses[periodo] = m), failure: (_) {});
   }
 
-  void _cambiarMes(int cuantos) {
-    setState(() => _mesElegido = DateTime(_mesElegido.year, _mesElegido.month + cuantos));
+  /// Los seis meses de la tira: por omisión, cuatro atrás del que se entrega, ése y el siguiente.
+  List<DateTime> get _mesesDeLaTira {
+    final fin = _finDeLaTira ?? DateTime(_enCurso.year, _enCurso.month + 1);
+    return [for (var i = 5; i >= 0; i--) DateTime(fin.year, fin.month - i)];
+  }
+
+  /// Lee, en paralelo, los meses que falten de [meses] (sólo los que ya abrieron).
+  Future<void> _pedirMeses(Iterable<DateTime> meses) async {
+    final empresa = widget.empresaId;
+    final claves = [
+      for (final m in meses)
+        if (!m.isAfter(_enCurso)) MesDeCumple.clave(m),
+    ].where((c) => !(c == _periodo && _cargando) && !_meses.containsKey(c) && !_leyendo.contains(c)).toSet();
+    if (claves.isEmpty || !mounted) return;
+    setState(() => _leyendo.addAll(claves));
+    await Future.wait([
+      for (final c in claves)
+        widget.repositorio.mes(empresa, c).then((r) {
+          if (!mounted || empresa != widget.empresaId) return;
+          setState(() {
+            _leyendo.remove(c);
+            r.when(ok: (m) => _meses[c] = m, failure: (_) => _fallidos.add(c));
+          });
+        }),
+    ]);
+  }
+
+  void _cambiarMes(int cuantos) => _elegirMes(DateTime(_mesElegido.year, _mesElegido.month + cuantos));
+
+  /// Un clic en la tira, en las pastillas o en «Todos los meses».
+  void _elegirMes(DateTime mes) {
+    final tira = _mesesDeLaTira;
+    setState(() {
+      _mesElegido = mes;
+      _verTodos = false;
+      if (mes.isAfter(tira.last)) _finDeLaTira = mes;
+      if (mes.isBefore(tira.first)) _finDeLaTira = DateTime(mes.year, mes.month + 5);
+    });
     _cargar();
   }
+
+  void _abrirTodos() {
+    setState(() {
+      _verTodos = true;
+      _anioDeTodos = _mesElegido.year;
+    });
+    _pedirMeses([for (var m = 1; m <= 12; m++) DateTime(_anioDeTodos, m)]);
+  }
+
+  void _cambiarAnio(int anio) {
+    setState(() => _anioDeTodos = anio);
+    _pedirMeses([for (var m = 1; m <= 12; m++) DateTime(anio, m)]);
+  }
+
+  /// El resumen de un mes ya leído, con el cliente elegido.
+  ResumenDelMes? _resumenDe(String clave) =>
+      _meses[clave] == null ? null : ResumenDelMes.de(_meses[clave]!, ligaId: _ligaElegida);
 
   // ---------------------------------------------------------------------------
   // Subir
@@ -315,6 +410,7 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
               alAbrir: (id) => setState(() => _documentoAbierto = id),
               alElegir: _elegirDocumento,
             ),
+            _ when _verTodos => _todos(),
             _ => _vistaDelMes(),
           },
         ),
@@ -340,94 +436,296 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
         ),
       );
     }
-    final mes = _mes;
-    if (mes == null || (_cargando && mes.periodo != _periodo)) {
-      return const Padding(
-        padding: EdgeInsets.all(AppSpacing.huge),
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
 
-    final documentos = [for (final c in mes.clientes) ...c.documentos];
-    final listos = documentos.where((d) => d.estado == EstadoDeDocumento.listo).length;
-    final faltan = documentos.length - listos;
-    final pendientes = [
-      for (final d in documentos)
-        if (d.estado != EstadoDeDocumento.listo && d.fechaLimite != null) d.fechaLimite!,
-    ]..sort();
-    final detienen = [
-      for (final c in mes.clientes)
-        if (c.documentos.any((d) => d.detienePago && d.estado != EstadoDeDocumento.listo)) c.nombre,
-    ];
+    return LayoutBuilder(
+      builder: (context, caja) {
+        final angosto = caja.maxWidth < 760;
+        final mes = _mes;
+        final tira = [
+          for (final m in _mesesDeLaTira)
+            MesDeLaTira(
+              mes: m,
+              abre: m.isAfter(_enCurso),
+              resumen: _resumenDe(MesDeCumple.clave(m)),
+              cargando: _leyendo.contains(MesDeCumple.clave(m)) || (MesDeCumple.clave(m) == _periodo && _cargando),
+            ),
+        ];
+        final colors = context.colors;
+        final titulo = Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpacing.md,
+          runSpacing: AppSpacing.sm,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Este mes', style: AppTypography.heading1.copyWith(fontSize: angosto ? 28 : 36)),
+                if (angosto && mes != null && mes.clientes.isNotEmpty)
+                  _selectorDeCliente(mes, angosto: true)
+                else
+                  Text(
+                    'Lo que te pide tu cliente, mes por mes',
+                    style: AppTypography.body.copyWith(color: colors.textMuted, fontSize: 16),
+                  ),
+              ],
+            ),
+            if (!angosto && mes != null && mes.clientes.isNotEmpty) _selectorDeCliente(mes, angosto: false),
+          ],
+        );
+        final meses = angosto
+            ? PastillasDeMeses(meses: tira, elegido: _mesElegido, alElegir: _elegirMes, alVerTodos: _abrirTodos)
+            : TiraDeMeses(
+                meses: tira,
+                elegido: _mesElegido,
+                enCurso: _enCurso,
+                alElegir: _elegirMes,
+                alVerTodos: _abrirTodos,
+                alAnterior: () => _cambiarMes(-1),
+                alSiguiente: () => _cambiarMes(1),
+              );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpacing.md,
-      children: [
-        _Encabezado(
+        if (mes == null) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.lg,
+            children: [
+              titulo,
+              meses,
+              const Padding(
+                padding: EdgeInsets.all(AppSpacing.huge),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            ],
+          );
+        }
+
+        final clientes = [
+          for (final c in mes.clientes)
+            if (_ligaElegida == null || c.ligaId == _ligaElegida) c,
+        ];
+        final resumen = ResumenDelMes.de(mes, ligaId: _ligaElegida);
+        final varios = clientes.length > 1;
+        final renglones = [
+          for (final c in clientes)
+            for (final d in c.documentos) (cliente: c, documento: d),
+        ]..sort((a, b) => (a.documento.fechaLimite ?? DateTime(9999)).compareTo(b.documento.fechaLimite ?? DateTime(9999)));
+        final detienen = [for (final r in renglones) if (documentoFalta(r.documento) && r.documento.detienePago) r];
+        final faltan = [for (final r in renglones) if (documentoFalta(r.documento) && !r.documento.detienePago) r];
+        final enRevision = [for (final r in renglones) if (r.documento.estado == EstadoDeDocumento.enRevision) r];
+        final listos = [for (final r in renglones) if (r.documento.estado == EstadoDeDocumento.listo) r];
+        final quienesDetienen = {for (final r in detienen) r.cliente.nombre}.toList();
+
+        Widget renglon(({ClienteDelMes cliente, DocumentoDelMes documento}) r, _Grupo grupo) => _RenglonDeDocumento(
+          key: Key('documento-${r.cliente.ligaId}-${r.documento.codigo}-${r.documento.estadoDeLaRepublica ?? ''}'),
+          documento: r.documento,
+          cliente: r.cliente,
           periodo: _periodo,
-          faltan: faltan,
-          listos: listos,
-          total: documentos.length,
-          primeraFecha: pendientes.firstOrNull,
-          alAnterior: () => _cambiarMes(-1),
-          alSiguiente: () => _cambiarMes(1),
-          alSubir: _subiendo || mes.clientes.isEmpty ? null : _subirTodo,
-        ),
-        if (detienen.isNotEmpty)
-          _Aviso(
-            icono: Icons.payments_outlined,
-            titulo: 'Si falta algo que detiene el pago, ${_unirNombres(detienen)} no '
-                '${detienen.length == 1 ? 'podrá' : 'podrán'} liberar el pago de ${MesDeCumple.enPalabras(_periodo)}',
-            detalle: 'Abajo dice qué detiene el pago y qué no.',
+          grupo: grupo,
+          angosto: angosto,
+          hoy: _hoy,
+          mostrarCliente: varios,
+          alAbrir: (id) => setState(() => _documentoAbierto = id),
+          alQuitar: _quitar,
+          alSubir: _subirAqui,
+          contrato: (ligaId, alVer) => AvisoDelContrato(
+            key: Key('cumple-contrato-$ligaId'),
+            repositorio: widget.repositorio,
+            empresaId: widget.empresaId,
+            ligaId: ligaId,
+            alVerElContrato: alVer,
+            guardia: widget.guardia,
           ),
-        if (mes.sinColocar.isNotEmpty) _SinColocar(
-            archivos: mes.sinColocar,
-            alElegir: _elegirDocumento,
-            alVer: _ver,
-            alQuitar: _quitarSinColocar,
-          ),
-        if (mes.clientes.isEmpty)
-          const RisegTarjeta(
-            hijo: RisegEmptyState(
-              icon: Icons.handshake_outlined,
-              title: 'Todavía ningún cliente te pide documentos',
-              message: 'Cuando una empresa te invite y aceptes, aquí aparece lo que te pide cada mes.',
-            ),
-          ),
-        for (final c in mes.clientes)
-          _TarjetaDeCliente(
-            cliente: c,
+          lista: (ligaId, puedeConfirmar) => ListaDelServicio(
+            key: Key('cumple-lista-$ligaId-$_periodo'),
+            repositorio: widget.repositorio,
+            empresaId: widget.empresaId,
+            ligaId: ligaId,
             periodo: _periodo,
-            alAbrir: (id) => setState(() => _documentoAbierto = id),
-            alQuitar: _quitar,
-            alSubir: _subirAqui,
-            contrato: (ligaId, alVer) => AvisoDelContrato(
-              key: Key('cumple-contrato-$ligaId'),
-              repositorio: widget.repositorio,
-              empresaId: widget.empresaId,
-              ligaId: ligaId,
-              alVerElContrato: alVer,
-              guardia: widget.guardia,
-            ),
-            lista: (ligaId, puedeConfirmar) => ListaDelServicio(
-              key: Key('cumple-lista-$ligaId-$_periodo'),
-              repositorio: widget.repositorio,
-              empresaId: widget.empresaId,
-              ligaId: ligaId,
-              periodo: _periodo,
-              puedeConfirmar: puedeConfirmar,
-              alCambiar: _recargarEnSilencio,
-            ),
+            puedeConfirmar: puedeConfirmar,
+            alCambiar: _recargarEnSilencio,
           ),
-        // CU-13 · lo que SEVENTRA guarda de lo suyo, hasta cuándo, y bajarlo antes de que se borre.
-        TarjetaDeGuardado(
-          key: const Key('cumple-lo-que-guardamos'),
-          repositorio: widget.repositorio,
-          empresaId: widget.empresaId,
-          nombres: {for (final d in documentos) d.codigo: d.nombre},
-        ),
+        );
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.lg,
+          children: [
+            titulo,
+            meses,
+            _Avance(
+              periodo: _periodo,
+              resumen: resumen,
+              hoy: _hoy,
+              angosto: angosto,
+              alSubir: _subiendo || mes.clientes.isEmpty ? null : _subirTodo,
+            ),
+            if (mes.sinColocar.isNotEmpty)
+              _SinColocar(
+                archivos: mes.sinColocar,
+                alElegir: _elegirDocumento,
+                alVer: _ver,
+                alQuitar: _quitarSinColocar,
+                angosto: angosto,
+              ),
+            for (final c in clientes)
+              if (!c.puedeEntregar)
+                Text(
+                  '${c.nombre} tiene Cumple en pausa: por ahora no se le entrega nada.',
+                  style: AppTypography.bodyStrong.copyWith(color: colors.warning),
+                ),
+            if (mes.clientes.isEmpty)
+              const RisegTarjeta(
+                hijo: RisegEmptyState(
+                  icon: Icons.handshake_outlined,
+                  title: 'Todavía ningún cliente te pide documentos',
+                  message: 'Cuando una empresa te invite y aceptes, aquí aparece lo que te pide cada mes.',
+                ),
+              )
+            else if (renglones.isEmpty)
+              RisegTarjeta(
+                hijo: Text(
+                  'En ${MesDeCumple.enPalabras(_periodo)} no te piden documentos.',
+                  style: AppTypography.body.copyWith(color: colors.textMuted),
+                ),
+              ),
+            if (detienen.isNotEmpty)
+              _Seccion(
+                key: const Key('este-mes-seccion-detienen'),
+                grupo: _Grupo.detiene,
+                cuenta: detienen.length,
+                nota: 'Sin esto, ${_unirNombres(quienesDetienen)} no '
+                    '${quienesDetienen.length == 1 ? 'puede' : 'pueden'} liberar tu pago',
+                angosto: angosto,
+                hijos: [for (final r in detienen) renglon(r, _Grupo.detiene)],
+              ),
+            if (faltan.isNotEmpty)
+              _Seccion(
+                key: const Key('este-mes-seccion-falta'),
+                grupo: _Grupo.falta,
+                cuenta: faltan.length,
+                nota: 'Súbelo a tiempo, aunque no detenga el pago',
+                angosto: angosto,
+                hijos: [for (final r in faltan) renglon(r, _Grupo.falta)],
+              ),
+            if (enRevision.isNotEmpty)
+              _Seccion(
+                key: const Key('este-mes-seccion-revision'),
+                grupo: _Grupo.revision,
+                cuenta: enRevision.length,
+                nota: 'Ya los tenemos; tú no tienes que hacer nada',
+                angosto: angosto,
+                hijos: [for (final r in enRevision) renglon(r, _Grupo.revision)],
+              ),
+            if (listos.isNotEmpty)
+              _Seccion(
+                key: const Key('este-mes-seccion-listo'),
+                grupo: _Grupo.listo,
+                cuenta: listos.length,
+                nota: 'Verificados, no tienes que volver a subirlos',
+                angosto: angosto,
+                dosColumnas: !angosto,
+                cuantosSeVen: angosto ? 3 : null,
+                hijos: [for (final r in listos) renglon(r, _Grupo.listo)],
+              ),
+            // CU-13 · lo que SEVENTRA guarda de lo suyo, hasta cuándo, y bajarlo antes de que se borre.
+            TarjetaDeGuardado(
+              key: const Key('cumple-lo-que-guardamos'),
+              repositorio: widget.repositorio,
+              empresaId: widget.empresaId,
+              nombres: {for (final c in mes.clientes) for (final d in c.documentos) d.codigo: d.nombre},
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// «Todos los meses»: el resumen del año.
+  Widget _todos() => TodosLosMeses(
+    anio: _anioDeTodos,
+    enCurso: _enCurso,
+    elegido: _mesElegido,
+    hoy: _hoy,
+    resumenDe: _resumenDe,
+    cargando: _leyendo.contains,
+    alCambiarAnio: _cambiarAnio,
+    alElegir: _elegirMes,
+    alVolver: () => setState(() => _verTodos = false),
+    selectorDeCliente: switch (_mes) {
+      final m? when m.clientes.isNotEmpty => _selectorDeCliente(m, angosto: false),
+      _ => null,
+    },
+  );
+
+  /// Arriba a la derecha: el cliente. Con varios, se elige uno o todos.
+  Widget _selectorDeCliente(MesDelProveedor mes, {required bool angosto}) {
+    final colors = context.colors;
+    final elegido = mes.clientes.where((c) => c.ligaId == _ligaElegida).firstOrNull;
+    final nombre = elegido?.nombre ?? (mes.clientes.length == 1 ? mes.clientes.single.nombre : 'Todos tus clientes');
+    final iniciales = nombre
+        .split(RegExp(r'\s+'))
+        .where((p) => p.length > 2 && p[0].toUpperCase() == p[0])
+        .take(2)
+        .map((p) => p[0])
+        .join();
+    final varios = mes.clientes.length > 1;
+    final cuerpo = angosto
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Cliente: ', style: AppTypography.body.copyWith(color: colors.textMuted, fontSize: 16)),
+              Text(nombre, style: AppTypography.bodyStrong.copyWith(fontSize: 16)),
+              if (varios) Icon(Icons.arrow_drop_down, color: colors.textMuted),
+            ],
+          )
+        : Container(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: AppRadius.lgRadius,
+              border: Border.all(color: colors.borderSubtle),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(color: TonosDeCumple.grisSuave, borderRadius: AppRadius.mdRadius),
+                  child: Text(
+                    varios && elegido == null ? '∗' : (iniciales.isEmpty ? nombre.characters.first : iniciales),
+                    style: AppTypography.bodyStrong,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Cliente', style: AppTypography.caption.copyWith(color: colors.textMuted)),
+                    Text(nombre, style: AppTypography.bodyStrong.copyWith(fontSize: 16)),
+                  ],
+                ),
+                if (varios) ...[
+                  const SizedBox(width: AppSpacing.md),
+                  Icon(Icons.arrow_drop_down, color: colors.textMuted),
+                ],
+              ],
+            ),
+          );
+    if (!varios) return KeyedSubtree(key: const Key('este-mes-cliente'), child: cuerpo);
+    return PopupMenuButton<String>(
+      key: const Key('este-mes-cliente'),
+      tooltip: 'Elegir cliente',
+      onSelected: (v) => setState(() => _ligaElegida = v.isEmpty ? null : v),
+      itemBuilder: (_) => [
+        const PopupMenuItem(value: '', child: Text('Todos tus clientes')),
+        for (final c in mes.clientes) PopupMenuItem(value: c.ligaId, child: Text(c.nombre)),
       ],
+      child: cuerpo,
     );
   }
 }
@@ -482,153 +780,266 @@ RisegStatusBadge insigniaDeVerificacion(Verificacion v) => RisegStatusBadge(
 );
 
 // -----------------------------------------------------------------------------
-// Imagen 3 · el encabezado verde
+// El círculo verde grande: cómo va el mes
 // -----------------------------------------------------------------------------
 
-class _Encabezado extends StatelessWidget {
-  const _Encabezado({
+class _Avance extends StatelessWidget {
+  const _Avance({
     required this.periodo,
-    required this.faltan,
-    required this.listos,
-    required this.total,
-    required this.primeraFecha,
-    required this.alAnterior,
-    required this.alSiguiente,
+    required this.resumen,
+    required this.hoy,
+    required this.angosto,
     required this.alSubir,
   });
 
   final String periodo;
-  final int faltan;
-  final int listos;
-  final int total;
-  final DateTime? primeraFecha;
-  final VoidCallback alAnterior;
-  final VoidCallback alSiguiente;
+  final ResumenDelMes resumen;
+  final DateTime hoy;
+  final bool angosto;
   final VoidCallback? alSubir;
 
   @override
   Widget build(BuildContext context) {
     const claro = Color(0xFFD5EEDF);
-    final hoy = DateTime.now();
-    final vencido = primeraFecha != null && primeraFecha!.isBefore(DateTime(hoy.year, hoy.month, hoy.day));
-    final titulo = switch ((total, faltan)) {
-      (0, _) => 'Nada que entregar este mes',
-      (_, 0) => 'Todo listo',
-      (_, 1) => 'Te falta 1 documento',
-      (_, final n) => 'Te faltan $n documentos',
+    final r = resumen;
+    final mes = MesDeCumple.deClave(periodo) ?? DateTime(hoy.year, hoy.month);
+    final fecha = r.primeraFecha;
+    final vencido = fecha != null && fecha.isBefore(DateTime(hoy.year, hoy.month, hoy.day));
+    final frase = switch (r) {
+      _ when r.total == 0 => 'nada que entregar',
+      _ when r.completo => 'todo listo',
+      _ when r.faltan == 0 => 'ya subiste todo',
+      _ when r.porciento >= 80 => 'ya casi',
+      _ when r.porciento >= 40 => 'vas a la mitad',
+      _ => 'vas empezando',
     };
-    final detalle = switch ((faltan, primeraFecha)) {
-      (0, _) => 'Tus clientes ya tienen todo lo de ${MesDeCumple.enPalabras(periodo)}.',
-      (_, final f?) when vencido => 'Ya pasó la fecha límite del ${diaDe(f)}. Súbelo cuanto antes.',
-      (_, final f?) => 'Todavía estás en plazo. Lo primero vence el ${diaDe(f)}.',
-      _ => 'Sube lo que falta cuando lo tengas.',
+    final titulo = angosto
+        ? '${frase[0].toUpperCase()}${frase.substring(1)}'
+        : '${mesConMayuscula(mes)} ${mes.year}: $frase';
+    String documentos(int n) => n == 1 ? '1 documento' : '$n documentos';
+    final queFalta = switch (r) {
+      _ when r.total == 0 => 'Este mes tus clientes no te piden documentos.',
+      _ when r.completo => 'Tus clientes ya tienen todo lo de ${MesDeCumple.enPalabras(periodo)}.',
+      _ when r.detienen > 0 && angosto =>
+        '${documentos(r.detienen)} ${r.detienen == 1 ? 'detiene' : 'detienen'} el pago.',
+      _ when r.detienen > 0 =>
+        'Te ${r.detienen == 1 ? 'falta' : 'faltan'} ${documentos(r.detienen)} que '
+            '${r.detienen == 1 ? 'detiene' : 'detienen'} el pago.',
+      _ when r.faltan > 0 =>
+        'Te ${r.faltan == 1 ? 'falta' : 'faltan'} ${documentos(r.faltan)}; ninguno detiene el pago.',
+      _ => 'Falta que lo verifiquemos; tú no tienes que hacer nada.',
     };
+    final estiloDetalle = AppTypography.body.copyWith(color: Colors.white, fontSize: angosto ? 15 : 17);
+    final detalle = Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: queFalta),
+          if (fecha != null && r.faltan > 0) ...[
+            TextSpan(
+              text: vencido
+                  ? ' Ya pasó la fecha límite del '
+                  : angosto
+                      ? ' Vence el '
+                      : ' La primera fecha límite es el ',
+            ),
+            TextSpan(
+              text: angosto ? diaCorto(fecha) : diaLargo(fecha),
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            TextSpan(text: vencido ? ': súbelo cuanto antes.' : angosto ? '' : '.'),
+          ],
+        ],
+      ),
+      key: const Key('este-mes-detalle'),
+      style: estiloDetalle,
+    );
+
+    final anillo = AnilloDeAvance(
+      key: const Key('este-mes-anillo'),
+      valor: r.total == 0 ? 0 : r.listos / r.total,
+      tamano: angosto ? 150 : 200,
+      grosor: angosto ? 14 : 18,
+      color: Colors.white,
+      fondo: Colors.white.withValues(alpha: 0.22),
+      centro: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${r.porciento} %',
+            key: const Key('este-mes-porciento'),
+            style: AppTypography.heading1.copyWith(
+              color: Colors.white,
+              fontSize: angosto ? 38 : 52,
+              fontWeight: FontWeight.w800,
+              height: 1.05,
+            ),
+          ),
+          Text(
+            '${r.listos} de ${r.total} listos',
+            key: const Key('este-mes-listos-de'),
+            style: AppTypography.body.copyWith(color: Colors.white, fontSize: angosto ? 14 : 16),
+          ),
+        ],
+      ),
+    );
+
+    final cuentas = Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
+      children: [
+        _Cuenta(llave: const Key('este-mes-cuenta-faltan'), numero: r.faltan, texto: 'faltan', blanca: true, chica: angosto),
+        _Cuenta(llave: const Key('este-mes-cuenta-revision'), numero: r.enRevision, texto: 'en revisión', chica: angosto),
+        _Cuenta(llave: const Key('este-mes-cuenta-listos'), numero: r.listos, texto: 'listos', chica: angosto),
+      ],
+    );
+
+    final subir = FilledButton(
+      key: const Key('este-mes-subir'),
+      onPressed: alSubir,
+      style: FilledButton.styleFrom(
+        backgroundColor: Colors.white,
+        foregroundColor: ColoresDeCumple.verde,
+        disabledBackgroundColor: Colors.white.withValues(alpha: 0.5),
+        minimumSize: Size(angosto ? double.infinity : 0, 0),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md + 2),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
+        textStyle: AppTypography.bodyStrong.copyWith(fontSize: 18),
+      ),
+      child: const Text('Subir documentos'),
+    );
 
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.xl),
+      padding: EdgeInsets.all(angosto ? AppSpacing.lg : AppSpacing.xl),
+      clipBehavior: Clip.antiAlias,
       decoration: const BoxDecoration(
         borderRadius: AppRadius.lgRadius,
         gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [ColoresDeCumple.verdeClaro, ColoresDeCumple.verde, ColoresDeCumple.tinta],
-          stops: [0, 0.45, 1],
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Color(0xFF1B7440), ColoresDeCumple.verde, Color(0xFF2E9E5B)],
+          stops: [0, 0.55, 1],
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.md,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+          // El círculo claro de fondo, como en la imagen aprobada.
+          Positioned(
+            right: angosto ? -120 : -60,
+            top: angosto ? -60 : -90,
+            child: IgnorePointer(
+              child: Container(
+                width: angosto ? 320 : 380,
+                height: angosto ? 320 : 380,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.07)),
+              ),
+            ),
+          ),
+          if (angosto)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpacing.md,
+              children: [
+                Row(
+                  children: [
+                    anillo,
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(titulo, style: AppTypography.heading2.copyWith(color: Colors.white, fontSize: 22)),
+                          const SizedBox(height: AppSpacing.xxs),
+                          detalle,
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                cuentas,
+                subir,
+              ],
+            )
+          else
+            Row(
+              children: [
+                anillo,
+                const SizedBox(width: AppSpacing.xxl),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      IconButton(
-                        key: const Key('este-mes-anterior'),
-                        tooltip: 'Mes anterior',
-                        onPressed: alAnterior,
-                        icon: const Icon(Icons.chevron_left, color: Colors.white),
-                      ),
-                      Text(
-                        'DOCUMENTOS DE ${MesDeCumple.enPalabras(periodo).toUpperCase()}',
-                        style: AppTypography.label.copyWith(color: claro, letterSpacing: 1.2),
-                      ),
-                      IconButton(
-                        key: const Key('este-mes-siguiente'),
-                        tooltip: 'Mes siguiente',
-                        onPressed: alSiguiente,
-                        icon: const Icon(Icons.chevron_right, color: Colors.white),
-                      ),
+                      Text(titulo, style: AppTypography.heading1.copyWith(color: Colors.white, fontSize: 32)),
+                      const SizedBox(height: AppSpacing.xs),
+                      detalle,
+                      const SizedBox(height: AppSpacing.lg),
+                      cuentas,
                     ],
                   ),
-                  Text(titulo, style: AppTypography.heading1.copyWith(color: Colors.white, fontSize: 34)),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(detalle, style: AppTypography.body.copyWith(color: claro, fontSize: 16)),
-                ],
-              ),
-              FilledButton.icon(
-                key: const Key('este-mes-subir'),
-                onPressed: alSubir,
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: ColoresDeCumple.verde,
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
-                  textStyle: AppTypography.bodyStrong.copyWith(fontSize: 15),
                 ),
-                icon: const Icon(Icons.cloud_upload_outlined, color: ColoresDeCumple.verde),
-                label: const Text('Subir documentos'),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Wrap(
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.md,
-            children: [
-              _CajaDeCifra(nombre: 'Listos', valor: '$listos de $total'),
-              _CajaDeCifra(
-                nombre: 'Primera fecha límite',
-                valor: primeraFecha == null ? '—' : diaDe(primeraFecha),
-              ),
-            ],
-          ),
+                const SizedBox(width: AppSpacing.xl),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    subir,
+                    const SizedBox(height: AppSpacing.sm),
+                    SizedBox(
+                      width: 240,
+                      child: Text(
+                        'Puedes elegir varios archivos a la vez: PDF, XML, Excel o ZIP',
+                        textAlign: TextAlign.center,
+                        style: AppTypography.body.copyWith(color: claro),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
         ],
       ),
     );
   }
 }
 
-class _CajaDeCifra extends StatelessWidget {
-  const _CajaDeCifra({required this.nombre, required this.valor});
+class _Cuenta extends StatelessWidget {
+  const _Cuenta({required this.llave, required this.numero, required this.texto, this.blanca = false, this.chica = false});
 
-  final String nombre;
-  final String valor;
+  final Key llave;
+  final int numero;
+  final String texto;
+
+  /// «2 faltan» va en blanco con el número en rojo, para que se vea primero.
+  final bool blanca;
+
+  /// En el teléfono, más angosta para que quepan las tres en una línea.
+  final bool chica;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 260,
-    padding: const EdgeInsets.all(AppSpacing.md),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.12),
-      borderRadius: AppRadius.lgRadius,
-      border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(nombre, style: AppTypography.body.copyWith(color: const Color(0xFFD5EEDF))),
-        Text(valor, style: AppTypography.heading2.copyWith(color: Colors.white)),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final rojo = blanca && numero > 0;
+    return Container(
+      key: llave,
+      padding: EdgeInsets.symmetric(horizontal: chica ? AppSpacing.sm : AppSpacing.lg, vertical: AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: rojo ? Colors.white : Colors.white.withValues(alpha: 0.14),
+        borderRadius: AppRadius.mdRadius,
+      ),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: '$numero',
+              style: TextStyle(fontSize: chica ? 20 : 24, fontWeight: FontWeight.w800, color: rojo ? TonosDeCumple.rojo : Colors.white),
+            ),
+            TextSpan(
+              text: '  $texto',
+              style: TextStyle(fontSize: chica ? 14 : 16, color: rojo ? TonosDeCumple.rojo : Colors.white),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// La franja amarilla (o roja) de «detiene el pago».
@@ -691,72 +1102,152 @@ typedef _AvisoDelContrato = Widget Function(String ligaId, VoidCallback alVer);
 /// La lista de trabajadores que arma Cumple (CU-8B): la liga y si se puede confirmar.
 typedef _ListaDelServicio = Widget Function(String ligaId, bool puedeConfirmar);
 
-class _TarjetaDeCliente extends StatelessWidget {
-  const _TarjetaDeCliente({
-    required this.cliente,
-    required this.periodo,
-    required this.alAbrir,
-    required this.alQuitar,
-    required this.alSubir,
-    this.contrato,
-    this.lista,
+/// Las secciones del mes, en este orden.
+enum _Grupo {
+  detiene('Falta y detiene el pago', TonosDeCumple.rojo, TonosDeCumple.rojoSuave, Color(0xFF9B1C1C)),
+  falta('Falta, pero no detiene el pago', TonosDeCumple.ambar, TonosDeCumple.ambarSuave, Color(0xFF8A4B06)),
+  revision('En revisión', TonosDeCumple.azul, TonosDeCumple.azulSuave, Color(0xFF1E3A8A)),
+  listo('Listo', ColoresDeCumple.verde, TonosDeCumple.verdeSuave, Color(0xFF14532D));
+
+  const _Grupo(this.titulo, this.color, this.fondo, this.tinta);
+
+  final String titulo;
+  final Color color;
+  final Color fondo;
+  final Color tinta;
+
+  bool get esFalta => this == detiene || this == falta;
+}
+
+/// Una sección: su encabezado de color con cuántos son, y sus renglones.
+class _Seccion extends StatefulWidget {
+  const _Seccion({
+    required this.grupo,
+    required this.cuenta,
+    required this.nota,
+    required this.angosto,
+    required this.hijos,
+    this.dosColumnas = false,
+    this.cuantosSeVen,
+    super.key,
   });
 
-  final ClienteDelMes cliente;
-  final String periodo;
-  final ValueChanged<String> alAbrir;
-  final _AlQuitar alQuitar;
-  final _AlSubirAqui alSubir;
-  final _AvisoDelContrato? contrato;
-  final _ListaDelServicio? lista;
+  final _Grupo grupo;
+  final int cuenta;
+  final String nota;
+  final bool angosto;
+  final List<Widget> hijos;
+  final bool dosColumnas;
+
+  /// En el teléfono, «Listo» enseña sólo los primeros y «y 4 más · Ver todos».
+  final int? cuantosSeVen;
+
+  @override
+  State<_Seccion> createState() => _SeccionState();
+}
+
+class _SeccionState extends State<_Seccion> {
+  bool _todos = false;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final ordenados = [...cliente.documentos]
-      ..sort((a, b) => (a.fechaLimite ?? DateTime(9999)).compareTo(b.fechaLimite ?? DateTime(9999)));
-    return RisegTarjeta(
-      hijo: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final g = widget.grupo;
+    final borde = context.colors.borderSubtle;
+    final limite = widget.cuantosSeVen;
+    final visibles = !_todos && limite != null && widget.hijos.length > limite + 1
+        ? widget.hijos.take(limite).toList()
+        : widget.hijos;
+    final ocultos = widget.hijos.length - visibles.length;
+
+    Widget conLinea(Widget w) => DecoratedBox(
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: borde))),
+      child: w,
+    );
+
+    final Widget cuerpo;
+    if (widget.dosColumnas && visibles.length > 1) {
+      final mitad = (visibles.length + 1) ~/ 2;
+      cuerpo = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(child: Text('Lo que te pide ${cliente.nombre}', style: AppTypography.heading3)),
-              Text('${cliente.listos} de ${cliente.total} listos',
-                  style: AppTypography.body.copyWith(color: colors.textMuted)),
-            ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (final w in visibles.take(mitad)) conLinea(w)],
+            ),
           ),
-          if (cliente.total > 0) ...[
-            const SizedBox(height: AppSpacing.xs),
-            ClipRRect(
-              borderRadius: AppRadius.smRadius,
-              child: LinearProgressIndicator(
-                value: cliente.listos / cliente.total,
-                minHeight: 8,
-                color: ColoresDeCumple.verde,
-                backgroundColor: colors.neutralBg,
+          Container(width: 1, color: borde),
+          Expanded(
+            child: DecoratedBox(
+              decoration: BoxDecoration(border: Border(left: BorderSide(color: borde))),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [for (final w in visibles.skip(mitad)) conLinea(w)],
               ),
             ),
-          ],
-          if (!cliente.puedeEntregar) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Este cliente tiene Cumple en pausa: por ahora no se le entrega nada.',
-              style: AppTypography.body.copyWith(color: colors.warning),
+          ),
+        ],
+      );
+    } else {
+      cuerpo = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final w in visibles) conLinea(w)],
+      );
+    }
+
+    final titulo = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+          decoration: BoxDecoration(color: g.color, borderRadius: BorderRadius.circular(999)),
+          child: Text('${widget.cuenta}', style: AppTypography.bodyStrong.copyWith(color: Colors.white)),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Flexible(
+          child: Text(g.titulo, style: AppTypography.heading3.copyWith(color: g.tinta, fontSize: 21)),
+        ),
+      ],
+    );
+    final nota = Text(
+      widget.nota,
+      style: AppTypography.body.copyWith(color: context.colors.textMuted, fontSize: widget.angosto ? 15 : 16),
+    );
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: AppRadius.lgRadius,
+        border: Border.all(color: borde),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: g.fondo,
+            padding: EdgeInsets.symmetric(
+              horizontal: AppSpacing.xl,
+              vertical: widget.angosto ? AppSpacing.md : AppSpacing.lg,
             ),
-          ],
-          const SizedBox(height: AppSpacing.sm),
-          for (final d in ordenados)
-            _RenglonDeDocumento(
-              key: Key('documento-${cliente.ligaId}-${d.codigo}-${d.estadoDeLaRepublica ?? ''}'),
-              documento: d,
-              cliente: cliente,
-              periodo: periodo,
-              alAbrir: alAbrir,
-              alQuitar: alQuitar,
-              alSubir: alSubir,
-              contrato: contrato,
-              lista: lista,
+            child: widget.angosto
+                ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: AppSpacing.xs, children: [titulo, nota])
+                : Row(children: [Expanded(child: titulo), const SizedBox(width: AppSpacing.md), Flexible(child: nota)]),
+          ),
+          cuerpo,
+          if (ocultos > 0)
+            conLinea(
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+                  child: TextButton(
+                    key: Key('este-mes-ver-mas-${g.name}'),
+                    onPressed: () => setState(() => _todos = true),
+                    child: Text('y $ocultos más · Ver todos'),
+                  ),
+                ),
+              ),
             ),
         ],
       ),
@@ -764,12 +1255,17 @@ class _TarjetaDeCliente extends StatelessWidget {
   }
 }
 
-/// Un documento: renglón con fecha, quién lo pide y si detiene el pago; al abrirlo, sus partes.
+/// Un documento: en su sección, con lo que hace falta a la vista; al abrirlo, sus partes
+/// (cada una con su formato, lo subido con «Quitar» y «Subir aquí»).
 class _RenglonDeDocumento extends StatelessWidget {
   const _RenglonDeDocumento({
     required this.documento,
     required this.cliente,
     required this.periodo,
+    required this.grupo,
+    required this.angosto,
+    required this.hoy,
+    required this.mostrarCliente,
     required this.alAbrir,
     required this.alQuitar,
     required this.alSubir,
@@ -781,6 +1277,12 @@ class _RenglonDeDocumento extends StatelessWidget {
   final DocumentoDelMes documento;
   final ClienteDelMes cliente;
   final String periodo;
+  final _Grupo grupo;
+  final bool angosto;
+  final DateTime hoy;
+
+  /// Con varios clientes, cada renglón dice de quién es.
+  final bool mostrarCliente;
   final ValueChanged<String> alAbrir;
   final _AlQuitar alQuitar;
   final _AlSubirAqui alSubir;
@@ -791,94 +1293,346 @@ class _RenglonDeDocumento extends StatelessWidget {
   /// CU-8B: en la «Lista de trabajadores», la que armó Cumple para confirmarla.
   final _ListaDelServicio? lista;
 
+  /// La parte que lleva cuenta («1 de 4» recibos), si le faltan.
+  ParteDeDocumento? get _conCuenta => documento.partes
+      .where((p) => p.cuenta != null && (p.recibidos ?? 0) < (p.esperados ?? 0))
+      .firstOrNull;
+
+  /// A dónde va el botón del renglón: la primera parte que falta (nunca la lista que arma Cumple).
+  ParteDeDocumento? get _parteQueFalta =>
+      _conCuenta ?? documento.partes.where((p) => !p.deLaPlantilla && !p.aceptada).firstOrNull;
+
+  /// El primer archivo rechazado con su motivo, en palabras.
+  String? get _motivo => [
+    for (final p in documento.partes)
+      for (final a in p.archivos)
+        if (a.veredicto == 'rechazado' && a.motivo != null) a.motivo!,
+  ].firstOrNull;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final d = documento;
+    final rechazado = d.estado == EstadoDeDocumento.rechazado;
+    final cuenta = _conCuenta;
+    final esperados = cuenta?.esperados ?? 0;
+    final recibidos = cuenta?.recibidos ?? 0;
+    final parte = grupo.esFalta && cliente.puedeEntregar ? _parteQueFalta : null;
     final lugar = d.alcance == 'empresa' ? null : _lugar(d.alcance, d.estadoDeLaRepublica);
-    return Container(
-      margin: const EdgeInsets.only(top: AppSpacing.xs),
-      decoration: BoxDecoration(
-        border: Border.all(color: colors.borderSubtle),
-        borderRadius: AppRadius.mdRadius,
-      ),
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          initiallyExpanded: d.estado == EstadoDeDocumento.rechazado,
-          tilePadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-          childrenPadding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
-          expandedAlignment: Alignment.centerLeft,
-          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-          title: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: AppSpacing.lg,
-            runSpacing: AppSpacing.xxs,
-            children: [
-              SizedBox(width: 320, child: NombreYDetalle(d.nombre, lugar)),
-              _Dato('ENTREGA A MÁS TARDAR', d.fechaLimite == null ? '—' : diaDe(d.fechaLimite)),
-              _Dato('QUIÉN LO PIDE', d.pideLaLey ? 'La ley' : 'Tu cliente'),
-              _Dato('¿DETIENE EL PAGO?', d.detienePago ? 'Sí' : 'No'),
-              _insignia(d.estado),
-            ],
+    final archivos = [for (final p in d.partes) ...p.archivos];
+    final partesQueFaltan = d.partes.where((p) => !p.aceptada && p.obligatoria).length;
+
+    final subtitulo = [
+      if (mostrarCliente) cliente.nombre,
+      if (lugar != null) lugar,
+      if (cuenta != null)
+        '$esperados recibos este mes · ${esperados - recibidos == 1 ? 'falta 1' : 'faltan ${esperados - recibidos}'}',
+      if (grupo.esFalta && cuenta == null && !rechazado)
+        [
+          d.pideLaLey ? 'Lo pide la ley' : 'Lo pide tu cliente',
+          if (partesQueFaltan > 1) 'faltan $partesQueFaltan partes',
+        ].join(' · '),
+      // Cualquier parte que lleve cuenta (recibos, comprobantes del banco…) la dice aunque ya
+      // esté completa: «4 de 4», no sólo «Listo».
+      for (final p in d.partes)
+        if (p.cuenta != null && !identical(p, cuenta)) '${p.nombre}: ${p.cuenta}',
+      if (grupo == _Grupo.revision && archivos.isNotEmpty)
+        archivos.length == 1 ? archivos.single.nombre : '${archivos.length} archivos',
+    ].join(' · ');
+
+    // «1 de 4 recibidos» grande, o el «!» de lo rechazado.
+    final Widget? indicador = switch ((cuenta, rechazado)) {
+      (final c?, _) => Column(
+        key: Key('cumple-cuenta-grande-${c.codigo}'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$recibidos de $esperados',
+            style: AppTypography.heading2.copyWith(color: TonosDeCumple.rojo, fontWeight: FontWeight.w800, fontSize: 26),
           ),
-          children: [
-            if (d.queSubir.isNotEmpty) _Bloque(titulo: 'Qué subir', texto: d.queSubir),
-            if (d.deDondeSacarlo.isNotEmpty) _Bloque(titulo: 'De dónde sacarlo', texto: d.deDondeSacarlo),
-            const SizedBox(height: AppSpacing.xs),
-            for (final (i, p) in d.partes.indexed) ...[
-              _ParteDelMes(
-                numero: i + 1,
-                parte: p,
-                puedeSubir: cliente.puedeEntregar,
-                alSubir: () => alSubir(
-                  ligaId: cliente.ligaId,
-                  regla: d.codigo,
-                  parte: p.codigo,
-                  tipos: p.tipos,
-                  periodo: periodo,
-                  varios: !p.deLaPlantilla,
-                ),
-                alQuitar: d.documentoId == null ? null : (a) => alQuitar(d.documentoId!, a.id, a.nombre),
+          Text('recibidos', style: AppTypography.caption.copyWith(color: colors.textMuted, fontSize: 13)),
+        ],
+      ),
+      (_, true) => Text(
+        '!',
+        style: AppTypography.heading1.copyWith(color: TonosDeCumple.rojo, fontWeight: FontWeight.w900, fontSize: 34),
+      ),
+      _ when grupo.esFalta => Icon(Icons.upload_file_outlined, color: grupo.color, size: 28),
+      _ => null,
+    };
+
+    Widget segmento(int i) => Container(
+      width: angosto ? null : 64,
+      height: 7,
+      decoration: BoxDecoration(
+        color: i < recibidos ? ColoresDeCumple.verdeClaro : TonosDeCumple.grisSuave,
+        borderRadius: BorderRadius.circular(4),
+      ),
+    );
+    final Widget? barra = cuenta == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: esperados <= 12
+                ? Row(
+                    spacing: 6,
+                    children: [
+                      for (var i = 0; i < esperados; i++) angosto ? Expanded(child: segmento(i)) : segmento(i),
+                    ],
+                  )
+                : ClipRRect(
+                    borderRadius: AppRadius.smRadius,
+                    child: LinearProgressIndicator(
+                      value: recibidos / esperados,
+                      minHeight: 7,
+                      color: ColoresDeCumple.verdeClaro,
+                      backgroundColor: TonosDeCumple.grisSuave,
+                    ),
+                  ),
+          );
+
+    final textoDelMotivo = rechazado ? _motivo : null;
+    final Widget? motivo = textoDelMotivo == null
+        ? null
+        : Container(
+            margin: const EdgeInsets.only(top: AppSpacing.xs),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+            decoration: const BoxDecoration(
+              color: TonosDeCumple.rojoSuave,
+              border: Border(left: BorderSide(color: TonosDeCumple.rojo, width: 3)),
+            ),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(
+                    text: 'Motivo: ',
+                    style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF9B1C1C)),
+                  ),
+                  TextSpan(text: textoDelMotivo),
+                ],
               ),
-              if ((p.deLaPlantilla, lista) case (true, final l?)) l(cliente.ligaId, cliente.puedeEntregar),
+              key: Key('este-mes-motivo-${d.codigo}'),
+              style: AppTypography.body.copyWith(fontSize: 15),
+            ),
+          );
+
+    final nombre = Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.xxs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(d.nombre, style: AppTypography.bodyStrong.copyWith(fontSize: 17)),
+        if (rechazado)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
+            decoration: BoxDecoration(color: TonosDeCumple.rojoSuave, borderRadius: BorderRadius.circular(999)),
+            child: Text('Rechazado', style: AppTypography.body.copyWith(color: TonosDeCumple.rojo)),
+          ),
+      ],
+    );
+
+    final centro = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        nombre,
+        if (subtitulo.isNotEmpty)
+          Text(subtitulo, style: AppTypography.body.copyWith(color: colors.textMuted, fontSize: 15)),
+        if (barra != null) barra,
+        if (motivo != null) motivo,
+      ],
+    );
+
+    final limite = d.fechaLimite;
+    final vencido = limite != null && limite.isBefore(DateTime(hoy.year, hoy.month, hoy.day));
+    final Widget? fecha = grupo.esFalta && limite != null
+        ? Column(
+            crossAxisAlignment: angosto ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                vencido ? 'Venció el' : 'Entrega a más tardar',
+                style: AppTypography.body.copyWith(color: colors.textMuted, fontSize: 15),
+              ),
+              Text(diaCorto(limite), style: AppTypography.bodyStrong.copyWith(color: grupo.color, fontSize: 16)),
             ],
-            if ((contrato, d.documentoId) case (final aviso?, final id?) when d.codigo == 'contrato_servicio')
-              aviso(cliente.ligaId, () => alAbrir(id)),
-            if (d.documentoId case final id?)
-              Align(
-                alignment: Alignment.centerRight,
-                child: RisegButton(
-                  label: d.estado == EstadoDeDocumento.rechazado ? 'Ver qué hacer' : 'Ver el documento',
-                  variant: d.estado == EstadoDeDocumento.rechazado
-                      ? RisegButtonVariant.primary
-                      : RisegButtonVariant.secondary,
-                  onPressed: () => alAbrir(id),
+          )
+        : null;
+
+    final Widget? boton = parte == null
+        ? null
+        : FilledButton(
+            key: Key('este-mes-subir-${cliente.ligaId}-${d.codigo}-${d.estadoDeLaRepublica ?? ''}'),
+            onPressed: () => alSubir(
+              ligaId: cliente.ligaId,
+              regla: d.codigo,
+              parte: parte.codigo,
+              tipos: parte.tipos,
+              periodo: periodo,
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: ColoresDeCumple.verde,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+              shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
+              textStyle: AppTypography.bodyStrong.copyWith(fontSize: 16),
+            ),
+            child: Text(switch (parte) {
+              _ when identical(parte, cuenta) => 'Subir los ${esperados - recibidos}',
+              _ when rechazado => 'Subir otra',
+              _ => 'Subir',
+            }),
+          );
+
+    final Widget? chip = switch (grupo) {
+      _Grupo.revision => const _Chip(
+        texto: 'Recibido · falta verificar',
+        color: TonosDeCumple.azul,
+        fondo: TonosDeCumple.azulSuave,
+      ),
+      _Grupo.listo => const _Chip(texto: 'Verificado', color: ColoresDeCumple.verde, fondo: TonosDeCumple.verdeSuave),
+      _ => null,
+    };
+    final documentoId = d.documentoId;
+    final Widget? ver = grupo == _Grupo.revision && documentoId != null
+        ? OutlinedButton(
+            key: Key('este-mes-ver-$documentoId'),
+            onPressed: () => alAbrir(documentoId),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: ColoresDeCumple.verde,
+              side: const BorderSide(color: ColoresDeCumple.verde, width: 1.5),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+              shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
+              textStyle: AppTypography.bodyStrong.copyWith(fontSize: 16),
+            ),
+            child: const Text('Ver'),
+          )
+        : null;
+
+    final acciones = <Widget>[
+      if (fecha != null) fecha,
+      if (chip != null) chip,
+      if (boton != null) boton,
+      if (ver != null) ver,
+    ];
+
+    final Widget titulo = angosto
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpacing.xs,
+            children: [
+              if (cuenta != null)
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '$recibidos de $esperados',
+                        style: const TextStyle(color: TonosDeCumple.rojo, fontWeight: FontWeight.w800, fontSize: 26),
+                      ),
+                      TextSpan(text: '  recibidos', style: TextStyle(color: colors.textMuted, fontSize: 14)),
+                    ],
+                  ),
+                  key: Key('cumple-cuenta-grande-${cuenta.codigo}'),
+                )
+              else if (rechazado && indicador != null)
+                indicador,
+              centro,
+              if (acciones.isNotEmpty)
+                Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: acciones,
                 ),
-              ),
-          ],
+            ],
+          )
+        : Row(
+            children: [
+              if (grupo.esFalta) SizedBox(width: 96, child: Center(child: indicador)),
+              Expanded(child: centro),
+              if (acciones.isNotEmpty) ...[
+                const SizedBox(width: AppSpacing.md),
+                Row(mainAxisSize: MainAxisSize.min, spacing: AppSpacing.md, children: acciones),
+              ],
+            ],
+          );
+
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        tilePadding: EdgeInsets.fromLTRB(
+          grupo.esFalta && !angosto ? AppSpacing.xs : AppSpacing.xl,
+          AppSpacing.sm,
+          AppSpacing.md,
+          AppSpacing.sm,
         ),
+        childrenPadding: EdgeInsets.fromLTRB(
+          grupo.esFalta && !angosto ? 96 + AppSpacing.xs : AppSpacing.xl,
+          0,
+          AppSpacing.xl,
+          AppSpacing.md,
+        ),
+        expandedAlignment: Alignment.centerLeft,
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        title: titulo,
+        children: [
+          Text(
+            [
+              d.pideLaLey ? 'Lo pide la ley' : 'Lo pide tu cliente',
+              d.detienePago ? 'detiene el pago' : 'no detiene el pago',
+              if (limite != null) 'entrega a más tardar el ${diaDe(limite)}',
+            ].join(' · '),
+            style: AppTypography.caption.copyWith(color: colors.textMuted),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          if (d.queSubir.isNotEmpty) _Bloque(titulo: 'Qué subir', texto: d.queSubir),
+          if (d.deDondeSacarlo.isNotEmpty) _Bloque(titulo: 'De dónde sacarlo', texto: d.deDondeSacarlo),
+          const SizedBox(height: AppSpacing.xs),
+          for (final (i, p) in d.partes.indexed) ...[
+            _ParteDelMes(
+              numero: i + 1,
+              parte: p,
+              puedeSubir: cliente.puedeEntregar,
+              alSubir: () => alSubir(
+                ligaId: cliente.ligaId,
+                regla: d.codigo,
+                parte: p.codigo,
+                tipos: p.tipos,
+                periodo: periodo,
+                varios: !p.deLaPlantilla,
+              ),
+              alQuitar: documentoId == null ? null : (a) => alQuitar(documentoId, a.id, a.nombre),
+            ),
+            if ((p.deLaPlantilla, lista) case (true, final l?)) l(cliente.ligaId, cliente.puedeEntregar),
+          ],
+          if ((contrato, documentoId) case (final aviso?, final id?) when d.codigo == 'contrato_servicio')
+            aviso(cliente.ligaId, () => alAbrir(id)),
+          if (documentoId != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: RisegButton(
+                label: rechazado ? 'Ver qué hacer' : 'Ver el documento',
+                variant: rechazado ? RisegButtonVariant.primary : RisegButtonVariant.secondary,
+                onPressed: () => alAbrir(documentoId),
+              ),
+            ),
+        ],
       ),
     );
   }
 }
 
-class _Dato extends StatelessWidget {
-  const _Dato(this.nombre, this.valor);
+class _Chip extends StatelessWidget {
+  const _Chip({required this.texto, required this.color, required this.fondo});
 
-  final String nombre;
-  final String valor;
+  final String texto;
+  final Color color;
+  final Color fondo;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 150,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(nombre, style: AppTypography.caption.copyWith(color: context.colors.textMuted, letterSpacing: 0.6)),
-        Text(valor, style: AppTypography.body),
-      ],
-    ),
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+    decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(999)),
+    child: Text(texto, style: AppTypography.body.copyWith(color: color, fontSize: 15.5)),
   );
 }
 
@@ -963,7 +1717,8 @@ class _ParteDelMes extends StatelessWidget {
                 Text(
                   parte.deLaPlantilla
                       ? 'La arma Cumple con tu personal del servicio: sólo confírmala. Si prefieres, también puedes subirla.'
-                      : 'Formato: ${parte.formatos}',
+                      // Que se sepa que el selector deja marcar varios (Ctrl o Mayús + clic).
+                      : 'Formato: ${parte.formatos}. Puedes elegir varios archivos a la vez.',
                   style: AppTypography.caption.copyWith(color: colors.textMuted),
                 ),
                 for (final a in parte.archivos)
@@ -1016,57 +1771,116 @@ class _ParteDelMes extends StatelessWidget {
   }
 }
 
-/// Lo que subió y Cumple no supo dónde va.
+/// Lo que subió y Cumple no supo dónde va: «Ver», «Quitar» (con motivo) y «¿Qué documento es?».
 class _SinColocar extends StatelessWidget {
-  const _SinColocar({required this.archivos, required this.alElegir, required this.alVer, required this.alQuitar});
+  const _SinColocar({
+    required this.archivos,
+    required this.alElegir,
+    required this.alVer,
+    required this.alQuitar,
+    this.angosto = false,
+  });
 
   final List<ArchivoSinColocar> archivos;
   final Future<void> Function(String archivoId, String nombre) alElegir;
   final Future<void> Function(String archivoId, String nombre) alVer;
   final Future<void> Function(String archivoId, String nombre) alQuitar;
+  final bool angosto;
 
   @override
-  Widget build(BuildContext context) => RisegTarjeta(
-    hijo: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text('Archivos sin acomodar', style: AppTypography.heading3),
-        Text(
-          'No supimos qué documento es cada uno. Dinos tú y lo revisamos.',
-          style: AppTypography.body.copyWith(color: context.colors.textMuted),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        for (final a in archivos)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.help_outline),
-            title: Text(a.nombre, style: AppTypography.body),
-            subtitle: Text('Subido el ${diaDe(a.subido)}', style: AppTypography.caption),
-            trailing: Wrap(
-              spacing: AppSpacing.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
+  Widget build(BuildContext context) {
+    final borde = context.colors.borderSubtle;
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: AppRadius.lgRadius,
+        border: Border.all(color: borde),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: TonosDeCumple.ambarSuave,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextButton(
-                  key: Key('sin-colocar-ver-${a.id}'),
-                  onPressed: () => alVer(a.id, a.nombre),
-                  child: const Text('Ver'),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                      decoration: BoxDecoration(color: TonosDeCumple.ambar, borderRadius: BorderRadius.circular(999)),
+                      child: Text('${archivos.length}', style: AppTypography.bodyStrong.copyWith(color: Colors.white)),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Text(
+                      'Archivos sin acomodar',
+                      style: AppTypography.heading3.copyWith(color: const Color(0xFF8A4B06), fontSize: 21),
+                    ),
+                  ],
                 ),
-                TextButton(
-                  key: Key('sin-colocar-quitar-${a.id}'),
-                  onPressed: () => alQuitar(a.id, a.nombre),
-                  child: const Text('Quitar'),
-                ),
-                RisegButton(
-                  label: '¿Qué documento es?',
-                  size: RisegButtonSize.compact,
-                  onPressed: () => alElegir(a.id, a.nombre),
+                Text(
+                  'No supimos qué documento es cada uno. Dinos tú y lo revisamos.',
+                  style: AppTypography.body.copyWith(color: context.colors.textMuted, fontSize: 15),
                 ),
               ],
             ),
           ),
-      ],
-    ),
-  );
+          for (final a in archivos)
+            Container(
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: borde))),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.sm),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.help_outline, color: context.colors.textMuted),
+                      const SizedBox(width: AppSpacing.sm),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(a.nombre, style: AppTypography.bodyStrong.copyWith(fontSize: 16)),
+                          Text('Subido el ${diaDe(a.subido)}', style: AppTypography.caption),
+                        ],
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      TextButton(
+                        key: Key('sin-colocar-ver-${a.id}'),
+                        onPressed: () => alVer(a.id, a.nombre),
+                        child: const Text('Ver'),
+                      ),
+                      TextButton(
+                        key: Key('sin-colocar-quitar-${a.id}'),
+                        onPressed: () => alQuitar(a.id, a.nombre),
+                        style: TextButton.styleFrom(foregroundColor: TonosDeCumple.rojo),
+                        child: const Text('Quitar'),
+                      ),
+                      RisegButton(
+                        label: '¿Qué documento es?',
+                        size: RisegButtonSize.compact,
+                        onPressed: () => alElegir(a.id, a.nombre),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Opcion {
