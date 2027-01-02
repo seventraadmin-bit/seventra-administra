@@ -189,6 +189,13 @@ class CumpleRepositorioHttp {
     await _api.post(_ruta(empresaId, '/deliveries/$archivoId/remove'), json: {'reason': motivo.trim()}),
   );
 
+  /// «Volver a intentar» (corrida 3): Cumple reconoce otra vez lo que no acomodó, con el catálogo vigente.
+  Future<Result<ReintentoSinColocar>> reintentarSinColocar(String empresaId) async => leerUno(
+    await _api.post(_ruta(empresaId, '/deliveries/unplaced/retry')),
+    'lo que no se acomodó',
+    ReintentoSinColocar.deJson,
+  );
+
   /// Lo quita del documento, con motivo. El archivo sigue entre lo recibido.
   Future<Result<void>> quitar(String empresaId, String documentoId, String archivoId, String motivo) async =>
       _sinCuerpo(

@@ -88,6 +88,7 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
   Failure? _fallo;
   bool _cargando = true;
   bool _subiendo = false;
+  bool _reintentando = false;
 
   /// «3 de 9»: cuántos van de la subida en curso.
   int _subidos = 0;
@@ -339,6 +340,26 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
     await _cargar();
   }
 
+  /// «Volver a intentar» (corrida 3): Cumple reconoce otra vez lo que no acomodó, con el catálogo vigente.
+  Future<void> _reintentar() async {
+    setState(() => _reintentando = true);
+    final r = await widget.repositorio.reintentarSinColocar(widget.empresaId);
+    if (!mounted) return;
+    setState(() => _reintentando = false);
+    r.when(
+      ok: (x) => x.acomodados == 0
+          ? RisegFeedback.showError(context, 'Todavía no reconocemos ninguno. Dinos tú qué documento es cada uno.')
+          : RisegFeedback.showSuccess(
+              context,
+              x.siguen == 0
+                  ? 'Listo: acomodamos ${x.acomodados == 1 ? 'el archivo' : 'los ${x.acomodados} archivos'}.'
+                  : 'Acomodamos ${x.acomodados} de ${x.probados}. Los demás siguen aquí: dinos qué documento es cada uno.',
+            ),
+      failure: (f) => RisegFeedback.showError(context, MensajesHumanos.deEmpresa(f)),
+    );
+    await _cargar();
+  }
+
   /// «¿Qué documento es?»: el proveedor dice dónde va un archivo que Cumple no reconoció.
   Future<void> _elegirDocumento(String archivoId, String nombre) async {
     final mes = _mes;
@@ -554,19 +575,48 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
           children: [
             titulo,
             meses,
-            _Avance(
-              periodo: _periodo,
-              resumen: resumen,
-              hoy: _hoy,
-              angosto: angosto,
-              alSubir: _subiendo || mes.clientes.isEmpty ? null : _subirTodo,
-            ),
+            // Corrida 3: un mes fuera del servicio va en gris, sin porcentaje y sin «Subir».
+            if (!resumen.conServicio)
+              _SinServicio(periodo: _periodo, resumen: resumen)
+            else
+              _Avance(
+                periodo: _periodo,
+                resumen: resumen,
+                hoy: _hoy,
+                angosto: angosto,
+                alSubir: _subiendo || mes.clientes.isEmpty ? null : _subirTodo,
+              ),
+            for (final c in clientes)
+              if (c.fechasPorConfirmar)
+                Row(
+                  key: Key('este-mes-fechas-por-confirmar-${c.ligaId}'),
+                  children: [
+                    Icon(Icons.schedule, color: colors.textMuted, size: 20),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        '${varios ? '${c.nombre}: f' : 'F'}echas del contrato por confirmar. '
+                        'SEVENTRA las revisa; mientras, los meses del servicio pueden cambiar.',
+                        style: AppTypography.body.copyWith(color: colors.textMuted),
+                      ),
+                    ),
+                  ],
+                ),
+            if (resumen.conServicio)
+              for (final c in clientes)
+                if (c.sinServicio)
+                  Text(
+                    '${c.nombre}: ${_porQueSinServicio(c.servicio, c.inicioDelServicio, c.finDelServicio)}',
+                    key: Key('este-mes-cliente-sin-servicio-${c.ligaId}'),
+                    style: AppTypography.body.copyWith(color: colors.textMuted),
+                  ),
             if (mes.sinColocar.isNotEmpty)
               _SinColocar(
                 archivos: mes.sinColocar,
                 alElegir: _elegirDocumento,
                 alVer: _ver,
                 alQuitar: _quitarSinColocar,
+                alReintentar: _reintentando ? null : _reintentar,
                 angosto: angosto,
               ),
             for (final c in clientes)
@@ -583,7 +633,7 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
                   message: 'Cuando una empresa te invite y aceptes, aquí aparece lo que te pide cada mes.',
                 ),
               )
-            else if (renglones.isEmpty)
+            else if (renglones.isEmpty && resumen.conServicio)
               RisegTarjeta(
                 hijo: Text(
                   'En ${MesDeCumple.enPalabras(_periodo)} no te piden documentos.',
@@ -726,6 +776,63 @@ class _EsteMesScreenState extends State<EsteMesScreen> {
         for (final c in mes.clientes) PopupMenuItem(value: c.ligaId, child: Text(c.nombre)),
       ],
       child: cuerpo,
+    );
+  }
+}
+
+/// Corrida 3: «el servicio empieza el 1 de enero de 2027» / «el servicio terminó el …».
+String _porQueSinServicio(String? servicio, DateTime? inicio, DateTime? fin) {
+  String dia(DateTime d) => '${diaLargo(d)} de ${d.year}';
+  return switch (servicio) {
+    ClienteDelMes.terminado when fin != null => 'el servicio terminó el ${dia(fin)}',
+    ClienteDelMes.terminado => 'el servicio ya terminó',
+    _ when inicio != null => 'el servicio empieza el ${dia(inicio)}',
+    _ => 'en este mes todavía no había servicio',
+  };
+}
+
+/// Corrida 3: el mes fuera del servicio, en gris: sin porcentaje, sin «Subir» y sin faltantes.
+class _SinServicio extends StatelessWidget {
+  const _SinServicio({required this.periodo, required this.resumen});
+
+  final String periodo;
+  final ResumenDelMes resumen;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final r = resumen;
+    final porque = _porQueSinServicio(r.sinServicio, r.inicioDelServicio, r.finDelServicio);
+    return Container(
+      key: const Key('este-mes-sin-servicio'),
+      padding: const EdgeInsets.all(AppSpacing.xl),
+      decoration: BoxDecoration(
+        color: TonosDeCumple.grisSuave,
+        borderRadius: AppRadius.lgRadius,
+        border: Border.all(color: colors.borderSubtle),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.event_busy_outlined, color: TonosDeCumple.gris, size: 40),
+          const SizedBox(width: AppSpacing.lg),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${MesDeCumple.enPalabras(periodo)[0].toUpperCase()}${MesDeCumple.enPalabras(periodo).substring(1)}: ${r.enPalabras.toLowerCase()}',
+                  style: AppTypography.heading2.copyWith(color: colors.textPrimary, fontSize: 26),
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  'En este mes no se entrega nada: $porque.',
+                  style: AppTypography.body.copyWith(color: colors.textMuted, fontSize: 17),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1778,6 +1885,7 @@ class _SinColocar extends StatelessWidget {
     required this.alElegir,
     required this.alVer,
     required this.alQuitar,
+    this.alReintentar,
     this.angosto = false,
   });
 
@@ -1785,6 +1893,9 @@ class _SinColocar extends StatelessWidget {
   final Future<void> Function(String archivoId, String nombre) alElegir;
   final Future<void> Function(String archivoId, String nombre) alVer;
   final Future<void> Function(String archivoId, String nombre) alQuitar;
+
+  /// «Volver a intentar»: nulo mientras se intenta.
+  final Future<void> Function()? alReintentar;
   final bool angosto;
 
   @override
@@ -1821,8 +1932,16 @@ class _SinColocar extends StatelessWidget {
                   ],
                 ),
                 Text(
-                  'No supimos qué documento es cada uno. Dinos tú y lo revisamos.',
+                  'No supimos qué documento es cada uno. Dinos tú y lo revisamos, o vuelve a intentar: '
+                  'si cambió lo que pide la ley, quizá ya los reconozcamos.',
                   style: AppTypography.body.copyWith(color: context.colors.textMuted, fontSize: 15),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                OutlinedButton.icon(
+                  key: const Key('sin-colocar-reintentar'),
+                  onPressed: alReintentar,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Volver a intentar'),
                 ),
               ],
             ),

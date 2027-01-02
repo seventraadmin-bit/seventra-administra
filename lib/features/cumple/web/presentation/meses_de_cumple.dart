@@ -55,13 +55,22 @@ class ResumenDelMes {
     required this.faltan,
     required this.detienen,
     this.primeraFecha,
+    this.sinServicio,
+    this.inicioDelServicio,
+    this.finDelServicio,
+    this.fechasPorConfirmar = false,
   });
 
   factory ResumenDelMes.de(MesDelProveedor mes, {String? ligaId}) {
-    final documentos = [
+    final clientes = [
       for (final c in mes.clientes)
-        if (ligaId == null || c.ligaId == ligaId) ...c.documentos,
+        if (ligaId == null || c.ligaId == ligaId) c,
     ];
+    final documentos = [for (final c in clientes) ...c.documentos];
+    // Corrida 3: el mes va «sin servicio» sólo si ningún cliente (de los que se ven) tuvo servicio.
+    final fuera = clientes.isNotEmpty && clientes.every((c) => c.sinServicio);
+    final inicios = [for (final c in clientes) if (c.inicioDelServicio case final f?) f]..sort();
+    final fines = [for (final c in clientes) if (c.finDelServicio case final f?) f]..sort();
     final pendientes = documentos.where(documentoFalta).toList();
     final fechas = [
       for (final d in pendientes)
@@ -74,8 +83,27 @@ class ResumenDelMes {
       faltan: pendientes.length,
       detienen: pendientes.where((d) => d.detienePago).length,
       primeraFecha: fechas.firstOrNull,
+      sinServicio: !fuera
+          ? null
+          : clientes.every((c) => c.servicio == ClienteDelMes.terminado)
+              ? ClienteDelMes.terminado
+              : ClienteDelMes.antesDelInicio,
+      inicioDelServicio: inicios.firstOrNull,
+      finDelServicio: fines.lastOrNull,
+      fechasPorConfirmar: clientes.any((c) => c.fechasPorConfirmar),
     );
   }
+
+  /// Nulo si hubo servicio; si no, `antes_del_inicio` o `terminado`: el mes va en gris, sin
+  /// porcentaje, sin «Subir» y sin contar como faltante.
+  final String? sinServicio;
+  final DateTime? inicioDelServicio;
+  final DateTime? finDelServicio;
+
+  /// Alguna fecha sale de un contrato que SEVENTRA todavía revisa.
+  final bool fechasPorConfirmar;
+
+  bool get conServicio => sinServicio == null;
 
   final int total;
   final int listos;
@@ -102,7 +130,9 @@ class ResumenDelMes {
   }
 
   /// El color del mes: verde completo, rojo si algo detiene el pago, ámbar si falta algo.
-  Color get color => completo
+  Color get color => !conServicio
+      ? TonosDeCumple.gris
+      : completo
       ? ColoresDeCumple.verde
       : detienen > 0
           ? TonosDeCumple.rojo
@@ -112,6 +142,8 @@ class ResumenDelMes {
 
   /// «Completo», «Falta 1», «2 detienen el pago»…
   String get enPalabras {
+    if (sinServicio == ClienteDelMes.terminado) return 'Terminó';
+    if (sinServicio != null) return 'Sin servicio';
     if (total == 0) return 'Sin documentos';
     if (completo) return 'Completo';
     if (detienen > 0) return detienen == 1 ? '1 detiene el pago' : '$detienen detienen el pago';
@@ -281,6 +313,8 @@ class _TarjetaDeMes extends StatelessWidget {
     final colors = context.colors;
     final r = mes.resumen;
     final color = mes.abre ? TonosDeCumple.gris : r?.color ?? TonosDeCumple.gris;
+    // Corrida 3: un mes sin servicio va en gris, sin porcentaje.
+    final sinServicio = r != null && !r.conServicio;
     final detalle = switch (r) {
       _ when mes.abre => 'Abre el 1 de ${abreviaturasDeMes[mes.mes.month % 12].toLowerCase()}.',
       _ when mes.cargando => 'Leyendo…',
@@ -290,7 +324,7 @@ class _TarjetaDeMes extends StatelessWidget {
       final r => r.enPalabras,
     };
     return Material(
-      color: mes.abre ? const Color(0xFFF7F8FA) : Colors.white,
+      color: mes.abre || sinServicio ? const Color(0xFFF7F8FA) : Colors.white,
       borderRadius: AppRadius.lgRadius,
       child: InkWell(
         key: Key('este-mes-tira-${mes.clave}'),
@@ -333,11 +367,11 @@ class _TarjetaDeMes extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xxs),
               Text(
-                mes.abre || r == null ? '—' : '${r.porciento} %',
+                mes.abre || r == null || sinServicio ? '—' : '${r.porciento} %',
                 style: AppTypography.heading2.copyWith(
                   fontSize: 24,
                   fontWeight: FontWeight.w800,
-                  color: mes.abre || r == null
+                  color: mes.abre || r == null || sinServicio
                       ? TonosDeCumple.gris
                       : r.completo
                           ? ColoresDeCumple.verde
@@ -517,6 +551,7 @@ class _PastillasDeMesesState extends State<PastillasDeMeses> {
                   ],
                   Text(switch (m.resumen) {
                     _ when m.abre => abreviaturasDeMes[m.mes.month - 1],
+                    final r? when !r.conServicio => '${abreviaturasDeMes[m.mes.month - 1]} · ${r.enPalabras}',
                     final r? when !r.completo || m.mes == elegido => '${abreviaturasDeMes[m.mes.month - 1]} ${r.porciento} %',
                     _ => abreviaturasDeMes[m.mes.month - 1],
                   }),
@@ -862,6 +897,7 @@ class _TarjetaDelAnio extends StatelessWidget {
     final (chip, fondoChip, tintaChip) = switch (r) {
       _ when abre => (null, null, null),
       null => (cargando ? 'Leyendo…' : 'No se pudo leer', TonosDeCumple.grisSuave, colors.textMuted),
+      final r when !r.conServicio => (r.enPalabras, TonosDeCumple.grisSuave, colors.textMuted),
       final r when r.total == 0 => ('Sin documentos', TonosDeCumple.grisSuave, colors.textMuted),
       final r when r.completo => ('Completo', TonosDeCumple.verdeSuave, ColoresDeCumple.verde),
       final r when r.detienen > 0 => (r.enPalabras, TonosDeCumple.rojoSuave, TonosDeCumple.rojo),

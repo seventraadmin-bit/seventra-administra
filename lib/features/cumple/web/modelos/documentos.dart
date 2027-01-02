@@ -7,6 +7,9 @@ library;
 
 DateTime? _cuando(Object? valor) => valor is String ? DateTime.tryParse(valor)?.toLocal() : null;
 
+/// Un día sin hora («2027-01-01»): tal cual, sin pasarlo a otra zona.
+DateTime? _dia(Object? valor) => valor is String ? DateTime.tryParse(valor) : null;
+
 String? _texto(Object? valor) => valor is String && valor.isNotEmpty ? valor : null;
 
 int? _entero(Object? valor) => valor is num ? valor.toInt() : null;
@@ -320,6 +323,10 @@ class ClienteDelMes {
     required this.documentos,
     required this.listos,
     required this.total,
+    this.servicio,
+    this.inicioDelServicio,
+    this.finDelServicio,
+    this.fechasPorConfirmar = false,
   });
 
   factory ClienteDelMes.deJson(Map<String, dynamic> j) => ClienteDelMes(
@@ -329,7 +336,17 @@ class ClienteDelMes {
     documentos: _lista(j['items'], DocumentoDelMes.deJson),
     listos: (j['ready'] as num?)?.toInt() ?? 0,
     total: (j['total'] as num?)?.toInt() ?? 0,
+    servicio: j['service'] as String?,
+    inicioDelServicio: _dia(j['serviceStart']),
+    finDelServicio: _dia(j['serviceEnd']),
+    fechasPorConfirmar: j['serviceDatesPending'] as bool? ?? false,
   );
+
+  /// Corrida 3: el mes es anterior al inicio del servicio.
+  static const antesDelInicio = 'antes_del_inicio';
+
+  /// Corrida 3: el mes es posterior al fin del servicio.
+  static const terminado = 'terminado';
 
   final String ligaId;
   final String nombre;
@@ -337,6 +354,31 @@ class ClienteDelMes {
   final List<DocumentoDelMes> documentos;
   final int listos;
   final int total;
+
+  /// Nulo si en el mes hubo servicio; si no, [antesDelInicio] o [terminado] (entonces no trae documentos).
+  final String? servicio;
+  final DateTime? inicioDelServicio;
+  final DateTime? finDelServicio;
+
+  /// Las fechas salen de un contrato que SEVENTRA todavía revisa: pueden cambiar.
+  final bool fechasPorConfirmar;
+
+  bool get sinServicio => servicio != null;
+}
+
+/// «Volver a intentar» con lo que no se acomodó: cuántos se revisaron, cuántos quedaron y cuántos siguen.
+class ReintentoSinColocar {
+  const ReintentoSinColocar({required this.probados, required this.acomodados, required this.siguen});
+
+  factory ReintentoSinColocar.deJson(Map<String, dynamic> j) => ReintentoSinColocar(
+    probados: (j['tried'] as num?)?.toInt() ?? 0,
+    acomodados: (j['placed'] as num?)?.toInt() ?? 0,
+    siguen: (j['stillUnplaced'] as num?)?.toInt() ?? 0,
+  );
+
+  final int probados;
+  final int acomodados;
+  final int siguen;
 }
 
 /// Un archivo subido que todavía no está en ningún documento.

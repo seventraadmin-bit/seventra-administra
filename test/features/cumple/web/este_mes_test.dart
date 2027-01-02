@@ -1222,4 +1222,131 @@ void main() {
       expect(uno, 0, reason: 'sólo la lista que arma Cumple se sube de uno en uno');
     });
   });
+
+  // ---------------------------------------------------------------------------
+  // Corrida 3: los meses fuera del servicio y «Volver a intentar»
+  // ---------------------------------------------------------------------------
+  group('corrida 3', () {
+    Map<String, dynamic> fuera(String periodo, {String servicio = 'antes_del_inicio', bool porConfirmar = false}) => {
+      'period': periodo,
+      'clients': [
+        {
+          'linkId': _liga,
+          'clientName': 'Comercial Demo',
+          'supplierCanAct': true,
+          'ready': 0,
+          'total': 0,
+          'items': <Object>[],
+          'service': servicio,
+          'serviceStart': '2026-12-01',
+          'serviceEnd': servicio == 'terminado' ? '2026-08-20' : null,
+          'serviceDatesPending': porConfirmar,
+        },
+      ],
+      'unplaced': <Object>[],
+    };
+
+    test('el mes trae el servicio y el resumen no cuenta faltantes ni porcentaje', () {
+      final mes = MesDelProveedor.deJson(fuera('2026-11', porConfirmar: true));
+      final c = mes.clientes.single;
+      expect(c.sinServicio, isTrue);
+      expect(c.servicio, ClienteDelMes.antesDelInicio);
+      expect(c.inicioDelServicio, DateTime(2026, 12));
+      expect(c.fechasPorConfirmar, isTrue);
+
+      final r = ResumenDelMes.de(mes);
+      expect(r.conServicio, isFalse);
+      expect(r.enPalabras, 'Sin servicio');
+      expect(r.faltan, 0);
+      expect(r.color, TonosDeCumple.gris);
+      expect(r.fechasPorConfirmar, isTrue);
+      expect(ResumenDelMes.de(MesDelProveedor.deJson(fuera('2026-09', servicio: 'terminado'))).enPalabras, 'Terminó');
+
+      // Con servicio, como siempre.
+      expect(ResumenDelMes.de(MesDelProveedor.deJson(_mes())).conServicio, isTrue);
+    });
+
+    Future<List<http.Request>> pintar(WidgetTester tester, Map<String, dynamic> Function(String periodo) mesDe) async {
+      final pedidos = <http.Request>[];
+      final cliente = await api((p) {
+        pedidos.add(p);
+        if (p.url.path.endsWith('/cumple/month')) {
+          return http.Response(jsonEncode(mesDe(p.url.queryParameters['period']!)), 200,
+              headers: {'content-type': 'application/json'});
+        }
+        if (p.url.path.endsWith('/cumple/deliveries/unplaced/retry')) {
+          return http.Response(jsonEncode({'tried': 2, 'placed': 1, 'stillUnplaced': 1}), 200,
+              headers: {'content-type': 'application/json'});
+        }
+        return http.Response('{}', 404);
+      });
+      tester.view.physicalSize = const Size(1600, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MarcaSeventra.tema(),
+          home: EsteMesScreen(
+            repositorio: CumpleRepositorioHttp(cliente),
+            empresaId: _empresa,
+            hoy: DateTime(2026, 12, 14),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return pedidos;
+    }
+
+    testWidgets('antes del inicio el mes va en gris: «Sin servicio», sin porcentaje y sin «Subir»', (tester) async {
+      await pintar(tester, (periodo) => periodo == '2026-11' ? fuera(periodo, porConfirmar: true) : fuera(periodo));
+
+      expect(find.byKey(const Key('este-mes-sin-servicio')), findsOneWidget);
+      expect(find.textContaining('el servicio empieza el 1 de diciembre de 2026'), findsOneWidget);
+      expect(find.byKey(const Key('este-mes-subir')), findsNothing);
+      expect(find.byKey(const Key('este-mes-porciento')), findsNothing);
+      expect(find.textContaining('no te piden documentos'), findsNothing);
+      expect(find.byKey(const Key('este-mes-fechas-por-confirmar-$_liga')), findsOneWidget);
+      expect(find.textContaining('echas del contrato por confirmar'), findsOneWidget);
+
+      final tarjeta = find.byKey(const Key('este-mes-tira-2026-11'));
+      expect(find.descendant(of: tarjeta, matching: find.text('Sin servicio')), findsOneWidget);
+      expect(find.descendant(of: tarjeta, matching: find.text('—')), findsOneWidget);
+      expect(find.descendant(of: tarjeta, matching: find.text('0 %')), findsNothing);
+
+      // «Todos los meses»: no cuenta como faltante.
+      await tester.tap(find.byKey(const Key('este-mes-ver-todos')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sin servicio'), findsWidgets);
+      expect(find.textContaining('Falta '), findsNothing);
+    });
+
+    testWidgets('después del fin dice «Terminó» con la fecha', (tester) async {
+      await pintar(tester, (periodo) => fuera(periodo, servicio: 'terminado'));
+      expect(find.byKey(const Key('este-mes-sin-servicio')), findsOneWidget);
+      expect(find.textContaining('el servicio terminó el 20 de agosto de 2026'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('este-mes-tira-2026-11')), matching: find.text('Terminó')),
+          findsOneWidget);
+      expect(find.byKey(const Key('este-mes-subir')), findsNothing);
+    });
+
+    testWidgets('«Volver a intentar» pide al servidor que reconozca otra vez lo sin acomodar', (tester) async {
+      final mes = _mes()
+        ..['unplaced'] = [
+          {'supplierFileId': _archivo, 'fileName': 'raro.pdf', 'kind': 'pdf', 'uploadedAt': '2026-12-14T10:00:00Z'},
+        ];
+      final pedidos = await pintar(tester, (periodo) => periodo == '2026-11' ? mes : _mes());
+
+      final boton = find.byKey(const Key('sin-colocar-reintentar'));
+      expect(boton, findsOneWidget);
+      await tester.ensureVisible(boton);
+      await tester.tap(boton);
+      await tester.pumpAndSettle();
+
+      final reintento = pedidos.where((p) => p.url.path.endsWith('/cumple/deliveries/unplaced/retry')).toList();
+      expect(reintento, hasLength(1));
+      expect(reintento.single.method, 'POST');
+      expect(reintento.single.url.path, contains(_empresa));
+      expect(find.textContaining('Acomodamos 1 de 2'), findsOneWidget);
+    });
+  });
 }
