@@ -11,6 +11,7 @@ import '../../../../core/fechas/dia_de_negocio.dart';
 import '../../../finanzas/web/datos/leer_respuesta.dart';
 import '../modelos/ajustes.dart';
 import '../modelos/campana.dart';
+import '../modelos/complementos_de_pago.dart';
 import '../modelos/conservacion.dart';
 import '../modelos/contrato.dart';
 import '../modelos/cumple.dart';
@@ -537,6 +538,25 @@ class CumpleRepositorioHttp {
         'el cruce del mes',
         CruceDelServicio.deJson,
       );
+
+  // ---------------------------------------------------------------------------
+  // Complemento de pago (REP, 0134)
+  // ---------------------------------------------------------------------------
+
+  /// Del lado del proveedor: los complementos que le ha entregado a ese cliente, mes por mes.
+  Future<Result<ComplementosDePago>> complementosParaElCliente(String empresaId, String ligaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/clients/$ligaId/payment-receipts')),
+    'los complementos de pago',
+    ComplementosDePago.deJson,
+  );
+
+  /// Del lado del cliente: los complementos de su proveedor. Los importes vienen nulos sin
+  /// «Ver importes y facturas» (`amountsVisible`).
+  Future<Result<ComplementosDePago>> complementosDelProveedor(String empresaId, String ligaId) async => leerUno(
+    await _api.get(_ruta(empresaId, '/suppliers/$ligaId/payment-receipts')),
+    'los complementos de pago',
+    ComplementosDePago.deJson,
+  );
 
   /// Del lado del proveedor: quién lo invitó.
   Future<Result<List<LigaDeCumple>>> clientes(String empresaId) async => leerUno(

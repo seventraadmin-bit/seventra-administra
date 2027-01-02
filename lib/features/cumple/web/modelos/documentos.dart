@@ -95,6 +95,7 @@ String formatosEnPalabras(List<String> tipos, {required bool soloPdfOriginal}) {
         'image' => 'foto (JPG o PNG)',
         'xml_nomina' => 'el XML de cada recibo (puedes subirlos todos juntos en un ZIP)',
         'xml_factura' => 'el XML de la factura',
+        'xml_pago' => 'el XML del complemento de pago (uno por cada pago; puedes subir varios o un ZIP)',
         'excel' => 'Excel',
         _ => t,
       },
@@ -110,7 +111,7 @@ List<String> extensionesDe(List<String> tipos) => {
     ...switch (t) {
       'pdf' => ['pdf'],
       'image' => ['jpg', 'jpeg', 'png'],
-      'xml_nomina' || 'xml_factura' => ['xml', 'zip'],
+      'xml_nomina' || 'xml_factura' || 'xml_pago' => ['xml', 'zip'],
       'excel' => ['xlsx'],
       _ => <String>[],
     },

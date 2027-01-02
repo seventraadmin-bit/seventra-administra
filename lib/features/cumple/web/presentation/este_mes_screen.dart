@@ -9,6 +9,7 @@ import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../datos/cumple_repositorio_http.dart';
 import '../modelos/cumple.dart' show nombresDeEstados;
 import '../modelos/documentos.dart';
+import 'complementos_de_pago.dart';
 import 'contrato_del_proveedor.dart';
 import 'lista_del_servicio.dart';
 import 'lo_que_guardamos.dart';
@@ -2837,6 +2838,16 @@ class _DetalleState extends State<_Detalle> {
             ],
           ),
         ),
+        // REP (0134): en el «Complemento de pago», cada factura PPD pagada ese mes y su complemento.
+        if ((doc.reglaCodigo, doc.ligaId) case ('complemento_pago', final liga?))
+          ComplementosDePagoTarjeta(
+            key: ValueKey('rep-${doc.id}'),
+            repositorio: widget.repositorio,
+            empresaId: widget.empresaId,
+            ligaId: liga,
+            delCliente: false,
+            periodo: doc.periodo,
+          ),
         if (doc.historial.isNotEmpty)
           RisegTarjeta(
             hijo: Column(

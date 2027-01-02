@@ -7,6 +7,7 @@ import '../../../../core/trabajo_sin_guardar/guardia_de_salida.dart';
 import '../datos/cumple_repositorio_http.dart';
 import '../modelos/conservacion.dart';
 import '../modelos/cumple.dart';
+import 'complementos_de_pago.dart';
 import 'contrato_para_el_cliente.dart';
 import 'cruce_del_proveedor.dart';
 import 'documentos_del_proveedor.dart';
@@ -280,6 +281,14 @@ class _FichaDeProveedorScreenState extends State<FichaDeProveedorScreen> {
               empresaId: widget.empresaId,
               ligaId: l.id,
               guardado: _guardado,
+            ),
+            // REP (0134) · los complementos de pago de sus facturas PPD y el aviso si falta alguno.
+            ComplementosDePagoTarjeta(
+              key: ValueKey('rep-${l.id}'),
+              repositorio: widget.repositorio,
+              empresaId: widget.empresaId,
+              ligaId: l.id,
+              delCliente: true,
             ),
             // CU-13 · hasta cuándo guarda SEVENTRA cada archivo, y bajarlo antes de que se borre.
             TarjetaDeGuardado(
